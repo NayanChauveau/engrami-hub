@@ -7,6 +7,8 @@ import { TextField } from '@/core/ui/forms/TextField'
 import { accountMessages } from '../messages'
 import { accountPath } from '../paths'
 
+import { isSafeReturn } from './return-path'
+
 type Outcome = 'sent' | 'tooMany' | 'error' | null
 
 /**
@@ -14,7 +16,13 @@ type Outcome = 'sent' | 'tooMany' | 'error' | null
  * account, and so is the message shown: once sent, the form gives way to « check your inbox »
  * (focus moves there), with a way back to the form for another address.
  */
-export function SignInForm({ locale }: { locale: Locale }) {
+export function SignInForm({
+  locale,
+  returnPath,
+}: {
+  locale: Locale
+  returnPath?: string | undefined
+}) {
   const t = accountMessages[locale].signIn
   const id = useId()
   const [email, setEmail] = useState('')
@@ -40,7 +48,10 @@ export function SignInForm({ locale }: { locale: Locale }) {
       const response = await fetch('/api/auth/sign-in/magic-link', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: address, callbackURL: accountPath(locale) }),
+        body: JSON.stringify({
+          email: address,
+          callbackURL: isSafeReturn(returnPath, locale) ? returnPath : accountPath(locale),
+        }),
       })
       setOutcome(response.ok ? 'sent' : response.status === 429 ? 'tooMany' : 'error')
     } catch {

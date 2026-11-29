@@ -10,3 +10,7 @@ export { deckPagePath } from './domain/serving'
 
 /** The author guide (the site's « Guide » section): its addresses live in the core, shared with the site. */
 export { guidePath, publishGuidePath } from '@/core/i18n/guide'
+
+export const devicesPath = (locale: string) => `/${locale}/compte/appareils`
+export const authorizeDevicePath = (locale: string, code?: string) =>
+  `/${locale}/anki/autoriser${code ? `?code=${encodeURIComponent(code)}` : ''}`

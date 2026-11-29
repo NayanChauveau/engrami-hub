@@ -1,3 +1,6 @@
+import { deviceUseCases } from './application/devices'
+import { payloadDevicesStore } from './adapters/payload/devices-store'
+import { accountsExtension } from './adapters/payload/account-deletion'
 import { createHash, randomBytes } from 'node:crypto'
 import { resolve } from 'node:path'
 import type { Payload, PayloadRequest } from 'payload'
@@ -96,3 +99,25 @@ export const catalogueDeps = (payload: Payload): CatalogueDeps => ({
   store: payloadCatalogueStore(payload),
   origin: payload.config.serverURL,
 })
+
+/** Device grants and profile tokens; the account extension supplies the author's display name. */
+export const devices = (payload: Payload, req?: Partial<PayloadRequest>) =>
+  deviceUseCases({
+    store: payloadDevicesStore(payload, req),
+    now: () => new Date(),
+    random: randomBytes,
+    hash: sha256Hex,
+    displayName: async (customerId) =>
+      (await accountsExtension.visitorName?.({ payload, customerId })) ??
+      (
+        await payload.findByID({
+          collection: 'customers',
+          id: customerId,
+          depth: 0,
+          overrideAccess: true,
+        })
+      ).email,
+  })
+
+const codeAttempts = windowRateLimiter({ limit: 30, windowMs: 60_000, clock: Date.now })
+export const deviceCodeAttempt = (identity: string): boolean => codeAttempts(identity) === null

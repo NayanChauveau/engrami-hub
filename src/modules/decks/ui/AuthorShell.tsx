@@ -1,10 +1,10 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { BookOpenIcon, LayersIcon, UserRoundIcon } from 'lucide-react'
+import { BookOpenIcon, LayersIcon, UserRoundIcon, MonitorIcon } from 'lucide-react'
 import type { Locale } from '@/core/i18n/locales'
 import { accountPath } from '@/modules/accounts/paths'
 import { deckMessages } from '../messages'
-import { authorSpacePath, guidePath } from '../paths'
+import { authorSpacePath, guidePath, devicesPath } from '../paths'
 
 const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
 const item = `inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-3 text-sm whitespace-nowrap ${focus}`
@@ -21,12 +21,18 @@ export function AuthorShell({
   children,
 }: {
   locale: Locale
-  current: 'decks'
+  current: 'decks' | 'devices'
   children: ReactNode
 }) {
   const t = deckMessages[locale].space
   const links = [
     { key: 'decks', href: authorSpacePath(locale), label: t.nav.decks, Icon: LayersIcon },
+    {
+      key: 'devices',
+      href: devicesPath(locale),
+      label: deckMessages[locale].devices.nav,
+      Icon: MonitorIcon,
+    },
     { key: 'account', href: accountPath(locale), label: t.nav.account, Icon: UserRoundIcon },
     { key: 'guide', href: guidePath(locale), label: t.nav.guide, Icon: BookOpenIcon },
   ] as const

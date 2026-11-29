@@ -147,6 +147,24 @@ un emplacement de configuration par module dans `site.ts` (au lieu d’un schém
 sauvegarde faite avant chaque déploiement, ni la sauvegarde de la nuit d’infra-traefik ne le
 contiennent encore.
 
+## Connexion Anki au compte
+
+Le plugin utilise `POST /api/anki/device`, `POST /api/anki/token`, `GET /api/anki/me` et
+`POST /api/anki/revoke`, sans cookie. Les codes expirent après 600 secondes ; le jeton `dda_`
+est stocké seulement sous forme de hachage et ne permet pas de publier.
+`/{fr,en}/anki/autoriser?code=XXXX-XXXX` demande un accord explicite ;
+`/{fr,en}/compte/appareils` liste et révoque les connexions. Les essais de code sont limités
+à 30 par minute et par IP. Ces pages sont privées et non indexables.
+
+Fichiers du starter modifiés pour le retour après lien magique :
+`src/modules/accounts/ui/SignInPage.tsx`, `SignInForm.tsx`, `page-shell.ts`, le nouveau
+`return-path.ts`, `src/modules/accounts/module.ts`, `starter.json` et `tests/return-path.test.ts`.
+`next.config.mjs` désactive `Critical-CH` sur les API après l’assemblage `withPayload` :
+Chromium rejouait sinon la première navigation d’un nouveau navigateur, consommant deux fois
+le lien magique. Les pages et le thème de l’administration gardent leurs en-têtes. Les journaux
+Next dev ignorent les URL d’authentification et de réinitialisation (liens à usage unique).
+Le paramètre `retour` est validé côté page et côté formulaire ; il reste dans la langue courante.
+
 ## Modération
 
 Un deck a trois états : `pending` (en attente), `approved` (validé) et `hidden` (masqué).

@@ -1,3 +1,4 @@
+import { isSafeReturn } from './return-path'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { Notice } from '@/core/ui/feedback/Notice'
@@ -19,9 +20,11 @@ export const generateMetadata = accountMetadata('signIn')
 export default async function SignInPage(props: AccountPageProps) {
   return accountPage(props, async (locale) => {
     const error = await errorParam(props)
+    const { retour } = await props.searchParams
+    const returnPath = isSafeReturn(retour, locale) ? retour : accountPath(locale)
     const linkError = asDeletionLinkError(error)
     if (await visitorSession(await headers()))
-      redirect(linkError ? `${accountPath(locale)}?error=${linkError}` : accountPath(locale))
+      redirect(linkError ? `${accountPath(locale)}?error=${linkError}` : returnPath)
     const t = accountMessages[locale]
     const notice =
       error === deletionLinkError
@@ -32,7 +35,7 @@ export default async function SignInPage(props: AccountPageProps) {
     return (
       <AccountCard title={t.signIn.title} lead={t.signIn.intro}>
         {notice && <Notice tone="error">{notice}</Notice>}
-        <SignInForm locale={locale} />
+        <SignInForm locale={locale} returnPath={returnPath} />
       </AccountCard>
     )
   })

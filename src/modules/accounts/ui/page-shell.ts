@@ -10,7 +10,7 @@ import { accountMessages } from '../messages'
 
 export interface AccountPageProps {
   params: Promise<{ locale: string }>
-  searchParams: Promise<{ error?: string | string[] }>
+  searchParams: Promise<{ error?: string | string[]; retour?: string | string[] }>
 }
 
 type Page = 'signIn' | 'account' | 'deleted'

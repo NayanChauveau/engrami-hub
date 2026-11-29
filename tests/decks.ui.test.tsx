@@ -401,6 +401,7 @@ void test('the author space sidebar: my decks, account, author guide; the curren
   ])
   assert.deepEqual(links, [
     [t.decks, '/fr/compte/decks', 'page'],
+    [deckMessages.fr.devices.nav, '/fr/compte/appareils', null],
     [t.account, '/fr/compte', null],
     [t.guide, '/fr/guide', null],
   ])

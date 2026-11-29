@@ -6,6 +6,7 @@ import * as migration_20261125_152000_accounts_orphan_sweep from './20261125_152
 import * as migration_20261125_221655_retrait_orders_payments_stripe_addresses_customer_uploads from './20261125_221655_retrait_orders_payments_stripe_addresses_customer_uploads'
 import * as migration_20261125_224245_decks from './20261125_224245_decks'
 import * as migration_20261126_005922_versions_preview from './20261126_005922_versions_preview'
+import * as migration_20261127_115552_anki_devices from './20261127_115552_anki_devices'
 
 export const migrations = [
   {
@@ -47,5 +48,10 @@ export const migrations = [
     up: migration_20261126_005922_versions_preview.up,
     down: migration_20261126_005922_versions_preview.down,
     name: '20261126_005922_versions_preview',
+  },
+  {
+    up: migration_20261127_115552_anki_devices.up,
+    down: migration_20261127_115552_anki_devices.down,
+    name: '20261127_115552_anki_devices',
   },
 ]

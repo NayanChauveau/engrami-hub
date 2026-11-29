@@ -75,6 +75,8 @@ export interface Config {
     decks: Deck;
     editions: Edition;
     versions: Version;
+    'device-authorizations': DeviceAuthorization;
+    'device-tokens': DeviceToken;
     'totp-attempts': TotpAttempt;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
@@ -91,6 +93,8 @@ export interface Config {
     decks: DecksSelect<false> | DecksSelect<true>;
     editions: EditionsSelect<false> | EditionsSelect<true>;
     versions: VersionsSelect<false> | VersionsSelect<true>;
+    'device-authorizations': DeviceAuthorizationsSelect<false> | DeviceAuthorizationsSelect<true>;
+    'device-tokens': DeviceTokensSelect<false> | DeviceTokensSelect<true>;
     'totp-attempts': TotpAttemptsSelect<false> | TotpAttemptsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
@@ -327,6 +331,36 @@ export interface Version {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "device-authorizations".
+ */
+export interface DeviceAuthorization {
+  id: number;
+  customer?: (number | null) | Customer;
+  deviceCodeHash: string;
+  userCode: string;
+  deviceName: string;
+  expiresAt: string;
+  status: 'pending' | 'approved' | 'denied' | 'consumed';
+  lastPolledAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "device-tokens".
+ */
+export interface DeviceToken {
+  id: number;
+  customer?: (number | null) | Customer;
+  tokenHash: string;
+  name: string;
+  lastUsedAt?: string | null;
+  revokedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "totp-attempts".
  */
 export interface TotpAttempt {
@@ -486,6 +520,14 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'versions';
         value: number | Version;
+      } | null)
+    | ({
+        relationTo: 'device-authorizations';
+        value: number | DeviceAuthorization;
+      } | null)
+    | ({
+        relationTo: 'device-tokens';
+        value: number | DeviceToken;
       } | null);
   globalSlug?: string | null;
   user:
@@ -656,6 +698,34 @@ export interface VersionsSelect<T extends boolean = true> {
   preview?: T;
   files?: T;
   deckJsonSha256?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "device-authorizations_select".
+ */
+export interface DeviceAuthorizationsSelect<T extends boolean = true> {
+  customer?: T;
+  deviceCodeHash?: T;
+  userCode?: T;
+  deviceName?: T;
+  expiresAt?: T;
+  status?: T;
+  lastPolledAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "device-tokens_select".
+ */
+export interface DeviceTokensSelect<T extends boolean = true> {
+  customer?: T;
+  tokenHash?: T;
+  name?: T;
+  lastUsedAt?: T;
+  revokedAt?: T;
   updatedAt?: T;
   createdAt?: T;
 }

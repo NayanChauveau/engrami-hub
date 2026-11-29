@@ -1,0 +1,39 @@
+import { headers } from 'next/headers'
+import { requestIdentity } from '@/core/http/request-guards'
+import { deckMessages } from '../messages'
+import { deviceCodeAttempt, findPendingByUserCode, parseUserCode, formatUserCode } from '../server'
+import { approveDeviceAction, denyDeviceAction } from './actions'
+import { AuthorizeDeviceView } from './AuthorizeDeviceView'
+import { accountPage, authorMetadata } from './page-shell'
+import { signedInCustomer, sitePayload } from './session'
+
+export interface AuthorizePageProps {
+  params: Promise<{ locale: string }>
+  searchParams: Promise<{ code?: string | string[] }>
+}
+export const generateMetadata = authorMetadata((locale) => deckMessages[locale].devices.title)
+export default async function AuthorizeDevicePage(props: AuthorizePageProps) {
+  return accountPage(props, async (locale) => {
+    const raw = (await props.searchParams).code
+    const parsed = typeof raw === 'string' && raw.length <= 40 ? parseUserCode(raw) : null
+    if (!parsed) return <AuthorizeDeviceView locale={locale} state="code" code="" />
+    const code = formatUserCode(parsed)
+    const payload = await sitePayload()
+    const customer = await signedInCustomer(payload)
+    if (customer === null) return <AuthorizeDeviceView locale={locale} state="signIn" code={code} />
+    const allowed = deviceCodeAttempt(
+      requestIdentity(new Request('https://local.invalid', { headers: await headers() })),
+    )
+    const pending = allowed ? await findPendingByUserCode(payload, code) : null
+    return (
+      <AuthorizeDeviceView
+        locale={locale}
+        state={pending ? 'pending' : 'invalid'}
+        code={code}
+        deviceName={pending?.deviceName}
+        approve={approveDeviceAction.bind(null, code)}
+        deny={denyDeviceAction.bind(null, code)}
+      />
+    )
+  })
+}
