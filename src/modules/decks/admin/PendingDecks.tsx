@@ -1,6 +1,7 @@
 import type { Payload } from 'payload'
 import { isAdminCollectionUser } from '@/core/payload/access'
 import { deckPagePath } from '../paths'
+import { versionLabel } from '../ui/format'
 import { pendingDecks, servePath } from '../server'
 import { ReviewList } from './ReviewList'
 
@@ -47,7 +48,7 @@ export async function PendingDecks({ payload, user }: { payload: Payload; user?:
             editions: deck.editions.map((edition) => ({
               code: edition.code,
               notes: edition.notes,
-              version: edition.version,
+              version: versionLabel('fr', edition.version),
             })),
           }
         })}

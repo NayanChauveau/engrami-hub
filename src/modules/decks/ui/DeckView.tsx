@@ -8,7 +8,7 @@ import { CopyField } from './components/CopyField'
 import { DeckIcon } from './components/DeckIcon'
 import { FollowButton, type FollowStatus } from './FollowButton'
 import { Section } from './components/Section'
-import { formatDate, languageAutonym, languageName, relativeTime } from './format'
+import { formatDate, languageAutonym, languageName, relativeTime, versionLabels } from './format'
 import { Markdown } from './Markdown'
 import { PreviewCarousel } from './PreviewCarousel'
 
@@ -69,6 +69,10 @@ export function DeckView({
   const languages = shown.languages.map((code) => languageName(locale, code)).join(', ')
   const source = sourceURL(shown.homepage)
   const count = new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB')
+  const historyLabels = versionLabels(
+    locale,
+    shown.versions.map((version) => version.version),
+  )
   const notes = Array.from({ length: shown.previews }, (_, i) => ({
     front: page.preview(i, 'front'),
     back: page.preview(i, 'back'),
@@ -244,10 +248,12 @@ export function DeckView({
                   </tr>
                 </thead>
                 <tbody>
-                  {shown.versions.map((version) => (
+                  {shown.versions.map((version, index) => (
                     <tr key={version.version} className="border-b border-border last:border-0">
                       <td className="py-2 pr-4">{formatDate(locale, version.receivedAt)}</td>
-                      <td className="py-2 pr-4 font-mono text-xs break-all">{version.version}</td>
+                      <td className="py-2 pr-4 break-all" title={version.version}>
+                        {historyLabels[index]}
+                      </td>
                       <td className="py-2 text-right">{count.format(version.notes)}</td>
                     </tr>
                   ))}
