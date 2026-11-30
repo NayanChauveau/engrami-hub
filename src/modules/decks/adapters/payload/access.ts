@@ -1,5 +1,6 @@
-import type { Access, PayloadRequest, Where } from 'payload'
-import { isAdmin } from '@/core/payload/access'
+import type { Access, Payload, PayloadRequest, Where } from 'payload'
+import { totpDisabled } from '@/core/admin/totp'
+import { canSeeThroughMaintenance, isAdmin } from '@/core/payload/access'
 
 export const never = () => false
 
@@ -24,3 +25,16 @@ export const adminOrOwner =
     const id = visitorId(req)
     return id === null ? false : ({ [path]: { equals: id } } satisfies Where)
   }
+
+/**
+ * Whether the request's cookies belong to a verified administrator (password and TOTP code), who
+ * may look at a pending deck's page and preview before reviewing it. Read only: like the
+ * maintenance gate, the cookies are read as same-origin to decide what is visible.
+ */
+export async function moderatorFrom(payload: Payload, cookie: string | null): Promise<boolean> {
+  if (!cookie) return false
+  const { user } = await payload.auth({
+    headers: new Headers({ cookie, 'sec-fetch-site': 'same-origin' }),
+  })
+  return canSeeThroughMaintenance(user, totpDisabled())
+}

@@ -3,7 +3,7 @@ import config from '@payload-config'
 import { visitorHeaders } from '@/core/http/visitor-cookies'
 import { logger } from '@/core/logger'
 import { previewCard } from '../../server'
-import { customerIdOf } from '../payload/access'
+import { customerIdOf, moderatorFrom } from '../payload/access'
 
 /**
  * `GET /preview/<handle>/<deck-id>/<edition>/<note>/<side>`: one side of a preview card, as its own
@@ -46,7 +46,16 @@ export async function GET(request: Request): Promise<Response> {
     // visitor session only: an administrator's cookie would make the visitor strategy step aside.
     const headers = visitorHeaders(request.headers, payload.config.cookiePrefix)
     const viewer = async () => customerIdOf((await payload.auth({ headers })).user)
-    const result = await previewCard(payload, { handle, deckId, edition, index, side, viewer })
+    const moderator = () => moderatorFrom(payload, request.headers.get('cookie'))
+    const result = await previewCard(payload, {
+      handle,
+      deckId,
+      edition,
+      index,
+      side,
+      viewer,
+      moderator,
+    })
     if (result.kind === 'missing') return missing()
     return new Response(result.html, {
       status: 200,

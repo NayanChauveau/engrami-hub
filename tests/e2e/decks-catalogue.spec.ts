@@ -188,8 +188,13 @@ test('page de deck en français : suivre dans Anki, aperçu en carrousel isolé,
   const origin = new URL(page.url()).origin
   const address = `${origin}/d/${approved.handle}/${approved.deckId}/fr/`
   await expect(page.getByTestId('address-fr')).toHaveText(address)
-  await follow.getByRole('button', { name: t.copy }).click()
-  await expect(follow.getByText(t.copied)).toBeVisible()
+  // The copy button works once the page is hydrated: wait for it, and retry the click if the first
+  // one landed before (a slow CI runner).
+  await page.waitForLoadState('networkidle')
+  await expect(async () => {
+    await follow.getByRole('button', { name: t.copy }).click()
+    await expect(follow.getByText(t.copied)).toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 20_000 })
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(address)
   await expect(follow.getByRole('link', { name: new RegExp(t.installAddon) })).toHaveAttribute(
     'href',

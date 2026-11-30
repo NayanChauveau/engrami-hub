@@ -317,10 +317,44 @@ try {
   const restored = await approveDeck(payload, aliceDeck.id)
   assert.equal(restored.status, 'approved')
   assert.equal(restored.hiddenReason, null)
+  // Only a deck that received a version awaits review; bob's has received none yet.
+  assert.deepEqual(await pendingDecks(payload), [])
+  const bobEdition = await payload.create({
+    collection: 'editions',
+    data: { deck: bobDeck.id, code: 'fr' },
+  })
+  const bobVersion = await payload.create({
+    collection: 'versions',
+    data: {
+      edition: bobEdition.id,
+      version: '2026.11.30+bob',
+      receivedAt: new Date().toISOString(),
+      summary: { name: 'Verbes', description: 'Les verbes.', notes: 42, icon: '📘' },
+      files: { 'deck.json': { sha256: 'c'.repeat(64), size: 10 } },
+      deckJsonSha256: 'c'.repeat(64),
+    },
+  })
+  await payload.update({
+    collection: 'editions',
+    id: bobEdition.id,
+    data: { latestVersion: bobVersion.id },
+  })
+  const pending = await pendingDecks(payload)
   assert.deepEqual(
-    (await pendingDecks(payload)).map((deck) => `${deck.handle}/${deck.deckId}`),
+    pending.map((deck) => `${deck.handle}/${deck.deckId}`),
     ['bob/verbs'],
   )
+  assert.deepEqual(pending[0]?.editions, [
+    {
+      code: 'fr',
+      name: 'Verbes',
+      description: 'Les verbes.',
+      homepage: null,
+      icon: '📘',
+      notes: 42,
+      version: '2026.11.30+bob',
+    },
+  ])
 
   // At most 10 decks per author, counted by the database store (after the pending list above).
   const prolific = await visitor()

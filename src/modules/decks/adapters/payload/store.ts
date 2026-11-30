@@ -3,7 +3,7 @@ import { ValidationError, type Payload, type PayloadRequest, type Where } from '
 import type { DecksStore } from '../../application/ports'
 import { DecksError } from '../../domain/errors'
 import type { DeckId, Handle } from '../../domain/handle'
-import type { Author, Deck, EditionHistory, PendingDeck } from '../../domain/model'
+import type { Author, Deck, EditionHistory, PendingDeck, PendingEdition } from '../../domain/model'
 import { isDeckStatus } from '../../domain/status'
 
 const get = (doc: unknown, key: string): unknown => Reflect.get(Object(doc), key)
@@ -51,6 +51,60 @@ export function payloadDecksStore(payload: Payload, req?: Partial<PayloadRequest
   const findOne = async (collection: 'authors' | 'decks', where: Where) =>
     (await payload.find({ collection, where, limit: 1, pagination: false, ...system })).docs[0] ??
     null
+
+  /** The latest received version of each edition of these decks, by deck id, sorted by code. */
+  const receivedEditions = async (deckIds: number[]): Promise<Map<number, PendingEdition[]>> => {
+    const out = new Map<number, PendingEdition[]>()
+    if (!deckIds.length) return out
+    const editions = (
+      await payload.find({
+        collection: 'editions',
+        where: { deck: { in: deckIds }, latestVersion: { exists: true } },
+        sort: 'code',
+        pagination: false,
+        select: { deck: true, code: true, latestVersion: true },
+        ...system,
+      })
+    ).docs
+    const latest = editions
+      .map((edition) => idOf(get(edition, 'latestVersion')))
+      .filter((id): id is number => id !== null)
+    if (!latest.length) return out
+    const versions = new Map(
+      (
+        await payload.find({
+          collection: 'versions',
+          where: { id: { in: latest } },
+          pagination: false,
+          select: { version: true, summary: true },
+          ...system,
+        })
+      ).docs.map((version) => [version.id, version]),
+    )
+    for (const edition of editions) {
+      const version = versions.get(Number(idOf(get(edition, 'latestVersion'))))
+      const deck = Number(idOf(get(edition, 'deck')))
+      if (!version) continue
+      const summary = get(version, 'summary')
+      const text = (key: string) => {
+        const value = get(summary, key)
+        return typeof value === 'string' && value ? value : null
+      }
+      out.set(deck, [
+        ...(out.get(deck) ?? []),
+        {
+          code: String(get(edition, 'code')),
+          name: text('name') ?? '',
+          description: text('description'),
+          homepage: text('homepage'),
+          icon: text('icon'),
+          notes: numberOf(get(summary, 'notes')),
+          version: String(get(version, 'version')),
+        },
+      ])
+    }
+    return out
+  }
 
   const store: DecksStore = {
     async authorOfCustomer(customerId) {
@@ -182,15 +236,19 @@ export function payloadDecksStore(payload: Payload, req?: Partial<PayloadRequest
           ).docs
         : []
       const handles = new Map(authors.map((author) => [author.id, author.handle]))
+      const editions = await receivedEditions(docs.map((doc) => doc.id))
       return docs.flatMap((doc): PendingDeck[] => {
         const handle = handles.get(Number(idOf(get(doc, 'author'))))
-        return handle
+        const received = editions.get(doc.id) ?? []
+        // Nothing received yet: a bare deck name has nothing to review.
+        return handle && received.length > 0
           ? [
               {
                 id: doc.id,
                 deckId: String(get(doc, 'deckId')) as DeckId,
                 handle: handle as Handle,
                 createdAt: new Date(String(get(doc, 'createdAt'))),
+                editions: received,
               },
             ]
           : []

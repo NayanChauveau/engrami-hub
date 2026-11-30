@@ -7,6 +7,7 @@ import type {
   CatalogueCard,
   CataloguePage,
   DeckPageResult,
+  Moderator,
   PreviewResult,
   Viewer,
 } from './application/catalogue'
@@ -41,6 +42,7 @@ export type {
   CatalogueSort,
   DeckPageResult,
   PreviewResult,
+  Moderator,
   PublicEdition,
   Viewer,
 } from './application/catalogue'
@@ -142,6 +144,7 @@ export const deckPage = (
     edition: string | undefined
     locale: string
     viewer: Viewer
+    moderator?: Moderator
   },
 ): Promise<DeckPageResult> => catalogueUseCases.deckPage(catalogueDeps(payload), input)
 
@@ -155,6 +158,7 @@ export const previewCard = (
     index: string
     side: string
     viewer: Viewer
+    moderator?: Moderator
   },
 ): Promise<PreviewResult> => catalogueUseCases.previewCard(catalogueDeps(payload), input)
 

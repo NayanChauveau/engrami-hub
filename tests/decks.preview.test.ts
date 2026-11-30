@@ -653,6 +653,41 @@ void test('preview card: an approved deck’s card in its document, public; othe
   assert.equal(own.public, false)
 })
 
+void test('pending deck: administrators see its page and preview to review it, nobody else', async () => {
+  const { deps } = fakeStore({
+    'alice/wip': { id: 2, status: 'pending', customerId: 7 },
+    'alice/old': { id: 3, status: 'hidden', customerId: 7 },
+  })
+  const someone = async () => 9
+  const page = (deckId: string, moderator: () => Promise<boolean>) =>
+    deckPage(deps, {
+      handle: 'alice',
+      deckId,
+      edition: undefined,
+      locale: 'fr',
+      viewer: someone,
+      moderator,
+    })
+  assert.equal((await page('wip', async () => true)).kind, 'found')
+  assert.equal((await page('wip', async () => false)).kind, 'missing')
+  // Reviewing never brings a hidden deck back.
+  assert.equal((await page('old', async () => true)).kind, 'gone')
+  const card = (moderator: () => Promise<boolean>) =>
+    previewCard(deps, {
+      handle: 'alice',
+      deckId: 'wip',
+      edition: 'en',
+      index: '0',
+      side: 'front',
+      viewer: someone,
+      moderator,
+    })
+  const reviewed = await card(async () => true)
+  assert.equal(reviewed.kind, 'card')
+  assert.equal(reviewed.public, false)
+  assert.equal((await card(async () => false)).kind, 'missing')
+})
+
 void test('deck gone: only a hidden deck reads as withdrawn', async () => {
   const { deps } = fakeStore({
     'alice/verbs': { id: 1, status: 'approved', customerId: 7 },
@@ -683,7 +718,7 @@ void test('robots.txt: the add-on files and the card previews are never crawled'
 
 void test('markdown: pathological 200 KB inputs parse in linear time', () => {
   // Linear, not fast: an absolute time limit fails on a slow CI runner. Each input is parsed at
-  // 50 KB and at 200 KB (best of 3); a quadratic parser takes 16 times longer on the larger one,
+  // 50 KB and at 200 KB (after a warm-up, best of 5); a quadratic parser takes 16 times longer on the larger one,
   // a linear one about 4 times. 8 leaves room for noise and still catches quadratic growth.
   const shapes: ((n: number) => string)[] = [
     (n) => '[a '.repeat(n / 3),
@@ -701,8 +736,9 @@ void test('markdown: pathological 200 KB inputs parse in linear time', () => {
     (n) => '> '.repeat(n / 2),
   ]
   const best = (input: string) => {
+    parseMarkdown(input) // warm-up: the first run pays for compilation, not for the input
     let fastest = Infinity
-    for (let run = 0; run < 3; run++) {
+    for (let run = 0; run < 5; run++) {
       const start = performance.now()
       const blocks = parseMarkdown(input)
       fastest = Math.min(fastest, performance.now() - start)
@@ -715,7 +751,9 @@ void test('markdown: pathological 200 KB inputs parse in linear time', () => {
     const large = best(shape(200_000))
     const label = JSON.stringify(shape(200_000).slice(0, 8))
     assert.ok(
-      large < Math.max(8 * small, 25),
+      // 60 ms floor: a garbage collection pause on a shared runner, never a quadratic parser (which
+      // already takes well over that at 50 KB, so 16 times more at 200 KB).
+      large < Math.max(8 * small, 60),
       `${label}: ${large.toFixed(1)} ms at 200 KB vs ${small.toFixed(1)} ms at 50 KB`,
     )
   }
