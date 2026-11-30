@@ -94,7 +94,7 @@ void test('DeckCard: one link whose accessible name is the deck name, pills unde
   // The link holds the name only (its visible text is its name); the card around it shows the rest.
   assert.equal(link.textContent, 'Verbes irréguliers')
   const cardElement = container.firstElementChild as HTMLElement
-  for (const pill of ['fr', 'en', '80 notes', 'il y a 2 j', 'par alice'])
+  for (const pill of ['Français', 'English', '80 notes', 'il y a 2 j', 'par alice'])
     assert.ok(within(cardElement).getByText(pill), pill)
 })
 
@@ -147,14 +147,14 @@ void test('catalogue: big search, language pills as links keeping q and sort, so
   const pills = within(filters).getAllByRole('link')
   assert.deepEqual(
     pills.map((pill) => pill.textContent),
-    [t.anyLanguage, 'English', 'Français'],
+    [t.anyLanguage, 'Français', 'English'],
   )
   assert.deepEqual(
     pills.map((pill) => pill.getAttribute('href')),
     [
       '/fr/decks?q=verbes&sort=name',
-      '/fr/decks?q=verbes&lang=en&sort=name',
       '/fr/decks?q=verbes&lang=fr&sort=name',
+      '/fr/decks?q=verbes&lang=en&sort=name',
     ],
   )
   // The language's own name, marked with its language; the active pill says so.
@@ -162,8 +162,8 @@ void test('catalogue: big search, language pills as links keeping q and sort, so
     pills.map((pill) => [pill.getAttribute('lang'), pill.getAttribute('aria-current')]),
     [
       [null, null],
-      ['en', 'page'],
       ['fr', null],
+      ['en', 'page'],
     ],
   )
 })
@@ -212,7 +212,7 @@ void test('catalogue: a grid of whole-card links with languages, notes, update a
   // Pills: the shown edition's languages, its notes, the relative update; then the author.
   const firstItem = present(items[0])
   assert.ok(firstItem.contains(first))
-  for (const text of ['fr', '80 notes', 'il y a 2 j', 'par alice'])
+  for (const text of ['Français', '80 notes', 'il y a 2 j', 'par alice'])
     assert.ok(within(firstItem).getByText(text), text)
   // Description as plain text (no Markdown marks).
   assert.ok(within(firstItem).getByText('Les verbes irréguliers, été comme hiver.'))
@@ -293,4 +293,25 @@ void test('catalogue: a page past the last one is empty, with a way back to the 
     screen.getByRole('link', { name: en.firstPage }).getAttribute('href'),
     '/en/decks?q=verbs&sort=name',
   )
+})
+
+void test('CatalogueDeckCard: languages by their name (« Français »), never their code', () => {
+  render(<CatalogueDeckCard locale="fr" deck={card({ languages: ['fr', 'en'] })} now={NOW} />)
+  const link = screen.getByRole('link', { name: 'Verbes irréguliers' })
+  const details = (link.getAttribute('aria-describedby') ?? '')
+    .split(' ')
+    .map((id) => document.getElementById(id)?.textContent ?? '')
+    .join(' ')
+  assert.match(details, /Français/)
+  assert.match(details, /English/)
+  assert.doesNotMatch(details, /\bfr\b/)
+})
+
+void test('catalogue: the page’s language comes first among the filters, and no search hint', () => {
+  render(<CatalogueView locale="fr" result={page({ languages: ['de', 'en', 'fr'] })} now={NOW} />)
+  const filters = within(screen.getByRole('navigation', { name: t.languageFilter }))
+    .getAllByRole('link')
+    .map((link) => link.textContent)
+  assert.deepEqual(filters, [t.anyLanguage, 'Français', 'Deutsch', 'English'])
+  assert.equal(screen.queryByText(/majuscules/), null)
 })

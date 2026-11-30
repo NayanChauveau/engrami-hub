@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { useId } from 'react'
+import { languageAutonym } from '../format'
 import { DeckIcon } from './DeckIcon'
 
 const chip =
@@ -67,8 +68,8 @@ export function DeckCard({
           {hasChips ? (
             <span className="flex flex-wrap items-center gap-1.5">
               {languages.map((language) => (
-                <span key={`language-${language}`} className={chip}>
-                  {language}
+                <span key={`language-${language}`} lang={language} className={chip}>
+                  {languageAutonym(language)}
                 </span>
               ))}
               {pills.map((pill) => (

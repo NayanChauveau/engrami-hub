@@ -152,7 +152,7 @@ export function DeckView({
               )}
               <CopyField
                 key={shown.code}
-                label={t.address(shown.code)}
+                label={t.address(languageName(locale, shown.code))}
                 value={page.address(shown.code)}
                 testId={`address-${shown.code}`}
                 copy={t.copy}

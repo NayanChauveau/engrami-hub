@@ -41,7 +41,7 @@ Instead of copying the address, a learner signed in to their account can click *
 - Their follows are listed in **My account › My followed decks**, where **Unfollow** removes them.
 - An Anki connected to the account installs followed decks on its own, when the profile opens and then at every update check.
 - Unfollowing a deck stops its updates, but never deletes the cards or the progress already in Anki.
-- If a deck is withdrawn from the hub, it stays in the list, marked **Withdrawn**.
+- If a deck is withdrawn from Engrami, it stays in the list, marked **Withdrawn**.
 
 Adding a deck in Anki by its address still works, and does not create a follow on the account.
 
@@ -63,7 +63,7 @@ To keep the catalogue trustworthy, **the first version of a new deck is reviewed
 - Once approved, the deck appears in the catalogue with its own page (description, editions, a preview of a few notes).
 - **Later versions are published straight away**, with no further review.
 
-An administrator can also hide a deck, with a reason shown on its page. To take one of your decks off the site, write to the hub’s administrator: their details are in the legal notice.
+An administrator can also hide a deck, with a reason shown on its page. To take one of your decks off the site, write to the site’s administrator: their details are in the legal notice.
 
 ## Two ways to publish
 

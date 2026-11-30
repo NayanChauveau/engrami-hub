@@ -96,6 +96,9 @@ void test('follow block: a tab per edition, the address to copy, how to add it, 
     'https://hub.test/d/alice/verbes/fr/',
   )
   assert.equal(within(follow).queryByTestId('address-en'), null)
+  // Its label names the edition by its language, never by its code.
+  assert.ok(within(follow).getByText('Adresse de l’édition (français)'))
+  assert.equal(within(follow).queryByText(/édition fr\b/), null)
   assert.ok(within(follow).getByRole('button', { name: t.copy }))
   assert.ok(within(follow).getByText(t.followHow))
   const install = within(follow).getByRole('link', { name: new RegExp(t.installAddon) })

@@ -19,7 +19,7 @@ Each deck has its own **publish token**, starting with `enk_`. You get it by cre
 - The tools read it from the `ENGRAMI_TOKEN` environment variable.
 - Lost or leaked? **Regenerate the token**, on the deck’s page, creates a new one and disables the old one at once. **Revoke the token** disables it without replacing it.
 
-The hub checks the token before anything else: a wrong or revoked token gets a 401 error.
+Engrami checks the token before anything else: a wrong or revoked token gets a 401 error.
 
 ## With the engrami publish command
 
@@ -41,8 +41,8 @@ uv run engrami publish dist --hub https://<hub>
 Good to know:
 
 - `--hub` defaults to the `ENGRAMI_HUB_URL` environment variable. The address must use `https` (plain `http` is accepted only for `localhost`, for testing), and redirects are never followed, so the token cannot go anywhere else.
-- Each `dist/<edition>/deck.json` is sent in its own archive, editions in alphabetical order. Publishing stops at the first edition the hub refuses: the hub’s errors are printed and the command exits with code 1.
-- `--max-bytes N` refuses an archive larger than N bytes before sending it (default 104857600, the hub’s limit); `--json` prints the result as JSON instead of text.
+- Each `dist/<edition>/deck.json` is sent in its own archive, editions in alphabetical order. Publishing stops at the first edition Engrami refuses: its errors are printed and the command exits with code 1.
+- `--max-bytes N` refuses an archive larger than N bytes before sending it (default 104857600, Engrami’s limit); `--json` prints the result as JSON instead of text.
 
 ## With an HTTP request
 

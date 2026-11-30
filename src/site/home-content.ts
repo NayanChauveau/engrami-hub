@@ -36,7 +36,7 @@ export const homeContent = {
         },
         {
           title: 'Collez son adresse',
-          text: 'Dans le plugin Engrami d’Anki, une seule fois.',
+          text: 'Dans l’extension Engrami d’Anki, une seule fois.',
         },
         {
           title: 'Recevez les mises à jour',
