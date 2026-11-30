@@ -79,12 +79,24 @@ function launch(command, args, env = base) {
 async function run(command, args, env = base, timeout = 180000) {
   if (interrupted) throw new Error('Suite interrompue')
   const child = launch(command, args, env)
-  const timer = setTimeout(() => void stop(child), timeout)
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    void stop(child)
+  }, timeout)
   try {
     await new Promise((done, reject) => {
       child.once('error', reject)
       child.once('exit', (code, signal) =>
-        code === 0 ? done() : reject(new Error(`${command} ${args.join(' ')} : ${signal || code}`)),
+        code === 0
+          ? done()
+          : reject(
+              new Error(
+                timedOut
+                  ? `${command} ${args.join(' ')} : délai de ${timeout / 1000} s dépassé, arrêté`
+                  : `${command} ${args.join(' ')} : ${signal || code}`,
+              ),
+            ),
       )
     })
   } finally {
@@ -521,7 +533,8 @@ try {
           'node',
           ['node_modules/@playwright/test/cli.js', 'test'],
           { ...env, E2E_ORIGIN: env.TEST_ORIGIN, E2E_OUTPUT_DIR: join(directory, 'playwright') },
-          300000,
+          // The whole browser suite, not one test: CI runners take over 5 minutes since step 1.
+          600000,
         ),
       )
     },
