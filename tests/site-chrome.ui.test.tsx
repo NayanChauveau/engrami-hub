@@ -175,3 +175,15 @@ void test('the viewer: a visitor account, with the name a module gives it, or no
   assert.deepEqual(viewer, { signedIn: true, handle: 'demo' })
   assert.deepEqual(asked, [7])
 })
+
+void test('the maintenance header shows only the brand, FR · EN and the theme button', () => {
+  render(
+    <SiteHeader locale="fr" paths={{ fr: '/fr', en: '/en' }} viewer={null} navigation={false} />,
+  )
+  const banner = within(screen.getByRole('banner'))
+  for (const name of ['Catalogue', 'Publier un deck', 'Guide'])
+    assert.equal(banner.queryByRole('link', { name }), null, name)
+  assert.equal(banner.queryByRole('button', { name: /menu/i }), null, 'no menu button')
+  assert.ok(banner.getByRole('link', { name: /Engrami/ }))
+  assert.ok(banner.getByRole('link', { name: /^EN/ }))
+})

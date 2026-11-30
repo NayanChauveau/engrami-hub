@@ -227,6 +227,9 @@ test('404 : rendue sur le serveur dans le layout public, sombre dès le chargeme
   expect(script, 'script de thème').toBeGreaterThan(-1)
   expect(script, 'avant <body>').toBeLessThan(html.indexOf('<body'))
   expect(html).toContain('Cette page est introuvable')
+  // An internal link: a back arrow before the text, never the external-link arrow.
+  expect(html).not.toContain('↗')
+  expect(html).toContain('← ')
 
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))

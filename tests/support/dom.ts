@@ -22,6 +22,7 @@ for (const key of [
   'FormData',
   'Event',
   'MouseEvent',
+  'NodeFilter',
 ]) {
   Object.defineProperty(globalThis, key, {
     configurable: true,
