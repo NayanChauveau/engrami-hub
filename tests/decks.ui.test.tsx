@@ -386,7 +386,7 @@ void test('an author with no deck yet is told so', () => {
   assert.ok(screen.getByText(deckMessages.fr.space.noDecks))
 })
 
-void test('the author space sidebar: my decks, account, author guide; the current page is marked', () => {
+void test('the author space sidebar: my decks, followed, devices, account, author guide; the current page is marked', () => {
   const t = deckMessages.fr.space.nav
   render(
     <AuthorShell locale="fr" current="decks">
@@ -401,6 +401,7 @@ void test('the author space sidebar: my decks, account, author guide; the curren
   ])
   assert.deepEqual(links, [
     [t.decks, '/fr/compte/decks', 'page'],
+    [deckMessages.fr.follows.nav, '/fr/compte/suivis', null],
     [deckMessages.fr.devices.nav, '/fr/compte/appareils', null],
     [t.account, '/fr/compte', null],
     [t.guide, '/fr/guide', null],

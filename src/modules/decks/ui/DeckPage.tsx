@@ -3,7 +3,10 @@ import { cache } from 'react'
 import { catalogueMessages } from '../catalogue-messages'
 import { markdownText } from '../domain/markdown'
 import { deckPagePath } from '../paths'
-import { deckPage } from '../server'
+import { signInPath } from '@/modules/accounts/paths'
+import { deckPage, isFollowing } from '../server'
+import { followEditionAction, unfollowEditionAction } from './actions'
+import type { FollowStatus } from './FollowButton'
 import { DeckView } from './DeckView'
 import { param, publicMetadata, publicPage } from './public-shell'
 import { signedInCustomer, sitePayload } from './session'
@@ -68,6 +71,21 @@ export default async function DeckPage({ params, searchParams }: Props) {
   return publicPage(locale, async (locale) => {
     const page = await load(locale, decode(handle), decode(deck), edition)
     if (page.kind !== 'found') notFound()
-    return <DeckView locale={locale} page={page} now={new Date()} />
+    const payload = await sitePayload()
+    const customerId = await signedInCustomer(payload)
+    const retour = `${deckPagePath(locale, page.handle, page.deckId)}?edition=${encodeURIComponent(page.edition.code)}`
+    const follow: FollowStatus =
+      customerId === null
+        ? {
+            kind: 'signed_out',
+            signInHref: `${signInPath(locale)}?retour=${encodeURIComponent(retour)}`,
+          }
+        : {
+            kind: 'signed_in',
+            following: await isFollowing(payload, customerId, page.address(page.edition.code)),
+            follow: followEditionAction,
+            unfollow: unfollowEditionAction,
+          }
+    return <DeckView locale={locale} page={page} now={new Date()} follow={follow} />
   })
 }

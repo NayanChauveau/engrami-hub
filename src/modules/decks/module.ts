@@ -29,6 +29,7 @@ export const decksModule: SiteModule = {
   routes: [
     'src/app/(frontend)/[locale]/anki/autoriser/page.tsx',
     'src/app/(frontend)/[locale]/compte/appareils/page.tsx',
+    'src/app/(frontend)/[locale]/compte/suivis/page.tsx',
 
     'src/app/(frontend)/api/anki/device/route.ts',
     'src/app/(frontend)/api/anki/token/route.ts',
@@ -50,6 +51,8 @@ export const decksModule: SiteModule = {
     'tests/decks.follows.test.ts',
     'tests/decks.follows.integration.ts',
     'tests/decks.follows.http.ts',
+    'tests/decks.follows.ui.test.tsx',
+    'tests/e2e/follows.spec.ts',
     'tests/decks.devices.ui.test.tsx',
     'tests/e2e/anki-connect.spec.ts',
 

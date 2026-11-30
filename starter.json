@@ -168,7 +168,10 @@
         "tests/decks.follows.test.ts",
         "tests/decks.follows.integration.ts",
         "tests/decks.follows.http.ts",
-        "src/app/(frontend)/api/anki/follows/route.ts"
+        "src/app/(frontend)/api/anki/follows/route.ts",
+        "src/app/(frontend)/[locale]/compte/suivis/page.tsx",
+        "tests/decks.follows.ui.test.tsx",
+        "tests/e2e/follows.spec.ts"
       ]
     },
     "customer-uploads": {

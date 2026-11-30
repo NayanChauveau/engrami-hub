@@ -34,6 +34,27 @@ The learner installs the [DeckDock add-on](https://github.com/NayanChauveau/deck
 
 Their reviews carry over from one version to the next: a corrected note is still the same note for Anki, with its history. This is why a few things (the deck’s id, the edition codes, the notes’ ids) must never change once the deck is published. The details are in [The format in detail](/en/guide/format).
 
+## Follow a deck from the site
+
+Instead of copying the address, a learner signed in to their account can click **Follow in Anki** on a deck’s page. The follow is for the edition shown: following the `fr` and the `en` editions of the same deck makes two follows.
+
+- Their follows are listed in **My account › My followed decks**, where **Unfollow** removes them.
+- An Anki connected to the account installs followed decks on its own, when the profile opens and then at every update check.
+- Unfollowing a deck stops its updates, but never deletes the cards or the progress already in Anki.
+- If a deck is withdrawn from the hub, it stays in the list, marked **Withdrawn**.
+
+Adding a deck in Anki by its address still works, and does not create a follow on the account.
+
+## Connect Anki to your account
+
+For followed decks to install on their own, link each Anki profile to your account once:
+
+1. in Anki, open **Tools › DeckDock › Connect**;
+2. a page of this site opens with a code: check that it is the same as the one shown in Anki, sign in if needed, then click **Authorize**;
+3. back in Anki, the add-on shows the connected account.
+
+The **My account › Connected devices** page lists the Ankis linked to your account; **Disconnect** removes the access of one of them.
+
 ## Review by an administrator
 
 To keep the catalogue trustworthy, **the first version of a new deck is reviewed by an administrator** before it appears in the catalogue.

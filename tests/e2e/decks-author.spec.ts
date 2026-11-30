@@ -71,7 +71,7 @@ test('espace auteur : pseudo, deck, jeton copié, publication, validation par l�
   await signIn(page, 'fr', `author-${suffix()}@example.test`)
 
   // Handle: refused, then chosen. The account page leads to the author space.
-  await page.getByRole('link', { name: t.space.title }).click()
+  await page.getByRole('link', { name: t.space.title, exact: true }).click()
   await expect(page).toHaveURL(/\/fr\/compte\/decks$/)
   await page.waitForLoadState('networkidle')
   await expect(page.getByRole('heading', { level: 1, name: t.space.title })).toBeVisible()
@@ -91,7 +91,7 @@ test('espace auteur : pseudo, deck, jeton copié, publication, validation par l�
   // The header now names the menu after the handle, from the page's refresh.
   await expect(banner.getByRole('button', { name: new RegExp(`^${handle}`) })).toBeVisible()
   await banner.getByRole('button', { name: new RegExp(`^${handle}`) }).click()
-  await expect(banner.getByRole('link', { name: t.space.title })).toHaveAttribute(
+  await expect(banner.getByRole('link', { name: t.space.title, exact: true })).toHaveAttribute(
     'href',
     '/fr/compte/decks',
   )
@@ -241,11 +241,11 @@ test('un administrateur aussi connecté comme visiteur : son menu, puis son espa
   // « Mes decks », from the header's menu and from the account page, opens the author space.
   const mine = deckMessages.fr.space.title
   await banner.getByRole('button', { name: /^Compte/ }).click()
-  await banner.getByRole('link', { name: mine }).click()
+  await banner.getByRole('link', { name: mine, exact: true }).click()
   await expect(page).toHaveURL(/\/fr\/compte\/decks$/)
   await expect(page.getByRole('heading', { level: 1, name: mine })).toBeVisible()
   await page.goto('/fr/compte')
-  await page.getByRole('main').getByRole('link', { name: mine }).click()
+  await page.getByRole('main').getByRole('link', { name: mine, exact: true }).click()
   await expect(page).toHaveURL(/\/fr\/compte\/decks$/)
   await expect(page.getByRole('heading', { level: 1, name: mine })).toBeVisible()
   // Their pending deck: the page and each preview frame are read as the visitor author, though
