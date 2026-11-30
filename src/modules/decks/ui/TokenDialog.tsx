@@ -5,9 +5,14 @@ import { Dialog, DialogContent } from '@/core/ui/dialog'
 import { deckMessages } from '../messages'
 import { TokenReveal } from './TokenReveal'
 
+/** A click or tap beside a token dialog never closes it: the token would be lost for good. */
+export const keepOpen = (event: Event) => {
+  event.preventDefault()
+}
+
 /**
  * A new publish token in a dialog, shown once (spec 2026-11-30-revue-ux-ouverture, point 11): open
- * while `token` is set; Escape, the close button or « J'ai copié le jeton » call `onHide`, which
+ * while `token` is set; a click beside it does nothing (`keepOpen`); Escape, the close button or « J'ai copié le jeton » call `onHide`, which
  * drops the token. `children` follow the token (for example a link to the new deck).
  */
 export function TokenDialog({
@@ -30,7 +35,7 @@ export function TokenDialog({
       }}
     >
       {token !== null && (
-        <DialogContent title={t.newTitle} closeLabel={t.close}>
+        <DialogContent title={t.newTitle} closeLabel={t.close} onInteractOutside={keepOpen}>
           <TokenReveal locale={locale} token={token} onHide={onHide} />
           {children}
         </DialogContent>

@@ -64,11 +64,11 @@ curl --request POST "https://<hub>/api/publish/en" \
 ```
 
 > **Warning**
-> On macOS, `tar` may add hidden files (`._deck.json`…) that the hub refuses as extra files. Create the archive with `COPYFILE_DISABLE=1 tar -czf en.tar.gz -C dist/en .` to avoid them.
+> On macOS, `tar` may add hidden files (`._deck.json`…) that Engrami refuses as extra files. Create the archive with `COPYFILE_DISABLE=1 tar -czf en.tar.gz -C dist/en .` to avoid them.
 
-## The hub’s answers
+## Engrami’s answers
 
-The hub always answers in JSON, with these fields:
+Engrami always answers in JSON, with these fields:
 
 ```json
 {
@@ -107,7 +107,7 @@ When refused, `status` is `rejected` and the HTTP status gives the reason:
 | 413 | The archive is larger than 100 MB. |
 | 422 | Unreadable or malformed archive, extra files, a `deck.json` that fails the format check, or version `"dev"`. |
 | 429 | Too many uploads: wait for the delay given by the `Retry-After` header, then try again. |
-| 503 | The hub is busy: wait for the `Retry-After` delay, then try again. |
+| 503 | Engrami is busy: wait for the `Retry-After` delay, then try again. |
 
 Retrying is always safe: a version already received with the same files gives `already_published`.
 

@@ -40,3 +40,14 @@ void test('copy: no internal word « hub » in the interface (fr and en)', () =>
           `${name}.${locale}: ${text}`,
         )
 })
+
+void test('copy: no internal word « hub » in the guide (fr and en)', () => {
+  for (const locale of ['fr', 'en'])
+    for (const file of readdirSync(join('content/guide', locale))) {
+      const text = readFileSync(join('content/guide', locale, file), 'utf8')
+        // Names keep theirs: command options and placeholders, variables, repositories, step names.
+        .replace(/--hub\b|<hub>|\w+_HUB_URL|[\w.-]+-hub\b|Engrami hub/g, '')
+      for (const line of text.split('\n'))
+        assert.doesNotMatch(line, /\bhub\b/i, `${locale}/${file}: ${line}`)
+    }
+})

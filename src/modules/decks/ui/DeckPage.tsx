@@ -6,7 +6,7 @@ import { catalogueMessages } from '../catalogue-messages'
 import { markdownText } from '../domain/markdown'
 import { deckPagePath } from '../paths'
 import { signInPath } from '@/modules/accounts/paths'
-import { deckPage, isFollowing } from '../server'
+import { deckPage, isFollowing, listDevices } from '../server'
 import { followEditionAction, unfollowEditionAction } from './actions'
 import type { FollowStatus } from './FollowButton'
 import { DeckView } from './DeckView'
@@ -86,6 +86,7 @@ export default async function DeckPage({ params, searchParams }: Props) {
         : {
             kind: 'signed_in',
             following: await isFollowing(payload, customerId, page.address(page.edition.code)),
+            hasDevice: (await listDevices(payload, customerId)).length > 0,
             follow: followEditionAction,
             unfollow: unfollowEditionAction,
           }

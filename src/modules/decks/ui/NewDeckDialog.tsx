@@ -9,6 +9,7 @@ import { deckMessages } from '../messages'
 import { authorDeckPath } from '../paths'
 import { NewDeckForm } from './NewDeckForm'
 import type { CreateDeckResult } from './results'
+import { keepOpen } from './TokenDialog'
 import { TokenReveal } from './TokenReveal'
 
 /**
@@ -39,7 +40,11 @@ export function NewDeckDialog({
         </Button>
       </DialogTrigger>
       {created ? (
-        <DialogContent title={messages.token.newTitle} closeLabel={messages.token.close}>
+        <DialogContent
+          title={messages.token.newTitle}
+          closeLabel={messages.token.close}
+          onInteractOutside={keepOpen}
+        >
           <Notice>{t.created(created.deckId)}</Notice>
           <TokenReveal
             locale={locale}

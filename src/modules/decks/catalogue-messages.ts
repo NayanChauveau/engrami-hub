@@ -61,6 +61,8 @@ const fr = {
     followAuto: 'Il s’installe tout seul dans Anki connecté à votre compte.',
     connectAnki: 'Comment connecter Anki ?',
     addByHand: 'Ou ajouter à la main',
+    noDevice:
+      'Aucun Anki n’est connecté à votre compte : ce deck s’installera dès que vous en connecterez un.',
     facts: 'En bref',
     notes: 'Notes',
     languages: 'Langues',
@@ -151,6 +153,8 @@ const en: CatalogueMessages = {
     followAuto: 'It installs itself in Anki connected to your account.',
     connectAnki: 'How do I connect Anki?',
     addByHand: 'Or add it by hand',
+    noDevice:
+      'No Anki is connected to your account: this deck will install as soon as you connect one.',
     facts: 'At a glance',
     notes: 'Notes',
     languages: 'Languages',

@@ -77,10 +77,13 @@ for (const locale of ['fr', 'en'] as const)
     // the visitor's own state, as the header does, never « Se connecter pour suivre ».
     const shared = new URL(deckPath, page.url()).href
     await page.route('https://ailleurs.example/', (route) =>
-      route.fulfill({ contentType: 'text/html', body: `<a href="${shared}">lien partagé</a>` }),
+      route.fulfill({
+        contentType: 'text/html; charset=utf-8',
+        body: `<a href="${shared}">shared link</a>`,
+      }),
     )
     await page.goto('https://ailleurs.example/')
-    await page.getByRole('link', { name: 'lien partagé' }).click()
+    await page.getByRole('link', { name: 'shared link' }).click()
     await page.waitForLoadState('networkidle')
     await expect(follow.getByRole('button', { name: t.unfollow })).toBeVisible()
     await expect(follow.getByRole('link', { name: t.followSignIn })).toHaveCount(0)

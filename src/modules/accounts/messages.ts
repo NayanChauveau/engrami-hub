@@ -46,7 +46,7 @@ export const accountMessages = {
       signOut: 'Se déconnecter',
       signOutEverywhere: 'Fermer toutes mes sessions web',
       signOutEverywhereHint:
-        'Vos Anki connectés restent connectés : gérez-les dans Appareils connectés.',
+        'Ferme vos sessions sur ce site dans tous vos navigateurs. Les applications connectées à votre compte ne sont pas concernées.',
       deleteTitle: 'Supprimer mon compte',
       deleteIntro:
         'La suppression est définitive : votre compte et les données qui y sont liées sont effacés.',
@@ -111,7 +111,7 @@ export const accountMessages = {
       signOut: 'Sign out',
       signOutEverywhere: 'Sign out of every browser',
       signOutEverywhereHint:
-        'Your connected Ankis stay connected: manage them in Connected devices.',
+        'Ends your sessions on this site in every browser. Apps connected to your account are not affected.',
       deleteTitle: 'Delete my account',
       deleteIntro: 'Deletion is final: your account and the data linked to it are erased.',
       deleteStart: 'Delete my account',

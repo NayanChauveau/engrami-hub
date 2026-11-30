@@ -502,3 +502,24 @@ void test('once a version is received, the guide gives way to the versions and t
   assert.ok(screen.getByText('ENGRAMI_HUB_URL', { exact: true }))
   assert.ok(screen.getByRole('button', { name: t.token.regenerate }))
 })
+
+void test('a click beside the token dialog keeps it open: only a deliberate close drops the token', async () => {
+  const t = deckMessages.en.token
+  render(
+    <TokenPanel
+      locale="en"
+      deckId="verbs"
+      regenerate={async () => ({ ok: true, token: TOKEN })}
+      revoke={async () => ({ ok: true })}
+    />,
+  )
+  fireEvent.click(screen.getByRole('button', { name: t.regenerate }))
+  fireEvent.click(screen.getByRole('button', { name: t.regenerateConfirm }))
+  await screen.findByRole('dialog', { name: t.newTitle })
+  // Radix dismisses on a pointer down outside the dialog (the backdrop, a tap beside it).
+  fireEvent.pointerDown(document.body)
+  fireEvent.click(document.body)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.ok(screen.queryByRole('dialog'), 'still open')
+  assert.ok(document.body.innerHTML.includes(TOKEN), 'the token is still there')
+})

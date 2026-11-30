@@ -193,7 +193,7 @@ The most common causes:
 | `This deck awaits approval and already has 3 versions` | A deck awaiting approval receives at most 3 versions: wait for the review, then publish again. |
 | `Too many publish requests` | Wait a few minutes, then re-run with **Re-run jobs**. |
 
-An error in the *Publish to Engrami hub* step comes from this site; the table of possible answers is in [Publish without GitHub](/en/guide/publish-without-github#the-hub-s-answers).
+An error in the *Publish to Engrami hub* step comes from this site; the table of possible answers is in [Publish without GitHub](/en/guide/publish-without-github#engrami-s-answers).
 
 > **Note**
 > Changing the structure of a note type that is already published (removing, renaming or reordering its fields) is refused, to protect learners’ progress. This only concerns people who change the compiler’s note types (`compiler/notetypes.py`): writing your notes or changing their `type` does not touch that structure. See [The format in detail](/en/guide/format#what-breaks-compatibility).

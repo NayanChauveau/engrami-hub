@@ -19,7 +19,7 @@ Chaque deck a son **jeton de publication**, qui commence par `enk_`. Il s’obti
 - Les outils le lisent dans la variable d’environnement `ENGRAMI_TOKEN`.
 - Perdu ou divulgué ? **Régénérer le jeton**, sur la page du deck, en crée un nouveau et désactive aussitôt l’ancien. **Révoquer le jeton** le désactive sans le remplacer.
 
-Le hub vérifie le jeton avant tout le reste : un jeton faux ou révoqué reçoit une erreur 401.
+Engrami vérifie le jeton avant tout le reste : un jeton faux ou révoqué reçoit une erreur 401.
 
 ## Avec la commande engrami publish
 
@@ -41,8 +41,8 @@ uv run engrami publish dist --hub https://<hub>
 Bon à savoir :
 
 - `--hub` vaut par défaut la variable d’environnement `ENGRAMI_HUB_URL`. L’adresse doit être en `https` (le `http` simple n’est accepté que pour `localhost`, pour les essais), et les redirections ne sont jamais suivies : le jeton ne peut pas partir ailleurs.
-- Chaque `dist/<édition>/deck.json` est envoyé dans sa propre archive, par ordre alphabétique des éditions. L’envoi s’arrête à la première édition refusée : les erreurs du hub s’affichent et la commande se termine avec le code 1.
-- `--max-bytes N` refuse avant l’envoi une archive de plus de N octets (par défaut 104857600, la limite du hub) ; `--json` affiche le résultat en JSON plutôt qu’en texte.
+- Chaque `dist/<édition>/deck.json` est envoyé dans sa propre archive, par ordre alphabétique des éditions. L’envoi s’arrête à la première édition refusée : les erreurs renvoyées par Engrami s’affichent et la commande se termine avec le code 1.
+- `--max-bytes N` refuse avant l’envoi une archive de plus de N octets (par défaut 104857600, la limite d’Engrami) ; `--json` affiche le résultat en JSON plutôt qu’en texte.
 
 ## Avec une requête HTTP
 
@@ -64,11 +64,11 @@ curl --request POST "https://<hub>/api/publish/fr" \
 ```
 
 > **Attention**
-> Sous macOS, `tar` peut ajouter des fichiers cachés (`._deck.json`…) que le hub refuse comme fichiers en trop. Créez l’archive avec `COPYFILE_DISABLE=1 tar -czf fr.tar.gz -C dist/fr .` pour l’éviter.
+> Sous macOS, `tar` peut ajouter des fichiers cachés (`._deck.json`…) qu’Engrami refuse comme fichiers en trop. Créez l’archive avec `COPYFILE_DISABLE=1 tar -czf fr.tar.gz -C dist/fr .` pour l’éviter.
 
-## Les réponses du hub
+## Les réponses d’Engrami
 
-Le hub répond toujours en JSON, avec ces champs :
+Engrami répond toujours en JSON, avec ces champs :
 
 ```json
 {
@@ -107,7 +107,7 @@ En cas de refus, `status` vaut `rejected` et le code HTTP indique la raison :
 | 413 | L’archive dépasse 100 Mo. |
 | 422 | Archive illisible ou mal formée, fichiers en trop, `deck.json` qui ne passe pas la vérification du format, ou version `"dev"`. |
 | 429 | Trop d’envois : attendez le délai indiqué par l’en-tête `Retry-After`, puis réessayez. |
-| 503 | Le hub est occupé : attendez le délai de `Retry-After`, puis réessayez. |
+| 503 | Engrami est occupé : attendez le délai de `Retry-After`, puis réessayez. |
 
 Réessayer est toujours sans risque : une version déjà reçue avec les mêmes fichiers donne `already_published`.
 

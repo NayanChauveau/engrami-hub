@@ -174,12 +174,14 @@ void test('my account: the account navigation, the pages other modules add first
   )
 })
 
-void test('my account: « Fermer toutes mes sessions web » is not about the connected Ankis', () => {
+void test('my account: « Fermer toutes mes sessions web » is not about connected applications', () => {
   recordFetch()
   render(<AccountView locale="fr" email="visitor@example.test" />)
   assert.ok(screen.getByRole('button', { name: 'Fermer toutes mes sessions web' }))
   assert.ok(
-    screen.getByText('Vos Anki connectés restent connectés : gérez-les dans Appareils connectés.'),
+    screen.getByText(
+      'Ferme vos sessions sur ce site dans tous vos navigateurs. Les applications connectées à votre compte ne sont pas concernées.',
+    ),
   )
 })
 

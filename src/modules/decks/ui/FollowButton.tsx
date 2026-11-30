@@ -19,6 +19,8 @@ export type FollowStatus =
   | {
       kind: 'signed_in'
       following: boolean
+      /** At least one Anki is connected to the account (else a followed deck has nowhere to go). */
+      hasDevice: boolean
       follow: (address: string) => Promise<{ ok: true } | Failed>
       unfollow: (address: string) => Promise<{ ok: true } | Failed>
     }
@@ -92,6 +94,14 @@ export function FollowButton({
         >
           {busy ? common.busy : t.follow}
         </Button>
+      )}
+      {status.kind === 'signed_in' && following && !status.hasDevice && (
+        <Notice>
+          {t.noDevice}{' '}
+          <a href={connectAnkiGuidePath(locale)} className={inlineLink}>
+            {t.connectAnki}
+          </a>
+        </Notice>
       )}
       {failure && (
         <Notice tone="error">

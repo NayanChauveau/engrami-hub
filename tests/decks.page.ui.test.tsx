@@ -294,6 +294,7 @@ void test('follow button: follows, then « Suivi » and unfollows, for the editi
       follow={{
         kind: 'signed_in',
         following: false,
+        hasDevice: true,
         follow: async (address) => {
           calls.push(`follow ${address}`)
           return { ok: true }
@@ -327,6 +328,7 @@ void test('follow button: already followed; a refused action says why, in Englis
       follow={{
         kind: 'signed_in',
         following: true,
+        hasDevice: true,
         follow: async () => ({ ok: true }),
         unfollow: async () => ({ ok: false, error: 'signed_out' }),
       }}
@@ -338,4 +340,37 @@ void test('follow button: already followed; a refused action says why, in Englis
   const alert = await screen.findByRole('alert')
   assert.match(alert.textContent, /session/i)
   assert.ok(await screen.findByRole('button', { name: en.unfollow }), 'still followed')
+})
+
+void test('follow button: followed but no Anki connected, the page says so and links to the guide', async () => {
+  render(
+    <DeckView
+      locale="fr"
+      page={found()}
+      now={NOW}
+      follow={{
+        kind: 'signed_in',
+        following: false,
+        hasDevice: false,
+        follow: async () => ({ ok: true }),
+        unfollow: async () => ({ ok: true }),
+      }}
+    />,
+  )
+  const follow = screen.getByRole('region', { name: t.followTitle })
+  assert.equal(within(follow).queryByText(/Aucun Anki n’est connecté/), null)
+  fireEvent.click(within(follow).getByRole('button', { name: t.follow }))
+  await within(follow).findByRole('button', { name: t.unfollow })
+  const notice = within(follow).getByText(
+    'Aucun Anki n’est connecté à votre compte : ce deck s’installera dès que vous en connecterez un.',
+  )
+  const box = notice.closest('[role="status"]')
+  assert.ok(box instanceof HTMLElement, 'the notice is a status')
+  const link = within(box).getByRole('link', {
+    name: t.connectAnki,
+  })
+  assert.equal(
+    link.getAttribute('href'),
+    '/fr/guide/utiliser-engrami#connecter-anki-a-votre-compte',
+  )
 })

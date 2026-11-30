@@ -136,7 +136,7 @@ test('espace auteur : pseudo, deck, jeton copié, publication, validation par l�
     '/fr/compte',
   )
   await expect(page.getByRole('listitem').filter({ hasText: t.space.noVersion })).toContainText(
-    t.status.pending,
+    t.awaitingFirstVersion,
   )
   await page.emulateMedia({ colorScheme: 'dark' })
   // Reloaded: axe would otherwise measure colours still transitioning to the dark theme.
@@ -251,14 +251,17 @@ test('un administrateur aussi connecté comme visiteur : son menu, puis son espa
   await expect(banner.getByRole('button', { name: /^Compte/ })).toBeVisible()
   await page.goto('/fr/compte/connexion')
   await expect(page).toHaveURL(/\/fr\/compte$/)
-  // « Mes decks », from the header's menu and from the account page, opens the author space.
+  // « Espace auteur », from the header's menu and from the account navigation, opens the author space.
   const mine = deckMessages.fr.space.title
   await banner.getByRole('button', { name: /^Compte/ }).click()
-  await banner.getByRole('link', { name: mine, exact: true }).click()
+  await banner.getByRole('link', { name: deckMessages.fr.space.nav, exact: true }).click()
   await expect(page).toHaveURL(/\/fr\/compte\/decks$/)
   await expect(page.getByRole('heading', { level: 1, name: mine })).toBeVisible()
   await page.goto('/fr/compte')
-  await page.getByRole('main').getByRole('link', { name: mine, exact: true }).click()
+  await page
+    .getByRole('navigation', { name: accountMessages.fr.account.linksLabel })
+    .getByRole('link', { name: deckMessages.fr.space.nav, exact: true })
+    .click()
   await expect(page).toHaveURL(/\/fr\/compte\/decks$/)
   await expect(page.getByRole('heading', { level: 1, name: mine })).toBeVisible()
   // Their pending deck: the page and each preview frame are read as the visitor author, though
@@ -303,8 +306,8 @@ test('author space in English', async ({ page }) => {
   await noOverflowAt390(page)
   // Under 768 px the sidebar is a row of tabs above the page.
   await page.setViewportSize({ width: 390, height: 844 })
-  const tabs = page.getByRole('navigation', { name: accountMessages.fr.account.linksLabel })
-  await expect(tabs.getByRole('link', { name: accountMessages.fr.account.nav.guide })).toBeVisible()
+  const tabs = page.getByRole('navigation', { name: accountMessages.en.account.linksLabel })
+  await expect(tabs.getByRole('link', { name: accountMessages.en.account.nav.guide })).toBeVisible()
   expect(await accessibilityViolations(page)).toEqual([])
   await page.emulateMedia({ colorScheme: 'dark' })
   // Reloaded: axe would otherwise measure colours still transitioning to the dark theme.
