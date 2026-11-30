@@ -1,3 +1,4 @@
+import { guidePath, learnerGuideSlug } from '@/core/i18n/guide'
 /** The author space, under the account pages of the `accounts` module (same path in both languages). */
 export const authorSpacePath = (locale: string) => `/${locale}/compte/decks`
 export const authorDeckPath = (locale: string, deckId: string) =>
@@ -19,6 +20,6 @@ export const authorizeDevicePath = (locale: string, code?: string) =>
 
 /** The guide's « Connecter Anki à votre compte » section (« Connecter Anki » on a deck page). */
 export const connectAnkiGuidePath = (locale: 'fr' | 'en') =>
-  locale === 'fr'
-    ? '/fr/guide/comment-ca-marche#connecter-anki-a-votre-compte'
-    : '/en/guide/how-it-works#connect-anki-to-your-account'
+  `${guidePath(locale, learnerGuideSlug[locale])}#${
+    locale === 'fr' ? 'connecter-anki-a-votre-compte' : 'connect-anki-to-your-account'
+  }`

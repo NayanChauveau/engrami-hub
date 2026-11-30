@@ -3,9 +3,9 @@ const fr = {
   catalogue: {
     title: 'Catalogue des decks',
     description:
-      'Des decks Anki publiés avec Engrami : cherchez un deck, puis collez son adresse dans l’extension pour le suivre.',
+      'Des decks Anki publiés avec Engrami : choisissez un deck et cliquez sur Suivre dans Anki, il s’installe tout seul.',
     intro:
-      'Des decks Anki publiés depuis leur dépôt et validés par un administrateur. Choisissez un deck, puis collez son adresse dans l’extension Engrami pour recevoir ses mises à jour.',
+      'Choisissez un deck et cliquez sur Suivre dans Anki : il s’installe tout seul dans votre Anki connecté.',
     searchLabel: 'Rechercher un deck',
     searchPlaceholder: 'Un deck, une matière, un thème…',
     languageFilter: 'Filtrer par langue',
@@ -58,8 +58,9 @@ const fr = {
     following: 'Suivi',
     unfollow: 'Ne plus suivre',
     followSignIn: 'Se connecter pour suivre',
-    followAuto: 'Il s’installera tout seul dans Anki connecté à votre compte.',
-    connectAnki: 'Connecter Anki',
+    followAuto: 'Il s’installe tout seul dans Anki connecté à votre compte.',
+    connectAnki: 'Comment connecter Anki ?',
+    addByHand: 'Ou ajouter à la main',
     facts: 'En bref',
     notes: 'Notes',
     languages: 'Langues',
@@ -95,9 +96,8 @@ const en: CatalogueMessages = {
   catalogue: {
     title: 'Deck catalogue',
     description:
-      'Anki decks published with Engrami: find a deck, then paste its address into the add-on to follow it.',
-    intro:
-      'Anki decks published from their repository and approved by an administrator. Pick a deck, then paste its address into the Engrami add-on to receive its updates.',
+      'Anki decks published with Engrami: pick a deck and click Follow in Anki, it installs itself.',
+    intro: 'Pick a deck and click Follow in Anki: it installs itself in your connected Anki.',
     searchLabel: 'Search for a deck',
     searchPlaceholder: 'A deck, a subject, a topic…',
     languageFilter: 'Filter by language',
@@ -148,8 +148,9 @@ const en: CatalogueMessages = {
     following: 'Following',
     unfollow: 'Unfollow',
     followSignIn: 'Sign in to follow',
-    followAuto: 'It will install itself in Anki connected to your account.',
-    connectAnki: 'Connect Anki',
+    followAuto: 'It installs itself in Anki connected to your account.',
+    connectAnki: 'How do I connect Anki?',
+    addByHand: 'Or add it by hand',
     facts: 'At a glance',
     notes: 'Notes',
     languages: 'Languages',

@@ -40,7 +40,8 @@ function sourceURL(homepage: string | null): URL | null {
 /**
  * A deck's public page from the use case result (spec 2026-11-26-refonte-ux, « Page d'un deck »):
  * breadcrumb, header (icon, name, author, licence, last update), then « Suivre ce deck dans Anki »
- * (a tab per edition, « Suivre dans Anki » for the edition shown, its address to copy, the add-on) and « En bref » in the side column, the
+ * (a tab per edition, « Suivre dans Anki » for the edition shown, then « Ou ajouter à la main »: its
+ * address to copy, the manual steps, the add-on) and « En bref » in the side column, the
  * preview carousel, the description and the version history in the main one. On a phone the
  * side column comes first, right under the header. `now` dates the « mis à jour il y a … ».
  */
@@ -150,21 +151,30 @@ export function DeckView({
                   status={follow}
                 />
               )}
-              <CopyField
-                key={shown.code}
-                label={t.address(languageName(locale, shown.code))}
-                value={page.address(shown.code)}
-                testId={`address-${shown.code}`}
-                copy={t.copy}
-                copied={t.copied}
-                failed={t.copyFailed}
-              />
-              <p className="text-sm text-muted-foreground">{t.followHow}</p>
-              <p className="text-sm">
-                <a href={ADDON_URL} className={inlineLink}>
-                  {t.installAddon} <span aria-hidden="true">→</span>
-                </a>
-              </p>
+              <details className="group rounded-lg border border-border">
+                <summary
+                  className={`flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-3 text-sm font-medium ${focus}`}
+                >
+                  {t.addByHand}
+                </summary>
+                <div className="flex flex-col gap-3 border-t border-border p-3">
+                  <CopyField
+                    key={shown.code}
+                    label={t.address(languageName(locale, shown.code))}
+                    value={page.address(shown.code)}
+                    testId={`address-${shown.code}`}
+                    copy={t.copy}
+                    copied={t.copied}
+                    failed={t.copyFailed}
+                  />
+                  <p className="text-sm text-muted-foreground">{t.followHow}</p>
+                  <p className="text-sm">
+                    <a href={ADDON_URL} className={inlineLink}>
+                      {t.installAddon} <span aria-hidden="true">→</span>
+                    </a>
+                  </p>
+                </div>
+              </details>
             </div>
           </Section>
 

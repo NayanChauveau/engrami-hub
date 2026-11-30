@@ -252,12 +252,36 @@ void test('follow button: signed out, a sign-in link back to this edition; the a
     '/fr/d/alice/verbes?edition=fr',
   )
   assert.equal(within(follow).queryByRole('button', { name: t.follow }), null)
-  assert.ok(within(follow).getByText(/Il s’installera tout seul/))
+  assert.ok(within(follow).getByText(/Il s’installe tout seul/))
+  assert.equal(t.connectAnki, 'Comment connecter Anki ?')
   assert.equal(
     within(follow).getByRole('link', { name: t.connectAnki }).getAttribute('href'),
-    '/fr/guide/comment-ca-marche#connecter-anki-a-votre-compte',
+    '/fr/guide/utiliser-engrami#connecter-anki-a-votre-compte',
   )
   assert.ok(screen.getByTestId('address-fr'), 'the address to copy, for everyone')
+})
+
+void test('follow box: « Suivre » is the one main action; the address waits under « Ou ajouter à la main »', () => {
+  render(
+    <DeckView
+      locale="fr"
+      page={found()}
+      now={NOW}
+      follow={{ kind: 'signed_out', signInHref: '/fr/compte/connexion' }}
+    />,
+  )
+  const follow = screen.getByRole('region', { name: t.followTitle })
+  // One main action above the fold: the sign-in-to-follow link.
+  assert.ok(within(follow).getByRole('link', { name: t.followSignIn }))
+  const details = within(follow).getByTestId('address-fr').closest('details')
+  assert.ok(details, 'the address sits in a disclosure')
+  assert.equal(details.open, false, 'closed until asked')
+  assert.equal(details.querySelector('summary')?.textContent, 'Ou ajouter à la main')
+  // The manual steps, Copy and the add-on install all go with it.
+  assert.ok(details.contains(within(follow).getByText(t.followHow)))
+  assert.ok(details.contains(within(follow).getByRole('button', { name: t.copy })))
+  assert.ok(details.contains(within(follow).getByRole('link', { name: /Installer l’extension/ })))
+  assert.ok(!details.contains(within(follow).getByRole('link', { name: t.followSignIn })))
 })
 
 void test('follow button: follows, then « Suivi » and unfollows, for the edition shown', async () => {

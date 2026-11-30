@@ -35,14 +35,15 @@ export const homeContent = {
           text: 'Cherchez par thème ou par langue dans le catalogue.',
         },
         {
-          title: 'Collez son adresse',
-          text: 'Dans l’extension Engrami d’Anki, une seule fois.',
+          title: 'Connectez Anki, une fois',
+          text: 'Installez l’extension Engrami, puis Outils › Engrami › Se connecter.',
         },
         {
-          title: 'Recevez les mises à jour',
-          text: 'Corrections et nouvelles notes arrivent, votre progression reste.',
+          title: 'Suivez, c’est tout',
+          text: 'Cliquez sur Suivre dans Anki : le deck s’installe et se met à jour, votre progression reste.',
         },
       ],
+      install: 'Installer l’extension',
     },
     recent: {
       tag: 'Decks récents',
@@ -81,14 +82,15 @@ export const homeContent = {
           text: 'Search the catalogue by topic or by language.',
         },
         {
-          title: 'Paste its address',
-          text: 'Into the Engrami add-on in Anki, just once.',
+          title: 'Connect Anki, once',
+          text: 'Install the Engrami add-on, then Tools › Engrami › Connect.',
         },
         {
-          title: 'Get the updates',
-          text: 'Fixes and new notes come in, and your progress stays.',
+          title: 'Follow, that’s all',
+          text: 'Click Follow in Anki: the deck installs and updates itself, and your progress stays.',
         },
       ],
+      install: 'Install the add-on',
     },
     recent: {
       tag: 'Recent decks',
