@@ -9,7 +9,12 @@ import { readPublicSite } from '../src/site/public-site'
 import { missingTranslations } from '../src/core/i18n/translation-status'
 import { messages } from '../src/site/messages'
 import { site } from '../src/core/site'
-import { fillEmptyLegalPages, legalPlaceholders } from '../src/site/legal-placeholders'
+import { fillEmptyLegalPages } from '../src/site/legal-placeholders'
+import {
+  engramiLegalTexts,
+  legalRichText,
+  replacePlaceholderLegalPages,
+} from '../src/site/legal-texts'
 import { legalPath } from '../src/core/i18n/legal'
 
 /** The page's text without its tags (a sentence may span several elements). */
@@ -55,6 +60,23 @@ try {
   // The placeholder legal texts of src/site, as `pnpm db:seed` loads them; never overwritten.
   assert.equal(await fillEmptyLegalPages(payload), true)
   assert.equal(await fillEmptyLegalPages(payload), false)
+  // legal texts: the migration replaces untouched placeholders and leaves edited pages alone.
+  await payload.updateGlobal({
+    ...options,
+    slug: 'legal-pages',
+    locale: 'fr',
+    data: {
+      privacy: { title: 'Confidentialité modifiée', body: legalRichText(['Texte modifié.']) },
+    },
+  })
+  assert.deepEqual(await replacePlaceholderLegalPages(payload), [
+    'fr:legalNotice',
+    'fr:terms',
+    'en:legalNotice',
+    'en:terms',
+    'en:privacy',
+  ])
+  assert.deepEqual(await replacePlaceholderLegalPages(payload), [], 'once only')
   // A visitor's sign-in request (module accounts); an empty one, so that no email is ever sent.
   const signIn = (cookie?: string) =>
     fetch(`${origin}/api/auth/sign-in/magic-link`, {
@@ -281,9 +303,14 @@ try {
       const response = await fetch(origin + path)
       assert.equal(response.status, 200, path)
       const html = await response.text()
-      const placeholder = legalPlaceholders[locale][key]
-      assert.ok(html.includes(`<h1>${placeholder.title}</h1>`), path)
-      assert.ok(html.includes(placeholder.body[0] ?? ''), `${path}: placeholder text`)
+      const edited = locale === 'fr' && key === 'privacy'
+      const texts = engramiLegalTexts[locale][key]
+      const title = edited ? 'Confidentialité modifiée' : texts.title
+      assert.ok(html.includes(`<h1>${title}</h1>`), path)
+      assert.ok(
+        edited ? html.includes('Texte modifié.') : html.includes(texts.body[1] as string),
+        `${path}: text`,
+      )
       if (key === 'terms') assert.ok(html.includes('brouillon'), `${path}: version shown`)
       assert.match(
         html,
@@ -295,6 +322,15 @@ try {
     fr.includes('href="/fr/mentions-legales"') && en.includes('href="/en/privacy"'),
     'Pied de page relié aux pages légales',
   )
+  // The old terms of sale addresses lead to the terms of use, for good.
+  for (const [from, to] of [
+    ['/fr/conditions-generales-de-vente', '/fr/conditions-d-utilisation'],
+    ['/en/terms-of-sale', '/en/terms-of-use'],
+  ] as const) {
+    const moved = await fetch(origin + from, { redirect: 'manual' })
+    assert.equal(moved.status, 308, from)
+    assert.equal(new URL(moved.headers.get('location') ?? '', origin).pathname, to)
+  }
   // A legal slug of the other language leads to the page in the URL's language.
   const otherLanguage = await fetch(`${origin}/en/mentions-legales`, { redirect: 'manual' })
   assert.equal(otherLanguage.status, 307)

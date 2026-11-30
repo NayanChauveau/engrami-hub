@@ -2,6 +2,7 @@ import { getPayload } from 'payload'
 import config from '../payload.config'
 import { site } from '../core/site'
 import { fillEmptyLegalPages } from '../site/legal-placeholders'
+import { replacePlaceholderLegalPages } from '../site/legal-texts'
 
 const payload = await getPayload({ config })
 try {
@@ -43,6 +44,8 @@ try {
     })
   }
   await fillEmptyLegalPages(payload)
+  // The site's own legal texts over the placeholders just written (never over edited pages).
+  await replacePlaceholderLegalPages(payload)
   console.log(
     'Données de démonstration initialisées ; contenus existants conservés. Aucun compte créé.',
   )

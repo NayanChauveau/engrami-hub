@@ -1,0 +1,232 @@
+import type { Payload, PayloadRequest } from 'payload'
+import type { LegalPageKey } from '@/core/i18n/legal'
+import type { Locale } from '@/core/i18n/locales'
+import { legalPlaceholders } from './legal-placeholders'
+
+/** A paragraph, or a section heading (`{ h }`). */
+export type LegalBlock = string | { h: string }
+
+const CONTACT = 'bonjour@engrami.app'
+const HOST_FR =
+  'Hostinger International Ltd., 61 Lordou Vironos Street, 6023 Larnaca, Chypre. Le serveur est situé à Paris (France).'
+const HOST_EN =
+  'Hostinger International Ltd., 61 Lordou Vironos Street, 6023 Larnaca, Cyprus. The server is located in Paris (France).'
+
+/**
+ * Engrami's legal texts (spec 2026-11-30-revue-ux-ouverture, points 1 and 2): a free hub with
+ * visitor accounts, connected Anki devices and decks published by their authors. Identity given by
+ * the owner: a non-professional publisher, Nayan Chauveau; host Hostinger (as for the owner's other
+ * sites). The migration `20261130_200000_legal_texts` loads them over untouched placeholders only.
+ */
+export const engramiLegalTexts: Record<
+  Locale,
+  Record<LegalPageKey, { title: string; body: LegalBlock[] }>
+> = {
+  fr: {
+    legalNotice: {
+      title: 'Mentions légales',
+      body: [
+        { h: 'Éditeur' },
+        `Engrami (engrami.app) est édité par Nayan Chauveau, à titre non professionnel. Contact : ${CONTACT}.`,
+        'Conformément à l’article 6, III, 2 de la loi n° 2004-575 du 21 juin 2004 pour la confiance dans l’économie numérique, l’éditeur, personne physique non professionnelle, a communiqué ses coordonnées personnelles à l’hébergeur.',
+        'Directeur de la publication : Nayan Chauveau.',
+        { h: 'Hébergeur' },
+        HOST_FR,
+        { h: 'Contenus' },
+        'Les decks présentés sur Engrami sont publiés par leurs auteurs, sous la licence que chacun indique sur la page du deck. Le code d’Engrami est open source.',
+        `Pour signaler un contenu illicite ou demander le retrait d’un deck, écrivez à ${CONTACT} en indiquant l’adresse de la page concernée et la raison de votre demande.`,
+      ],
+    },
+    terms: {
+      title: 'Conditions d’utilisation',
+      body: [
+        { h: 'Objet' },
+        'Engrami est un service gratuit qui permet de partager des decks Anki et de les recevoir à jour dans Anki. Les présentes conditions s’appliquent à toute utilisation du site engrami.app et de l’extension Engrami. Utiliser le service vaut acceptation de ces conditions.',
+        { h: 'Accès au service' },
+        'Le catalogue est consultable sans compte. Le service est fourni gratuitement, sans garantie de disponibilité : il peut être interrompu, notamment pour maintenance, ou modifié à tout moment.',
+        { h: 'Compte' },
+        'Un compte se crée et s’ouvre avec un lien de connexion envoyé par e-mail ; il n’y a pas de mot de passe. Vous êtes responsable de l’accès à votre boîte de réception. Vous pouvez supprimer votre compte à tout moment depuis la page Compte.',
+        'Un Anki relié à votre compte (« appareil connecté ») installe et met à jour les decks que vous suivez. Vous pouvez déconnecter un appareil à tout moment depuis la page Appareils connectés.',
+        { h: 'Decks publiés par les auteurs' },
+        'Chaque auteur publie ses decks sous sa responsabilité. En publiant, il garantit disposer des droits nécessaires sur leur contenu (textes, images, sons) et choisit la licence sous laquelle il les partage.',
+        'L’auteur autorise Engrami, gratuitement et pour la durée de la publication, à héberger ses decks, à les afficher et à les distribuer aux utilisateurs du service, dans la mesure nécessaire à son fonctionnement. Il peut demander le retrait d’un deck à tout moment.',
+        'Il est interdit de publier un contenu illicite, portant atteinte aux droits d’autrui (droit d’auteur, vie privée…), haineux, ou sans rapport avec l’apprentissage.',
+        { h: 'Modération' },
+        'La première version d’un nouveau deck est relue avant d’apparaître dans le catalogue. Engrami peut masquer ou retirer un deck, ou supprimer un compte, qui ne respecte pas ces conditions ou dont le contenu est signalé comme illicite. La raison d’un masquage est indiquée à l’auteur.',
+        `Tout contenu peut être signalé à ${CONTACT}.`,
+        { h: 'Responsabilité' },
+        'Les decks sont fournis en l’état, par leurs auteurs : Engrami ne garantit pas l’exactitude de leur contenu. L’extension modifie votre collection Anki pour installer et mettre à jour les decks suivis ; il vous appartient de garder des sauvegardes de votre collection, comme Anki le propose.',
+        { h: 'Évolution des conditions' },
+        'Ces conditions peuvent évoluer ; la version en vigueur est celle publiée sur cette page. Elles sont soumises au droit français.',
+        { h: 'Contact' },
+        `Pour toute question : ${CONTACT}.`,
+      ],
+    },
+    privacy: {
+      title: 'Politique de confidentialité',
+      body: [
+        { h: 'Responsable du traitement' },
+        `Nayan Chauveau, éditeur d’Engrami. Contact : ${CONTACT}.`,
+        { h: 'Données traitées' },
+        'Compte : votre adresse e-mail, pour créer le compte et vous envoyer les liens de connexion, et les sessions ouvertes dans votre navigateur.',
+        'Appareils connectés : le nom de chaque Anki relié à votre compte et la date de sa dernière utilisation. Le jeton qui lui permet d’accéder au compte n’est conservé que sous une forme chiffrée irréversible.',
+        'Decks suivis : la liste des éditions que vous suivez, pour les installer dans votre Anki.',
+        'Auteurs : votre pseudo, qui est public, et les decks que vous publiez. Les jetons de publication ne sont conservés que sous une forme chiffrée irréversible.',
+        'Journaux techniques : le serveur enregistre les requêtes reçues (adresse IP, page demandée, date) pour la sécurité et le bon fonctionnement du service.',
+        'Engrami n’utilise ni mesure d’audience, ni publicité, ni cookie de suivi. Les seuls cookies sont ceux nécessaires à la connexion.',
+        { h: 'Finalités et bases légales' },
+        'Ces données servent uniquement à fournir le service décrit dans les conditions d’utilisation (exécution du contrat) et à en assurer la sécurité (intérêt légitime). Elles ne sont ni vendues ni cédées.',
+        { h: 'Durées de conservation' },
+        'Les données du compte, des appareils connectés et des suivis sont conservées tant que le compte existe et effacées à sa suppression. Un appareil déconnecté perd aussitôt son accès. Les journaux techniques sont conservés au plus un an. Les sauvegardes du serveur sont effacées au fil de leur rotation.',
+        { h: 'Destinataires' },
+        'Les données ne sont accessibles qu’à l’éditeur. Elles sont hébergées par Hostinger International Ltd., en France ; les e-mails sont envoyés par la messagerie Hostinger. Aucune donnée n’est transférée hors de l’Union européenne.',
+        { h: 'Vos droits' },
+        `Vous disposez d’un droit d’accès, de rectification, d’effacement, de limitation, d’opposition et de portabilité de vos données. Vous pouvez supprimer votre compte vous-même depuis la page Compte, ou écrire à ${CONTACT} ; une réponse vous est apportée dans un délai d’un mois.`,
+        'Vous pouvez aussi adresser une réclamation à la CNIL (www.cnil.fr).',
+      ],
+    },
+  },
+  en: {
+    legalNotice: {
+      title: 'Legal notice',
+      body: [
+        { h: 'Publisher' },
+        `Engrami (engrami.app) is published by Nayan Chauveau, as a non-professional. Contact: ${CONTACT}.`,
+        'In accordance with article 6, III, 2 of French law no. 2004-575 of 21 June 2004 on confidence in the digital economy, the publisher, a non-professional individual, has given his personal details to the host.',
+        'Publication director: Nayan Chauveau.',
+        { h: 'Host' },
+        HOST_EN,
+        { h: 'Content' },
+        'The decks shown on Engrami are published by their authors, under the licence each one states on the deck’s page. Engrami’s code is open source.',
+        `To report illegal content or ask for a deck to be removed, write to ${CONTACT} with the address of the page and the reason for your request.`,
+      ],
+    },
+    terms: {
+      title: 'Terms of use',
+      body: [
+        { h: 'Purpose' },
+        'Engrami is a free service for sharing Anki decks and getting them up to date in Anki. These terms apply to any use of the engrami.app site and of the Engrami add-on. Using the service means accepting these terms.',
+        { h: 'Access to the service' },
+        'The catalogue can be browsed without an account. The service is provided free of charge, with no guarantee of availability: it may be interrupted, for example for maintenance, or changed at any time.',
+        { h: 'Account' },
+        'An account is created and opened with a sign-in link sent by email; there is no password. You are responsible for access to your inbox. You can delete your account at any time from the Account page.',
+        'An Anki linked to your account (a “connected device”) installs and updates the decks you follow. You can disconnect a device at any time from the Connected devices page.',
+        { h: 'Decks published by authors' },
+        'Each author publishes their decks under their own responsibility. By publishing, they guarantee they hold the necessary rights to the content (text, images, sounds) and choose the licence under which they share it.',
+        'The author allows Engrami, free of charge and for as long as the deck is published, to host, display and distribute their decks to the users of the service, as far as needed for it to work. They can ask for a deck to be removed at any time.',
+        'Publishing content that is illegal, infringes the rights of others (copyright, privacy…), is hateful, or has nothing to do with learning is forbidden.',
+        { h: 'Moderation' },
+        'The first version of a new deck is reviewed before it appears in the catalogue. Engrami may hide or remove a deck, or delete an account, that does not follow these terms or whose content is reported as illegal. The reason for hiding a deck is shown to its author.',
+        `Any content can be reported to ${CONTACT}.`,
+        { h: 'Liability' },
+        'Decks are provided as they are, by their authors: Engrami does not guarantee that their content is accurate. The add-on changes your Anki collection to install and update the decks you follow; it is up to you to keep backups of your collection, as Anki offers.',
+        { h: 'Changes to these terms' },
+        'These terms may change; the version in force is the one published on this page. They are governed by French law.',
+        { h: 'Contact' },
+        `For any question: ${CONTACT}.`,
+      ],
+    },
+    privacy: {
+      title: 'Privacy policy',
+      body: [
+        { h: 'Data controller' },
+        `Nayan Chauveau, publisher of Engrami. Contact: ${CONTACT}.`,
+        { h: 'Data processed' },
+        'Account: your email address, to create the account and send you sign-in links, and the sessions open in your browser.',
+        'Connected devices: the name of each Anki linked to your account and when it was last used. The token that lets it access the account is only kept in an irreversibly hashed form.',
+        'Followed decks: the list of editions you follow, to install them in your Anki.',
+        'Authors: your handle, which is public, and the decks you publish. Publish tokens are only kept in an irreversibly hashed form.',
+        'Technical logs: the server records the requests it receives (IP address, page requested, date) for the security and proper working of the service.',
+        'Engrami uses no audience measurement, no advertising and no tracking cookie. The only cookies are those needed to stay signed in.',
+        { h: 'Purposes and legal bases' },
+        'This data is used only to provide the service described in the terms of use (performance of the contract) and to keep it secure (legitimate interest). It is never sold or passed on.',
+        { h: 'Retention' },
+        'Account, connected device and follow data are kept as long as the account exists and erased when it is deleted. A disconnected device loses its access at once. Technical logs are kept for at most one year. Server backups are erased as they rotate.',
+        { h: 'Recipients' },
+        'Only the publisher can access the data. It is hosted by Hostinger International Ltd., in France; emails are sent through Hostinger’s mail service. No data is transferred outside the European Union.',
+        { h: 'Your rights' },
+        `You have the right to access, correct, erase, restrict, object to and port your data. You can delete your account yourself from the Account page, or write to ${CONTACT}; you will get an answer within one month.`,
+        'You can also lodge a complaint with the CNIL, the French data protection authority (www.cnil.fr).',
+      ],
+    },
+  },
+}
+
+const node = { direction: 'ltr' as const, format: '' as const, indent: 0, version: 1 }
+const text = (value: string) => ({
+  type: 'text',
+  text: value,
+  detail: 0,
+  format: 0,
+  mode: 'normal',
+  style: '',
+  version: 1,
+})
+
+/** Lexical rich text: paragraphs and `h2` section headings. */
+export function legalRichText(blocks: readonly LegalBlock[]) {
+  return {
+    root: {
+      ...node,
+      type: 'root',
+      children: blocks.map((block) =>
+        typeof block === 'string'
+          ? { ...node, type: 'paragraph', textFormat: 0, children: [text(block)] }
+          : { ...node, type: 'heading', tag: 'h2', children: [text(block.h)] },
+      ),
+    },
+  }
+}
+
+/** The text of a Lexical body, one line per top-level block. */
+export function plainText(body: unknown): string {
+  const words = (value: unknown): string => {
+    if (!value || typeof value !== 'object') return ''
+    const own: unknown = Reflect.get(value, 'text')
+    const children: unknown = Reflect.get(value, 'children')
+    return (
+      (typeof own === 'string' ? own : '') +
+      (Array.isArray(children) ? children.map(words).join('') : '')
+    )
+  }
+  const root: unknown = body && typeof body === 'object' ? Reflect.get(body, 'root') : null
+  const blocks: unknown = root && typeof root === 'object' ? Reflect.get(root, 'children') : null
+  return Array.isArray(blocks) ? blocks.map(words).join('\n') : ''
+}
+
+/**
+ * Puts Engrami's texts in the legal pages that still hold the starter's placeholder (same text,
+ * read as plain text); a page edited in the administration is never touched. Returns the pages
+ * replaced, as `locale:key`.
+ */
+export async function replacePlaceholderLegalPages(
+  payload: Payload,
+  req?: Partial<PayloadRequest>,
+): Promise<string[]> {
+  const replaced: string[] = []
+  for (const locale of ['fr', 'en'] as const) {
+    const current = await payload.findGlobal({
+      slug: 'legal-pages',
+      locale,
+      fallbackLocale: false,
+      depth: 0,
+      ...(req ? { req } : {}),
+    })
+    const data: Record<string, unknown> = {}
+    for (const key of ['legalNotice', 'terms', 'privacy'] as const) {
+      const placeholder = legalPlaceholders[locale][key].body.join('\n')
+      if (plainText(current[key].body) !== placeholder) continue
+      const texts = engramiLegalTexts[locale][key]
+      data[key] = { ...current[key], title: texts.title, body: legalRichText(texts.body) }
+      replaced.push(`${locale}:${key}`)
+    }
+    if (Object.keys(data).length)
+      await payload.updateGlobal({
+        slug: 'legal-pages',
+        locale,
+        data,
+        ...(req ? { req } : {}),
+      })
+  }
+  return replaced
+}

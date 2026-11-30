@@ -20,23 +20,21 @@ export const LegalPages: GlobalConfig = {
   // Public read without a session: excluded from the payload-totp wrapper (writes stay wrapped).
   custom: { totp: { disableAccessWrapper: { read: true } } },
   admin: {
-    description:
-      'Textes publics. Les brouillons fournis sont à compléter et à faire valider avant l’ouverture des ventes.',
+    description: 'Textes publics : mentions légales, conditions d’utilisation et confidentialité.',
   },
   fields: [
     translationStatusField('legal-pages'),
     page('legalNotice', 'Mentions légales'),
-    page('terms', 'Conditions générales de vente', [
+    page('terms', 'Conditions d’utilisation', [
       {
         name: 'version',
-        label: 'Version des CGV',
+        label: 'Version des conditions',
         type: 'text',
         required: true,
         defaultValue: 'brouillon',
         maxLength: 40,
         admin: {
-          description:
-            'À changer à chaque modification des CGV (par exemple la date). Elle est enregistrée avec chaque commande.',
+          description: 'À changer à chaque modification des conditions (par exemple la date).',
         },
       },
     ]),

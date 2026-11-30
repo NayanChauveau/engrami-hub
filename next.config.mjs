@@ -47,6 +47,17 @@ const config = withPayload({
     : {}),
   typescript: { tsconfigPath: process.env.NEXT_TSCONFIG_PATH || 'tsconfig.json' },
   distDir: process.env.NEXT_DIST_DIR || '.next',
+  // The hub sells nothing: its terms are terms of use (spec 2026-11-30-revue-ux-ouverture, point 2).
+  async redirects() {
+    return [
+      {
+        source: '/fr/conditions-generales-de-vente',
+        destination: '/fr/conditions-d-utilisation',
+        permanent: true,
+      },
+      { source: '/en/terms-of-sale', destination: '/en/terms-of-use', permanent: true },
+    ]
+  },
   async headers() {
     return [
       { source: '/:path*', headers: security },

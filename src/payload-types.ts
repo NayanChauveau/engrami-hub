@@ -882,7 +882,7 @@ export interface SiteSetting {
   createdAt?: string | null;
 }
 /**
- * Textes publics. Les brouillons fournis sont à compléter et à faire valider avant l’ouverture des ventes.
+ * Textes publics : mentions légales, conditions d’utilisation et confidentialité.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "legal-pages".
@@ -925,7 +925,7 @@ export interface LegalPage {
       [k: string]: unknown;
     } | null;
     /**
-     * À changer à chaque modification des CGV (par exemple la date). Elle est enregistrée avec chaque commande.
+     * À changer à chaque modification des conditions (par exemple la date).
      */
     version: string;
   };
