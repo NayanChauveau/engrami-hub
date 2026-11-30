@@ -142,10 +142,11 @@ Candidats à remonter dans le starter : le point d’extension de `accounts` (`e
 et liens du compte), un `frame-src` réglable séparément pour le site public et l’administration, et
 un emplacement de configuration par module dans `site.ts` (au lieu d’un schéma ajouté à la main).
 
-**À régler avant le premier déploiement** : le volume `hub-files` est géré par compose
-(`engrami-hub-prod_hub-files`), hors de la liste des volumes du kit de déploiement : ni la
-sauvegarde faite avant chaque déploiement, ni la sauvegarde de la nuit d’infra-traefik ne le
-contiennent encore.
+**Sauvegarde** : le volume `hub-files` est géré par compose (`engrami-hub-prod_hub-files`), hors
+de la liste des volumes du kit de déploiement : la sauvegarde faite avant chaque déploiement ne le
+contient pas. La sauvegarde de la nuit d’infra-traefik le contient (`fileVolumes` du site
+`engrami-hub` dans `sites.json`), et le test de restauration vérifie que les blobs référencés par la
+base sont dans l’archive. Détail : `deploy/OPERATIONS.md`, « Decks ».
 
 ## Connexion Anki au compte
 
