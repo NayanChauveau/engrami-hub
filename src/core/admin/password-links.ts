@@ -1,5 +1,6 @@
 import { APIError, type PayloadRequest } from 'payload'
 import { formatAdminURL } from 'payload/shared'
+import { emailButton, emailLayout, emailParagraph, emailSeparator } from '@/core/email/layout'
 import { site } from '@/core/site'
 
 /**
@@ -79,21 +80,42 @@ export async function issuePasswordLink(
 
 /** Sent to the account whose TOTP was reset, FR then EN. */
 export function totpResetEmail(input: { name: string; link: string }): EmailContent {
-  const name = escapeHTML(input.name)
-  const link = escapeHTML(input.link)
+  const siteName = site.identity.displayName
   const subject =
     'Votre double authentification a été réinitialisée / Your two-factor authentication was reset'
-  const html = `<p>Bonjour ${name},</p>
-<p>Un autre administrateur a réinitialisé votre double authentification sur le site ${site.identity.displayName}. Votre ancien mot de passe ne fonctionne plus : choisissez-en un nouveau (12 caractères minimum) avec ce lien :</p>
-<p><a href="${link}">${link}</a></p>
-<p>Il ne fonctionne qu’une fois et expire dans 24 heures. Vous configurerez ensuite un nouvel appareil : gardez aussi sa clé dans votre gestionnaire de mots de passe.</p>
-<p>Si vous n’êtes pas à l’origine de cette demande, prévenez immédiatement l’autre administrateur.</p>
-<hr>
-<p>Hello ${name},</p>
-<p>Another administrator reset your two-factor authentication on the ${site.identity.displayName} website. Your old password no longer works: choose a new one (at least 12 characters) with this link:</p>
-<p><a href="${link}">${link}</a></p>
-<p>It works once and expires in 24 hours. You will then set up a new device: also keep its key in your password manager.</p>
-<p>If you did not ask for this, tell the other administrator immediately.</p>`
+  const html = emailLayout({
+    lang: 'fr',
+    title: 'Double authentification réinitialisée',
+    siteName,
+    body: [
+      emailParagraph(`Bonjour ${input.name},`),
+      emailParagraph(
+        `Un autre administrateur a réinitialisé votre double authentification sur le site ${siteName}. Votre ancien mot de passe ne fonctionne plus : choisissez-en un nouveau (12 caractères minimum) avec ce lien :`,
+      ),
+      emailButton(input.link, 'Choisir un nouveau mot de passe'),
+      emailParagraph(
+        'Il ne fonctionne qu’une fois et expire dans 24 heures. Vous configurerez ensuite un nouvel appareil : gardez aussi sa clé dans votre gestionnaire de mots de passe.',
+        { small: true },
+      ),
+      emailParagraph(
+        'Si vous n’êtes pas à l’origine de cette demande, prévenez immédiatement l’autre administrateur.',
+        { small: true },
+      ),
+      emailSeparator(),
+      emailParagraph(`Hello ${input.name},`),
+      emailParagraph(
+        `Another administrator reset your two-factor authentication on the ${siteName} website. Your old password no longer works: choose a new one (at least 12 characters) with this link:`,
+      ),
+      emailButton(input.link, 'Choose a new password'),
+      emailParagraph(
+        'It works once and expires in 24 hours. You will then set up a new device: also keep its key in your password manager.',
+        { small: true },
+      ),
+      emailParagraph('If you did not ask for this, tell the other administrator immediately.', {
+        small: true,
+      }),
+    ].join('\n'),
+  })
   const text = [
     `Bonjour ${input.name},`,
     'Votre double authentification a été réinitialisée et votre ancien mot de passe ne fonctionne plus. Choisissez-en un nouveau (12 caractères minimum) avec ce lien, valable une fois pendant 24 heures :',

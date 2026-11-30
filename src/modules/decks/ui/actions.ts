@@ -124,7 +124,7 @@ export async function followEditionAction(address: string): Promise<FollowResult
   })
 }
 
-/** Stops following the edition at `address` (deck page, « Mes decks suivis »); idempotent. */
+/** Stops following the edition at `address` (deck page, « Decks suivis »); idempotent. */
 export async function unfollowEditionAction(address: string): Promise<FollowResult> {
   return asAuthor('unfollow-edition', async (payload, customerId) => {
     await unfollowEdition(payload, customerId, asText(address))

@@ -1,4 +1,5 @@
 import { appendFile } from 'node:fs/promises'
+import { emailButton, emailLayout, emailParagraph } from '@/core/email/layout'
 import { mailSettings, parseSender, smtpTransport } from '@/core/email/smtp'
 import { logger } from '@/core/logger'
 import { site } from '@/core/site'
@@ -7,17 +8,9 @@ import { accountLocale, accountMessages } from '../../messages'
 
 type Environment = Record<string, string | undefined>
 
-const escapeHtml = (value: string) =>
-  value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-
 type EmailKind = 'signInEmail' | 'deletionEmail'
 
-/** A visitor email, plain text and a light HTML version with one button. */
+/** A visitor email, plain text and an HTML version in the site's look, with one button. */
 function renderLinkEmail(kind: EmailKind, message: AccountLinkMessage, siteName: string) {
   const locale = accountLocale(message.locale)
   const t = accountMessages[locale][kind]
@@ -29,20 +22,17 @@ function renderLinkEmail(kind: EmailKind, message: AccountLinkMessage, siteName:
     t.ignore,
     siteName,
   ].join('\n\n')
-  const p = (value: string, style = '') =>
-    `<p style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:24px;color:#292d29;${style}">${escapeHtml(value)}</p>`
-  const html = `<!doctype html>
-<html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(t.title)}</title></head>
-<body style="margin:0;padding:32px 16px;background:#f6f3ed;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#fffdf8;border:1px solid #d8d7ce;border-radius:8px;"><tr><td style="padding:32px;">
-${p(siteName, 'font-size:13px;letter-spacing:1px;text-transform:uppercase;color:#555e50;')}
-<h1 style="margin:0 0 20px;font-family:Georgia,'Times New Roman',serif;font-size:26px;line-height:32px;font-weight:normal;color:#292d29;">${escapeHtml(t.title)}</h1>
-${p(t.intro)}
-<p style="margin:8px 0 24px;"><a href="${escapeHtml(message.url)}" style="display:inline-block;padding:14px 26px;border-radius:6px;background:#34492f;color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;text-decoration:none;">${escapeHtml(t.action)}</a></p>
-${p(t.validity, 'font-size:13px;color:#555e50;')}
-${p(t.ignore, 'font-size:13px;color:#555e50;')}
-</td></tr></table>
-</body></html>`
+  const html = emailLayout({
+    lang: locale,
+    title: t.title,
+    siteName,
+    body: [
+      emailParagraph(t.intro),
+      emailButton(message.url, t.action),
+      emailParagraph(t.validity, { small: true }),
+      emailParagraph(t.ignore, { small: true }),
+    ].join('\n'),
+  })
   return { subject: t.subject(siteName), text, html }
 }
 

@@ -9,12 +9,8 @@ import {
   type PayloadRequest,
 } from 'payload'
 import { isVerifiedAdmin } from '@/core/payload/access'
-import {
-  SET_PASSWORD_LINK_LIFETIME_MS,
-  escapeHTML,
-  issuePasswordLink,
-  requestIP,
-} from './password-links'
+import { SET_PASSWORD_LINK_LIFETIME_MS, issuePasswordLink, requestIP } from './password-links'
+import { emailButton, emailLayout, emailParagraph, emailSeparator } from '@/core/email/layout'
 import { site } from '@/core/site'
 
 /** An invitation link opens Payload's reset-password page; it works once, within 24 hours. */
@@ -38,20 +34,42 @@ function parseInvitation(input: unknown): { email: string; name: string } {
 
 /** FR then EN: the invitee may read either; the link is the same. */
 export function invitationEmail(input: { name: string; link: string }) {
-  const name = escapeHTML(input.name)
-  const link = escapeHTML(input.link)
-  const subject = `Invitation à l’administration du site ${site.identity.displayName} / Invitation to the ${site.identity.displayName} site administration`
-  const html = `<p>Bonjour ${name},</p>
-<p>Vous êtes invité(e) à administrer le site ${site.identity.displayName}. Ce lien vous permet de choisir votre mot de passe (12 caractères minimum) :</p>
-<p><a href="${link}">${link}</a></p>
-<p>Il ne fonctionne qu’une fois et expire dans 24 heures. À la première connexion, vous configurerez la double authentification avec une application d’authentification : gardez aussi sa clé dans votre gestionnaire de mots de passe.</p>
-<p>Si vous n’attendiez pas cette invitation, ignorez cet email : aucun accès n’est ouvert sans ce lien.</p>
-<hr>
-<p>Hello ${name},</p>
-<p>You have been invited to administer the ${site.identity.displayName} website. This link lets you choose your password (at least 12 characters):</p>
-<p><a href="${link}">${link}</a></p>
-<p>It works once and expires in 24 hours. At your first sign-in you will set up two-factor authentication with an authenticator app: also keep its key in your password manager.</p>
-<p>If you were not expecting this invitation, ignore this email: no access is granted without this link.</p>`
+  const siteName = site.identity.displayName
+  const subject = `Invitation à l’administration du site ${siteName} / Invitation to the ${siteName} site administration`
+  const html = emailLayout({
+    lang: 'fr',
+    title: 'Invitation à l’administration',
+    siteName,
+    body: [
+      emailParagraph(`Bonjour ${input.name},`),
+      emailParagraph(
+        `Vous êtes invité(e) à administrer le site ${siteName}. Ce lien vous permet de choisir votre mot de passe (12 caractères minimum) :`,
+      ),
+      emailButton(input.link, 'Choisir mon mot de passe'),
+      emailParagraph(
+        'Il ne fonctionne qu’une fois et expire dans 24 heures. À la première connexion, vous configurerez la double authentification avec une application d’authentification : gardez aussi sa clé dans votre gestionnaire de mots de passe.',
+        { small: true },
+      ),
+      emailParagraph(
+        'Si vous n’attendiez pas cette invitation, ignorez cet email : aucun accès n’est ouvert sans ce lien.',
+        { small: true },
+      ),
+      emailSeparator(),
+      emailParagraph(`Hello ${input.name},`),
+      emailParagraph(
+        `You have been invited to administer the ${siteName} website. This link lets you choose your password (at least 12 characters):`,
+      ),
+      emailButton(input.link, 'Choose my password'),
+      emailParagraph(
+        'It works once and expires in 24 hours. At your first sign-in you will set up two-factor authentication with an authenticator app: also keep its key in your password manager.',
+        { small: true },
+      ),
+      emailParagraph(
+        'If you were not expecting this invitation, ignore this email: no access is granted without this link.',
+        { small: true },
+      ),
+    ].join('\n'),
+  })
   const text = [
     `Bonjour ${input.name},`,
     `Vous êtes invité(e) à administrer le site ${site.identity.displayName}. Choisissez votre mot de passe (12 caractères minimum) avec ce lien, valable une fois pendant 24 heures :`,

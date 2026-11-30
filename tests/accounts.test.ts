@@ -1,3 +1,4 @@
+import { emailTheme } from '../src/core/email/theme'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
@@ -432,4 +433,14 @@ void test('a deletion link that deleted nothing lands on the account page with i
     ),
     undefined,
   )
+})
+
+void test('the visitor emails use the site theme, not the old serif and green', () => {
+  const { html } = renderSignInEmail(
+    { to: 'a@example.test', locale: 'fr', url: 'https://engrami.test/v?token=t' },
+    'Engrami',
+  )
+  assert.ok(html.includes(`background:${emailTheme.primary}`))
+  assert.ok(!html.includes('Georgia'))
+  assert.ok(!html.includes('#34492f'))
 })

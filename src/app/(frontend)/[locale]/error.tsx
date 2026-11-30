@@ -23,7 +23,7 @@ export default function ErrorPage({
         <h1>{t.errorTitle}</h1>
         <p>{t.errorText}</p>
         <Button type="button" variant="outline" onClick={retry}>
-          {t.retry} <span aria-hidden="true">↗</span>
+          {t.retry}
         </Button>
       </div>
     </SiteFrame>

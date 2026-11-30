@@ -11,6 +11,15 @@ import { authorSpacePath, cataloguePath } from '../paths'
 import { CatalogueDeckCard } from './components/CatalogueDeckCard'
 import { languageAutonym } from './format'
 
+/** The language filters: the page's own language first, then the others by their name. */
+function filterOrder(locale: Locale, languages: readonly string[]): string[] {
+  const own = languages.filter((code) => code === locale)
+  const others = languages
+    .filter((code) => code !== locale)
+    .sort((a, b) => languageAutonym(a).localeCompare(languageAutonym(b), locale))
+  return [...own, ...others]
+}
+
 const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
 const pill = `inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-5 text-sm font-semibold transition ${focus}`
 const primary = `${pill} bg-primary text-primary-foreground shadow-[var(--shadow-card)] hover:brightness-110`
@@ -80,7 +89,6 @@ export function CatalogueView({
                 defaultValue={result.query}
                 maxLength={100}
                 placeholder={t.searchPlaceholder}
-                aria-describedby="catalogue-q-hint"
                 className="h-13 rounded-xl bg-card pr-4 pl-12 text-base shadow-[var(--shadow-card)] md:text-base dark:bg-card"
               />
             </div>
@@ -89,9 +97,6 @@ export function CatalogueView({
               {t.submit}
             </Button>
           </div>
-          <p id="catalogue-q-hint" className="text-sm text-muted-foreground">
-            {t.searchHint}
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -107,7 +112,7 @@ export function CatalogueView({
                     {t.anyLanguage}
                   </Link>
                 </li>
-                {result.languages.map((code) => {
+                {filterOrder(locale, result.languages).map((code) => {
                   const active = result.language === code
                   return (
                     <li key={code}>

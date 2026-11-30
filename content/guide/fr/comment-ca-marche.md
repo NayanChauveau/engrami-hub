@@ -26,34 +26,9 @@ Un fichier `.apkg` est une photo figée : si vous corrigez une erreur, il faut r
 
 ## Ce que reçoivent les apprenants
 
-L’apprenant installe une fois le [plugin Engrami](https://github.com/NayanChauveau/engrami/tree/main/addon) dans Anki (une page d’installation en un clic arrive bientôt). Ensuite :
-
-1. il trouve votre deck dans le catalogue de ce site et copie l’adresse de l’édition qui l’intéresse ;
-2. dans Anki, il ouvre **Outils › Engrami**, clique sur **Ajouter** et colle l’adresse ;
-3. le deck s’installe ; quand vous publiez une nouvelle version, le plugin la propose et l’applique.
+L’apprenant installe une fois l’extension Engrami dans Anki et relie Anki à son compte. Ensuite, il clique sur **Suivre dans Anki** sur la page de votre deck : le deck s’installe, et chaque nouvelle version que vous publiez lui arrive toute seule. Le parcours complet, côté apprenant, est dans [Utiliser Engrami](/fr/guide/utiliser-engrami).
 
 Ses révisions sont conservées d’une version à l’autre : une note corrigée reste la même note pour Anki, avec son historique. C’est pour cela que certains éléments (l’identifiant du deck, les codes d’édition, les identifiants des notes) ne doivent jamais changer une fois le deck publié. Le détail est dans [Le format en détail](/fr/guide/format).
-
-## Suivre un deck depuis le site
-
-Plutôt que de copier l’adresse, un apprenant connecté à son compte peut cliquer sur **Suivre dans Anki** sur la page d’un deck. Le suivi vaut pour l’édition affichée : suivre l’édition `fr` et l’édition `en` d’un même deck, ce sont deux suivis.
-
-- Ses suivis sont listés dans **Mon compte › Mes decks suivis**, où **Ne plus suivre** les retire.
-- Un Anki connecté au compte installe tout seul les decks suivis, à l’ouverture du profil puis à chaque vérification des mises à jour.
-- Ne plus suivre un deck arrête ses mises à jour, sans jamais supprimer les cartes ni la progression déjà dans Anki.
-- Si un deck est retiré du hub, il reste dans la liste avec la mention **Retiré**.
-
-Ajouter un deck dans Anki par son adresse reste possible et ne crée pas de suivi sur le compte.
-
-## Connecter Anki à votre compte
-
-Pour que les decks suivis s’installent tout seuls, reliez une fois chaque profil Anki à votre compte :
-
-1. dans Anki, ouvrez **Outils › Engrami › Se connecter** ;
-2. une page de ce site s’ouvre avec un code : vérifiez qu’il est identique à celui affiché dans Anki, connectez-vous si besoin, puis cliquez sur **Autoriser** ;
-3. de retour dans Anki, le plugin indique le compte connecté.
-
-La page **Mon compte › Appareils connectés** liste les Anki reliés à votre compte ; **Déconnecter** retire l’accès à l’un d’eux.
 
 ## La validation par un administrateur
 
@@ -63,7 +38,7 @@ Pour garder un catalogue fiable, **la première version d’un nouveau deck est 
 - Une fois validé, le deck apparaît dans le catalogue avec sa page (description, éditions, aperçu de quelques notes).
 - **Les versions suivantes sont publiées directement**, sans nouvelle relecture.
 
-Un administrateur peut aussi masquer un deck, avec une raison affichée sur sa page. Pour retirer un de vos decks du site, écrivez à l’administrateur du hub : ses coordonnées figurent dans les mentions légales.
+Un administrateur peut aussi masquer un deck, avec une raison affichée sur sa page. Pour retirer un de vos decks du site, écrivez à l’administrateur du site : ses coordonnées figurent dans les mentions légales.
 
 ## Deux façons de publier
 

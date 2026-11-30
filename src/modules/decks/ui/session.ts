@@ -2,6 +2,7 @@ import { headers } from 'next/headers'
 import { getPayload, type Payload } from 'payload'
 import config from '@payload-config'
 import { visitorHeaders } from '@/core/http/visitor-cookies'
+import { displayedCustomerFrom } from './displayed-customer'
 import { customerIdOf } from '../adapters/payload/access'
 
 /** The site's Payload, for the author pages and their actions. */
@@ -19,4 +20,9 @@ export async function signedInCustomer(payload: Payload): Promise<number | null>
     headers: visitorHeaders(await headers(), payload.config.cookiePrefix),
   })
   return customerIdOf(user)
+}
+
+/** `displayedCustomerFrom` (displayed-customer.ts) for the current request. */
+export async function displayedCustomer(payload: Payload): Promise<number | null> {
+  return displayedCustomerFrom(payload, await headers())
 }

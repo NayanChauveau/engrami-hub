@@ -4,13 +4,31 @@ import { accessibilityViolations, guardEveryPage } from './support'
 guardEveryPage()
 
 const contents = {
-  fr: ['Comment ça marche', 'Publier avec GitHub', 'Publier sans GitHub', 'Le format en détail'],
-  en: ['How it works', 'Publish with GitHub', 'Publish without GitHub', 'The format in detail'],
+  fr: [
+    'Utiliser Engrami',
+    'Comment ça marche',
+    'Publier avec GitHub',
+    'Publier sans GitHub',
+    'Le format en détail',
+  ],
+  en: [
+    'Using Engrami',
+    'How it works',
+    'Publish with GitHub',
+    'Publish without GitHub',
+    'The format in detail',
+  ],
 }
 
 test('le guide : accueil, sommaire dans l’ordre, page courante et FR · EN', async ({ page }) => {
   await page.goto('/fr/guide')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Guide des auteurs')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Guide')
+  // Two groups on the home: learning first, then publishing.
+  await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText('Pour apprendre')
+  const learn = page.getByRole('region', { name: 'Pour apprendre' })
+  await expect(learn.getByRole('link')).toHaveText(['Utiliser Engrami'])
+  const publish = page.getByRole('region', { name: 'Pour publier' })
+  await expect(publish.getByRole('link')).toHaveText(contents.fr.slice(1))
   const sidebar = page.getByRole('navigation', { name: 'Sommaire du guide' })
   await expect(sidebar.getByRole('link')).toHaveText(['Accueil du guide', ...contents.fr])
   await expect(page.getByRole('banner').getByRole('link', { name: 'Guide' })).toHaveAttribute(

@@ -4,8 +4,8 @@ import type { Failure } from './ui/results'
 
 const fr = {
   follows: {
-    listTitle: 'Mes decks suivis',
-    nav: 'Suivis',
+    listTitle: 'Decks suivis',
+    nav: 'Decks suivis',
     intro:
       'Les decks que vous suivez s’installent et se mettent à jour tout seuls dans Anki connecté à votre compte.',
     empty:
@@ -14,10 +14,10 @@ const fr = {
     edition: (code: string) => `Édition ${code}`,
     by: 'par',
     withdrawn: 'Retiré',
-    withdrawnHint: 'Ce deck a été retiré du hub. Vos cartes restent dans Anki.',
+    withdrawnHint: 'Ce deck a été retiré d’Engrami. Vos cartes restent dans Anki.',
     followedAt: 'Suivi depuis le',
     unfollow: 'Ne plus suivre',
-    unfollowLabel: (name: string, code: string) => `Ne plus suivre ${name} (${code})`,
+    unfollowLabel: (name: string, edition: string) => `Ne plus suivre ${name} (${edition})`,
   },
   devices: {
     title: 'Autoriser cet Anki ?',
@@ -32,7 +32,7 @@ const fr = {
     approved: 'C’est bon ! Vous pouvez retourner dans Anki.',
     denied: 'Demande refusée.',
     listTitle: 'Appareils connectés',
-    nav: 'Appareils',
+    nav: 'Appareils connectés',
     empty: 'Aucun Anki connecté. Dans Anki : Outils › Engrami › Se connecter.',
     connectedAt: 'Connecté le',
     lastUsed: 'Dernière utilisation',
@@ -48,9 +48,9 @@ const fr = {
     cancel: 'Annuler',
   },
   space: {
-    title: 'Mes decks',
+    title: 'Espace auteur',
     intro:
-      'Publiez vos decks Engrami depuis leur dépôt : chaque deck a son jeton, que la CI utilise pour envoyer ses éditions au hub.',
+      'Publiez vos decks Engrami depuis leur dépôt : chaque deck a son jeton, que la CI utilise pour envoyer ses éditions à Engrami.',
     handleTitle: 'Choisissez votre pseudo',
     handleIntro:
       'Votre pseudo est public : il fait partie de l’adresse de tous vos decks, et ne peut plus être changé ensuite.',
@@ -69,7 +69,7 @@ const fr = {
     noDecks: 'Vous n’avez pas encore de deck.',
     newTitle: 'Nouveau deck',
     newIntro:
-      'Donnez l’identifiant de votre deck : la valeur de deck.id dans son deck.json. Le hub vous donne ensuite son jeton de publication.',
+      'Donnez l’identifiant de votre deck : la valeur de deck.id dans son deck.json. Engrami vous donne ensuite son jeton de publication.',
     deckIdLabel: 'Identifiant du deck (deck.id)',
     deckIdHint: 'Lettres minuscules, chiffres et tirets, comme dans deck.json.',
     newSubmit: 'Créer le deck',
@@ -86,14 +86,15 @@ const fr = {
     newDeck: '+ Nouveau deck',
     noVersion: 'Aucune version reçue',
     lastVersion: (version: string) => `version ${version}`,
-    navLabel: 'Espace auteur',
-    nav: { decks: 'Mes decks', account: 'Compte', guide: 'Guide auteur' },
+    nav: 'Espace auteur',
   },
   status: {
     pending: 'En attente de validation',
     approved: 'Publié',
     hidden: 'Masqué',
   } satisfies Record<DeckStatus, string>,
+  /** A `pending` deck that has received nothing yet. */
+  awaitingFirstVersion: 'En attente de la première version',
   deck: {
     breadcrumb: 'Fil d’Ariane',
     guideTitle: 'Mettre en ligne ce deck',
@@ -107,14 +108,14 @@ const fr = {
         link: 'Jeton perdu ? Régénérez-le',
       },
       address: {
-        title: 'L’adresse du hub',
+        title: 'L’adresse du site',
         before: 'Au même endroit, dans l’onglet Variables, ajoutez la variable',
         after: 'avec cette valeur :',
         label: 'Valeur de ENGRAMI_HUB_URL',
       },
       push: {
         title: 'Le push',
-        text: 'Poussez sur main : le workflow envoie chaque édition au hub. La première version attend la validation d’un administrateur.',
+        text: 'Poussez sur main : le workflow envoie chaque édition à Engrami. La première version attend la validation d’un administrateur.',
       },
     },
     guideLink: 'Lire le guide complet',
@@ -125,13 +126,15 @@ const fr = {
       approved: 'Ce deck est publié : il apparaît dans le catalogue.',
       hidden: 'Ce deck est masqué : il n’apparaît plus dans le catalogue et n’est plus servi.',
     } satisfies Record<DeckStatus, string>,
+    awaitingFirstVersionHelp:
+      'Publiez une première version depuis votre dépôt : elle sera ensuite relue avant d’apparaître dans le catalogue.',
     hiddenReason: 'Raison :',
     editionsTitle: 'Éditions et versions',
     noEditions:
       'Aucune version reçue pour l’instant. Elles apparaîtront ici après la première publication par la CI.',
-    testAddress: 'Adresse de test, à coller dans le plugin :',
+    testAddress: 'Adresse de test, à coller dans l’extension :',
     testAddressPattern:
-      'Chaque édition aura son adresse, à coller dans le plugin pour tester le deck :',
+      'Chaque édition aura son adresse, à coller dans l’extension pour tester le deck :',
     copyAddress: 'Copier l’adresse',
     versionsCaption: (edition: string) => `Versions reçues de l’édition ${edition}`,
     receivedAt: 'Reçue le',
@@ -144,17 +147,19 @@ const fr = {
     ciSecretValue: 'le jeton de publication de ce deck',
     ciVariable: 'Variable',
     ciOutro:
-      'Poussez ensuite sur main : l’étape « Publish to Engrami hub » du workflow envoie chaque édition au hub.',
+      'Poussez ensuite sur main : l’étape de publication du workflow envoie chaque édition à Engrami.',
     lastUsed: (date: string) => `Dernière utilisation du jeton : ${date}.`,
     neverUsed: 'Le jeton n’a pas encore servi.',
   },
   token: {
     title: 'Jeton de publication',
     intro:
-      'La CI s’identifie au hub avec ce jeton. Il n’est affiché qu’une fois : s’il est perdu, régénérez-en un.',
+      'La CI s’identifie auprès d’Engrami avec ce jeton. Il n’est affiché qu’une fois : s’il est perdu, régénérez-en un.',
     newTitle: 'Votre nouveau jeton',
     warning:
-      'Copiez-le maintenant : il ne sera plus affiché. Collez-le dans le secret ENGRAMI_TOKEN du dépôt.',
+      'Copiez ce jeton maintenant : il ne sera plus affiché. Perdu ? Régénérez-le depuis la page du deck.',
+    where: 'Collez-le dans le secret ENGRAMI_TOKEN du dépôt du deck.',
+    close: 'Fermer',
     label: 'Jeton de publication',
     copy: 'Copier',
     copied: 'Copié.',
@@ -177,18 +182,18 @@ type DeckMessages = typeof fr
 
 const en: DeckMessages = {
   follows: {
-    listTitle: 'My followed decks',
-    nav: 'Followed',
+    listTitle: 'Followed decks',
+    nav: 'Followed decks',
     intro: 'The decks you follow install and update themselves in Anki connected to your account.',
     empty: 'You do not follow any deck yet. On a deck’s page, choose “Follow in Anki”.',
     browse: 'Browse the catalogue',
     edition: (code: string) => `Edition ${code}`,
     by: 'by',
     withdrawn: 'Withdrawn',
-    withdrawnHint: 'This deck was withdrawn from the hub. Your cards stay in Anki.',
+    withdrawnHint: 'This deck was withdrawn from Engrami. Your cards stay in Anki.',
     followedAt: 'Followed since',
     unfollow: 'Unfollow',
-    unfollowLabel: (name: string, code: string) => `Unfollow ${name} (${code})`,
+    unfollowLabel: (name: string, edition: string) => `Unfollow ${name} (${edition})`,
   },
   devices: {
     title: 'Authorize this Anki?',
@@ -203,7 +208,7 @@ const en: DeckMessages = {
     approved: 'All done! You can return to Anki.',
     denied: 'Request denied.',
     listTitle: 'Connected devices',
-    nav: 'Devices',
+    nav: 'Connected devices',
     empty: 'No Anki connected. In Anki: Tools › Engrami › Connect.',
     connectedAt: 'Connected on',
     lastUsed: 'Last used',
@@ -219,9 +224,9 @@ const en: DeckMessages = {
     cancel: 'Cancel',
   },
   space: {
-    title: 'My decks',
+    title: 'Author space',
     intro:
-      'Publish your Engrami decks from their repository: each deck has its token, which the CI uses to send its editions to the hub.',
+      'Publish your Engrami decks from their repository: each deck has its token, which the CI uses to send its editions to Engrami.',
     handleTitle: 'Choose your handle',
     handleIntro:
       'Your handle is public: it is part of the address of all your decks, and cannot be changed afterwards.',
@@ -240,7 +245,7 @@ const en: DeckMessages = {
     noDecks: 'You have no deck yet.',
     newTitle: 'New deck',
     newIntro:
-      'Give your deck’s identifier: the value of deck.id in its deck.json. The hub then gives you its publish token.',
+      'Give your deck’s identifier: the value of deck.id in its deck.json. Engrami then gives you its publish token.',
     deckIdLabel: 'Deck identifier (deck.id)',
     deckIdHint: 'Lowercase letters, digits and hyphens, as in deck.json.',
     newSubmit: 'Create the deck',
@@ -257,14 +262,14 @@ const en: DeckMessages = {
     newDeck: '+ New deck',
     noVersion: 'No version received yet',
     lastVersion: (version: string) => `version ${version}`,
-    navLabel: 'Author space',
-    nav: { decks: 'My decks', account: 'Account', guide: 'Author guide' },
+    nav: 'Author space',
   },
   status: {
     pending: 'Awaiting approval',
     approved: 'Published',
     hidden: 'Hidden',
   },
+  awaitingFirstVersion: 'Waiting for a first version',
   deck: {
     breadcrumb: 'Breadcrumb',
     guideTitle: 'Put this deck online',
@@ -278,14 +283,14 @@ const en: DeckMessages = {
         link: 'Lost it? Regenerate it',
       },
       address: {
-        title: 'The hub address',
+        title: 'The site address',
         before: 'In the same place, on the Variables tab, add the variable',
         after: 'with this value:',
         label: 'Value of ENGRAMI_HUB_URL',
       },
       push: {
         title: 'The push',
-        text: 'Push to main: the workflow sends each edition to the hub. The first version waits for an administrator’s approval.',
+        text: 'Push to main: the workflow sends each edition to Engrami. The first version waits for an administrator’s approval.',
       },
     },
     guideLink: 'Read the full guide',
@@ -296,6 +301,8 @@ const en: DeckMessages = {
       approved: 'This deck is published: it appears in the catalogue.',
       hidden: 'This deck is hidden: it no longer appears in the catalogue and is no longer served.',
     },
+    awaitingFirstVersionHelp:
+      'Publish a first version from your repository: it will then be reviewed before it appears in the catalogue.',
     hiddenReason: 'Reason:',
     editionsTitle: 'Editions and versions',
     noEditions:
@@ -314,18 +321,19 @@ const en: DeckMessages = {
     ciSecret: 'Secret',
     ciSecretValue: 'this deck’s publish token',
     ciVariable: 'Variable',
-    ciOutro:
-      'Then push to main: the “Publish to Engrami hub” step of the workflow sends each edition to the hub.',
+    ciOutro: 'Then push to main: the workflow’s publish step sends each edition to Engrami.',
     lastUsed: (date: string) => `Token last used: ${date}.`,
     neverUsed: 'The token has not been used yet.',
   },
   token: {
     title: 'Publish token',
     intro:
-      'The CI identifies itself to the hub with this token. It is shown only once: if it is lost, regenerate one.',
+      'The CI identifies itself to Engrami with this token. It is shown only once: if it is lost, regenerate one.',
     newTitle: 'Your new token',
     warning:
-      'Copy it now: it will not be shown again. Paste it into the ENGRAMI_TOKEN secret of the repository.',
+      'Copy this token now: it will not be shown again. Lost? Regenerate it from the deck’s page.',
+    where: 'Paste it into the ENGRAMI_TOKEN secret of the deck’s repository.',
+    close: 'Close',
     label: 'Publish token',
     copy: 'Copy',
     copied: 'Copied.',

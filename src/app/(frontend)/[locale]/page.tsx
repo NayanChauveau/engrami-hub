@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import { maintenanceMetadata } from '@/core/http/maintenance'
 import { alternates, robots, sharingMetadata } from '@/core/http/seo'
 import { isLocale } from '@/core/i18n/locales'
+import { ADDON_URL } from '@/modules/decks/ui/DeckView'
 import { RecentDecks } from '@/modules/decks/ui/RecentDecks'
 import { homeContent } from '@/site/home-content'
 import { HomePage, RecentDecksEmpty } from '@/site/HomePage'
@@ -46,6 +47,7 @@ export default async function Home({ params }: Props) {
   return (
     <PublicShell locale={locale} paths={homePaths}>
       <HomePage
+        addonUrl={ADDON_URL}
         locale={locale}
         recent={<RecentDecks locale={locale} empty={<RecentDecksEmpty locale={locale} />} />}
       />

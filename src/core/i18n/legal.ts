@@ -7,19 +7,19 @@ export type LegalPageKey = (typeof legalPageKeys)[number]
 export const legalSlugs: Record<Locale, Record<LegalPageKey, string>> = {
   fr: {
     legalNotice: 'mentions-legales',
-    terms: 'conditions-generales-de-vente',
+    terms: 'conditions-d-utilisation',
     privacy: 'confidentialite',
   },
-  en: { legalNotice: 'legal-notice', terms: 'terms-of-sale', privacy: 'privacy' },
+  en: { legalNotice: 'legal-notice', terms: 'terms-of-use', privacy: 'privacy' },
 }
 
 export const legalLabels: Record<Locale, Record<LegalPageKey, string>> = {
   fr: {
     legalNotice: 'Mentions légales',
-    terms: 'Conditions générales de vente',
+    terms: 'Conditions d’utilisation',
     privacy: 'Confidentialité',
   },
-  en: { legalNotice: 'Legal notice', terms: 'Terms of sale', privacy: 'Privacy' },
+  en: { legalNotice: 'Legal notice', terms: 'Terms of use', privacy: 'Privacy' },
 }
 
 export function legalPath(locale: Locale, key: LegalPageKey): string {

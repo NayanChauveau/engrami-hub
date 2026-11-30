@@ -181,8 +181,11 @@ test('page de deck en français : suivre dans Anki, aperçu en carrousel isolé,
   await expect(banner.getByRole('link', { name: /^EN/ })).toHaveAttribute('href', deckPath('en'))
   await expect(banner.getByRole('link', { name: /^FR/ })).toHaveAttribute('href', deckPath('fr'))
 
-  // « Suivre ce deck dans Anki »: a tab per edition, the shown edition's address, Copy.
+  // « Suivre ce deck dans Anki »: a tab per edition; the address and Copy wait under « Ou ajouter
+  // à la main », closed until asked.
   const follow = page.getByRole('region', { name: t.followTitle })
+  await expect(page.getByTestId('address-fr')).toBeHidden()
+  await follow.getByText(t.addByHand).click()
   const tabs = follow.getByRole('navigation', { name: t.editionsTitle })
   await expect(tabs.getByRole('link', { name: 'Français' })).toHaveAttribute('aria-current', 'page')
   const origin = new URL(page.url()).origin
@@ -198,7 +201,7 @@ test('page de deck en français : suivre dans Anki, aperçu en carrousel isolé,
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(address)
   await expect(follow.getByRole('link', { name: new RegExp(t.installAddon) })).toHaveAttribute(
     'href',
-    'https://github.com/NayanChauveau/engrami/tree/main/addon',
+    'https://ankiweb.net/shared/info/33416300',
   )
   // « En bref »: notes, languages, licence and the https homepage as « Source ».
   const facts = page.getByRole('region', { name: t.facts })
@@ -265,6 +268,7 @@ test('deck page in English: the English edition by default', async ({ page }) =>
   await expect(page.getByRole('heading', { level: 1, name: 'Irregular verbs' })).toBeVisible()
   await expect(page.getByRole('heading', { level: 2, name: t.followTitle })).toBeVisible()
   await expect(page.getByRole('heading', { level: 2, name: t.historyTitle })).toBeVisible()
+  await page.getByText(t.addByHand).click()
   await expect(page.getByTestId('address-en')).toHaveText(/\/d\/olivia\/verbes\/en\/$/)
   await loadPreviews(page)
   expect(await accessibilityViolations(page)).toEqual([])
@@ -275,7 +279,7 @@ test('deck page in English: the English edition by default', async ({ page }) =>
     .getByRole('link', { name: 'Français' })
     .click()
   await expect(page.getByRole('heading', { level: 1, name: 'Verbes irréguliers' })).toBeVisible()
-  await expect(page.getByTestId('address-fr')).toBeVisible()
+  await expect(page.getByTestId('address-fr')).toBeAttached()
 })
 
 test('page de deck à 390 px : textes très longs, deck sans édition dans la langue du visiteur', async ({
@@ -288,6 +292,8 @@ test('page de deck à 390 px : textes très longs, deck sans édition dans la la
     for (const locale of ['fr', 'en'] as const) {
       await page.goto(`/${locale}/d/${long.handle}/${long.deckId}`)
       await expect(page.getByRole('heading', { level: 1, name: long.name })).toBeVisible()
+      // The long address, unfolded, must fit too.
+      await page.locator('#deck-follow summary').click()
       await expect(page.getByTestId('address-fr')).toBeVisible()
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

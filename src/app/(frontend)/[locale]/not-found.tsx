@@ -17,7 +17,8 @@ export default async function NotFound() {
         <h1>{t.notFound}</h1>
         <p>{t.notFoundText}</p>
         <Link className="text-link" href={`/${locale}`}>
-          {t.back} <span aria-hidden="true">↗</span>
+          <span aria-hidden="true">← </span>
+          {t.back}
         </Link>
       </div>
     </PublicShell>

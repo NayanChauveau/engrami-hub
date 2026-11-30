@@ -1,11 +1,18 @@
 import type { Locale } from './locales'
 
+/** « Utiliser Engrami »: the learners' page (install the add-on, connect Anki, follow a deck). */
+export const learnerGuideSlug: Record<Locale, string> = {
+  fr: 'utiliser-engrami',
+  en: 'using-engrami',
+}
+
 /**
- * The pages of the author guide (src/site/guide, content/guide/<locale>/<slug>.md), in the order of
- * its table of contents: the same page's slug in each language. The one source of the guide's
- * addresses, for the site's header and the decks module's author space alike.
+ * The pages of the guide (src/site/guide, content/guide/<locale>/<slug>.md), in the order of its
+ * table of contents: the learners' page first, then the authors' ones; the same page's slug in each
+ * language. The one source of the guide's addresses, for the site's header and the decks module.
  */
 export const guideSlugs: readonly Record<Locale, string>[] = [
+  learnerGuideSlug,
   { fr: 'comment-ca-marche', en: 'how-it-works' },
   { fr: 'publier-avec-github', en: 'publish-with-github' },
   { fr: 'publier-sans-github', en: 'publish-without-github' },

@@ -14,10 +14,20 @@ const sectionTitle = 'mt-2 text-2xl font-bold tracking-tight text-balance sm:tex
 const card = 'rounded-[var(--radius)] bg-card text-card-foreground shadow-[var(--shadow-card)]'
 
 /**
- * The Engrami homepage (spec 2026-11-26-refonte-ux, « Accueil »): the hero, how it works, the
+ * The Engrami homepage (spec 2026-11-26-refonte-ux, « Accueil »): the hero, how it works (three
+ * steps that end on « Suivre », and the add-on to install), the
  * recent decks (`recent`, drawn by the route from the decks module) and the authors' block.
  */
-export function HomePage({ locale, recent }: { locale: Locale; recent: ReactNode }) {
+export function HomePage({
+  locale,
+  recent,
+  addonUrl,
+}: {
+  locale: Locale
+  recent: ReactNode
+  /** The Engrami add-on's install page (the decks module's `ADDON_URL`). */
+  addonUrl: string
+}) {
   const t = homeContent[locale]
   const links = siteLinks(locale)
   return (
@@ -68,6 +78,11 @@ export function HomePage({ locale, recent }: { locale: Locale; recent: ReactNode
             </li>
           ))}
         </ol>
+        <p className="mt-6">
+          <a className={ghost} href={addonUrl}>
+            {t.how.install}
+          </a>
+        </p>
       </section>
 
       <section aria-labelledby="home-recent" className={`${container} py-12 sm:py-14`}>

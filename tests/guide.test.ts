@@ -1,18 +1,24 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { guidePath, guideSlugs, publishGuidePath } from '../src/core/i18n/guide'
+import { guidePath, guideSlugs, learnerGuideSlug, publishGuidePath } from '../src/core/i18n/guide'
 import { locales } from '../src/core/i18n/locales'
 import { guidePage, guidePages } from '../src/site/guide/load'
 import { renderGuideMarkdown } from '../src/site/guide/render'
 import { siteLinks } from '../src/site/SiteChrome'
 
 const order = {
-  fr: ['comment-ca-marche', 'publier-avec-github', 'publier-sans-github', 'format'],
-  en: ['how-it-works', 'publish-with-github', 'publish-without-github', 'format'],
+  fr: [
+    'utiliser-engrami',
+    'comment-ca-marche',
+    'publier-avec-github',
+    'publier-sans-github',
+    'format',
+  ],
+  en: ['using-engrami', 'how-it-works', 'publish-with-github', 'publish-without-github', 'format'],
 }
 
-void test('the table of contents lists the four pages in order, in each language', () => {
+void test('the table of contents lists the five pages in order, in each language', () => {
   for (const locale of locales) {
     const pages = guidePages(locale)
     assert.deepEqual(
@@ -223,5 +229,33 @@ void test('the sitemap lists the guide, its home and every page in both language
   } finally {
     if (previous === undefined) delete process.env['PUBLIC_INDEXING']
     else process.env['PUBLIC_INDEXING'] = previous
+  }
+})
+
+void test("guide: the learner page comes first, apart from the authors' pages", () => {
+  assert.deepEqual(learnerGuideSlug, { fr: 'utiliser-engrami', en: 'using-engrami' })
+  assert.deepEqual(guideSlugs[0], learnerGuideSlug)
+  for (const locale of locales) {
+    const page = guidePage(locale, learnerGuideSlug[locale])
+    assert.ok(page, locale)
+    // Install, connect, follow, updates, unfollow, disconnect, by hand: the whole learner path.
+    assert.ok((page.html.match(/<h2/g) ?? []).length >= 7, `${locale}: sections`)
+  }
+})
+
+void test('guide: no « arrive bientôt » in any page', () => {
+  for (const locale of locales)
+    for (const { slug } of guidePages(locale)) {
+      const page = guidePage(locale, slug)
+      assert.doesNotMatch(page?.html ?? '', /arrive bientôt|coming soon/i, `${locale}/${slug}`)
+    }
+})
+
+void test('guide: the learner page installs the add-on from AnkiWeb, with its code', () => {
+  for (const locale of locales) {
+    const page = guidePage(locale, learnerGuideSlug[locale])
+    assert.ok(page, locale)
+    assert.ok(page.html.includes('https://ankiweb.net/shared/info/33416300'), locale)
+    assert.ok(page.html.includes('33416300</code>'), `${locale}: the install code`)
   }
 })

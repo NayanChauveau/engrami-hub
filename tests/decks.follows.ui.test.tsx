@@ -67,7 +67,7 @@ void test('followed decks: icon, name, edition, author, withdrawn badge, then un
   assert.ok(within(geo).getByText(t.withdrawnHint))
   assert.equal(within(geo).queryByRole('link'), null, 'a withdrawn deck has no page')
   assert.ok(within(geo).getByText('G'), 'the initial instead of an icon')
-  const button = within(geo).getByRole('button', { name: t.unfollowLabel('Géographie', 'en') })
+  const button = within(geo).getByRole('button', { name: 'Ne plus suivre Géographie (anglais)' })
   await act(async () => {
     fireEvent.click(button)
     await Promise.resolve()
@@ -87,9 +87,7 @@ void test('followed decks: a failed unfollow keeps the row and says why (English
   )
   const en = deckMessages.en.follows
   assert.ok(screen.getByRole('heading', { level: 1, name: en.listTitle }))
-  fireEvent.click(
-    screen.getByRole('button', { name: en.unfollowLabel('Verbes irréguliers', 'fr') }),
-  )
+  fireEvent.click(screen.getByRole('button', { name: 'Unfollow Verbes irréguliers (French)' }))
   assert.match((await screen.findByRole('alert')).textContent, /maintenance/i)
   assert.ok(screen.getByTestId('follow-verbes-fr'))
 })

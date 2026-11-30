@@ -121,7 +121,7 @@ For an image: upload the file to `media/` (**Add file › Upload files**), then 
 ## 7. Create the deck on this site
 
 1. **Sign in** with the **Sign in** button at the top of the page: enter your email address and open the link you receive. There is no password; the link works once and expires after 15 minutes.
-2. **Choose your handle** in **My decks**. It appears in the address of all your decks and **cannot be changed afterwards**: 3 to 30 characters, lowercase letters, digits and dashes.
+2. **Choose your handle** in the **Author space**. It appears in the address of all your decks and **cannot be changed afterwards**: 3 to 30 characters, lowercase letters, digits and dashes.
 3. Click **+ New deck** and enter the deck’s id: exactly the value of `id` in your `engrami.yaml`. Confirm with **Create the deck**.
 4. The site shows the **publish token**, a long string of characters starting with `enk_`. **Copy it right away**: it is shown only once.
 
@@ -193,7 +193,7 @@ The most common causes:
 | `This deck awaits approval and already has 3 versions` | A deck awaiting approval receives at most 3 versions: wait for the review, then publish again. |
 | `Too many publish requests` | Wait a few minutes, then re-run with **Re-run jobs**. |
 
-An error in the *Publish to Engrami hub* step comes from this site; the table of possible answers is in [Publish without GitHub](/en/guide/publish-without-github#the-hub-s-answers).
+An error in the *Publish to Engrami hub* step comes from this site; the table of possible answers is in [Publish without GitHub](/en/guide/publish-without-github#engrami-s-answers).
 
 > **Note**
 > Changing the structure of a note type that is already published (removing, renaming or reordering its fields) is refused, to protect learners’ progress. This only concerns people who change the compiler’s note types (`compiler/notetypes.py`): writing your notes or changing their `type` does not touch that structure. See [The format in detail](/en/guide/format#what-breaks-compatibility).

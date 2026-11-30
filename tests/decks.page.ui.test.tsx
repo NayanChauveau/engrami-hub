@@ -96,11 +96,14 @@ void test('follow block: a tab per edition, the address to copy, how to add it, 
     'https://hub.test/d/alice/verbes/fr/',
   )
   assert.equal(within(follow).queryByTestId('address-en'), null)
+  // Its label names the edition by its language, never by its code.
+  assert.ok(within(follow).getByText('Adresse de l’édition (français)'))
+  assert.equal(within(follow).queryByText(/édition fr\b/), null)
   assert.ok(within(follow).getByRole('button', { name: t.copy }))
   assert.ok(within(follow).getByText(t.followHow))
   const install = within(follow).getByRole('link', { name: new RegExp(t.installAddon) })
   assert.equal(install.getAttribute('href'), ADDON_URL)
-  assert.equal(ADDON_URL, 'https://github.com/NayanChauveau/engrami/tree/main/addon')
+  assert.equal(ADDON_URL, 'https://ankiweb.net/shared/info/33416300')
 })
 
 void test('facts: notes, languages, licence, Source for an https homepage only', () => {
@@ -249,12 +252,36 @@ void test('follow button: signed out, a sign-in link back to this edition; the a
     '/fr/d/alice/verbes?edition=fr',
   )
   assert.equal(within(follow).queryByRole('button', { name: t.follow }), null)
-  assert.ok(within(follow).getByText(/Il s’installera tout seul/))
+  assert.ok(within(follow).getByText(/Il s’installe tout seul/))
+  assert.equal(t.connectAnki, 'Comment connecter Anki ?')
   assert.equal(
     within(follow).getByRole('link', { name: t.connectAnki }).getAttribute('href'),
-    '/fr/guide/comment-ca-marche#connecter-anki-a-votre-compte',
+    '/fr/guide/utiliser-engrami#connecter-anki-a-votre-compte',
   )
   assert.ok(screen.getByTestId('address-fr'), 'the address to copy, for everyone')
+})
+
+void test('follow box: « Suivre » is the one main action; the address waits under « Ou ajouter à la main »', () => {
+  render(
+    <DeckView
+      locale="fr"
+      page={found()}
+      now={NOW}
+      follow={{ kind: 'signed_out', signInHref: '/fr/compte/connexion' }}
+    />,
+  )
+  const follow = screen.getByRole('region', { name: t.followTitle })
+  // One main action above the fold: the sign-in-to-follow link.
+  assert.ok(within(follow).getByRole('link', { name: t.followSignIn }))
+  const details = within(follow).getByTestId('address-fr').closest('details')
+  assert.ok(details, 'the address sits in a disclosure')
+  assert.equal(details.open, false, 'closed until asked')
+  assert.equal(details.querySelector('summary')?.textContent, 'Ou ajouter à la main')
+  // The manual steps, Copy and the add-on install all go with it.
+  assert.ok(details.contains(within(follow).getByText(t.followHow)))
+  assert.ok(details.contains(within(follow).getByRole('button', { name: t.copy })))
+  assert.ok(details.contains(within(follow).getByRole('link', { name: /Installer l’extension/ })))
+  assert.ok(!details.contains(within(follow).getByRole('link', { name: t.followSignIn })))
 })
 
 void test('follow button: follows, then « Suivi » and unfollows, for the edition shown', async () => {
@@ -267,6 +294,7 @@ void test('follow button: follows, then « Suivi » and unfollows, for the editi
       follow={{
         kind: 'signed_in',
         following: false,
+        hasDevice: true,
         follow: async (address) => {
           calls.push(`follow ${address}`)
           return { ok: true }
@@ -300,6 +328,7 @@ void test('follow button: already followed; a refused action says why, in Englis
       follow={{
         kind: 'signed_in',
         following: true,
+        hasDevice: true,
         follow: async () => ({ ok: true }),
         unfollow: async () => ({ ok: false, error: 'signed_out' }),
       }}
@@ -311,4 +340,43 @@ void test('follow button: already followed; a refused action says why, in Englis
   const alert = await screen.findByRole('alert')
   assert.match(alert.textContent, /session/i)
   assert.ok(await screen.findByRole('button', { name: en.unfollow }), 'still followed')
+})
+
+void test('follow button: followed but no Anki connected, the page says so and links to the guide', async () => {
+  render(
+    <DeckView
+      locale="fr"
+      page={found()}
+      now={NOW}
+      follow={{
+        kind: 'signed_in',
+        following: false,
+        hasDevice: false,
+        follow: async () => ({ ok: true }),
+        unfollow: async () => ({ ok: true }),
+      }}
+    />,
+  )
+  const follow = screen.getByRole('region', { name: t.followTitle })
+  assert.equal(within(follow).queryByText(/Aucun Anki n’est connecté/), null)
+  fireEvent.click(within(follow).getByRole('button', { name: t.follow }))
+  await within(follow).findByRole('button', { name: t.unfollow })
+  const notice = within(follow).getByText(
+    'Aucun Anki n’est connecté à votre compte : ce deck s’installera dès que vous en connecterez un.',
+  )
+  const box = notice.closest('[role="status"]')
+  assert.ok(box instanceof HTMLElement, 'the notice is a status')
+  const link = within(box).getByRole('link', {
+    name: t.connectAnki,
+  })
+  assert.equal(
+    link.getAttribute('href'),
+    '/fr/guide/utiliser-engrami#connecter-anki-a-votre-compte',
+  )
+})
+
+void test('deck page: the history table names the edition by its language', () => {
+  render(<DeckView locale="fr" page={found()} now={NOW} />)
+  const caption = document.querySelector('caption')
+  assert.equal(caption?.textContent, 'Versions reçues pour l’édition (français)')
 })

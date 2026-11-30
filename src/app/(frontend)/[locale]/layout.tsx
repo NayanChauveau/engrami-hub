@@ -51,7 +51,7 @@ export default async function Layout({
         <SiteIdentityProvider identity={{ displayName: site.identity.displayName }}>
           {maintenance.visitorBlocked ? (
             // The site's frame without an account entry: no session is read for a kept-out visitor.
-            <SiteFrame locale={locale} viewer={null}>
+            <SiteFrame locale={locale} viewer={null} navigation={false}>
               <MaintenancePage locale={locale} text={siteMessages[locale].maintenanceText} />
             </SiteFrame>
           ) : (

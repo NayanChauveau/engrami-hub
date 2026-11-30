@@ -11,13 +11,13 @@ import {
   type RevokeResult,
   type TokenResult,
 } from './results'
-import { TokenReveal } from './TokenReveal'
+import { TokenDialog } from './TokenDialog'
 
 type Step = 'idle' | 'regenerate' | 'revoke'
 type Outcome = 'revoked' | Failure | null
 
 /**
- * Regenerating (the new token is shown once) and revoking a deck's token. Both are confirmed first:
+ * Regenerating (the new token is shown once, in a dialog) and revoking a deck's token. Both are confirmed first:
  * either one stops the token in the repository's secret from working.
  */
 export function TokenPanel({
@@ -38,6 +38,7 @@ export function TokenPanel({
   const [token, setToken] = useState<string | null>(null)
   const [outcome, setOutcome] = useState<Outcome>(null)
   const question = useRef<HTMLParagraphElement>(null)
+  const regenerateButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (step !== 'idle') question.current?.focus()
   }, [step])
@@ -73,6 +74,7 @@ export function TokenPanel({
       {step === 'idle' ? (
         <div className="flex flex-wrap gap-3">
           <Button
+            ref={regenerateButton}
             type="button"
             variant="outline"
             onClick={() => {
@@ -122,15 +124,14 @@ export function TokenPanel({
           </div>
         </div>
       )}
-      {token && (
-        <TokenReveal
-          locale={locale}
-          token={token}
-          onHide={() => {
-            setToken(null)
-          }}
-        />
-      )}
+      <TokenDialog
+        locale={locale}
+        token={token}
+        returnFocus={regenerateButton}
+        onHide={() => {
+          setToken(null)
+        }}
+      />
       {outcome === 'revoked' && <Notice>{t.revoked}</Notice>}
       {outcome && outcome !== 'revoked' && (
         <Notice tone="error">{failureText(messages, outcome)}</Notice>

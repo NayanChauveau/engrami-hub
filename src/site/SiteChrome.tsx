@@ -22,6 +22,7 @@ export function siteLinks(locale: Locale) {
     guide: guidePath(locale),
     signIn: `/${locale}/compte/connexion`,
     account: `/${locale}/compte`,
+    followed: `/${locale}/compte/suivis`,
     myDecks: `/${locale}/compte/decks`,
   }
 }
@@ -39,6 +40,8 @@ interface HeaderProps {
   viewer: Viewer | null
   /** Tests only: where signing out goes. */
   navigate?: ((url: string) => void) | undefined
+  /** False on the maintenance page: every link would lead back to it, so none is shown. */
+  navigation?: boolean
 }
 
 /**
@@ -46,7 +49,13 @@ interface HeaderProps {
  * theme button, then « Connexion » or the visitor's menu. Under 768 px the links and the account
  * fold into the menu button's panel; FR · EN and the theme button stay in the bar.
  */
-export function SiteHeader({ locale, paths, viewer, navigate }: HeaderProps) {
+export function SiteHeader({
+  locale,
+  paths,
+  viewer,
+  navigate,
+  navigation: showLinks = true,
+}: HeaderProps) {
   const t = messages[locale]
   const links = siteLinks(locale)
   const here = paths[locale]
@@ -69,6 +78,9 @@ export function SiteHeader({ locale, paths, viewer, navigate }: HeaderProps) {
   )
   const accountLinks = viewer?.signedIn && (
     <>
+      <Link className="menu-item" href={links.followed}>
+        {t.followed}
+      </Link>
       <Link className="menu-item" href={links.myDecks}>
         {t.myDecks}
       </Link>
@@ -97,9 +109,11 @@ export function SiteHeader({ locale, paths, viewer, navigate }: HeaderProps) {
           </span>
           {SITE_NAME}
         </Link>
-        <nav aria-label={t.navigation} className="main-nav">
-          {navigation}
-        </nav>
+        {showLinks && (
+          <nav aria-label={t.navigation} className="main-nav">
+            {navigation}
+          </nav>
+        )}
         <div className="header-tools">
           <nav className="language-nav" aria-label={t.languages}>
             {/* The accessible name starts with the visible code (WCAG 2.5.3), then the language name. */}
@@ -133,18 +147,20 @@ export function SiteHeader({ locale, paths, viewer, navigate }: HeaderProps) {
               )}
             </div>
           )}
-          <MobileMenu label={t.menu}>
-            <nav aria-label={t.navigation} className="mobile-nav">
-              {navigation}
-            </nav>
-            {viewer?.signedIn && (
-              <div className="mobile-account">
-                <p className="mobile-account-name">{viewer.handle ?? t.account}</p>
-                {accountLinks}
-              </div>
-            )}
-            {signIn && <div className="mobile-account">{signIn}</div>}
-          </MobileMenu>
+          {showLinks && (
+            <MobileMenu label={t.menu}>
+              <nav aria-label={t.navigation} className="mobile-nav">
+                {navigation}
+              </nav>
+              {viewer?.signedIn && (
+                <div className="mobile-account">
+                  <p className="mobile-account-name">{viewer.handle ?? t.account}</p>
+                  {accountLinks}
+                </div>
+              )}
+              {signIn && <div className="mobile-account">{signIn}</div>}
+            </MobileMenu>
+          )}
         </div>
       </div>
     </header>
@@ -183,11 +199,14 @@ export function SiteFrame({
   locale,
   paths = homePaths,
   viewer,
+  navigation = true,
   children,
 }: {
   locale: Locale
   paths?: Record<Locale, string> | undefined
   viewer: Viewer | null
+  /** False on the maintenance page (see SiteHeader). */
+  navigation?: boolean
   children: ReactNode
 }) {
   return (
@@ -195,7 +214,7 @@ export function SiteFrame({
       <a className="skip-link" href="#main">
         {messages[locale].skip}
       </a>
-      <SiteHeader locale={locale} paths={paths} viewer={viewer} />
+      <SiteHeader locale={locale} paths={paths} viewer={viewer} navigation={navigation} />
       <main id="main" className="site-main">
         {children}
       </main>

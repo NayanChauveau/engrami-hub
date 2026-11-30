@@ -9,14 +9,14 @@ import { deckMessages } from '../messages'
 import { cataloguePath, deckPagePath } from '../paths'
 import { DeckIcon } from './components/DeckIcon'
 import { StatusBadge } from './components/StatusBadge'
-import { formatDate, languageAutonym } from './format'
+import { formatDate, languageAutonym, languageName } from './format'
 import { failureOf, type Failed, type Failure } from './results'
 
 const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
 const inlineLink = `font-medium text-brand underline-offset-2 hover:underline ${focus}`
 
 /**
- * « Mes decks suivis »: one card per followed edition (icon, name, edition, author, « Retiré »
+ * « Decks suivis »: one card per followed edition (icon, name, edition, author, « Retiré »
  * when withdrawn) with « Ne plus suivre », or an empty state leading to the catalogue.
  */
 export function FollowsView({
@@ -113,7 +113,7 @@ export function FollowsView({
                   type="button"
                   variant="outline"
                   disabled={busy}
-                  aria-label={t.unfollowLabel(follow.name, follow.edition)}
+                  aria-label={t.unfollowLabel(follow.name, languageName(locale, follow.edition))}
                   onClick={() => {
                     stop(follow.address)
                   }}

@@ -8,6 +8,7 @@ import * as migration_20261125_224245_decks from './20261125_224245_decks'
 import * as migration_20261126_005922_versions_preview from './20261126_005922_versions_preview'
 import * as migration_20261127_115552_anki_devices from './20261127_115552_anki_devices'
 import * as migration_20261130_092652_follows from './20261130_092652_follows'
+import * as migration_20261130_200000_legal_texts from './20261130_200000_legal_texts'
 
 export const migrations = [
   {
@@ -59,5 +60,10 @@ export const migrations = [
     up: migration_20261130_092652_follows.up,
     down: migration_20261130_092652_follows.down,
     name: '20261130_092652_follows',
+  },
+  {
+    up: migration_20261130_200000_legal_texts.up,
+    down: migration_20261130_200000_legal_texts.down,
+    name: '20261130_200000_legal_texts',
   },
 ]

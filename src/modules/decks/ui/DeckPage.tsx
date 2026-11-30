@@ -6,12 +6,12 @@ import { catalogueMessages } from '../catalogue-messages'
 import { markdownText } from '../domain/markdown'
 import { deckPagePath } from '../paths'
 import { signInPath } from '@/modules/accounts/paths'
-import { deckPage, isFollowing } from '../server'
+import { deckPage, isFollowing, listDevices } from '../server'
 import { followEditionAction, unfollowEditionAction } from './actions'
 import type { FollowStatus } from './FollowButton'
 import { DeckView } from './DeckView'
 import { param, publicMetadata, publicPage } from './public-shell'
-import { signedInCustomer, sitePayload } from './session'
+import { displayedCustomer, sitePayload } from './session'
 
 interface Props {
   params: Promise<{ locale: string; handle: string; deck: string }>
@@ -28,7 +28,7 @@ const load = cache(
       edition,
       locale,
       // Read only for a pending deck, which only its author and the administrators may see.
-      viewer: () => signedInCustomer(payload),
+      viewer: () => displayedCustomer(payload),
       moderator: async () => moderatorFrom(payload, (await headers()).get('cookie')),
     })
   },
@@ -75,7 +75,7 @@ export default async function DeckPage({ params, searchParams }: Props) {
     const page = await load(locale, decode(handle), decode(deck), edition)
     if (page.kind !== 'found') notFound()
     const payload = await sitePayload()
-    const customerId = await signedInCustomer(payload)
+    const customerId = await displayedCustomer(payload)
     const retour = `${deckPagePath(locale, page.handle, page.deckId)}?edition=${encodeURIComponent(page.edition.code)}`
     const follow: FollowStatus =
       customerId === null
@@ -86,6 +86,7 @@ export default async function DeckPage({ params, searchParams }: Props) {
         : {
             kind: 'signed_in',
             following: await isFollowing(payload, customerId, page.address(page.edition.code)),
+            hasDevice: (await listDevices(payload, customerId)).length > 0,
             follow: followEditionAction,
             unfollow: unfollowEditionAction,
           }

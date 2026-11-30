@@ -6,7 +6,7 @@ import { regenerateTokenAction, revokeTokenAction } from './actions'
 import { AuthorDeckView } from './AuthorDeckView'
 import { AuthorShell } from './AuthorShell'
 import { accountPage, authorMetadata } from './page-shell'
-import { signedInCustomer, sitePayload } from './session'
+import { displayedCustomer, sitePayload } from './session'
 
 export const generateMetadata = authorMetadata<{ deckId: string }>(
   (locale, { deckId }) => `${deckId} · ${deckMessages[locale].space.title}`,
@@ -24,7 +24,7 @@ interface Props {
 export default async function AuthorDeckPage(props: Props) {
   return accountPage(props, async (locale) => {
     const payload = await sitePayload()
-    const customerId = await signedInCustomer(payload)
+    const customerId = await displayedCustomer(payload)
     if (customerId === null) redirect(signInPath(locale))
     const { deckId } = await props.params
     const { author, deck, editions } = await authorDeck(payload, customerId, deckId).catch(

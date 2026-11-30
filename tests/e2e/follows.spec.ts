@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { accountMessages } from '../../src/modules/accounts/messages'
 import { catalogueMessages } from '../../src/modules/decks/catalogue-messages'
 import { deckMessages } from '../../src/modules/decks/messages'
+import { languageName } from '../../src/modules/decks/ui/format'
 import { CATALOGUE_SEED } from '../support/catalogue-seed'
 import { accessibilityViolations, guardEveryPage, pageOverflow } from './support'
 
@@ -44,7 +45,7 @@ for (const locale of ['fr', 'en'] as const)
     await page.goto(deckPath)
     await page.waitForLoadState('networkidle')
     const follow = page.getByRole('region', { name: t.followTitle })
-    await expect(follow.getByTestId(`address-${edition}`)).toBeVisible()
+    await expect(follow.getByTestId(`address-${edition}`)).toBeAttached()
     await expect(follow.getByRole('button', { name: t.follow })).toHaveCount(0)
     await follow.getByRole('link', { name: t.followSignIn }).click()
     await page.waitForLoadState('networkidle')
@@ -69,24 +70,43 @@ for (const locale of ['fr', 'en'] as const)
     await follow.getByRole('button', { name: t.follow }).click()
     await expect(follow.getByText(t.following, { exact: true })).toBeVisible()
     await expect(follow.getByRole('button', { name: t.unfollow })).toBeVisible()
-    await expect(follow.getByTestId(`address-${edition}`)).toBeVisible()
+    await expect(follow.getByTestId(`address-${edition}`)).toBeAttached()
     await checkPage(page)
     // Still followed after the reloads.
     await expect(follow.getByRole('button', { name: t.unfollow })).toBeVisible()
+    // Arriving from another site (a shared link, a cross-site navigation): the page still shows
+    // the visitor's own state, as the header does, never « Se connecter pour suivre ».
+    const shared = new URL(deckPath, page.url()).href
+    await page.route('https://ailleurs.example/', (route) =>
+      route.fulfill({
+        contentType: 'text/html; charset=utf-8',
+        body: `<a href="${shared}">shared link</a>`,
+      }),
+    )
+    await page.goto('https://ailleurs.example/')
+    await page.getByRole('link', { name: 'shared link' }).click()
+    await page.waitForLoadState('networkidle')
+    await expect(follow.getByRole('button', { name: t.unfollow })).toBeVisible()
+    await expect(follow.getByRole('link', { name: t.followSignIn })).toHaveCount(0)
 
     // The account page leads to the followed decks and to the connected devices.
     await page.goto(`/${locale}/compte`)
     await page.waitForLoadState('networkidle')
+    const accountNav = page.getByRole('navigation', {
+      name: accountMessages[locale].account.linksLabel,
+    })
     await expect(
-      page.getByRole('link', { name: deckMessages[locale].devices.listTitle }),
+      accountNav.getByRole('link', { name: deckMessages[locale].devices.nav }),
     ).toBeVisible()
-    await page.getByRole('link', { name: f.listTitle }).click()
+    await accountNav.getByRole('link', { name: f.nav }).click()
     await expect(page).toHaveURL(new RegExp(`/${locale}/compte/suivis$`))
     const row = page.getByTestId(`follow-${approved.deckId}-${edition}`)
     await expect(row.getByRole('link', { name })).toBeVisible()
     await checkPage(page)
 
-    await row.getByRole('button', { name: f.unfollowLabel(name, edition) }).click()
+    await row
+      .getByRole('button', { name: f.unfollowLabel(name, languageName(locale, edition)) })
+      .click()
     await expect(page.getByText(f.empty)).toBeVisible()
     await checkPage(page)
     await page.goto(deckPath)

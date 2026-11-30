@@ -71,7 +71,10 @@ test('espace auteur : pseudo, deck, jeton copié, publication, validation par l�
   await signIn(page, 'fr', `author-${suffix()}@example.test`)
 
   // Handle: refused, then chosen. The account page leads to the author space.
-  await page.getByRole('link', { name: t.space.title, exact: true }).click()
+  await page
+    .getByRole('navigation', { name: accountMessages.fr.account.linksLabel })
+    .getByRole('link', { name: t.space.nav })
+    .click()
   await expect(page).toHaveURL(/\/fr\/compte\/decks$/)
   await page.waitForLoadState('networkidle')
   await expect(page.getByRole('heading', { level: 1, name: t.space.title })).toBeVisible()
@@ -91,7 +94,7 @@ test('espace auteur : pseudo, deck, jeton copié, publication, validation par l�
   // The header now names the menu after the handle, from the page's refresh.
   await expect(banner.getByRole('button', { name: new RegExp(`^${handle}`) })).toBeVisible()
   await banner.getByRole('button', { name: new RegExp(`^${handle}`) }).click()
-  await expect(banner.getByRole('link', { name: t.space.title, exact: true })).toHaveAttribute(
+  await expect(banner.getByRole('link', { name: t.space.nav, exact: true })).toHaveAttribute(
     'href',
     '/fr/compte/decks',
   )
@@ -99,9 +102,11 @@ test('espace auteur : pseudo, deck, jeton copié, publication, validation par l�
   await page.keyboard.press('Escape')
   await expect(page.getByText(t.space.noDecks)).toBeVisible()
 
-  // A deck and its token, shown once and copied.
-  await page.getByRole('textbox', { name: t.space.deckIdLabel }).fill('verbs')
-  await page.getByRole('button', { name: t.space.newSubmit }).click()
+  // A deck and its token, shown once in a dialog and copied.
+  await expect(page.getByRole('button', { name: t.space.newSubmit })).toHaveCount(0)
+  await page.getByRole('button', { name: t.space.newDeck }).click()
+  await page.getByRole('dialog').getByRole('textbox', { name: t.space.deckIdLabel }).fill('verbs')
+  await page.getByRole('dialog').getByRole('button', { name: t.space.newSubmit }).click()
   const tokenField = page.getByRole('textbox', { name: t.token.label })
   await expect(tokenField).toHaveValue(/^enk_[A-Za-z0-9_-]{43}$/)
   const token = await tokenField.inputValue()
@@ -111,22 +116,27 @@ test('espace auteur : pseudo, deck, jeton copié, publication, validation par l�
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(token)
   expect(await accessibilityViolations(page)).toEqual([])
   await noOverflowAt390(page)
+  await expect(page.getByRole('dialog', { name: t.token.newTitle })).toContainText(t.token.warning)
   await page.getByRole('button', { name: t.token.hide }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByRole('textbox', { name: t.token.label })).toHaveCount(0)
   expect(await page.content()).not.toContain(token)
   await expect(page.getByRole('link', { name: 'verbs' })).toBeVisible()
+  await page.reload()
+  expect(await page.content()).not.toContain(token)
   // The list: its status pill, and the sidebar of the author space (tabs at 390 px).
-  const sidebar = page.getByRole('navigation', { name: t.space.navLabel })
-  await expect(sidebar.getByRole('link', { name: t.space.nav.decks })).toHaveAttribute(
+  const account = accountMessages.fr.account
+  const sidebar = page.getByRole('navigation', { name: account.linksLabel })
+  await expect(sidebar.getByRole('link', { name: t.space.nav })).toHaveAttribute(
     'aria-current',
     'page',
   )
-  await expect(sidebar.getByRole('link', { name: t.space.nav.account })).toHaveAttribute(
+  await expect(sidebar.getByRole('link', { name: account.nav.account })).toHaveAttribute(
     'href',
     '/fr/compte',
   )
   await expect(page.getByRole('listitem').filter({ hasText: t.space.noVersion })).toContainText(
-    t.status.pending,
+    t.awaitingFirstVersion,
   )
   await page.emulateMedia({ colorScheme: 'dark' })
   // Reloaded: axe would otherwise measure colours still transitioning to the dark theme.
@@ -216,8 +226,11 @@ test('espace auteur : pseudo, deck, jeton copié, publication, validation par l�
   // Regenerating gives a new token, shown once; the old one no longer publishes.
   await page.getByRole('button', { name: t.token.regenerate }).click()
   await page.getByRole('button', { name: t.token.regenerateConfirm }).click()
-  await expect(page.getByRole('textbox', { name: t.token.label })).toHaveValue(/^enk_/)
-  expect(await page.getByRole('textbox', { name: t.token.label }).inputValue()).not.toBe(token)
+  const regenerated = page.getByRole('dialog', { name: t.token.newTitle })
+  await expect(regenerated.getByRole('textbox', { name: t.token.label })).toHaveValue(/^enk_/)
+  expect(await regenerated.getByRole('textbox', { name: t.token.label }).inputValue()).not.toBe(
+    token,
+  )
   const stale = await page.request.post('/api/publish/en', {
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/gzip' },
     data: await editionArchive(deckJson({ id: 'verbs', edition: 'en', version: '2026-11-27-e2e' })),
@@ -238,14 +251,17 @@ test('un administrateur aussi connecté comme visiteur : son menu, puis son espa
   await expect(banner.getByRole('button', { name: /^Compte/ })).toBeVisible()
   await page.goto('/fr/compte/connexion')
   await expect(page).toHaveURL(/\/fr\/compte$/)
-  // « Mes decks », from the header's menu and from the account page, opens the author space.
+  // « Espace auteur », from the header's menu and from the account navigation, opens the author space.
   const mine = deckMessages.fr.space.title
   await banner.getByRole('button', { name: /^Compte/ }).click()
-  await banner.getByRole('link', { name: mine, exact: true }).click()
+  await banner.getByRole('link', { name: deckMessages.fr.space.nav, exact: true }).click()
   await expect(page).toHaveURL(/\/fr\/compte\/decks$/)
   await expect(page.getByRole('heading', { level: 1, name: mine })).toBeVisible()
   await page.goto('/fr/compte')
-  await page.getByRole('main').getByRole('link', { name: mine, exact: true }).click()
+  await page
+    .getByRole('navigation', { name: accountMessages.fr.account.linksLabel })
+    .getByRole('link', { name: deckMessages.fr.space.nav, exact: true })
+    .click()
   await expect(page).toHaveURL(/\/fr\/compte\/decks$/)
   await expect(page.getByRole('heading', { level: 1, name: mine })).toBeVisible()
   // Their pending deck: the page and each preview frame are read as the visitor author, though
@@ -257,8 +273,9 @@ test('un administrateur aussi connecté comme visiteur : son menu, puis son espa
   await page.getByRole('textbox', { name: t.space.handleLabel }).fill(handle)
   await page.getByRole('button', { name: t.space.handleSubmit }).click()
   await expect(page.getByRole('main').getByText(handle, { exact: true })).toBeVisible()
-  await page.getByRole('textbox', { name: t.space.deckIdLabel }).fill('verbs')
-  await page.getByRole('button', { name: t.space.newSubmit }).click()
+  await page.getByRole('button', { name: t.space.newDeck }).click()
+  await page.getByRole('dialog').getByRole('textbox', { name: t.space.deckIdLabel }).fill('verbs')
+  await page.getByRole('dialog').getByRole('button', { name: t.space.newSubmit }).click()
   const token = await page.getByRole('textbox', { name: t.token.label }).inputValue()
   const published = await page.request.post('/api/publish/en', {
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/gzip' },
@@ -289,8 +306,8 @@ test('author space in English', async ({ page }) => {
   await noOverflowAt390(page)
   // Under 768 px the sidebar is a row of tabs above the page.
   await page.setViewportSize({ width: 390, height: 844 })
-  const tabs = page.getByRole('navigation', { name: t.space.navLabel })
-  await expect(tabs.getByRole('link', { name: t.space.nav.guide })).toBeVisible()
+  const tabs = page.getByRole('navigation', { name: accountMessages.en.account.linksLabel })
+  await expect(tabs.getByRole('link', { name: accountMessages.en.account.nav.guide })).toBeVisible()
   expect(await accessibilityViolations(page)).toEqual([])
   await page.emulateMedia({ colorScheme: 'dark' })
   // Reloaded: axe would otherwise measure colours still transitioning to the dark theme.
@@ -369,8 +386,9 @@ test('espace auteur à 390 px : nom de 80 caractères, pseudo de 30, identifiant
   await expect(page.getByRole('main').getByText(handle, { exact: true })).toBeVisible()
   const deckId = `${'tres-long-'.repeat(10).slice(0, 99)}9`
   expect(deckId).toHaveLength(100)
-  await page.getByRole('textbox', { name: t.space.deckIdLabel }).fill(deckId)
-  await page.getByRole('button', { name: t.space.newSubmit }).click()
+  await page.getByRole('button', { name: t.space.newDeck }).click()
+  await page.getByRole('dialog').getByRole('textbox', { name: t.space.deckIdLabel }).fill(deckId)
+  await page.getByRole('dialog').getByRole('button', { name: t.space.newSubmit }).click()
   const token = await page.getByRole('textbox', { name: t.token.label }).inputValue()
   // An 80-character name, as the CI's deck.json gives it.
   const longDeck = deckJson({ id: deckId, edition: 'en', version: '2026-11-26-long' })
