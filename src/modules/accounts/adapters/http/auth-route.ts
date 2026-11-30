@@ -64,6 +64,8 @@ function signInFields(body: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
  */
 const isJSON = (request: Request) =>
   /^application\/json\s*(;|$)/i.test(request.headers.get('content-type') ?? '')
+const isSignOut = (request: Request) =>
+  request.method === 'POST' && new URL(request.url).pathname.endsWith('/sign-out')
 const isSignIn = (request: Request) =>
   request.method === 'POST' && new URL(request.url).pathname.endsWith('/sign-in/magic-link')
 
@@ -83,8 +85,11 @@ async function bounded(request: Request): Promise<Request> {
  * token in the address, and a session answer belongs to one visitor.
  */
 async function handle(request: Request): Promise<Response> {
-  // Before Better Auth runs: a magic link opened now must not be consumed. Administrators pass.
-  if ((await maintenanceState(request.headers)).visitorBlocked) return maintenanceAnswer(request)
+  // Before Better Auth runs: a magic link opened now must not be consumed. Administrators pass,
+  // and so does signing out: a visitor session must never be stuck (it would also keep an
+  // administrator who is a visitor of their own site out of the administration's sign-in).
+  if (!isSignOut(request) && (await maintenanceState(request.headers)).visitorBlocked)
+    return maintenanceAnswer(request)
   if (isSignIn(request) && !isJSON(request))
     return Response.json(
       { error: 'unsupported_media_type' },

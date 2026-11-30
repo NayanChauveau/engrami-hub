@@ -297,6 +297,27 @@ try {
     assert.equal(reopened.status, 302)
     assert.equal(new URL(present(reopened.headers.get('location')), origin).pathname, '/en/compte')
     assert.equal(await sessionEmail(present(sessionCookie(reopened))), email)
+
+    // During maintenance a visitor can still sign out (or an administrator who is also a visitor
+    // could never reach the administration's sign-in: the visitor session blocks it).
+    const cookie = present(sessionCookie(reopened))
+    await maintenance(true)
+    try {
+      const signedOut = await fetch(`${origin}/api/auth/sign-out`, {
+        method: 'POST',
+        headers: {
+          Origin: origin,
+          'Content-Type': 'application/json',
+          Cookie: cookie,
+          'x-real-ip': address(),
+        },
+        body: '{}',
+      })
+      assert.equal(signedOut.status, 200, 'sign-out during maintenance')
+    } finally {
+      await maintenance(false)
+    }
+    assert.equal(await sessionEmail(cookie), undefined, 'the session is over')
   }
 
   // a sign-in request is JSON only: a form-encoded one (which the field filter would not read)

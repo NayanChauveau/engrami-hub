@@ -34,19 +34,23 @@ export const PAYLOAD_TOTP_PROVIDER = 'payload-totp/rsc#TOTPProvider'
  */
 export const bypassesTotp = (user: unknown): boolean => !!user && !isAdminCollectionUser(user)
 
+/** Where a visitor account signs out (the accounts module's Better Auth route), open in maintenance. */
+export const VISITOR_SIGN_OUT = '/api/auth/sign-out'
+
 /** Replaces Payload's unauthorized view (import map path, relative to src); see unauthorizedExit. */
 export const UNAUTHORIZED_VIEW = '/core/admin/components/UnauthorizedView#UnauthorizedView'
 
 /**
- * The one button of /admin/unauthorized. Payload's "Log out" ends a `users` session only: for a
- * signed-in user of another collection (a visitor account) it did nothing, so that user goes back
- * to the public site instead, where its own sign-out lives. Anyone else keeps Payload's logout.
+ * The one button of /admin/unauthorized. Payload's "Log out" ends a `users` session only: a
+ * signed-in user of another collection (a visitor account, maybe an administrator who is also a
+ * visitor of the site) signs out of that account (`VISITOR_SIGN_OUT`), then comes back to the
+ * administration's sign-in at `href`. Anyone else keeps Payload's logout.
  */
 export function unauthorizedExit(
   user: unknown,
   routes: { adminRoute: string; logoutRoute: `/${string}` },
-): { kind: 'logout' | 'site'; href: string } {
-  if (user && !isAdminCollectionUser(user)) return { kind: 'site', href: '/' }
+): { kind: 'logout' | 'visitor'; href: string } {
+  if (user && !isAdminCollectionUser(user)) return { kind: 'visitor', href: routes.adminRoute }
   // The same URL as Payload's own button.
   return {
     kind: 'logout',

@@ -28,7 +28,8 @@ export const accessMessages = {
     resetLink:
       'Double authentification réinitialisée. Les emails ne sont pas encore envoyés : transmettez vous-même ce lien de nouveau mot de passe, par un autre canal que celui éventuellement compromis.',
     resetFailed: 'Réinitialisation impossible.',
-    backToSite: 'Retour au site',
+    visitorSignOut: 'Me déconnecter du site et me connecter ici',
+    visitorSignOutFailed: 'Déconnexion impossible : réessayez.',
   },
   en: {
     inviteTitle: 'Invite an administrator',
@@ -58,7 +59,8 @@ export const accessMessages = {
     resetLink:
       'Two-factor authentication reset. Emails are not sent yet: pass this new-password link on yourself, through a channel other than a possibly compromised one.',
     resetFailed: 'The reset failed.',
-    backToSite: 'Back to the website',
+    visitorSignOut: 'Sign out of the website and sign in here',
+    visitorSignOutFailed: 'Could not sign out: try again.',
   },
 } as const
 
