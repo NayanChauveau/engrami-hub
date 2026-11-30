@@ -653,6 +653,41 @@ void test('preview card: an approved deck’s card in its document, public; othe
   assert.equal(own.public, false)
 })
 
+void test('pending deck: administrators see its page and preview to review it, nobody else', async () => {
+  const { deps } = fakeStore({
+    'alice/wip': { id: 2, status: 'pending', customerId: 7 },
+    'alice/old': { id: 3, status: 'hidden', customerId: 7 },
+  })
+  const someone = async () => 9
+  const page = (deckId: string, moderator: () => Promise<boolean>) =>
+    deckPage(deps, {
+      handle: 'alice',
+      deckId,
+      edition: undefined,
+      locale: 'fr',
+      viewer: someone,
+      moderator,
+    })
+  assert.equal((await page('wip', async () => true)).kind, 'found')
+  assert.equal((await page('wip', async () => false)).kind, 'missing')
+  // Reviewing never brings a hidden deck back.
+  assert.equal((await page('old', async () => true)).kind, 'gone')
+  const card = (moderator: () => Promise<boolean>) =>
+    previewCard(deps, {
+      handle: 'alice',
+      deckId: 'wip',
+      edition: 'en',
+      index: '0',
+      side: 'front',
+      viewer: someone,
+      moderator,
+    })
+  const reviewed = await card(async () => true)
+  assert.equal(reviewed.kind, 'card')
+  assert.equal(reviewed.public, false)
+  assert.equal((await card(async () => false)).kind, 'missing')
+})
+
 void test('deck gone: only a hidden deck reads as withdrawn', async () => {
   const { deps } = fakeStore({
     'alice/verbs': { id: 1, status: 'approved', customerId: 7 },

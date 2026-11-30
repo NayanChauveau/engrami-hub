@@ -88,16 +88,24 @@ void test('approveDeck and hideDeck follow the review rules', async () => {
   assert.equal(await code(hideDeck(d, 999, 'x')), 'not_found')
 })
 
-void test('pendingDecks lists the decks awaiting review with their handle', async () => {
+void test('pendingDecks lists the decks awaiting review, once they received a version', async () => {
   const d = deps()
   await chooseHandle(d, 1, 'alice')
   await chooseHandle(d, 2, 'bob')
   const { deck: verbs } = await createDeck(d, 1, 'verbs')
-  await createDeck(d, 2, 'kanji')
+  const { deck: kanji } = await createDeck(d, 2, 'kanji')
+  await createDeck(d, 2, 'empty') // created, nothing received: nothing to review yet
+  for (const deck of [verbs, kanji])
+    d.store.addVersion(deck.id, 'fr', { version: 'v1', receivedAt: new Date(), notes: 12 })
   await approveDeck(d, verbs.id)
+  const pending = await pendingDecks(d)
   assert.deepEqual(
-    (await pendingDecks(d)).map(({ handle, deckId }) => `${handle}/${deckId}`),
+    pending.map(({ handle, deckId }) => `${handle}/${deckId}`),
     ['bob/kanji'],
+  )
+  assert.deepEqual(
+    pending[0]?.editions.map(({ code, notes, version }) => ({ code, notes, version })),
+    [{ code: 'fr', notes: 12, version: 'v1' }],
   )
 })
 

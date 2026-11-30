@@ -18,11 +18,25 @@ export type Deck = Readonly<{
 }>
 
 /** A deck awaiting an administrator's review, as the admin lists it. */
+/** What a reviewer needs to know about one received edition of a pending deck (its latest version). */
+export type PendingEdition = Readonly<{
+  code: string
+  name: string
+  description: string | null
+  homepage: string | null
+  icon: string | null
+  notes: number
+  version: string
+}>
+
+/** A deck awaiting review: only once it has received a version (a bare name has nothing to review). */
 export type PendingDeck = Readonly<{
   id: RecordId
   deckId: DeckId
   handle: Handle
   createdAt: Date
+  /** Sorted by code; never empty. */
+  editions: readonly PendingEdition[]
 }>
 
 /** One version received for an edition, as its author sees it. */

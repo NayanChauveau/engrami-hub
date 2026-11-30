@@ -3,7 +3,7 @@ import type { Locale } from '@/core/i18n/locales'
 import type { AuthorDeckSummary } from '../application/author-space'
 import type { Deck, EditionHistory } from '../domain/model'
 import { deckMessages } from '../messages'
-import { authorSpacePath, publishGuidePath } from '../paths'
+import { authorSpacePath, deckPagePath, publishGuidePath } from '../paths'
 import { CopyField } from './components/CopyField'
 import { DeckIcon } from './components/DeckIcon'
 import { Section } from './components/Section'
@@ -90,6 +90,17 @@ export function AuthorDeckView({
         </div>
       </header>
       <p className="max-w-prose text-sm text-muted-foreground">{t.statusHelp[deck.status]}</p>
+      {received && deck.status !== 'hidden' && (
+        <p>
+          <Link
+            href={deckPagePath(locale, handle, deck.deckId)}
+            className={`text-sm ${inlineLink}`}
+            data-testid="deck-page-link"
+          >
+            {t.viewPage} →
+          </Link>
+        </p>
+      )}
 
       {!received && (
         <Section id="deck-guide" title={t.guideTitle} className="border border-primary/40">

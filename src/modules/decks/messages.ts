@@ -118,9 +118,10 @@ const fr = {
       },
     },
     guideLink: 'Lire le guide complet',
+    viewPage: 'Voir la page du deck',
     statusHelp: {
       pending:
-        'Un administrateur doit valider ce deck avant qu’il apparaisse dans le catalogue. En attendant, vous pouvez le tester avec son adresse.',
+        'Un administrateur doit valider ce deck avant qu’il apparaisse dans le catalogue. En attendant, sa page n’est visible que par vous et les administrateurs : vous pouvez y voir l’aperçu des cartes et le suivre dans Anki.',
       approved: 'Ce deck est publié : il apparaît dans le catalogue.',
       hidden: 'Ce deck est masqué : il n’apparaît plus dans le catalogue et n’est plus servi.',
     } satisfies Record<DeckStatus, string>,
@@ -288,9 +289,10 @@ const en: DeckMessages = {
       },
     },
     guideLink: 'Read the full guide',
+    viewPage: 'View the deck page',
     statusHelp: {
       pending:
-        'An administrator must approve this deck before it appears in the catalogue. Meanwhile, you can test it with its address.',
+        'An administrator must approve this deck before it appears in the catalogue. Meanwhile, only you and the administrators see its page: you can preview its cards there and follow it in Anki.',
       approved: 'This deck is published: it appears in the catalogue.',
       hidden: 'This deck is hidden: it no longer appears in the catalogue and is no longer served.',
     },

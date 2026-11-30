@@ -5,10 +5,20 @@ import { ReviewActions } from './ReviewActions'
 
 export interface ReviewRow {
   id: number
+  /** `handle/deck-id`. */
   name: string
+  /** Icon and name of the deck, from its first edition. */
+  title: string
   createdAt: string
   index: string
+  /** The deck's public page (card preview), visible to administrators while pending. */
+  page: string
+  description: string | null
+  homepage: string | null
+  editions: readonly { code: string; notes: number; version: string }[]
 }
+
+const excerpt = (text: string) => (text.length > 280 ? `${text.slice(0, 277)}…` : text)
 
 /**
  * The pending decks with their actions, and the panel's live region: it outlives the row of a
@@ -35,7 +45,32 @@ export function ReviewList({ decks }: { decks: readonly ReviewRow[] }) {
               }}
             >
               <p style={{ margin: '0 0 calc(var(--base) / 4)' }}>
-                <strong>{deck.name}</strong> — créé le {deck.createdAt} —{' '}
+                <strong>{deck.title || deck.name}</strong> ({deck.name}) — créé le {deck.createdAt}
+              </p>
+              <ul style={{ margin: '0 0 calc(var(--base) / 4)', paddingLeft: 'var(--base)' }}>
+                {deck.editions.map((edition) => (
+                  <li key={edition.code}>
+                    Édition {edition.code} : {edition.notes.toLocaleString('fr-FR')} notes, version{' '}
+                    {edition.version}
+                  </li>
+                ))}
+              </ul>
+              {deck.description ? (
+                <p style={{ margin: '0 0 calc(var(--base) / 4)' }}>{excerpt(deck.description)}</p>
+              ) : null}
+              <p style={{ margin: '0 0 calc(var(--base) / 4)' }}>
+                <a href={deck.page} target="_blank" rel="noopener">
+                  Voir la page du deck et l’aperçu des cartes
+                </a>
+                {deck.homepage ? (
+                  <>
+                    {' — '}
+                    <a href={deck.homepage} target="_blank" rel="noopener noreferrer">
+                      source
+                    </a>
+                  </>
+                ) : null}
+                {' — '}
                 <a href={`/admin/collections/decks/${String(deck.id)}`}>fiche</a> —{' '}
                 <a href={deck.index}>index.json</a>
               </p>

@@ -1,4 +1,6 @@
+import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
+import { moderatorFrom } from '../adapters/payload/access'
 import { cache } from 'react'
 import { catalogueMessages } from '../catalogue-messages'
 import { markdownText } from '../domain/markdown'
@@ -25,8 +27,9 @@ const load = cache(
       deckId,
       edition,
       locale,
-      // Read only for a pending deck, which only its author may see.
+      // Read only for a pending deck, which only its author and the administrators may see.
       viewer: () => signedInCustomer(payload),
+      moderator: async () => moderatorFrom(payload, (await headers()).get('cookie')),
     })
   },
 )

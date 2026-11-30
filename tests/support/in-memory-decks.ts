@@ -102,13 +102,35 @@ export function inMemoryDecksStore() {
         .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
         .flatMap((deck) => {
           const author = authors.find((a) => a.id === deck.authorId)
-          return author
+          // As the Payload store: the latest version of each edition; nothing received, not listed.
+          const received = [...(editions.get(deck.id) ?? new Map<string, ReceivedVersion[]>())]
+            .sort(([a], [b]) => a.localeCompare(b))
+            .flatMap(([code, versions]) => {
+              const latest = [...versions].sort(
+                (a, b) => b.receivedAt.getTime() - a.receivedAt.getTime(),
+              )[0]
+              return latest
+                ? [
+                    {
+                      code,
+                      name: deck.deckId,
+                      description: null,
+                      homepage: null,
+                      icon: null,
+                      notes: latest.notes,
+                      version: latest.version,
+                    },
+                  ]
+                : []
+            })
+          return author && received.length > 0
             ? [
                 {
                   id: deck.id,
                   deckId: deck.deckId,
                   handle: author.handle,
                   createdAt: deck.createdAt,
+                  editions: received,
                 },
               ]
             : []

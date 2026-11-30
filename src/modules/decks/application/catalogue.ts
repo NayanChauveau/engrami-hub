@@ -89,6 +89,9 @@ export interface CatalogueDeps {
 /** The signed-in visitor's `customers` id, read only when a pending deck needs it. */
 export type Viewer = () => Promise<RecordId | null>
 
+/** Whether the request comes from a verified administrator, read only for a pending deck. */
+export type Moderator = () => Promise<boolean>
+
 const primary = (language: string) => language.toLowerCase().split('-')[0] ?? ''
 const speaks = (edition: EditionCard, locale: string) =>
   edition.languages.some((language) => primary(language) === locale)
@@ -225,14 +228,15 @@ type Access =
   { kind: 'missing' } | { kind: 'gone' } | { kind: 'open'; id: RecordId; status: DeckStatus }
 
 /**
- * Who may see a deck by its public address: anyone when approved, only its author while pending
- * (otherwise it does not exist), nobody once hidden (gone).
+ * Who may see a deck by its public address: anyone when approved, only its author and the
+ * administrators (to review it) while pending (otherwise it does not exist), nobody once hidden.
  */
 async function access(
   deps: CatalogueDeps,
   handle: string,
   deckId: string,
   viewer: Viewer,
+  moderator?: Moderator,
 ): Promise<Access> {
   const validHandle = validateHandle(handle)
   if (!validHandle.ok || validHandle.value !== handle) return { kind: 'missing' }
@@ -242,7 +246,8 @@ async function access(
   if (deck.status === 'hidden') return { kind: 'gone' }
   if (deck.status === 'pending') {
     const customer = await viewer()
-    if (customer === null || customer !== deck.customerId) return { kind: 'missing' }
+    const author = customer !== null && customer === deck.customerId
+    if (!author && !(moderator && (await moderator()))) return { kind: 'missing' }
   }
   return { kind: 'open', id: deck.id, status: deck.status }
 }
@@ -278,9 +283,10 @@ export async function deckPage(
     edition: string | undefined
     locale: string
     viewer: Viewer
+    moderator?: Moderator
   },
 ): Promise<DeckPageResult> {
-  const deck = await access(deps, input.handle, input.deckId, input.viewer)
+  const deck = await access(deps, input.handle, input.deckId, input.viewer, input.moderator)
   if (deck.kind !== 'open') return deck
   const editions = byCode(await deps.store.editions(deck.id))
   const edition =
@@ -320,12 +326,13 @@ export async function previewCard(
     index: string
     side: string
     viewer: Viewer
+    moderator?: Moderator
   },
 ): Promise<PreviewResult> {
   const missing = { kind: 'missing' } as const
   if (!isEditionCode(input.edition) || !INDEX.test(input.index)) return missing
   if (input.side !== 'front' && input.side !== 'back') return missing
-  const deck = await access(deps, input.handle, input.deckId, input.viewer)
+  const deck = await access(deps, input.handle, input.deckId, input.viewer, input.moderator)
   if (deck.kind !== 'open') return missing
   const preview: DeckPreview | null = parsePreview(await deps.store.preview(deck.id, input.edition))
   const note = preview?.notes[Number(input.index)]
