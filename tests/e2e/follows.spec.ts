@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { accountMessages } from '../../src/modules/accounts/messages'
 import { catalogueMessages } from '../../src/modules/decks/catalogue-messages'
 import { deckMessages } from '../../src/modules/decks/messages'
+import { languageName } from '../../src/modules/decks/ui/format'
 import { CATALOGUE_SEED } from '../support/catalogue-seed'
 import { accessibilityViolations, guardEveryPage, pageOverflow } from './support'
 
@@ -103,7 +104,9 @@ for (const locale of ['fr', 'en'] as const)
     await expect(row.getByRole('link', { name })).toBeVisible()
     await checkPage(page)
 
-    await row.getByRole('button', { name: f.unfollowLabel(name, edition) }).click()
+    await row
+      .getByRole('button', { name: f.unfollowLabel(name, languageName(locale, edition)) })
+      .click()
     await expect(page.getByText(f.empty)).toBeVisible()
     await checkPage(page)
     await page.goto(deckPath)
