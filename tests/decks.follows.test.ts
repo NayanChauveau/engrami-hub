@@ -282,7 +282,7 @@ void test('parseEditionAddress: refuses anything outside /d/<handle>/<deck>/<edi
   assert.equal(parseEditionAddress('not an origin', 'https://hub.example/d/alice/verbs/en/'), null)
 })
 
-const TOKEN = `dda_${'a'.repeat(43)}`
+const TOKEN = `ena_${'a'.repeat(43)}`
 function routes(customerId: number | null = 7) {
   const { api, add } = fixture()
   let calls = 0
@@ -395,7 +395,7 @@ void test('follows API: DELETE is idempotent; bodies are checked', async () => {
 
 void test('follows API: 401 without a valid device token, before any service call', async () => {
   const r = routes()
-  for (const authorization of ['', `Bearer ddk_${'a'.repeat(43)}`, 'Bearer dda_short', 'Basic x']) {
+  for (const authorization of ['', `Bearer enk_${'a'.repeat(43)}`, 'Bearer ena_short', 'Basic x']) {
     for (const response of [
       await r.listFollows(
         new Request('https://hub.example/api/anki/follows', {

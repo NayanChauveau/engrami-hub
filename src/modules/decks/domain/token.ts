@@ -1,8 +1,8 @@
 /** Recognisable by secret scanners. */
-export const TOKEN_PREFIX = 'ddk_'
+export const TOKEN_PREFIX = 'enk_'
 const TOKEN_BYTES = 32
 // 32 bytes in base64url without padding: 43 characters.
-const TOKEN_FORMAT = /^ddk_[A-Za-z0-9_-]{43}$/
+const TOKEN_FORMAT = /^enk_[A-Za-z0-9_-]{43}$/
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
 
@@ -27,7 +27,7 @@ export type TokenHasher = (token: string) => string
 export const isPublishTokenFormat = (token: string): boolean => TOKEN_FORMAT.test(token)
 
 /**
- * A new publish token: `ddk_` and 32 random bytes in base64url. The caller shows `token` once and
+ * A new publish token: `enk_` and 32 random bytes in base64url. The caller shows `token` once and
  * keeps only `hash`. `random` (secure random bytes) and `hash` are injected: the domain has none.
  */
 export function newPublishToken(

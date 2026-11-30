@@ -1,11 +1,11 @@
-# DeckDock hub
+# Engrami hub
 
-Le hub de DeckDock : le site où l’on publie et retrouve des decks Anki au format `deckdock/1`.
+Le hub de Engrami : le site où l’on publie et retrouve des decks Anki au format `engrami/1`.
 Il est créé à partir du starter de sites (Next.js, TypeScript, Payload CMS et PostgreSQL, déployés
 sur le VPS par GitHub Actions avec le kit de déploiement commun, `deploy/`), avec le module
 `accounts` (comptes visiteurs). Les valeurs propres au site sont dans `site.config.json` : slug
-`deckdock-hub`, port 3400, langues `fr` et `en`. Le domaine n’est pas encore choisi :
-`deckdock-hub.invalid` est un remplaçant, à changer dans `site.config.json` (`identity.domain`,
+`engrami-hub`, port 3400, langues `fr` et `en`. Le domaine n’est pas encore choisi :
+`engrami.app` est un remplaçant, à changer dans `site.config.json` (`identity.domain`,
 `deploy.defaultHost`) avant le premier déploiement. Voir [ARCHITECTURE.md](ARCHITECTURE.md).
 
 **Création et suite** : [STARTER.md](STARTER.md) (registre d’infra-traefik, secrets, premier
@@ -17,10 +17,10 @@ sans rien committer ([STARTER.md](STARTER.md), « Mettre à jour un site depuis 
 L’image `production` du starter ne contient que Node.js et le serveur Next.js, dans un conteneur
 en lecture seule. Le hub y ajoute deux choses, pour vérifier les decks envoyés :
 
-- **Python et le vérificateur `deckdock`.** Le hub lance `deckdock check --non-strict --json
-  <dossier>` et `deckdock compat <précédent> <nouveau> --json`, par `python3 -P -c <lanceur>` : le
+- **Python et le vérificateur `engrami`.** Le hub lance `engrami check --non-strict --json
+  <dossier>` et `engrami compat <précédent> <nouveau> --json`, par `python3 -P -c <lanceur>` : le
   lanceur limite l’espace d’adressage du processus à 768 Mio (`RLIMIT_AS`), puis exécute le module
-  comme `-m deckdock`. La bibliothèque
+  comme `-m engrami`. La bibliothèque
   demande Python 3.13, que Debian bookworm (la base Node du starter) ne fournit pas : l’interpréteur
   et sa bibliothèque standard sont copiés de l’image officielle `python:3.13.x-slim-bookworm`
   (même version de Debian, version et empreinte épinglées dans le `Dockerfile`), sans pip ni
@@ -29,12 +29,12 @@ en lecture seule. Le hub y ajoute deux choses, pour vérifier les decks envoyés
   `_hashlib`, `_sqlite3`, `_curses`, `readline`, `_gdbm`, et les extensions de test) : leur import
   échoue franchement (`ModuleNotFoundError`), et `hashlib` garde sha256 par son code intégré. Le
   build échoue si une extension restante ne trouve pas une bibliothèque (`ldd`). La bibliothèque
-  standard et `deckdock` sont compilées au build, le conteneur étant en lecture seule.
-- **La bibliothèque est copiée dans le dépôt** (`vendor/deckdock`), pas récupérée au build : le
-  build reste hors ligne. `node scripts/vendor-deckdock.mjs` la recopie depuis le dépôt voisin
-  `../deckdock` (`cli/src/deckdock`, fichiers `.py` et `py.typed` seulement) et note le commit
-  source dans `vendor/deckdock/SOURCE` ; relancer puis committer pour la mettre à jour. Dans
-  l’image, elle est dans `/opt/deckdock` (`PYTHONPATH=/opt/deckdock`), compilée au build, et
+  standard et `engrami` sont compilées au build, le conteneur étant en lecture seule.
+- **La bibliothèque est copiée dans le dépôt** (`vendor/engrami`), pas récupérée au build : le
+  build reste hors ligne. `node scripts/vendor-engrami.mjs` la recopie depuis le dépôt voisin
+  `../engrami` (`cli/src/engrami`, fichiers `.py` et `py.typed` seulement) et note le commit
+  source dans `vendor/engrami/SOURCE` ; relancer puis committer pour la mettre à jour. Dans
+  l’image, elle est dans `/opt/engrami` (`PYTHONPATH=/opt/engrami`), compilée au build, et
   appartient à root.
 - **Un volume en écriture, `hub-files`, monté sur `/data/hub`** (`HUB_DATA_DIR`) : les decks
   envoyés et leurs éditions. Le conteneur `web` reste en lecture seule (`read_only: true`) ; il
@@ -46,7 +46,7 @@ L’image `production` contient aussi `content/` (les pages du guide des auteurs
 serveur à l’exécution).
 
 Le smoke des images (`python3 deploy/smoke.py`, extension `deploy/smoke_site.py`) le vérifie sur
-l’image construite : version de `deckdock`, modules importés par la bibliothèque (sha256 compris),
+l’image construite : version de `engrami`, modules importés par la bibliothèque (sha256 compris),
 extensions retirées bien absentes, absence de pip, vérification d’un deck valide et d’un
 deck invalide écrits sur `/data/hub`, deck toujours présent après la recréation des conteneurs.
 `tests/test_hub_image.py` relit le `Dockerfile` et `docker-compose.prod.yml`.
@@ -77,7 +77,7 @@ Le module `decks` vit dans `src/modules/decks`, mais quelques fichiers du starte
   `src/core/http/visitor-cookies.ts`) : un administrateur aussi connecté comme visiteur voit son
   menu de visiteur, comme la page de connexion le voit ; l’espace auteur (`signedInCustomer` du
   module `decks`, via `visitorHeaders`) le reconnaît de même.
-- **Accueil** (`src/app/(frontend)/[locale]/page.tsx`) : réécrite pour DeckDock (textes dans
+- **Accueil** (`src/app/(frontend)/[locale]/page.tsx`) : réécrite pour Engrami (textes dans
   `src/site/home-content.ts`, blocs dans `src/site/HomePage.tsx`), elle montre les decks récents
   (`src/modules/decks/ui/RecentDecks.tsx`) : elle appartient donc au module `decks` (`routes` du
   manifeste, pièce `decks` de `starter.json`, qui la retire de `perSite` ;
@@ -87,7 +87,7 @@ Le module `decks` vit dans `src/modules/decks`, mais quelques fichiers du starte
   **Attention** : l’accueil étant une route du module `decks`, `pnpm module:remove decks`
   supprimerait aussi `src/app/(frontend)/[locale]/page.tsx` ; il faudrait d’abord redonner un
   accueil au site.
-- **Réglages de l’administration devenus sans effet sur les pages** : le nom « DeckDock » est dans
+- **Réglages de l’administration devenus sans effet sur les pages** : le nom « Engrami » est dans
   le code (`SITE_NAME` de `src/site/SiteChrome.tsx`, qui sert aussi aux métadonnées de l’accueil),
   si bien que les champs `siteName` et `footerText` du global `site-settings` ne pilotent plus
   l’en-tête ni le pied de page ; les textes de l’accueil sont dans `src/site/home-content.ts` et le
@@ -124,7 +124,7 @@ Le module `decks` vit dans `src/modules/decks`, mais quelques fichiers du starte
 - **`src/app/robots.ts`** : `/d/` et `/preview/` exclus.
 - **`tests/theme-contrast.test.ts`** : l’aperçu des notes (`bg-white` du cadre dans `PreviewCarousel.tsx`)
   est exclu de la recherche de couleurs écrites en dur : le document d’une note suppose une page blanche.
-- **`src/styles/theme.css`** : palette DeckDock (clair et sombre), polices système, rayon, ombre de carte ;
+- **`src/styles/theme.css`** : palette Engrami (clair et sombre), polices système, rayon, ombre de carte ;
   `tests/theme-contrast.test.ts` en vérifie les valeurs et les contrastes (AA, 3:1 pour bordures et focus),
   dont les pastilles de statut (`brand` sur `secondary`, `destructive` sur `muted`).
 - **`docker-compose.prod.yml`** : `HUB_DATA_DIR`, volume `hub-files`, routeur Traefik `-publish`.
@@ -143,14 +143,14 @@ et liens du compte), un `frame-src` réglable séparément pour le site public e
 un emplacement de configuration par module dans `site.ts` (au lieu d’un schéma ajouté à la main).
 
 **À régler avant le premier déploiement** : le volume `hub-files` est géré par compose
-(`deckdock-hub-prod_hub-files`), hors de la liste des volumes du kit de déploiement : ni la
+(`engrami-hub-prod_hub-files`), hors de la liste des volumes du kit de déploiement : ni la
 sauvegarde faite avant chaque déploiement, ni la sauvegarde de la nuit d’infra-traefik ne le
 contiennent encore.
 
 ## Connexion Anki au compte
 
 Le plugin utilise `POST /api/anki/device`, `POST /api/anki/token`, `GET /api/anki/me` et
-`POST /api/anki/revoke`, sans cookie. Les codes expirent après 600 secondes ; le jeton `dda_`
+`POST /api/anki/revoke`, sans cookie. Les codes expirent après 600 secondes ; le jeton `ena_`
 est stocké seulement sous forme de hachage et ne permet pas de publier.
 `/{fr,en}/anki/autoriser?code=XXXX-XXXX` demande un accord explicite ;
 `/{fr,en}/compte/appareils` liste et révoque les connexions. Les essais de code sont limités
@@ -169,7 +169,7 @@ Le paramètre `retour` est validé côté page et côté formulaire ; il reste d
 
 Un visiteur connecté suit une **édition** d’un deck depuis sa page (« Suivre dans Anki », actions
 serveur) et retrouve ses suivis dans `/{fr,en}/compte/suivis`. Le plugin les lit avec le jeton
-`dda_` : `GET /api/anki/follows` renvoie `{"follows":[…],"revision":"…"}` (chaque suivi : `address`,
+`ena_` : `GET /api/anki/follows` renvoie `{"follows":[…],"revision":"…"}` (chaque suivi : `address`,
 `handle`, `deck_id`, `edition`, `name`, `icon`, `state` `available`/`withdrawn`, `followed_at`),
 avec `ETag` et `304` sur `If-None-Match` ; `DELETE /api/anki/follows` avec `{"address":"…"}` ne suit
 plus (idempotent, `204`). Le plugin n’ajoute jamais de suivi : il n’y a pas de `PUT`. L’identifiant
@@ -222,22 +222,22 @@ Un deck a trois états : `pending` (en attente), `approved` (validé) et `hidden
 
 `POST /api/publish/<édition>` (module `decks`) reçoit l’archive `tar.gz` d’une édition compilée,
 envoyée par la CI d’un auteur avec `Authorization: Bearer <jeton du deck>` (commande `publish` de
-l’Action DeckDock). La réponse est toujours du JSON :
+l’Action Engrami). La réponse est toujours du JSON :
 `{"status", "version", "notes", "warnings": [...], "errors": [{"where", "message"}]}`, avec
 `status` = `published`, `already_published`, `pending_review` ou `rejected`.
 
 - Contrôles, dans l’ordre : jeton (401), limite par deck (429, `Retry-After`), deck masqué (410),
   édition de l’adresse (422), taille (413), envoi reçu en 120 s (408), décompression sûre et disposition `deck.json` +
-  `media/<fichier>` (422), `deckdock check --non-strict` (422, une erreur par ligne), `deck.id` et
+  `media/<fichier>` (422), `engrami check --non-strict` (422, une erreur par ligne), `deck.id` et
   `deck.edition` (409), version `dev` (422), version déjà reçue (200 `already_published` si mêmes
   fichiers, sinon 409), quotas de l’auteur (403 : 3 versions pour un deck en attente, 2 Gio par
-  auteur), `deckdock compat` avec la dernière version (409 si cassant, avertissement
+  auteur), `engrami compat` avec la dernière version (409 si cassant, avertissement
   si un champ est ajouté à la fin). Puis les fichiers vont dans `HUB_DATA_DIR/blobs`, et
   l’édition, la version et la dernière version sont écrites dans une seule transaction.
 - L’envoi est copié dans `HUB_DATA_DIR/tmp/publish-<uuid>`, toujours supprimé ensuite. Taille
   maximale : `HUB_MAX_UPLOAD_BYTES`, sinon `modules.decks.maxUploadBytes` (100 Mo).
 - Le vérificateur est lancé par `HUB_PYTHON` (par défaut `python3`), Python 3.13 au moins, avec la
-  bibliothèque sur `PYTHONPATH` (`/opt/deckdock` dans l’image, `vendor/deckdock` en local), sans
+  bibliothèque sur `PYTHONPATH` (`/opt/engrami` dans l’image, `vendor/engrami` en local), sans
   les secrets du site dans son environnement. Les tests trouvent `python3.14`, `python3.13` ou
   `python3` s’il est assez récent (ou `HUB_PYTHON`) ; la CI installe Python 3.13 pour le groupe `web`.
 - Limites de débit : 30 envois par deck et par 10 minutes dans l’application (en mémoire, par
@@ -275,7 +275,7 @@ l’Action DeckDock). La réponse est toujours du JSON :
 ## Service au plugin
 
 Chaque deck est servi dans la structure « Publishing layout » du format, sous
-`<base>` = `https://<domaine>/d/<pseudo>/<deck-id>` : `<base>/index.json` (`deckdock-index/1`,
+`<base>` = `https://<domaine>/d/<pseudo>/<deck-id>` : `<base>/index.json` (`engrami-index/1`,
 construit à partir de la dernière version de chaque édition, trié par édition, écrit comme
 `make_index.py` du template), `<base>/<édition>/deck.json` et `<base>/<édition>/media/<fichier>`
 (nom en encodage pourcentage). L’apprenant colle `<base>/<édition>/` dans le plugin.
@@ -294,8 +294,8 @@ construit à partir de la dernière version de chaque édition, trié par éditi
   fichier inconnus : 404, la même réponse JSON minimale dans tous les cas.
 - Comme la publication, ce service reste ouvert pendant la maintenance : un auteur teste son deck
   avant l’ouverture du site.
-- Le test HTTP lance le vrai code du plugin (`deckdock/addon`, dépôt cloné à côté, ou
-  `DECKDOCK_ADDON_SRC`) contre le serveur de test ; sans ce dépôt, il est sauté avec un message.
+- Le test HTTP lance le vrai code du plugin (`engrami/addon`, dépôt cloné à côté, ou
+  `ENGRAMI_ADDON_SRC`) contre le serveur de test ; sans ce dépôt, il est sauté avec un message.
 
 ## Catalogue, page de deck et aperçu
 
@@ -369,7 +369,7 @@ Pas à pas, sans le script : `cp .env.example .env.local` (puis `PAYLOAD_SECRET`
 - Administration : http://localhost:3400/admin
 - État de la connexion BDD : http://localhost:3400/api/health
 
-PostgreSQL écoute sur `127.0.0.1:5435` (base `deckdock_hub_dev`, identifiants de développement
+PostgreSQL écoute sur `127.0.0.1:5435` (base `engrami_hub_dev`, identifiants de développement
 uniquement ; 5434 est le port du starter, pour que les deux tournent en même temps). `pnpm db:stop`
 arrête la base sans supprimer ses données ; éviter
 `docker compose down -v`, qui efface le volume.

@@ -28,7 +28,7 @@ export const sha256 = (data: string | Buffer) => createHash('sha256').update(dat
 /** A tiny PNG-named media file (the checker only compares sizes and hashes). */
 export const MEDIA = Buffer.from('not really a png, but listed with its hash and size')
 
-/** A valid compiled `deckdock/1` edition: one notetype, one note, one referenced media file. */
+/** A valid compiled `engrami/1` edition: one notetype, one note, one referenced media file. */
 export function deckJson(
   options: {
     id?: string
@@ -45,7 +45,7 @@ export function deckJson(
     fields.map((field, i) => [field, i === 0 && media ? '<img src="a.png">' : `<p>${field}</p>`]),
   )
   return {
-    format: 'deckdock/1',
+    format: 'engrami/1',
     deck: {
       id: options.id ?? 'verbs',
       edition: options.edition ?? 'en',
@@ -59,7 +59,7 @@ export function deckJson(
     notetypes: [
       {
         id: 'basic',
-        name: 'DeckDock Basic',
+        name: 'Engrami Basic',
         kind: 'standard',
         fields,
         templates: [

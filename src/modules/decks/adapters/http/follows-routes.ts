@@ -27,7 +27,7 @@ const wire = (follow: FollowView) => ({
 })
 
 /**
- * `GET` and `DELETE /api/anki/follows` for the add-on, authenticated by a device token (`dda_`,
+ * `GET` and `DELETE /api/anki/follows` for the add-on, authenticated by a device token (`ena_`,
  * step 1): the account's follows with their revision (ETag, `If-None-Match` → 304), and
  * unfollowing by address (idempotent, 204). Following happens on the site only. 60 requests per
  * minute per token. Isolated clock and service keep the rate-limit tests off PostgreSQL.

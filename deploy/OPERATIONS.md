@@ -61,7 +61,7 @@ ancienne image sans vérifier la compatibilité du schéma.
 
 ## Decks (module `decks`)
 
-Le volume **`hub-files`** (compose : `deckdock-hub-prod_hub-files`, monté sur `/data/hub`,
+Le volume **`hub-files`** (compose : `engrami-hub-prod_hub-files`, monté sur `/data/hub`,
 `HUB_DATA_DIR`) contient les decks envoyés :
 
 - `blobs/<2 premiers caractères du sha256>/<sha256>` : les fichiers, adressés par leur contenu
@@ -129,8 +129,8 @@ sont idempotents.
 ### Écarts avec l’image du starter
 
 Image `production` : Python 3.13 copié d’une image `python` épinglée, extensions de la bibliothèque
-standard sans bibliothèque partagée retirées, bibliothèque `deckdock` copiée dans `vendor/deckdock`
-(à mettre à jour avec `node scripts/vendor-deckdock.mjs`, puis committer), volume en écriture
+standard sans bibliothèque partagée retirées, bibliothèque `engrami` copiée dans `vendor/engrami`
+(à mettre à jour avec `node scripts/vendor-engrami.mjs`, puis committer), volume en écriture
 `hub-files`, conteneur `web` toujours en lecture seule. Détail : README, « Écarts avec l’image du
 starter ».
 

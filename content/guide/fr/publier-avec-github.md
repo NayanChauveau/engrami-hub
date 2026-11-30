@@ -29,7 +29,7 @@ Un peu de vocabulaire, que vous croiserez sur GitHub :
 
 Plutôt que de partir d’une page blanche, vous copiez un modèle (*template*) qui contient déjà tout le nécessaire : la structure des fichiers, des notes d’exemple et la vérification automatique.
 
-1. Ouvrez le modèle : [github.com/NayanChauveau/deckdock-template](https://github.com/NayanChauveau/deckdock-template).
+1. Ouvrez le modèle : [github.com/NayanChauveau/engrami-template](https://github.com/NayanChauveau/engrami-template).
 2. Cliquez sur le bouton vert **Use this template**, puis sur **Create a new repository**.
 3. Donnez un nom à votre dépôt, par exemple `deck-capitales`. Laissez-le **Public** : tout le monde pourra lire votre deck et proposer des corrections.
 4. Cliquez sur **Create repository**.
@@ -40,7 +40,7 @@ Vous avez maintenant votre propre dépôt, avec ces dossiers et fichiers :
 
 | Élément | Rôle |
 | --- | --- |
-| `deckdock.yaml` | La carte d’identité du deck : identifiant, nom, description, icône, éditions. |
+| `engrami.yaml` | La carte d’identité du deck : identifiant, nom, description, icône, éditions. |
 | `cards/` | Vos notes, dans un ou plusieurs fichiers. |
 | `media/` | Les images et les sons utilisés par vos notes. |
 | Le reste | Les outils qui fabriquent et vérifient le deck. Vous n’avez pas à y toucher. |
@@ -49,7 +49,7 @@ Vous avez maintenant votre propre dépôt, avec ces dossiers et fichiers :
 
 Tout se modifie directement dans le navigateur :
 
-1. Dans votre dépôt, cliquez sur le fichier à modifier (par exemple `deckdock.yaml`).
+1. Dans votre dépôt, cliquez sur le fichier à modifier (par exemple `engrami.yaml`).
 2. Cliquez sur l’icône en forme de crayon (**Edit this file**), en haut à droite du contenu.
 3. Faites vos changements dans l’éditeur.
 4. Cliquez sur le bouton vert **Commit changes…**, écrivez un court message (par exemple « Nom du deck »), laissez cochée l’option qui enregistre sur `main`, puis confirmez avec **Commit changes**.
@@ -72,7 +72,7 @@ Les fichiers du deck sont écrits en **YAML**, un format texte fait pour être l
 
 ## 5. Donner son identité au deck
 
-Ouvrez `deckdock.yaml` et modifiez-le comme à l’étape 4 :
+Ouvrez `engrami.yaml` et modifiez-le comme à l’étape 4 :
 
 ```yaml
 id: capitales-europe
@@ -122,8 +122,8 @@ Pour une image : déposez le fichier dans `media/` (**Add file › Upload files*
 
 1. **Connectez-vous** avec le bouton **Connexion** en haut de la page : saisissez votre adresse e-mail et ouvrez le lien reçu. Il n’y a pas de mot de passe ; le lien sert une fois et expire au bout de 15 minutes.
 2. **Choisissez votre pseudo** dans **Mes decks**. Il apparaît dans l’adresse de tous vos decks et **ne peut plus être changé ensuite** : de 3 à 30 caractères, lettres minuscules, chiffres et tirets.
-3. Cliquez sur **+ Nouveau deck** et saisissez l’identifiant du deck : exactement la valeur de `id` dans votre `deckdock.yaml`. Validez avec **Créer le deck**.
-4. Le site affiche le **jeton de publication**, une longue suite de caractères qui commence par `ddk_`. **Copiez-le tout de suite** : il n’est montré qu’une fois.
+3. Cliquez sur **+ Nouveau deck** et saisissez l’identifiant du deck : exactement la valeur de `id` dans votre `engrami.yaml`. Validez avec **Créer le deck**.
+4. Le site affiche le **jeton de publication**, une longue suite de caractères qui commence par `enk_`. **Copiez-le tout de suite** : il n’est montré qu’une fois.
 
 > **Attention**
 > Le jeton permet de publier à votre place : ne le collez jamais dans un fichier du dépôt, il serait visible de tous. Il va uniquement dans un *secret*, à l’étape suivante. Jeton perdu ou divulgué ? Sur la page du deck, **Régénérer le jeton** en crée un nouveau et désactive l’ancien.
@@ -134,14 +134,14 @@ Le workflow a besoin de deux informations : le jeton (un **secret**, que GitHub 
 
 1. Dans votre dépôt, ouvrez l’onglet **Settings** (en haut, à droite des autres onglets).
 2. Dans le menu de gauche, ouvrez **Secrets and variables**, puis **Actions**.
-3. Onglet **Secrets** : cliquez sur **New repository secret**. Nom : `DECKDOCK_TOKEN`. Valeur : le jeton copié à l’étape 7. Validez avec **Add secret**.
-4. Onglet **Variables** : cliquez sur **New repository variable**. Nom : `DECKDOCK_HUB_URL`. Valeur : l’adresse de ce site, telle que l’affiche la page de votre deck dans votre espace auteur. Validez avec **Add variable**.
+3. Onglet **Secrets** : cliquez sur **New repository secret**. Nom : `ENGRAMI_TOKEN`. Valeur : le jeton copié à l’étape 7. Validez avec **Add secret**.
+4. Onglet **Variables** : cliquez sur **New repository variable**. Nom : `ENGRAMI_HUB_URL`. Valeur : l’adresse de ce site, telle que l’affiche la page de votre deck dans votre espace auteur. Validez avec **Add variable**.
 
 <!-- capture: la page « Secrets and variables › Actions » avec le bouton « New repository secret » -->
 
-<!-- capture: le formulaire « New repository variable » rempli avec DECKDOCK_HUB_URL -->
+<!-- capture: le formulaire « New repository variable » rempli avec ENGRAMI_HUB_URL -->
 
-Recopiez les noms exactement, en majuscules : `DECKDOCK_TOKEN` et `DECKDOCK_HUB_URL`.
+Recopiez les noms exactement, en majuscules : `ENGRAMI_TOKEN` et `ENGRAMI_HUB_URL`.
 
 ## 9. Publier et suivre la publication
 
@@ -155,12 +155,12 @@ Ouvrez ensuite l’onglet **Actions** de votre dépôt. Chaque commit y lance un
 
 <!-- capture: l’onglet Actions avec une exécution réussie (coche verte) et une exécution en échec (croix rouge) -->
 
-En cliquant sur une exécution, puis sur **build**, vous voyez les étapes une à une : les tests, la compilation du deck (*Compile the deck*), sa vérification, puis l’envoi (*Publish to DeckDock hub*), une fois par édition.
+En cliquant sur une exécution, puis sur **build**, vous voyez les étapes une à une : les tests, la compilation du deck (*Compile the deck*), sa vérification, puis l’envoi (*Publish to Engrami hub*), une fois par édition.
 
 Après la première publication :
 
 - le deck est **en attente de validation** : un administrateur le relira avant qu’il apparaisse dans le catalogue ;
-- vous pouvez déjà le **tester** : la page du deck, dans votre espace auteur, affiche l’adresse de chaque édition avec un bouton pour la copier. Collez-la dans Anki, dans **Outils › DeckDock › Ajouter**.
+- vous pouvez déjà le **tester** : la page du deck, dans votre espace auteur, affiche l’adresse de chaque édition avec un bouton pour la copier. Collez-la dans Anki, dans **Outils › Engrami › Ajouter**.
 
 Ensuite, chaque commit sur `main` publie une nouvelle version, qui arrive chez les apprenants. Relancer une exécution déjà réussie ne crée pas de doublon : le site répond que cette version est déjà publiée.
 
@@ -188,12 +188,12 @@ Les causes les plus fréquentes :
 | Un identifiant en double | Chaque note doit avoir un `id` différent dans tout le deck. |
 | Un fichier introuvable dans `media/` | Vérifiez l’orthographe exacte du nom, majuscules et extension comprises. |
 | Un choix multiple refusé | Une note `mcq` a au moins deux choix, dont exactement un avec `correct: true`. |
-| `Invalid or revoked publish token` | Le secret `DECKDOCK_TOKEN` est faux ou le jeton a été régénéré : copiez un nouveau jeton dans le secret. |
-| `deck.id … does not match the deck of this token` | L’`id` de `deckdock.yaml` diffère de l’identifiant du deck créé sur ce site : ils doivent être identiques. |
+| `Invalid or revoked publish token` | Le secret `ENGRAMI_TOKEN` est faux ou le jeton a été régénéré : copiez un nouveau jeton dans le secret. |
+| `deck.id … does not match the deck of this token` | L’`id` de `engrami.yaml` diffère de l’identifiant du deck créé sur ce site : ils doivent être identiques. |
 | `This deck awaits approval and already has 3 versions` | Un deck en attente reçoit au plus 3 versions : attendez la validation, puis publiez à nouveau. |
 | `Too many publish requests` | Patientez quelques minutes, puis relancez l’exécution avec **Re-run jobs**. |
 
-Une erreur à l’étape *Publish to DeckDock hub* vient de ce site ; le tableau des réponses possibles est dans [Publier sans GitHub](/fr/guide/publier-sans-github#les-reponses-du-hub).
+Une erreur à l’étape *Publish to Engrami hub* vient de ce site ; le tableau des réponses possibles est dans [Publier sans GitHub](/fr/guide/publier-sans-github#les-reponses-du-hub).
 
 > **Note**
 > Une modification de la structure d’un type de note déjà publié (retirer, renommer ou réordonner ses champs) est refusée, pour protéger la progression des apprenants. Cela ne concerne que ceux qui modifient les types de notes du compilateur (`compiler/notetypes.py`) : écrire vos notes ou changer leur `type` ne touche pas à cette structure. Voir [Le format en détail](/fr/guide/format#ce-qui-casse-la-compatibilite).

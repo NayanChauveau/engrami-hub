@@ -97,7 +97,7 @@ const archiveOf = (deck: ReturnType<typeof edition>) =>
 const indexOf = (...decks: ReturnType<typeof edition>[]) =>
   JSON.stringify(
     {
-      format: 'deckdock-index/1',
+      format: 'engrami-index/1',
       editions: decks.map(({ deck }) => ({
         edition: deck.edition,
         name: deck.name,
@@ -122,7 +122,7 @@ try {
   await publish('en', await archiveOf(en1), frank.token)
   const base = '/d/frank/verbs'
 
-  // index.json of a pending deck: deckdock-index/1, sorted by edition, noindex.
+  // index.json of a pending deck: engrami-index/1, sorted by edition, noindex.
   const index = await get(`${base}/index.json`)
   {
     assert.equal(index.status, 200, index.text)
@@ -255,11 +255,11 @@ try {
     assertBareError(await get(`${base}/en/media/%2E%2E`, {}, 'GET', 'follow'), 404, 'dots')
   }
 
-  // The add-on's own code (deckdock/addon, its embedded library) reads the edition from the
+  // The add-on's own code (engrami/addon, its embedded library) reads the edition from the
   // address the deck page gives, `<base>/<edition>/`.
-  const addon = resolve(process.env['DECKDOCK_ADDON_SRC'] || '../deckdock/addon/src')
-  if (!existsSync(resolve(addon, 'deckdock_addon/sources.py'))) {
-    console.log(`SKIP : test réel du plugin, ${addon} absent (dépôt deckdock non cloné à côté).`)
+  const addon = resolve(process.env['ENGRAMI_ADDON_SRC'] || '../engrami/addon/src')
+  if (!existsSync(resolve(addon, 'engrami_addon/sources.py'))) {
+    console.log(`SKIP : test réel du plugin, ${addon} absent (dépôt engrami non cloné à côté).`)
   } else {
     const { stdout } = await promisify(execFile)(
       present(process.env['HUB_PYTHON']),

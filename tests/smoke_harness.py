@@ -86,10 +86,10 @@ class Double:
             code, stderr = 1, 'Destinataire invalide.'.encode()
         elif command[:5] == ['exec', '-T', 'web', 'python3', '-c']:
             stdout = b'python-runtime-ok\n'
-        elif command[:6] == ['exec', '-T', 'web', 'python3', '-m', 'deckdock']:
-            # DeckDock hub (deploy/smoke_site.py): the checker's version and JSON reports.
+        elif command[:6] == ['exec', '-T', 'web', 'python3', '-m', 'engrami']:
+            # Engrami hub (deploy/smoke_site.py): the checker's version and JSON reports.
             if command[6] == '--version':
-                stdout = b'deckdock 0.2.0\n'
+                stdout = b'engrami 0.2.0\n'
             elif command[-1].endswith('/smoke-invalid'):
                 code, stdout = 1, b'{"ok": false, "issues": [{"path": "smoke-invalid/en/deck.json", "where": "", "message": "missing key \'deck\'", "line": null}]}'
             else:

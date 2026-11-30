@@ -3,7 +3,7 @@ import { newPublishToken, type TokenHasher } from './token'
 export const DEVICE_AUTH_TTL_SECONDS = 600
 export const DEVICE_AUTH_INTERVAL_SECONDS = 5
 export const USER_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-export const DEVICE_TOKEN_PREFIX = 'dda_'
+export const DEVICE_TOKEN_PREFIX = 'ena_'
 
 export function newUserCode(random: (bytes: number) => Uint8Array): string {
   let code = ''
@@ -23,7 +23,7 @@ export function parseUserCode(input: string): string | null {
   const code = input.replace(/[\s-]/g, '').toUpperCase()
   return /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/.test(code) ? code : null
 }
-export const isDeviceToken = (value: string): boolean => /^dda_[A-Za-z0-9_-]{43}$/.test(value)
+export const isDeviceToken = (value: string): boolean => /^ena_[A-Za-z0-9_-]{43}$/.test(value)
 export function newDeviceCode(
   random: (n: number) => Uint8Array,
   hash: TokenHasher,

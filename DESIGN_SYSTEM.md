@@ -64,7 +64,7 @@ Les couleurs se définissent dans `theme.css`, avec des rôles : `background`,
 `foreground`, `card`, `primary`, `secondary`, `muted`, `accent`, `destructive`,
 `border`, `border-strong`, `input`, `ring`, `selection`.
 
-### La palette DeckDock
+### La palette Engrami
 
 | Rôle | Clair | Sombre | Usage |
 | --- | --- | --- | --- |
@@ -90,7 +90,7 @@ deux thèmes.
 ### Les composants du hub
 
 - **Cadre** (`src/site/SiteChrome.tsx`) : `SiteFrame` (lien d’évitement, en-tête,
-  `<main>`, pied), `SiteHeader` (« ● DeckDock », Catalogue, Publier un deck, Guide,
+  `<main>`, pied), `SiteHeader` (« ● Engrami », Catalogue, Publier un deck, Guide,
   FR · EN, `ThemeToggle`, Connexion ou le menu du compte ; sous 768 px, le menu
   mobile) et `SiteFooter`. `src/site/HeaderMenus.tsx` : `AccountMenu`, `MobileMenu`,
   `SignOutButton` (composants client). `src/site/PublicShell.tsx` lit le visiteur sur

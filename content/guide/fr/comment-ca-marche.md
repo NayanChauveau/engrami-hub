@@ -1,8 +1,8 @@
 # Comment ça marche
 
-DeckDock permet de partager un deck Anki qui se met à jour tout seul chez ceux qui l’étudient : vous corrigez une note ou en ajoutez dix, et chaque apprenant reçoit la nouvelle version sans perdre sa progression.
+Engrami permet de partager un deck Anki qui se met à jour tout seul chez ceux qui l’étudient : vous corrigez une note ou en ajoutez dix, et chaque apprenant reçoit la nouvelle version sans perdre sa progression.
 
-## Un deck DeckDock, c’est quoi ?
+## Un deck Engrami, c’est quoi ?
 
 C’est un deck Anki ordinaire du point de vue de l’apprenant : des notes, des révisions, des statistiques. La différence est dans la façon dont il est écrit et distribué.
 
@@ -26,10 +26,10 @@ Un fichier `.apkg` est une photo figée : si vous corrigez une erreur, il faut r
 
 ## Ce que reçoivent les apprenants
 
-L’apprenant installe une fois le [plugin DeckDock](https://github.com/NayanChauveau/deckdock/tree/main/addon) dans Anki (une page d’installation en un clic arrive bientôt). Ensuite :
+L’apprenant installe une fois le [plugin Engrami](https://github.com/NayanChauveau/engrami/tree/main/addon) dans Anki (une page d’installation en un clic arrive bientôt). Ensuite :
 
 1. il trouve votre deck dans le catalogue de ce site et copie l’adresse de l’édition qui l’intéresse ;
-2. dans Anki, il ouvre **Outils › DeckDock**, clique sur **Ajouter** et colle l’adresse ;
+2. dans Anki, il ouvre **Outils › Engrami**, clique sur **Ajouter** et colle l’adresse ;
 3. le deck s’installe ; quand vous publiez une nouvelle version, le plugin la propose et l’applique.
 
 Ses révisions sont conservées d’une version à l’autre : une note corrigée reste la même note pour Anki, avec son historique. C’est pour cela que certains éléments (l’identifiant du deck, les codes d’édition, les identifiants des notes) ne doivent jamais changer une fois le deck publié. Le détail est dans [Le format en détail](/fr/guide/format).
@@ -49,7 +49,7 @@ Ajouter un deck dans Anki par son adresse reste possible et ne crée pas de suiv
 
 Pour que les decks suivis s’installent tout seuls, reliez une fois chaque profil Anki à votre compte :
 
-1. dans Anki, ouvrez **Outils › DeckDock › Se connecter** ;
+1. dans Anki, ouvrez **Outils › Engrami › Se connecter** ;
 2. une page de ce site s’ouvre avec un code : vérifiez qu’il est identique à celui affiché dans Anki, connectez-vous si besoin, puis cliquez sur **Autoriser** ;
 3. de retour dans Anki, le plugin indique le compte connecté.
 

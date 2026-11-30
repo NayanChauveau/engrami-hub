@@ -1,7 +1,7 @@
-"""The DeckDock add-on's own code reads an edition served by a test hub.
+"""The Engrami add-on's own code reads an edition served by a test hub.
 
 Run by tests/decks.serve.http.ts: `python -P decks.addon.test.py <origin> <base path> <edition>`,
-with PYTHONPATH pointing at deckdock/addon/src (the add-on and its embedded `deckdock` library,
+with PYTHONPATH pointing at engrami/addon/src (the add-on and its embedded `engrami` library,
 not installed in Anki). The add-on only accepts HTTPS: the learner's address is the HTTPS one the
 deck page gives, and the opener given to the add-on's urllib transport sends each request to the
 plain-HTTP test server instead, with the same path and headers. Nothing in the add-on is patched.
@@ -15,9 +15,9 @@ from typing import cast
 from urllib.parse import urlsplit, urlunsplit
 from urllib.request import Request, build_opener
 
-from deckdock_addon import sources  # pyright: ignore[reportMissingImports]
+from engrami_addon import sources  # pyright: ignore[reportMissingImports]
 
-PUBLIC_HOST = "hub.deckdock.test"
+PUBLIC_HOST = "hub.engrami.test"
 
 
 def main(origin: str, base_path: str, edition: str) -> int:
@@ -66,7 +66,7 @@ def main(origin: str, base_path: str, edition: str) -> int:
     raw = transport(index_url, {}, sources.MAX_INDEX_BYTES).body
     data = cast(dict[str, object], json.loads(raw))
     assert raw == (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode(), raw
-    assert data["format"] == "deckdock-index/1"
+    assert data["format"] == "engrami-index/1"
     assert [e.edition for e in editions] == sorted(e.edition for e in editions)
     listed = next(e for e in editions if e.edition == edition)
     assert listed.version == info["version"] and listed.name == info["name"], listed

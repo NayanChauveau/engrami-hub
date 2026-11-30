@@ -1,46 +1,46 @@
 # Publier sans GitHub
 
-GitHub n’est pas obligatoire : toute machine qui sait fabriquer le deck peut l’envoyer sur ce site, avec la commande `deckdock publish` ou avec une simple requête HTTP. Cette page s’adresse à ceux qui fabriquent leur deck avec leurs propres outils, ou avec un autre service d’intégration continue (GitLab, un serveur personnel…).
+GitHub n’est pas obligatoire : toute machine qui sait fabriquer le deck peut l’envoyer sur ce site, avec la commande `engrami publish` ou avec une simple requête HTTP. Cette page s’adresse à ceux qui fabriquent leur deck avec leurs propres outils, ou avec un autre service d’intégration continue (GitLab, un serveur personnel…).
 
 > **Note**
 > Si vous débutez, préférez [Publier avec GitHub, pas à pas](/fr/guide/publier-avec-github) : tout s’y fait dans le navigateur.
 
 ## Ce qu’il vous faut
 
-- **Un deck compilé** au format `deckdock/1` : un dossier `dist/` qui contient, pour chaque édition, `dist/<édition>/deck.json` et ses médias dans `dist/<édition>/media/`. Le [modèle](https://github.com/NayanChauveau/deckdock-template) le produit avec `uv run compile` ; les règles sont dans [Le format en détail](/fr/guide/format).
-- **Une vraie version** : le champ `deck.version` ne doit pas valoir `"dev"`, qui est refusé. Le modèle lit la version dans la variable d’environnement `DECKDOCK_VERSION` (la CI y met la date du commit et son identifiant court) ; sans elle, il écrit `"dev"`.
+- **Un deck compilé** au format `engrami/1` : un dossier `dist/` qui contient, pour chaque édition, `dist/<édition>/deck.json` et ses médias dans `dist/<édition>/media/`. Le [modèle](https://github.com/NayanChauveau/engrami-template) le produit avec `uv run compile` ; les règles sont dans [Le format en détail](/fr/guide/format).
+- **Une vraie version** : le champ `deck.version` ne doit pas valoir `"dev"`, qui est refusé. Le modèle lit la version dans la variable d’environnement `ENGRAMI_VERSION` (la CI y met la date du commit et son identifiant court) ; sans elle, il écrit `"dev"`.
 - **Un terminal** pour les commandes ci-dessous : une fenêtre où l’on tape des commandes (l’application *Terminal* sous macOS, *PowerShell* sous Windows). Les exemples sont écrits pour macOS et Linux.
 
 ## Le jeton
 
-Chaque deck a son **jeton de publication**, qui commence par `ddk_`. Il s’obtient en créant le deck dans votre espace auteur (**Mes decks › + Nouveau deck**, avec l’identifiant `deck.id` de votre deck) et n’est affiché qu’une fois.
+Chaque deck a son **jeton de publication**, qui commence par `enk_`. Il s’obtient en créant le deck dans votre espace auteur (**Mes decks › + Nouveau deck**, avec l’identifiant `deck.id` de votre deck) et n’est affiché qu’une fois.
 
 - Gardez-le comme un mot de passe : ne l’écrivez jamais dans un fichier que vous partagez ou publiez.
-- Les outils le lisent dans la variable d’environnement `DECKDOCK_TOKEN`.
+- Les outils le lisent dans la variable d’environnement `ENGRAMI_TOKEN`.
 - Perdu ou divulgué ? **Régénérer le jeton**, sur la page du deck, en crée un nouveau et désactive aussitôt l’ancien. **Révoquer le jeton** le désactive sans le remplacer.
 
 Le hub vérifie le jeton avant tout le reste : un jeton faux ou révoqué reçoit une erreur 401.
 
-## Avec la commande deckdock publish
+## Avec la commande engrami publish
 
-La bibliothèque `deckdock` (version 0.3.0 ou plus récente) fournit la commande `deckdock publish`, qui envoie chaque édition du dossier `dist/`. Sans rien installer d’autre que [uv](https://docs.astral.sh/uv/), lancez-la ainsi :
+La bibliothèque `engrami` (version 0.3.0 ou plus récente) fournit la commande `engrami publish`, qui envoie chaque édition du dossier `dist/`. Sans rien installer d’autre que [uv](https://docs.astral.sh/uv/), lancez-la ainsi :
 
 ```sh
-export DECKDOCK_TOKEN=ddk_votre_jeton
-uvx --from "git+https://github.com/NayanChauveau/deckdock@v0#subdirectory=cli" deckdock publish dist --hub https://<hub>
+export ENGRAMI_TOKEN=enk_votre_jeton
+uvx --from "git+https://github.com/NayanChauveau/engrami@v0#subdirectory=cli" engrami publish dist --hub https://<hub>
 ```
 
 Remplacez `https://<hub>` par l’adresse de ce site, telle que l’affiche la page de votre deck. Dans un dépôt créé depuis le modèle, la bibliothèque est déjà là :
 
 ```sh
-export DECKDOCK_TOKEN=ddk_votre_jeton
-DECKDOCK_VERSION="$(date -u +%Y-%m-%dT%H:%M:%SZ)" uv run compile
-uv run deckdock publish dist --hub https://<hub>
+export ENGRAMI_TOKEN=enk_votre_jeton
+ENGRAMI_VERSION="$(date -u +%Y-%m-%dT%H:%M:%SZ)" uv run compile
+uv run engrami publish dist --hub https://<hub>
 ```
 
 Bon à savoir :
 
-- `--hub` vaut par défaut la variable d’environnement `DECKDOCK_HUB_URL`. L’adresse doit être en `https` (le `http` simple n’est accepté que pour `localhost`, pour les essais), et les redirections ne sont jamais suivies : le jeton ne peut pas partir ailleurs.
+- `--hub` vaut par défaut la variable d’environnement `ENGRAMI_HUB_URL`. L’adresse doit être en `https` (le `http` simple n’est accepté que pour `localhost`, pour les essais), et les redirections ne sont jamais suivies : le jeton ne peut pas partir ailleurs.
 - Chaque `dist/<édition>/deck.json` est envoyé dans sa propre archive, par ordre alphabétique des éditions. L’envoi s’arrête à la première édition refusée : les erreurs du hub s’affichent et la commande se termine avec le code 1.
 - `--max-bytes N` refuse avant l’envoi une archive de plus de N octets (par défaut 104857600, la limite du hub) ; `--json` affiche le résultat en JSON plutôt qu’en texte.
 
@@ -55,10 +55,10 @@ La même chose se fait à la main, avec n’importe quel outil capable d’envoy
 Par exemple avec `curl`, pour l’édition `fr` :
 
 ```sh
-export DECKDOCK_TOKEN=ddk_votre_jeton
+export ENGRAMI_TOKEN=enk_votre_jeton
 tar -czf fr.tar.gz -C dist/fr .
 curl --request POST "https://<hub>/api/publish/fr" \
-  --header "Authorization: Bearer $DECKDOCK_TOKEN" \
+  --header "Authorization: Bearer $ENGRAMI_TOKEN" \
   --header "Content-Type: application/gzip" \
   --data-binary @fr.tar.gz
 ```

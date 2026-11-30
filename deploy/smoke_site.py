@@ -2,7 +2,7 @@
 
 Payload: purge and email-test scripts, admin login with the second factor (payload-totp), media
 upload, edited content that survives a recreation, and the administrator password reset.
-DeckDock hub: the deckdock checker runs in the web image (python3 -m deckdock, without pip), on a
+Engrami hub: the engrami checker runs in the web image (python3 -m engrami, without pip), on a
 deck written to the hub-files volume (/data/hub, the only writable disk path besides the media),
 and that deck survives a recreation.
 """
@@ -17,15 +17,15 @@ import urllib.error
 import uuid
 
 PAYLOAD_RUN = ['node', '--import', 'tsx', 'node_modules/payload/bin.js', '--disable-transpile', 'run']
-SUMMARY = 'Images web et ops vérifiées : UID non root, runtime minimal, vérificateur deckdock (Python sans pip, volume hub-files), migrations, bootstrap idempotent, purge, email de test, cookies Secure, double authentification, upload, sauvegardes, persistance après recréation et réinitialisation administrateur.'
+SUMMARY = 'Images web et ops vérifiées : UID non root, runtime minimal, vérificateur engrami (Python sans pip, volume hub-files), migrations, bootstrap idempotent, purge, email de test, cookies Secure, double authentification, upload, sauvegardes, persistance après recréation et réinitialisation administrateur.'
 HUB_DATA_DIR = '/data/hub'
 # A sentence of the homepage (src/site/home-content.ts): shown on /fr once the site is open.
 HOME_TEXT = 'Des decks maintenus comme du code'
-# deckdock/1 example (deckdock spec/examples/valid/minimal.json): one edition, one note.
+# engrami/1 example (engrami spec/examples/valid/minimal.json): one edition, one note.
 DECK = {
-    'format': 'deckdock/1',
+    'format': 'engrami/1',
     'deck': {'id': 'hello-deck', 'edition': 'en', 'name': 'My first deck', 'language': ['en'], 'version': 'dev'},
-    'notetypes': [{'id': 'basic', 'name': 'DeckDock Basic', 'kind': 'standard', 'fields': ['Front', 'Back'],
+    'notetypes': [{'id': 'basic', 'name': 'Engrami Basic', 'kind': 'standard', 'fields': ['Front', 'Back'],
                    'templates': [{'name': 'Card 1', 'front': '{{Front}}', 'back': '{{FrontSide}}<hr id="answer">{{Back}}'}],
                    'css': '.card { font-family: sans-serif; }'}],
     'notes': [{'guid': 'a1B2c3D4e5', 'notetype': 'basic', 'deck': '', 'fields': {'Front': '<p>Hello</p>', 'Back': '<p>World</p>'}, 'tags': []}],
@@ -37,9 +37,9 @@ DECK = {
 PYTHON_RUNTIME_CHECK = '''
 import argparse, collections.abc, dataclasses, hashlib, html, json, pathlib, re, string, sys, typing
 import unicodedata, urllib.parse
-import deckdock.cli, deckdock.compat, deckdock.format, deckdock.guid, deckdock.issues
+import engrami.cli, engrami.compat, engrami.format, engrami.guid, engrami.issues
 assert sys.version_info[:2] == (3, 13), sys.version
-assert hashlib.sha256(b"deckdock").hexdigest() == "b748c5359d2a1205b67296142d1b1bba1b9c5b2aad532828c587932d52c79343", "sha256"
+assert hashlib.sha256(b"engrami").hexdigest() == "a221588ffb230283f7dfc04ff25e9d4ed183a215fe33d6ba5f5fee4be17ade73", "sha256"
 assert unicodedata.normalize("NFC", "e\u0301") == "\u00e9"
 for name in ("_ssl", "_hashlib", "_sqlite3", "_curses", "readline", "_gdbm", "_testcapi"):
     try:
@@ -77,7 +77,7 @@ def check_config(config, image, ops_image):
     # email-test joins the traefik network for SMTP egress only: never routed, no media volume.
     assert services['email-test']['labels'] == {'traefik.enable': 'false'}
     assert not services['email-test'].get('volumes')
-    # DeckDock hub: read-only web container, writable only on the hub-files volume (and the media).
+    # Engrami hub: read-only web container, writable only on the hub-files volume (and the media).
     web = services['web']
     assert web['read_only'] is True
     assert web['environment']['HUB_DATA_DIR'] == HUB_DATA_DIR
@@ -100,35 +100,35 @@ def write_deck(stack, folder, deck):
                    input=json.dumps(deck).encode(), check=True)
 
 
-def deckdock_check(stack, folder):
+def engrami_check(stack, folder):
     """Runs the checker the way the hub does; returns (exit code, JSON report)."""
-    result = subprocess.run([*stack.args, 'exec', '-T', 'web', 'python3', '-m', 'deckdock', 'check', '--non-strict',
+    result = subprocess.run([*stack.args, 'exec', '-T', 'web', 'python3', '-m', 'engrami', 'check', '--non-strict',
                              '--json', f'{HUB_DATA_DIR}/{folder}'], capture_output=True)
     try:
         return result.returncode, json.loads(result.stdout)
     except ValueError:
-        raise AssertionError(f'deckdock check {folder}: exit {result.returncode}, no JSON report\n'
+        raise AssertionError(f'engrami check {folder}: exit {result.returncode}, no JSON report\n'
                              f'stdout: {result.stdout[-2000:]!r}\nstderr: {result.stderr[-2000:]!r}') from None
 
 
-def check_deckdock(stack):
-    version = stack.compose('exec', '-T', 'web', 'python3', '-m', 'deckdock', '--version', capture=True).stdout
-    assert version.startswith(b'deckdock '), version
+def check_engrami(stack):
+    version = stack.compose('exec', '-T', 'web', 'python3', '-m', 'engrami', '--version', capture=True).stdout
+    assert version.startswith(b'engrami '), version
     runtime = subprocess.run([*stack.args, 'exec', '-T', 'web', 'python3', '-c', PYTHON_RUNTIME_CHECK], capture_output=True)
     assert runtime.returncode == 0 and runtime.stdout == b'python-runtime-ok\n', (runtime.returncode, runtime.stderr[-2000:])
     for path in ABSENT_PYTHON_TOOLS:
         stack.compose('exec', '-T', 'web', 'test', '!', '-e', path)
     # The library belongs to root: the web user can read it, never change it.
-    stack.compose('exec', '-T', 'web', 'test', '!', '-w', '/opt/deckdock/deckdock')
+    stack.compose('exec', '-T', 'web', 'test', '!', '-w', '/opt/engrami/engrami')
     write_deck(stack, 'smoke-valid', DECK)
-    assert deckdock_check(stack, 'smoke-valid') == (0, {'ok': True, 'issues': []})
-    write_deck(stack, 'smoke-invalid', {'format': 'deckdock/1'})
-    code, report = deckdock_check(stack, 'smoke-invalid')
+    assert engrami_check(stack, 'smoke-valid') == (0, {'ok': True, 'issues': []})
+    write_deck(stack, 'smoke-invalid', {'format': 'engrami/1'})
+    code, report = engrami_check(stack, 'smoke-invalid')
     assert code == 1 and report['ok'] is False and report['issues'], report
 
 
 def after_pages(stack):
-    check_deckdock(stack)
+    check_engrami(stack)
     request, password = stack.request, stack.password
     # Standalone server: public files and the Payload admin are served.
     assert request('/site-icon.svg')[0].lstrip().startswith(b'<svg')

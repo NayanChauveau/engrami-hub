@@ -59,7 +59,7 @@ for (const locale of ['fr', 'en'] as const)
       const issued = await request.post('/api/anki/token', { data: { device_code: deviceCode } })
       expect(issued.status()).toBe(200)
       const token = field(await issued.json(), 'access_token')
-      expect(/^dda_[A-Za-z0-9_-]{43}$/.test(token)).toBeTruthy()
+      expect(/^ena_[A-Za-z0-9_-]{43}$/.test(token)).toBeTruthy()
       const headers = { Authorization: `Bearer ${token}` }
       expect((await request.get('/api/anki/me', { headers })).status()).toBe(200)
       await authorized.goto(`/${locale}/compte/appareils`)

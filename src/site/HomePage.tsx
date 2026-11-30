@@ -14,7 +14,7 @@ const sectionTitle = 'mt-2 text-2xl font-bold tracking-tight text-balance sm:tex
 const card = 'rounded-[var(--radius)] bg-card text-card-foreground shadow-[var(--shadow-card)]'
 
 /**
- * The DeckDock homepage (spec 2026-11-26-refonte-ux, « Accueil »): the hero, how it works, the
+ * The Engrami homepage (spec 2026-11-26-refonte-ux, « Accueil »): the hero, how it works, the
  * recent decks (`recent`, drawn by the route from the decks module) and the authors' block.
  */
 export function HomePage({ locale, recent }: { locale: Locale; recent: ReactNode }) {

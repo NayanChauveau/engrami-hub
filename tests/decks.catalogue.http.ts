@@ -261,8 +261,8 @@ try {
       `${origin}/d/ivan/verbes/en/`,
       'en address on its tab',
     )
-    assert.ok(html.includes('Outils › DeckDock › Ajouter'))
-    assert.ok(html.includes('href="https://github.com/NayanChauveau/deckdock/tree/main/addon"'))
+    assert.ok(html.includes('Outils › Engrami › Ajouter'))
+    assert.ok(html.includes('href="https://github.com/NayanChauveau/engrami/tree/main/addon"'))
     // « En bref »: the https homepage as « Source ».
     assert.ok(html.includes('En bref'))
     assert.ok(html.includes('href="https://example.test/verbes"'), 'Source link')
@@ -326,7 +326,7 @@ try {
       ),
       answer.text.slice(0, 300),
     )
-    assert.ok(answer.text.includes('<title>DeckDock Basic</title>'))
+    assert.ok(answer.text.includes('<title>Engrami Basic</title>'))
     assert.ok(answer.text.includes('.card { font-family: serif; }'), 'notetype CSS')
     assert.ok(answer.text.includes(`<img src="${origin}/d/ivan/verbes/fr/media/a.png" alt="">`))
     assert.ok(answer.text.includes('CARD_SCRIPT_MARKER'), 'the template, scripts included')

@@ -6,7 +6,7 @@ import { Transform, type Readable, type Writable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { EditionWorkspace, FileMap, PublishIssue } from '../../application/publish'
 import { isEditionCode } from '../../domain/edition'
-import { CheckerOutOfMemory, type DeckdockChecker } from '../python/checker'
+import { CheckerOutOfMemory, type EngramiChecker } from '../python/checker'
 import { blobPath, putBlob } from './blob-store'
 import { declaredEdition } from './declared-edition'
 import { EDITION_LIMITS, ExtractError, extractEdition, type ExtractLimits } from './extract'
@@ -80,13 +80,13 @@ async function sha256File(path: string): Promise<{ sha256: string; size: number 
 
 /**
  * One publish upload in `dataDir/tmp/publish-<uuid>`: the received archive, the unpacked edition
- * under `dist/<edition>/` (the layout `deckdock check` reads), removed by `dispose`.
+ * under `dist/<edition>/` (the layout `engrami check` reads), removed by `dispose`.
  */
 export function editionWorkspace(options: {
   dataDir: string
   maxUploadBytes: number
   upload: Upload
-  checker: DeckdockChecker
+  checker: EngramiChecker
   limits?: ExtractLimits
   maxDeckJsonBytes?: number
   /** Time allowed to receive the whole body, `UPLOAD_DEADLINE_MS` by default. */

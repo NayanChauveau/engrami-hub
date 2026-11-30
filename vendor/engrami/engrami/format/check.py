@@ -1,4 +1,4 @@
-"""Checker for the compiled deckdock/1 format.
+"""Checker for the compiled engrami/1 format.
 
 Standard library only: the format module is embedded into an Anki add-on later.
 
@@ -16,10 +16,12 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import cast, final
 
-from deckdock.format.emoji import is_single_emoji
-from deckdock.issues import Issue
+from engrami.format.emoji import is_single_emoji
+from engrami.issues import Issue
 
-FORMAT = "deckdock/1"
+FORMAT = "engrami/1"
+# Decks compiled before the DeckDock -> Engrami rename; read, never written.
+LEGACY_FORMATS = frozenset({"deckdock/1"})
 MAX_NOTES = 50_000
 MAX_MEDIA_BYTES = 10_485_760
 MAX_TOTAL_MEDIA_BYTES = 524_288_000
@@ -152,7 +154,11 @@ class _Checker:
         if root is None:
             return
         self.keys(root, "", _TOP_KEYS)
-        if "format" in root and root["format"] != FORMAT:
+        if (
+            "format" in root
+            and root["format"] != FORMAT
+            and root["format"] not in LEGACY_FORMATS
+        ):
             self.error("format", f"format must be '{FORMAT}'")
         if "deck" in root:
             self.check_deck_object(root["deck"])

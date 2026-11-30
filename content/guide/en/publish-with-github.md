@@ -29,7 +29,7 @@ A few words you will come across on GitHub:
 
 Rather than starting from a blank page, you copy a template that already has everything you need: the file layout, example notes and the automatic check.
 
-1. Open the template: [github.com/NayanChauveau/deckdock-template](https://github.com/NayanChauveau/deckdock-template).
+1. Open the template: [github.com/NayanChauveau/engrami-template](https://github.com/NayanChauveau/engrami-template).
 2. Click the green **Use this template** button, then **Create a new repository**.
 3. Name your repository, for example `capitals-deck`. Leave it **Public**: anyone will be able to read your deck and suggest fixes.
 4. Click **Create repository**.
@@ -40,7 +40,7 @@ You now have your own repository, with these folders and files:
 
 | Item | Purpose |
 | --- | --- |
-| `deckdock.yaml` | The deck’s identity card: id, name, description, icon, editions. |
+| `engrami.yaml` | The deck’s identity card: id, name, description, icon, editions. |
 | `cards/` | Your notes, in one or more files. |
 | `media/` | The images and sounds your notes use. |
 | Everything else | The tools that build and check the deck. You don’t need to touch them. |
@@ -49,7 +49,7 @@ You now have your own repository, with these folders and files:
 
 Everything can be edited right in your browser:
 
-1. In your repository, click the file you want to change (for example `deckdock.yaml`).
+1. In your repository, click the file you want to change (for example `engrami.yaml`).
 2. Click the pencil icon (**Edit this file**), at the top right of the file’s content.
 3. Make your changes in the editor.
 4. Click the green **Commit changes…** button, write a short message (for example “Deck name”), leave the option that saves to `main` selected, then confirm with **Commit changes**.
@@ -72,7 +72,7 @@ The deck’s files are written in **YAML**, a text format designed to be read by
 
 ## 5. Give the deck its identity
 
-Open `deckdock.yaml` and edit it as in step 4:
+Open `engrami.yaml` and edit it as in step 4:
 
 ```yaml
 id: european-capitals
@@ -122,8 +122,8 @@ For an image: upload the file to `media/` (**Add file › Upload files**), then 
 
 1. **Sign in** with the **Sign in** button at the top of the page: enter your email address and open the link you receive. There is no password; the link works once and expires after 15 minutes.
 2. **Choose your handle** in **My decks**. It appears in the address of all your decks and **cannot be changed afterwards**: 3 to 30 characters, lowercase letters, digits and dashes.
-3. Click **+ New deck** and enter the deck’s id: exactly the value of `id` in your `deckdock.yaml`. Confirm with **Create the deck**.
-4. The site shows the **publish token**, a long string of characters starting with `ddk_`. **Copy it right away**: it is shown only once.
+3. Click **+ New deck** and enter the deck’s id: exactly the value of `id` in your `engrami.yaml`. Confirm with **Create the deck**.
+4. The site shows the **publish token**, a long string of characters starting with `enk_`. **Copy it right away**: it is shown only once.
 
 > **Warning**
 > The token lets anyone publish in your name: never paste it into a file of the repository, where everyone could see it. It only goes into a *secret*, in the next step. Lost or leaked token? On the deck’s page, **Regenerate the token** creates a new one and disables the old one.
@@ -134,14 +134,14 @@ The workflow needs two things: the token (a **secret**, which GitHub keeps hidde
 
 1. In your repository, open the **Settings** tab (at the top, to the right of the other tabs).
 2. In the menu on the left, open **Secrets and variables**, then **Actions**.
-3. **Secrets** tab: click **New repository secret**. Name: `DECKDOCK_TOKEN`. Secret: the token you copied in step 7. Confirm with **Add secret**.
-4. **Variables** tab: click **New repository variable**. Name: `DECKDOCK_HUB_URL`. Value: this site’s address, as shown on your deck’s page in your author space. Confirm with **Add variable**.
+3. **Secrets** tab: click **New repository secret**. Name: `ENGRAMI_TOKEN`. Secret: the token you copied in step 7. Confirm with **Add secret**.
+4. **Variables** tab: click **New repository variable**. Name: `ENGRAMI_HUB_URL`. Value: this site’s address, as shown on your deck’s page in your author space. Confirm with **Add variable**.
 
 <!-- capture: the "Secrets and variables › Actions" page with the "New repository secret" button -->
 
-<!-- capture: the "New repository variable" form filled in with DECKDOCK_HUB_URL -->
+<!-- capture: the "New repository variable" form filled in with ENGRAMI_HUB_URL -->
 
-Copy the names exactly, in capitals: `DECKDOCK_TOKEN` and `DECKDOCK_HUB_URL`.
+Copy the names exactly, in capitals: `ENGRAMI_TOKEN` and `ENGRAMI_HUB_URL`.
 
 ## 9. Publish and follow the publication
 
@@ -155,12 +155,12 @@ Then open your repository’s **Actions** tab. Every commit starts a run of the 
 
 <!-- capture: the Actions tab with a successful run (green tick) and a failed run (red cross) -->
 
-Click a run, then **build**, to see its steps one by one: the tests, building the deck (*Compile the deck*), checking it, then sending it (*Publish to DeckDock hub*), once per edition.
+Click a run, then **build**, to see its steps one by one: the tests, building the deck (*Compile the deck*), checking it, then sending it (*Publish to Engrami hub*), once per edition.
 
 After the first publication:
 
 - the deck is **awaiting approval**: an administrator will review it before it appears in the catalogue;
-- you can already **test** it: the deck’s page, in your author space, shows the address of each edition with a button to copy it. Paste it into Anki, under **Tools › DeckDock › Add**.
+- you can already **test** it: the deck’s page, in your author space, shows the address of each edition with a button to copy it. Paste it into Anki, under **Tools › Engrami › Add**.
 
 From then on, every commit to `main` publishes a new version, which reaches learners. Re-running a run that already succeeded creates no duplicate: the site answers that this version is already published.
 
@@ -188,12 +188,12 @@ The most common causes:
 | A duplicate id | Every note needs a different `id` across the whole deck. |
 | A file not found in `media/` | Check the exact spelling of the name, capitals and extension included. |
 | A multiple-choice note refused | An `mcq` note has at least two choices, exactly one of them with `correct: true`. |
-| `Invalid or revoked publish token` | The `DECKDOCK_TOKEN` secret is wrong or the token was regenerated: copy a new token into the secret. |
-| `deck.id … does not match the deck of this token` | The `id` in `deckdock.yaml` differs from the id of the deck created on this site: they must be the same. |
+| `Invalid or revoked publish token` | The `ENGRAMI_TOKEN` secret is wrong or the token was regenerated: copy a new token into the secret. |
+| `deck.id … does not match the deck of this token` | The `id` in `engrami.yaml` differs from the id of the deck created on this site: they must be the same. |
 | `This deck awaits approval and already has 3 versions` | A deck awaiting approval receives at most 3 versions: wait for the review, then publish again. |
 | `Too many publish requests` | Wait a few minutes, then re-run with **Re-run jobs**. |
 
-An error in the *Publish to DeckDock hub* step comes from this site; the table of possible answers is in [Publish without GitHub](/en/guide/publish-without-github#the-hub-s-answers).
+An error in the *Publish to Engrami hub* step comes from this site; the table of possible answers is in [Publish without GitHub](/en/guide/publish-without-github#the-hub-s-answers).
 
 > **Note**
 > Changing the structure of a note type that is already published (removing, renaming or reordering its fields) is refused, to protect learners’ progress. This only concerns people who change the compiler’s note types (`compiler/notetypes.py`): writing your notes or changing their `type` does not touch that structure. See [The format in detail](/en/guide/format#what-breaks-compatibility).

@@ -1,8 +1,8 @@
 # How it works
 
-DeckDock lets you share an Anki deck that keeps itself up to date for everyone who studies it: fix one note or add ten, and every learner gets the new version without losing their progress.
+Engrami lets you share an Anki deck that keeps itself up to date for everyone who studies it: fix one note or add ten, and every learner gets the new version without losing their progress.
 
-## What is a DeckDock deck?
+## What is a Engrami deck?
 
 For the learner, it is an ordinary Anki deck: notes, reviews, statistics. The difference lies in how it is written and delivered.
 
@@ -26,10 +26,10 @@ An `.apkg` file is a frozen snapshot: if you fix a mistake, you have to send the
 
 ## What learners get
 
-The learner installs the [DeckDock add-on](https://github.com/NayanChauveau/deckdock/tree/main/addon) in Anki once (a one-click install page is coming soon). Then:
+The learner installs the [Engrami add-on](https://github.com/NayanChauveau/engrami/tree/main/addon) in Anki once (a one-click install page is coming soon). Then:
 
 1. they find your deck in this site’s catalogue and copy the address of the edition they want;
-2. in Anki, they open **Tools › DeckDock**, click **Add** and paste the address;
+2. in Anki, they open **Tools › Engrami**, click **Add** and paste the address;
 3. the deck is installed; whenever you publish a new version, the add-on offers it and applies it.
 
 Their reviews carry over from one version to the next: a corrected note is still the same note for Anki, with its history. This is why a few things (the deck’s id, the edition codes, the notes’ ids) must never change once the deck is published. The details are in [The format in detail](/en/guide/format).
@@ -49,7 +49,7 @@ Adding a deck in Anki by its address still works, and does not create a follow o
 
 For followed decks to install on their own, link each Anki profile to your account once:
 
-1. in Anki, open **Tools › DeckDock › Connect**;
+1. in Anki, open **Tools › Engrami › Connect**;
 2. a page of this site opens with a code: check that it is the same as the one shown in Anki, sign in if needed, then click **Authorize**;
 3. back in Anki, the add-on shows the connected account.
 

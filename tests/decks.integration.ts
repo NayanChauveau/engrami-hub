@@ -109,7 +109,7 @@ try {
   assert.equal(await code(createDeck(payload, alice.customerId, 'verbs')), 'deck_exists')
   const store = payloadDecksStore(payload)
   assert.equal(
-    await code(store.createDeck(aliceAuthor.id, 'verbs' as DeckId, hashToken('ddk_other'))),
+    await code(store.createDeck(aliceAuthor.id, 'verbs' as DeckId, hashToken('enk_other'))),
     'deck_exists',
     'the database index, not only the use case, refuses the duplicate',
   )
@@ -134,7 +134,7 @@ try {
     (await payload.findByID({ collection: 'decks', id: aliceDeck.id, depth: 0 })).tokenHash ?? null,
     null,
   )
-  assert.equal(await deckForToken(payload, 'ddk_malformed'), null)
+  assert.equal(await deckForToken(payload, 'enk_malformed'), null)
 
   // A visitor reads only their own author and decks, never a token hash.
   const ownDecks = await api('/decks?depth=0', { cookie: alice.cookie })

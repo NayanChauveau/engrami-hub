@@ -151,7 +151,7 @@ try {
   assert.match(fr, /<html lang="fr"/)
   const en = await read('en')
   assert.match(en, /<html lang="en"/)
-  // The DeckDock homepage, written in code: the global site-content is no longer read there.
+  // The Engrami homepage, written in code: the global site-content is no longer read there.
   {
     const text = visible(fr)
     for (const expected of [
@@ -165,7 +165,7 @@ try {
       'Decks récents',
       'Pour les auteurs',
       'Votre deck vit dans un dépôt GitHub',
-      'NayanChauveau/deckdock/action@v0',
+      'NayanChauveau/engrami/action@v0',
       'Le template',
     ])
       assert.ok(text.includes(expected), `/fr : ${expected}`)
@@ -175,7 +175,7 @@ try {
     assert.ok(text.includes('Publier le premier deck'), 'invitation à publier')
     assert.ok(fr.includes('href="/fr/decks"'), 'Parcourir les decks')
     assert.ok(fr.includes('href="/fr/guide/publier-avec-github"'), 'Publier un deck')
-    assert.ok(fr.includes('href="https://github.com/NayanChauveau/deckdock-template"'))
+    assert.ok(fr.includes('href="https://github.com/NayanChauveau/engrami-template"'))
     const english = visible(en)
     for (const expected of [
       'Free and open source',
@@ -188,7 +188,7 @@ try {
       'Recent decks',
       'For authors',
       'Your deck lives in a GitHub repository',
-      'NayanChauveau/deckdock/action@v0',
+      'NayanChauveau/engrami/action@v0',
       'Publish the first deck',
     ])
       assert.ok(english.includes(expected), `/en : ${expected}`)
@@ -251,8 +251,8 @@ try {
   }
   const fallback = await readMetadata('/en')
   assert.ok(fallback.includes('rel="icon" href="/site-icon.svg"'))
-  assert.match(fallback, /<title>DeckDock · Your Anki decks, always up to date\.<\/title>/)
-  assert.ok(fallback.includes('property="og:site_name" content="DeckDock"'))
+  assert.match(fallback, /<title>Engrami · Your Anki decks, always up to date\.<\/title>/)
+  assert.ok(fallback.includes('property="og:site_name" content="Engrami"'))
   assert.equal((await fetch(origin + '/site-icon.svg')).status, 200)
   await payload.updateGlobal({
     ...options,
@@ -266,8 +266,8 @@ try {
     data: { favicon: sharing.id },
   })
   const homePreview = await readMetadata('/fr')
-  // The homepage's metadata is in the code, under the name DeckDock (not site-settings' name).
-  assert.match(homePreview, /<title>DeckDock · Vos decks Anki, toujours à jour\.<\/title>/)
+  // The homepage's metadata is in the code, under the name Engrami (not site-settings' name).
+  assert.match(homePreview, /<title>Engrami · Vos decks Anki, toujours à jour\.<\/title>/)
   assert.ok(homePreview.includes('Des decks maintenus comme du code'), 'description')
   assert.ok(!homePreview.includes('Atelier de test'))
   assert.ok(!homePreview.includes('SEO français'))

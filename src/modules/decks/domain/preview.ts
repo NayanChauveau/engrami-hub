@@ -5,7 +5,7 @@ export interface CardTemplate {
   back: string
 }
 
-/** A notetype of a `deckdock/1` file, as the preview needs it. */
+/** A notetype of an `engrami/1` file, as the preview needs it. */
 export interface Notetype {
   id: string
   name: string

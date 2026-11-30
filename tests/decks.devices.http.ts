@@ -89,7 +89,7 @@ try {
   const issued = await call('token', { device_code: deviceCode })
   assert.equal(issued.response.status, 200)
   const token = text(field(issued.json, 'access_token'))
-  assert.ok(/^dda_[A-Za-z0-9_-]{43}$/.test(token))
+  assert.ok(/^ena_[A-Za-z0-9_-]{43}$/.test(token))
   assert.equal(field(issued.json, 'token_type'), 'Bearer')
   assert.equal(
     field((await call('token', { device_code: deviceCode })).json, 'error'),
@@ -112,7 +112,7 @@ try {
   assert.deepEqual(Object.keys(identity.json as Record<string, unknown>), ['name'])
   for (const headers of [
     {},
-    { Authorization: `Bearer ddk_${'a'.repeat(43)}` },
+    { Authorization: `Bearer enk_${'a'.repeat(43)}` },
     { cookie, 'Sec-Fetch-Site': 'same-origin' },
   ])
     assert.equal((await call('me', undefined, headers, 'GET')).response.status, 401)

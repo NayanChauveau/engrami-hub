@@ -1,6 +1,6 @@
-"""The compiled deckdock/1 format: constants, typed shapes and the checker (standard library only)."""
+"""The compiled engrami/1 format: constants, typed shapes and the checker (standard library only)."""
 
-from deckdock.format.check import (
+from engrami.format.check import (
     FORMAT,
     MAX_ANKI_ID,
     MAX_MEDIA_BYTES,
@@ -10,7 +10,7 @@ from deckdock.format.check import (
     check_deck,
     check_dist,
 )
-from deckdock.format.types import (
+from engrami.format.types import (
     CompiledDeck,
     Deck,
     DeckOptions,

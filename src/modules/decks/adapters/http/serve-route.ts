@@ -94,7 +94,7 @@ async function serve(request: Request, head: boolean): Promise<Response> {
 
 /**
  * `GET /d/<handle>/<deck-id>/index.json`, `…/<edition>/deck.json` and `…/<edition>/media/<file>`:
- * the format's "Publishing layout", which the DeckDock add-on reads from `<base>/<edition>/`.
+ * the format's "Publishing layout", which the Engrami add-on reads from `<base>/<edition>/`.
  * Public and read-only, and not subject to the site's maintenance (like publishing): an author
  * tests a pending deck by its address before the site opens. No Range support (no Accept-Ranges).
  */

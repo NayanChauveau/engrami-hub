@@ -24,4 +24,6 @@ def guid_for(*values: str) -> str:
 
 def card_guid(deck_id: str, card_id: str, edition: str) -> str:
     """Return the GUID of one card in one edition of a deck."""
+    # The seed stays "deckdock" forever: changing it would change every GUID and
+    # reset learners' review history (the DeckDock -> Engrami rename kept it).
     return guid_for("deckdock", deck_id, card_id, edition)

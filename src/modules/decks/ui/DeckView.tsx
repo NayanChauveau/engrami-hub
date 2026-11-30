@@ -12,8 +12,8 @@ import { formatDate, languageAutonym, languageName, relativeTime } from './forma
 import { Markdown } from './Markdown'
 import { PreviewCarousel } from './PreviewCarousel'
 
-/** The Anki add-on « DeckDock »: its page, until it has an AnkiWeb id. */
-export const ADDON_URL = 'https://github.com/NayanChauveau/deckdock/tree/main/addon'
+/** The Anki add-on « Engrami »: its page, until it has an AnkiWeb id. */
+export const ADDON_URL = 'https://github.com/NayanChauveau/engrami/tree/main/addon'
 
 type Found = Extract<DeckPageResult, { kind: 'found' }>
 

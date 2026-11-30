@@ -86,7 +86,7 @@ const nonTextPairs = [
   ['border-strong', 'background'],
 ] as const
 
-/** The DeckDock palette (spec 2026-11-26-refonte-ux). `brand` is the indigo accent used as text:
+/** The Engrami palette (spec 2026-11-26-refonte-ux). `brand` is the indigo accent used as text:
  *  #6366f1 is only 4.28:1 on the dark background, so dark text uses its lighter tint. `primary` is the
  *  button fill: the dark one is nudged from #6366f1 (white on it is 4.47:1) to pass AA with white. */
 const expected = {
@@ -105,7 +105,7 @@ const expected = {
   },
 } as const
 
-void test('the palette is the DeckDock one', () => {
+void test('the palette is the Engrami one', () => {
   for (const [name, tokens] of [
     ['light', light],
     ['dark', dark],

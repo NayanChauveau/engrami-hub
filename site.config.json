@@ -1,26 +1,26 @@
 {
-  "slug": "deckdock-hub",
+  "slug": "engrami-hub",
   "identity": {
-    "displayName": "DeckDock",
-    "domain": "deckdock-hub.invalid",
+    "displayName": "Engrami",
+    "domain": "engrami.app",
     "locales": ["fr", "en"],
     "defaultLocale": "fr"
   },
-  "app": { "port": 3400, "logService": "deckdock-hub", "userAgent": "deckdock-hub/0.1" },
+  "app": { "port": 3400, "logService": "engrami-hub", "userAgent": "engrami-hub/0.1" },
   "modules": { "decks": { "maxUploadBytes": 104857600 } },
   "deploy": {
-    "directory": "/srv/deckdock-hub",
-    "composeProject": "deckdock-hub-prod",
-    "imageRepository": "ghcr.io/nayanchauveau/deckdock-hub",
-    "volumeOwnerLabel": "deckdock-hub.owner",
+    "directory": "/srv/engrami-hub",
+    "composeProject": "engrami-hub-prod",
+    "imageRepository": "ghcr.io/nayanchauveau/engrami-hub",
+    "volumeOwnerLabel": "engrami-hub.owner",
     "volumes": {
-      "database": "deckdock-hub-prod-pgdata",
-      "media": "deckdock-hub-prod-media",
+      "database": "engrami-hub-prod-pgdata",
+      "media": "engrami-hub-prod-media",
       "legacyDatabase": null
     },
-    "database": { "name": "deckdock_hub", "user": "deckdock_hub" },
-    "traefikName": "deckdock-hub",
-    "defaultHost": "deckdock-hub.invalid",
+    "database": { "name": "engrami_hub", "user": "engrami_hub" },
+    "traefikName": "engrami-hub",
+    "defaultHost": "engrami.app",
     "protectedHosts": [
       "fontus.fr",
       "www.fontus.fr",

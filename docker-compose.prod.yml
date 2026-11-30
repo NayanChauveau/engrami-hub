@@ -38,13 +38,13 @@ services:
       <<: *app-env
       JOBS_AUTORUN: 'true'
       PORT: ${SITE_PORT:?SITE_PORT requis}
-      # DeckDock hub: uploaded decks and their checked editions (hub-files volume below).
+      # Engrami hub: uploaded decks and their checked editions (hub-files volume below).
       HUB_DATA_DIR: /data/hub
     restart: unless-stopped
     mem_limit: 1536m
     pids_limit: 256
     # Hardening: no privilege gain, no capability, read-only filesystem (the code also belongs to
-    # root, see Dockerfile). Writable: the media volume, the hub's files (/data/hub, DeckDock), and
+    # root, see Dockerfile). Writable: the media volume, the hub's files (/data/hub, Engrami), and
     # in memory the deploy's drain flag (/tmp/draining, deploy/release.py) and the Next.js caches,
     # rebuilt after a restart.
     security_opt: ['no-new-privileges:true']
@@ -111,7 +111,7 @@ services:
       - 'traefik.http.middlewares.${SITE_TRAEFIK_NAME}-auth-ratelimit.ratelimit.average=5'
       - 'traefik.http.middlewares.${SITE_TRAEFIK_NAME}-auth-ratelimit.ratelimit.period=1m'
       - 'traefik.http.middlewares.${SITE_TRAEFIK_NAME}-auth-ratelimit.ratelimit.burst=5'
-      # DeckDock hub: deck publishing from authors' CI (POST /api/publish/<edition>), the costliest
+      # Engrami hub: deck publishing from authors' CI (POST /api/publish/<edition>), the costliest
       # call (archive, checker). Its own per-IP bucket, not the auth one: a CI run publishes several
       # editions in a row from one runner. The app also limits per deck token.
       - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-publish.rule=Host(`${TRAEFIK_HOST:?TRAEFIK_HOST requis}`) && PathPrefix(`/api/publish/`)'
@@ -225,6 +225,6 @@ volumes:
   media:
     external: true
     name: ${SITE_VOLUME_MEDIA:?SITE_VOLUME_MEDIA requis}
-  # DeckDock hub: uploaded decks (HUB_DATA_DIR). Managed by compose (<project>_hub-files), outside
+  # Engrami hub: uploaded decks (HUB_DATA_DIR). Managed by compose (<project>_hub-files), outside
   # the deploy kit's volume list: see README, « Écarts avec l’image du starter ».
   hub-files:

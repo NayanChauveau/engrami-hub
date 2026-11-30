@@ -33,7 +33,7 @@ const fr = {
     denied: 'Demande refusée.',
     listTitle: 'Appareils connectés',
     nav: 'Appareils',
-    empty: 'Aucun Anki connecté. Dans Anki : Outils › DeckDock › Se connecter.',
+    empty: 'Aucun Anki connecté. Dans Anki : Outils › Engrami › Se connecter.',
     connectedAt: 'Connecté le',
     lastUsed: 'Dernière utilisation',
     never: 'Pas encore utilisé',
@@ -50,7 +50,7 @@ const fr = {
   space: {
     title: 'Mes decks',
     intro:
-      'Publiez vos decks DeckDock depuis leur dépôt : chaque deck a son jeton, que la CI utilise pour envoyer ses éditions au hub.',
+      'Publiez vos decks Engrami depuis leur dépôt : chaque deck a son jeton, que la CI utilise pour envoyer ses éditions au hub.',
     handleTitle: 'Choisissez votre pseudo',
     handleIntro:
       'Votre pseudo est public : il fait partie de l’adresse de tous vos decks, et ne peut plus être changé ensuite.',
@@ -110,7 +110,7 @@ const fr = {
         title: 'L’adresse du hub',
         before: 'Au même endroit, dans l’onglet Variables, ajoutez la variable',
         after: 'avec cette valeur :',
-        label: 'Valeur de DECKDOCK_HUB_URL',
+        label: 'Valeur de ENGRAMI_HUB_URL',
       },
       push: {
         title: 'Le push',
@@ -143,7 +143,7 @@ const fr = {
     ciSecretValue: 'le jeton de publication de ce deck',
     ciVariable: 'Variable',
     ciOutro:
-      'Poussez ensuite sur main : l’étape « Publish to DeckDock hub » du workflow envoie chaque édition au hub.',
+      'Poussez ensuite sur main : l’étape « Publish to Engrami hub » du workflow envoie chaque édition au hub.',
     lastUsed: (date: string) => `Dernière utilisation du jeton : ${date}.`,
     neverUsed: 'Le jeton n’a pas encore servi.',
   },
@@ -153,7 +153,7 @@ const fr = {
       'La CI s’identifie au hub avec ce jeton. Il n’est affiché qu’une fois : s’il est perdu, régénérez-en un.',
     newTitle: 'Votre nouveau jeton',
     warning:
-      'Copiez-le maintenant : il ne sera plus affiché. Collez-le dans le secret DECKDOCK_TOKEN du dépôt.',
+      'Copiez-le maintenant : il ne sera plus affiché. Collez-le dans le secret ENGRAMI_TOKEN du dépôt.',
     label: 'Jeton de publication',
     copy: 'Copier',
     copied: 'Copié.',
@@ -161,7 +161,7 @@ const fr = {
     hide: 'J’ai copié le jeton',
     regenerate: 'Régénérer le jeton',
     regenerateQuestion:
-      'Régénérer le jeton ? L’ancien cesse aussitôt de fonctionner : il faudra mettre à jour le secret DECKDOCK_TOKEN du dépôt.',
+      'Régénérer le jeton ? L’ancien cesse aussitôt de fonctionner : il faudra mettre à jour le secret ENGRAMI_TOKEN du dépôt.',
     regenerateConfirm: 'Oui, régénérer',
     revoke: 'Révoquer le jeton',
     revokeQuestion:
@@ -203,7 +203,7 @@ const en: DeckMessages = {
     denied: 'Request denied.',
     listTitle: 'Connected devices',
     nav: 'Devices',
-    empty: 'No Anki connected. In Anki: Tools › DeckDock › Connect.',
+    empty: 'No Anki connected. In Anki: Tools › Engrami › Connect.',
     connectedAt: 'Connected on',
     lastUsed: 'Last used',
     never: 'Not used yet',
@@ -220,7 +220,7 @@ const en: DeckMessages = {
   space: {
     title: 'My decks',
     intro:
-      'Publish your DeckDock decks from their repository: each deck has its token, which the CI uses to send its editions to the hub.',
+      'Publish your Engrami decks from their repository: each deck has its token, which the CI uses to send its editions to the hub.',
     handleTitle: 'Choose your handle',
     handleIntro:
       'Your handle is public: it is part of the address of all your decks, and cannot be changed afterwards.',
@@ -280,7 +280,7 @@ const en: DeckMessages = {
         title: 'The hub address',
         before: 'In the same place, on the Variables tab, add the variable',
         after: 'with this value:',
-        label: 'Value of DECKDOCK_HUB_URL',
+        label: 'Value of ENGRAMI_HUB_URL',
       },
       push: {
         title: 'The push',
@@ -313,7 +313,7 @@ const en: DeckMessages = {
     ciSecretValue: 'this deck’s publish token',
     ciVariable: 'Variable',
     ciOutro:
-      'Then push to main: the “Publish to DeckDock hub” step of the workflow sends each edition to the hub.',
+      'Then push to main: the “Publish to Engrami hub” step of the workflow sends each edition to the hub.',
     lastUsed: (date: string) => `Token last used: ${date}.`,
     neverUsed: 'The token has not been used yet.',
   },
@@ -323,7 +323,7 @@ const en: DeckMessages = {
       'The CI identifies itself to the hub with this token. It is shown only once: if it is lost, regenerate one.',
     newTitle: 'Your new token',
     warning:
-      'Copy it now: it will not be shown again. Paste it into the DECKDOCK_TOKEN secret of the repository.',
+      'Copy it now: it will not be shown again. Paste it into the ENGRAMI_TOKEN secret of the repository.',
     label: 'Publish token',
     copy: 'Copy',
     copied: 'Copied.',
@@ -331,7 +331,7 @@ const en: DeckMessages = {
     hide: 'I have copied the token',
     regenerate: 'Regenerate the token',
     regenerateQuestion:
-      'Regenerate the token? The old one stops working at once: the repository’s DECKDOCK_TOKEN secret will need updating.',
+      'Regenerate the token? The old one stops working at once: the repository’s ENGRAMI_TOKEN secret will need updating.',
     regenerateConfirm: 'Yes, regenerate',
     revoke: 'Revoke the token',
     revokeQuestion:
