@@ -262,7 +262,7 @@ try {
       'en address on its tab',
     )
     assert.ok(html.includes('Outils › Engrami › Ajouter'))
-    assert.ok(html.includes('href="https://github.com/NayanChauveau/engrami/tree/main/addon"'))
+    assert.ok(html.includes('href="https://ankiweb.net/shared/info/33416300"'))
     // « En bref »: the https homepage as « Source ».
     assert.ok(html.includes('En bref'))
     assert.ok(html.includes('href="https://example.test/verbes"'), 'Source link')

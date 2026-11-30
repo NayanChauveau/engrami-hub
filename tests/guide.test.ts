@@ -250,3 +250,11 @@ void test('guide: no « arrive bientôt » in any page', () => {
       assert.doesNotMatch(page?.html ?? '', /arrive bientôt|coming soon/i, `${locale}/${slug}`)
     }
 })
+
+void test('guide: the learner page installs the add-on from AnkiWeb, with its code', () => {
+  for (const locale of locales) {
+    const page = guidePage(locale, learnerGuideSlug[locale])
+    assert.ok(page?.html.includes('https://ankiweb.net/shared/info/33416300'), locale)
+    assert.ok(page.html.includes('33416300</code>'), `${locale}: the install code`)
+  }
+})

@@ -6,7 +6,7 @@ Engrami vous donne des decks Anki qui se mettent à jour tout seuls : quand l’
 
 Engrami passe par une extension pour Anki sur ordinateur (Windows, macOS ou Linux). Installez-la une fois :
 
-1. ouvrez la [page de l’extension Engrami](https://github.com/NayanChauveau/engrami/tree/main/addon) et suivez ses instructions d’installation ;
+1. dans Anki, ouvrez **Outils › Extensions › Obtenir des extensions…** et saisissez le code `33416300` (c’est le code de la [page de l’extension Engrami sur AnkiWeb](https://ankiweb.net/shared/info/33416300)) ;
 2. redémarrez Anki ;
 3. le menu **Outils › Engrami** apparaît.
 

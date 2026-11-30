@@ -6,7 +6,7 @@ Engrami gives you Anki decks that update themselves: when the author fixes a not
 
 Engrami works through an add-on for Anki on a computer (Windows, macOS or Linux). Install it once:
 
-1. open the [Engrami add-on page](https://github.com/NayanChauveau/engrami/tree/main/addon) and follow its installation steps;
+1. in Anki, open **Tools › Add-ons › Get Add-ons…** and enter the code `33416300` (the code of the [Engrami add-on page on AnkiWeb](https://ankiweb.net/shared/info/33416300));
 2. restart Anki;
 3. the **Tools › Engrami** menu appears.
 

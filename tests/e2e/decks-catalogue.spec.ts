@@ -201,7 +201,7 @@ test('page de deck en français : suivre dans Anki, aperçu en carrousel isolé,
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(address)
   await expect(follow.getByRole('link', { name: new RegExp(t.installAddon) })).toHaveAttribute(
     'href',
-    'https://github.com/NayanChauveau/engrami/tree/main/addon',
+    'https://ankiweb.net/shared/info/33416300',
   )
   // « En bref »: notes, languages, licence and the https homepage as « Source ».
   const facts = page.getByRole('region', { name: t.facts })

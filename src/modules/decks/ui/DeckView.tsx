@@ -12,8 +12,8 @@ import { formatDate, languageAutonym, languageName, relativeTime, versionLabels 
 import { Markdown } from './Markdown'
 import { PreviewCarousel } from './PreviewCarousel'
 
-/** The Anki add-on « Engrami »: its page, until it has an AnkiWeb id. */
-export const ADDON_URL = 'https://github.com/NayanChauveau/engrami/tree/main/addon'
+/** The Anki add-on « Engrami » on AnkiWeb (install code 33416300). */
+export const ADDON_URL = 'https://ankiweb.net/shared/info/33416300'
 
 type Found = Extract<DeckPageResult, { kind: 'found' }>
 
