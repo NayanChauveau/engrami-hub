@@ -198,6 +198,7 @@
     "src/site/**",
     "src/migrations/**",
     "src/styles/**",
+    "src/core/email/theme.ts",
     "src/modules/index.ts",
     "src/app/(frontend)/[locale]/(legal)/legal-page.tsx",
     "tests/fixtures/**",
