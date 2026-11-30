@@ -166,7 +166,9 @@
         "src/app/(frontend)/[locale]/anki/autoriser/page.tsx",
         "src/app/(frontend)/[locale]/compte/appareils/page.tsx",
         "tests/decks.follows.test.ts",
-        "tests/decks.follows.integration.ts"
+        "tests/decks.follows.integration.ts",
+        "tests/decks.follows.http.ts",
+        "src/app/(frontend)/api/anki/follows/route.ts"
       ]
     },
     "customer-uploads": {

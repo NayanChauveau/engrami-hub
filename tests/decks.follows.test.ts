@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
+import { createFollowsRoutes, etagMatches } from '../src/modules/decks/adapters/http/follows-routes'
 import {
   followsUseCases,
   type FollowedEdition,
@@ -279,4 +280,166 @@ void test('parseEditionAddress: refuses anything outside /d/<handle>/<deck>/<edi
     assert.equal(parseEditionAddress(ORIGIN, address), null, address)
   assert.equal(parseEditionAddress(ORIGIN, 42), null)
   assert.equal(parseEditionAddress('not an origin', 'https://hub.example/d/alice/verbs/en/'), null)
+})
+
+const TOKEN = `dda_${'a'.repeat(43)}`
+function routes(customerId: number | null = 7) {
+  const { api, add } = fixture()
+  let calls = 0
+  let clock = 0
+  const built = createFollowsRoutes({
+    clock: () => clock,
+    hash: sha,
+    service: async () => {
+      calls++
+      return {
+        devices: {
+          deviceIdentity: async (token: string) =>
+            token === TOKEN && customerId !== null
+              ? { customerId, deviceId: 1, name: 'Alice' }
+              : null,
+        },
+        follows: api,
+      }
+    },
+  })
+  const request = (method: string, headers: Record<string, string> = {}, body?: string) =>
+    new Request('https://hub.example/api/anki/follows', {
+      method,
+      headers: { Authorization: `Bearer ${TOKEN}`, ...headers },
+      ...(body === undefined ? {} : { body }),
+    })
+  return {
+    ...built,
+    api,
+    add,
+    request,
+    calls: () => calls,
+    advance: (ms: number) => {
+      clock += ms
+    },
+  }
+}
+
+void test('follows API: the list, its ETag and 304, then 200 after a change', async () => {
+  const r = routes()
+  const { address } = r.add({ deckId: 'verbes', edition: 'fr' })
+  await r.api.follow(7, address)
+  const first = await r.listFollows(r.request('GET'))
+  assert.equal(first.status, 200)
+  assert.equal(first.headers.get('cache-control'), 'no-store')
+  assert.equal(first.headers.get('set-cookie'), null)
+  const json = (await first.json()) as { follows: unknown[]; revision: string }
+  assert.deepEqual(json.follows, [
+    {
+      address: 'https://hub.example/d/alice/verbes/fr/',
+      handle: 'alice',
+      deck_id: 'verbes',
+      edition: 'fr',
+      name: 'Verbes',
+      icon: '📚',
+      state: 'available',
+      followed_at: '2026-11-30T10:00:00Z',
+    },
+  ])
+  assert.equal(first.headers.get('etag'), `"${json.revision}"`)
+  for (const header of [
+    `"${json.revision}"`,
+    `W/"${json.revision}"`,
+    `"x", "${json.revision}"`,
+    '*',
+  ]) {
+    const cached = await r.listFollows(r.request('GET', { 'If-None-Match': header }))
+    assert.equal(cached.status, 304, header)
+    assert.equal(cached.headers.get('etag'), `"${json.revision}"`)
+    assert.equal(await cached.text(), '')
+  }
+  assert.equal((await r.listFollows(r.request('GET', { 'If-None-Match': '"old"' }))).status, 200)
+  await r.api.unfollow(7, address)
+  const changed = await r.listFollows(r.request('GET', { 'If-None-Match': `"${json.revision}"` }))
+  assert.equal(changed.status, 200)
+  assert.deepEqual(((await changed.json()) as { follows: unknown[] }).follows, [])
+})
+
+void test('follows API: DELETE is idempotent; bodies are checked', async () => {
+  const r = routes()
+  const { address } = r.add({ deckId: 'verbes', edition: 'fr' })
+  await r.api.follow(7, address)
+  const body = JSON.stringify({ address })
+  for (let i = 0; i < 2; i++) {
+    const response = await r.deleteFollow(r.request('DELETE', {}, body))
+    assert.equal(response.status, 204)
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+  }
+  assert.deepEqual((await r.api.list(7)).follows, [])
+  // Another host or an unknown address: nothing to remove, 204 as well.
+  for (const other of ['https://other.example/d/alice/verbes/fr/', 'https://hub.example/x'])
+    assert.equal(
+      (await r.deleteFollow(r.request('DELETE', {}, JSON.stringify({ address: other })))).status,
+      204,
+    )
+  for (const bad of [
+    '',
+    'nope',
+    '[]',
+    '{}',
+    JSON.stringify({ address: 42 }),
+    JSON.stringify({ address: '' }),
+    JSON.stringify({ address: 'x'.repeat(5000) }),
+  ]) {
+    const response = await r.deleteFollow(r.request('DELETE', {}, bad))
+    assert.equal(response.status, 400, bad.slice(0, 40))
+    assert.deepEqual(await response.json(), { error: 'invalid_request' })
+  }
+})
+
+void test('follows API: 401 without a valid device token, before any service call', async () => {
+  const r = routes()
+  for (const authorization of ['', `Bearer ddk_${'a'.repeat(43)}`, 'Bearer dda_short', 'Basic x']) {
+    for (const response of [
+      await r.listFollows(
+        new Request('https://hub.example/api/anki/follows', {
+          headers: authorization ? { Authorization: authorization } : {},
+        }),
+      ),
+      await r.deleteFollow(
+        new Request('https://hub.example/api/anki/follows', {
+          method: 'DELETE',
+          headers: authorization ? { Authorization: authorization } : {},
+          body: '{"address":"x"}',
+        }),
+      ),
+    ]) {
+      assert.equal(response.status, 401)
+      assert.deepEqual(await response.json(), { error: 'invalid_token' })
+    }
+  }
+  assert.equal(r.calls(), 0)
+  // A well-formed token the store does not know (revoked): 401 too.
+  const revoked = routes(null)
+  assert.equal((await revoked.listFollows(revoked.request('GET'))).status, 401)
+})
+
+void test('follows API: 60 requests per minute per token, then 429 with Retry-After', async () => {
+  const r = routes()
+  for (let i = 0; i < 60; i++) assert.equal((await r.listFollows(r.request('GET'))).status, 200)
+  const limited = await r.listFollows(r.request('GET'))
+  assert.equal(limited.status, 429)
+  assert.ok(Number(limited.headers.get('retry-after')) > 0)
+  assert.equal(
+    (await r.deleteFollow(r.request('DELETE', {}, JSON.stringify({ address: 'x' })))).status,
+    429,
+  )
+  r.advance(60_000)
+  assert.equal((await r.listFollows(r.request('GET'))).status, 200)
+})
+
+void test('etagMatches: exact, weak, lists and *', () => {
+  assert.equal(etagMatches(null, '"a"'), false)
+  assert.equal(etagMatches('', '"a"'), false)
+  assert.equal(etagMatches('"a"', '"a"'), true)
+  assert.equal(etagMatches('W/"a"', '"a"'), true)
+  assert.equal(etagMatches('"b",  "a"', '"a"'), true)
+  assert.equal(etagMatches('*', '"a"'), true)
+  assert.equal(etagMatches('a', '"a"'), false)
 })

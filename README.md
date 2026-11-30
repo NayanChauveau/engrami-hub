@@ -165,6 +165,19 @@ le lien magique. Les pages et le thème de l’administration gardent leurs en-t
 Next dev ignorent les URL d’authentification et de réinitialisation (liens à usage unique).
 Le paramètre `retour` est validé côté page et côté formulaire ; il reste dans la langue courante.
 
+## Decks suivis
+
+Un visiteur connecté suit une **édition** d’un deck depuis sa page (« Suivre dans Anki », actions
+serveur) et retrouve ses suivis dans `/{fr,en}/compte/suivis`. Le plugin les lit avec le jeton
+`dda_` : `GET /api/anki/follows` renvoie `{"follows":[…],"revision":"…"}` (chaque suivi : `address`,
+`handle`, `deck_id`, `edition`, `name`, `icon`, `state` `available`/`withdrawn`, `followed_at`),
+avec `ETag` et `304` sur `If-None-Match` ; `DELETE /api/anki/follows` avec `{"address":"…"}` ne suit
+plus (idempotent, `204`). Le plugin n’ajoute jamais de suivi : il n’y a pas de `PUT`. L’identifiant
+d’un suivi est l’adresse publique de l’édition (`editionAddress`) ; une adresse d’un autre hôte
+n’est jamais reconnue. Un deck masqué reste dans la liste, `withdrawn` ; supprimer le compte
+supprime ses suivis. Mêmes règles que la connexion : JSON, `no-store`, sans cookie, 60 requêtes
+par minute et par jeton.
+
 ## Modération
 
 Un deck a trois états : `pending` (en attente), `approved` (validé) et `hidden` (masqué).

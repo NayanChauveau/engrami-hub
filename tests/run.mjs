@@ -447,6 +447,7 @@ try {
         // The catalogue, the deck page and the card preview (turns maintenance off).
         await payload(['run', 'tests/decks.catalogue.http.ts'], withoutTotp(env))
         await payload(['run', 'tests/decks.devices.http.ts'], withoutTotp(env))
+        await payload(['run', 'tests/decks.follows.http.ts'], withoutTotp(env))
       })
     },
     [
