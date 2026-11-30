@@ -6,6 +6,7 @@ import { truncateDescription } from '../domain/markdown'
 import { cataloguePath, deckPagePath } from '../paths'
 import { CopyField } from './components/CopyField'
 import { DeckIcon } from './components/DeckIcon'
+import { FollowButton, type FollowStatus } from './FollowButton'
 import { Section } from './components/Section'
 import { formatDate, languageAutonym, languageName, relativeTime } from './format'
 import { Markdown } from './Markdown'
@@ -39,11 +40,22 @@ function sourceURL(homepage: string | null): URL | null {
 /**
  * A deck's public page from the use case result (spec 2026-11-26-refonte-ux, « Page d'un deck »):
  * breadcrumb, header (icon, name, author, licence, last update), then « Suivre ce deck dans Anki »
- * (a tab per edition, its address to copy, the add-on) and « En bref » in the side column, the
+ * (a tab per edition, « Suivre dans Anki » for the edition shown, its address to copy, the add-on) and « En bref » in the side column, the
  * preview carousel, the description and the version history in the main one. On a phone the
  * side column comes first, right under the header. `now` dates the « mis à jour il y a … ».
  */
-export function DeckView({ locale, page, now }: { locale: Locale; page: Found; now: Date }) {
+export function DeckView({
+  locale,
+  page,
+  now,
+  follow,
+}: {
+  locale: Locale
+  page: Found
+  now: Date
+  /** « Suivre dans Anki » for the edition shown (left out: the address only). */
+  follow?: FollowStatus | undefined
+}) {
   const t = catalogueMessages[locale].deck
   const shown = page.edition
   const name = shown.name || page.deckId
@@ -126,6 +138,14 @@ export function DeckView({ locale, page, now }: { locale: Locale; page: Found; n
                   ))}
                 </ul>
               </nav>
+              {follow && (
+                <FollowButton
+                  key={`follow-${shown.code}`}
+                  locale={locale}
+                  address={page.address(shown.code)}
+                  status={follow}
+                />
+              )}
               <CopyField
                 key={shown.code}
                 label={t.address(shown.code)}

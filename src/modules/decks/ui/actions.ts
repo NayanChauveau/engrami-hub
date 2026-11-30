@@ -11,14 +11,24 @@ import {
   denyDevice,
   deviceCodeAttempt,
   revokeDevice,
+  followEdition,
+  unfollowEdition,
   chooseHandle,
   createDeck,
   regenerateToken,
   revokeToken,
 } from '../server'
 import { runAuthorAction, type AuthorActionEnv } from './author-action'
-import type { CreateDeckResult, Failed, HandleResult, RevokeResult, TokenResult } from './results'
+import type {
+  CreateDeckResult,
+  Failed,
+  FollowResult,
+  HandleResult,
+  RevokeResult,
+  TokenResult,
+} from './results'
 import { signedInCustomer, sitePayload } from './session'
+import { DecksError } from '../domain/errors'
 
 /** A Server Action's argument comes from the network: anything but a string counts as empty. */
 const asText = (value: unknown): string => (typeof value === 'string' ? value : '')
@@ -96,6 +106,28 @@ export async function revokeDeviceAction(id: number): Promise<RevokeResult> {
   return asAuthor('revoke-device', async (payload, customerId) => {
     if (!Number.isSafeInteger(id) || id <= 0 || !(await revokeDevice(payload, customerId, id)))
       return { ok: true }
+    refresh()
+    return { ok: true }
+  })
+}
+
+/**
+ * Follows the edition at `address` (« Suivre dans Anki » on a deck page). `not_found` when the
+ * visitor cannot see it (unknown, hidden, someone else's pending deck).
+ */
+export async function followEditionAction(address: string): Promise<FollowResult> {
+  return asAuthor('follow-edition', async (payload, customerId) => {
+    if ((await followEdition(payload, customerId, asText(address))) === 'not_found')
+      throw new DecksError('not_found')
+    refresh()
+    return { ok: true }
+  })
+}
+
+/** Stops following the edition at `address` (deck page, « Mes decks suivis »); idempotent. */
+export async function unfollowEditionAction(address: string): Promise<FollowResult> {
+  return asAuthor('unfollow-edition', async (payload, customerId) => {
+    await unfollowEdition(payload, customerId, asText(address))
     refresh()
     return { ok: true }
   })

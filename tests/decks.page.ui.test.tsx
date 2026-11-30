@@ -229,3 +229,86 @@ void test('English: texts in English, the English edition tab named in English',
     screen.getByRole('region', { name: en.previewTitle }).textContent.includes('Note 1 of 5'),
   )
 })
+
+void test('follow button: signed out, a sign-in link back to this edition; the address stays', () => {
+  render(
+    <DeckView
+      locale="fr"
+      page={found()}
+      now={NOW}
+      follow={{
+        kind: 'signed_out',
+        signInHref: '/fr/compte/connexion?retour=%2Ffr%2Fd%2Falice%2Fverbes%3Fedition%3Dfr',
+      }}
+    />,
+  )
+  const follow = screen.getByRole('region', { name: t.followTitle })
+  const link = within(follow).getByRole('link', { name: t.followSignIn })
+  assert.equal(
+    new URL(link.getAttribute('href') ?? '', 'https://hub.test').searchParams.get('retour'),
+    '/fr/d/alice/verbes?edition=fr',
+  )
+  assert.equal(within(follow).queryByRole('button', { name: t.follow }), null)
+  assert.ok(within(follow).getByText(/Il s’installera tout seul/))
+  assert.equal(
+    within(follow).getByRole('link', { name: t.connectAnki }).getAttribute('href'),
+    '/fr/guide/comment-ca-marche#connecter-anki-a-votre-compte',
+  )
+  assert.ok(screen.getByTestId('address-fr'), 'the address to copy, for everyone')
+})
+
+void test('follow button: follows, then « Suivi » and unfollows, for the edition shown', async () => {
+  const calls: string[] = []
+  render(
+    <DeckView
+      locale="fr"
+      page={found()}
+      now={NOW}
+      follow={{
+        kind: 'signed_in',
+        following: false,
+        follow: async (address) => {
+          calls.push(`follow ${address}`)
+          return { ok: true }
+        },
+        unfollow: async (address) => {
+          calls.push(`unfollow ${address}`)
+          return { ok: true }
+        },
+      }}
+    />,
+  )
+  const follow = screen.getByRole('region', { name: t.followTitle })
+  fireEvent.click(within(follow).getByRole('button', { name: t.follow }))
+  const unfollow = await within(follow).findByRole('button', { name: t.unfollow })
+  assert.ok(within(follow).getByText(t.following))
+  fireEvent.click(unfollow)
+  await within(follow).findByRole('button', { name: t.follow })
+  assert.deepEqual(calls, [
+    'follow https://hub.test/d/alice/verbes/fr/',
+    'unfollow https://hub.test/d/alice/verbes/fr/',
+  ])
+  assert.ok(screen.getByTestId('address-fr'))
+})
+
+void test('follow button: already followed; a refused action says why, in English too', async () => {
+  render(
+    <DeckView
+      locale="en"
+      page={found()}
+      now={NOW}
+      follow={{
+        kind: 'signed_in',
+        following: true,
+        follow: async () => ({ ok: true }),
+        unfollow: async () => ({ ok: false, error: 'signed_out' }),
+      }}
+    />,
+  )
+  const en = catalogueMessages.en.deck
+  assert.ok(screen.getByText(en.following))
+  fireEvent.click(screen.getByRole('button', { name: en.unfollow }))
+  const alert = await screen.findByRole('alert')
+  assert.match(alert.textContent, /session/i)
+  assert.ok(await screen.findByRole('button', { name: en.unfollow }), 'still followed')
+})

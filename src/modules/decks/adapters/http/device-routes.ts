@@ -4,26 +4,29 @@ import { cleanDeviceName, isDeviceToken } from '../../domain/device'
 import { devices, sha256Hex } from '../../composition'
 import { windowRateLimiter } from './rate-limit'
 
-const headers = {
+/** The headers of every add-on API response (step 1 and the follows API). */
+export const headers = {
   'Cache-Control': 'no-store',
   'Referrer-Policy': 'no-referrer',
   'X-Content-Type-Options': 'nosniff',
 }
-const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
+export const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
   Response.json(body, { status, headers: { ...headers, ...extra } })
-const error = (code: string, status = 400) => json({ error: code }, status)
-const bearer = (request: Request): string =>
+export const error = (code: string, status = 400) => json({ error: code }, status)
+/** The token of an `Authorization: Bearer …` header, or ''. */
+export const bearer = (request: Request): string =>
   /^Bearer +([^\s]+)\s*$/i.exec(request.headers.get('authorization') ?? '')?.[1] ?? ''
-const limited = (retry: number) =>
+export const limited = (retry: number) =>
   json({ error: 'slow_down' }, 429, { 'Retry-After': String(retry) })
-async function body(request: Request): Promise<Record<string, unknown>> {
+/** A JSON object body of at most 4 KiB (`RequestError` or `SyntaxError` otherwise). */
+export async function body(request: Request): Promise<Record<string, unknown>> {
   const parsed: unknown = JSON.parse((await boundedBody(request, 4096)).toString('utf8'))
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
     throw new RequestError('invalid_request')
   return parsed as Record<string, unknown>
 }
 // Do not log exceptions here: a transport or parser error can contain caller-supplied secrets.
-const failure = (caught: unknown) =>
+export const failure = (caught: unknown) =>
   caught instanceof RequestError || caught instanceof SyntaxError
     ? error('invalid_request')
     : error('server_error', 500)

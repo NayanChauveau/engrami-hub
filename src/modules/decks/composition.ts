@@ -1,4 +1,6 @@
 import { deviceUseCases } from './application/devices'
+import { followsUseCases } from './application/follows'
+import { payloadFollowsStore } from './adapters/payload/follows-store'
 import { payloadDevicesStore } from './adapters/payload/devices-store'
 import { accountsExtension } from './adapters/payload/account-deletion'
 import { createHash, randomBytes } from 'node:crypto'
@@ -117,6 +119,15 @@ export const devices = (payload: Payload, req?: Partial<PayloadRequest>) =>
           overrideAccess: true,
         })
       ).email,
+  })
+
+/** Visitors' followed editions, by their add-on address on `serverURL`. */
+export const follows = (payload: Payload, req?: Partial<PayloadRequest>) =>
+  followsUseCases({
+    store: payloadFollowsStore(payload, req),
+    origin: payload.config.serverURL,
+    hash: sha256Hex,
+    now: () => new Date(),
   })
 
 const codeAttempts = windowRateLimiter({ limit: 30, windowMs: 60_000, clock: Date.now })

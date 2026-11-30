@@ -1,10 +1,10 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { BookOpenIcon, LayersIcon, UserRoundIcon, MonitorIcon } from 'lucide-react'
+import { BookmarkIcon, BookOpenIcon, LayersIcon, UserRoundIcon, MonitorIcon } from 'lucide-react'
 import type { Locale } from '@/core/i18n/locales'
 import { accountPath } from '@/modules/accounts/paths'
 import { deckMessages } from '../messages'
-import { authorSpacePath, guidePath, devicesPath } from '../paths'
+import { authorSpacePath, guidePath, devicesPath, followsPath } from '../paths'
 
 const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
 const item = `inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-3 text-sm whitespace-nowrap ${focus}`
@@ -13,7 +13,7 @@ const itemOff = `${item} text-muted-foreground hover:bg-muted hover:text-foregro
 
 /**
  * The author space's frame (spec 2026-11-26-refonte-ux, « Espace auteur »): a sidebar (Mes decks,
- * Compte, Guide auteur) beside the page; under 768 px, the same links as tabs above it.
+ * Suivis, Appareils, Compte, Guide auteur) beside the page; under 768 px, the same links as tabs above it.
  */
 export function AuthorShell({
   locale,
@@ -21,12 +21,18 @@ export function AuthorShell({
   children,
 }: {
   locale: Locale
-  current: 'decks' | 'devices'
+  current: 'decks' | 'follows' | 'devices'
   children: ReactNode
 }) {
   const t = deckMessages[locale].space
   const links = [
     { key: 'decks', href: authorSpacePath(locale), label: t.nav.decks, Icon: LayersIcon },
+    {
+      key: 'follows',
+      href: followsPath(locale),
+      label: deckMessages[locale].follows.nav,
+      Icon: BookmarkIcon,
+    },
     {
       key: 'devices',
       href: devicesPath(locale),

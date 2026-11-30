@@ -1,5 +1,6 @@
 import { DeviceAuthorizations } from './adapters/payload/DeviceAuthorizations'
 import { DeviceTokens } from './adapters/payload/DeviceTokens'
+import { Follows } from './adapters/payload/Follows'
 import type { SiteModule } from '@/core/modules/types'
 import { accountsExtension } from './adapters/payload/account-deletion'
 import { Authors } from './adapters/payload/Authors'
@@ -12,12 +13,13 @@ export const decksModule: SiteModule = {
   name: 'decks',
   // `authors.customer` points to the accounts module's `customers` collection.
   dependsOn: ['accounts'],
-  collections: [Authors, Decks, Editions, Versions, DeviceAuthorizations, DeviceTokens],
+  collections: [Authors, Decks, Editions, Versions, DeviceAuthorizations, DeviceTokens, Follows],
   // Account deletion hides the decks; the account page links to the author space (account-deletion.ts).
   extensions: { accounts: accountsExtension },
   // The review panel: pending decks, "Valider" and "Masquer" (admin/PendingDecks.tsx).
   dashboard: ['/modules/decks/admin/PendingDecks#PendingDecks'],
   migrations: [
+    '20261130_092652_follows',
     '20261127_115552_anki_devices',
     '20261125_224245_decks',
     '20261126_005922_versions_preview',
@@ -27,11 +29,13 @@ export const decksModule: SiteModule = {
   routes: [
     'src/app/(frontend)/[locale]/anki/autoriser/page.tsx',
     'src/app/(frontend)/[locale]/compte/appareils/page.tsx',
+    'src/app/(frontend)/[locale]/compte/suivis/page.tsx',
 
     'src/app/(frontend)/api/anki/device/route.ts',
     'src/app/(frontend)/api/anki/token/route.ts',
     'src/app/(frontend)/api/anki/me/route.ts',
     'src/app/(frontend)/api/anki/revoke/route.ts',
+    'src/app/(frontend)/api/anki/follows/route.ts',
 
     'src/app/(frontend)/[locale]/page.tsx',
     'src/app/(frontend)/api/publish/[edition]/route.ts',
@@ -44,6 +48,11 @@ export const decksModule: SiteModule = {
     'src/app/(frontend)/preview/[handle]/[deck]/[edition]/[note]/[side]/route.ts',
   ],
   files: [
+    'tests/decks.follows.test.ts',
+    'tests/decks.follows.integration.ts',
+    'tests/decks.follows.http.ts',
+    'tests/decks.follows.ui.test.tsx',
+    'tests/e2e/follows.spec.ts',
     'tests/decks.devices.ui.test.tsx',
     'tests/e2e/anki-connect.spec.ts',
 

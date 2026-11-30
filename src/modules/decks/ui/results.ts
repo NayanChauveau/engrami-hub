@@ -19,3 +19,4 @@ export type HandleResult = { ok: true } | Failed
 export type CreateDeckResult = { ok: true; deckId: string; token: string } | Failed
 export type TokenResult = { ok: true; token: string } | Failed
 export type RevokeResult = { ok: true } | Failed
+export type FollowResult = { ok: true } | Failed

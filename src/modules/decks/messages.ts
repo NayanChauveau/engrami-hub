@@ -3,6 +3,22 @@ import { MAX_DECKS_PER_AUTHOR } from './domain/quotas'
 import type { Failure } from './ui/results'
 
 const fr = {
+  follows: {
+    listTitle: 'Mes decks suivis',
+    nav: 'Suivis',
+    intro:
+      'Les decks que vous suivez s’installent et se mettent à jour tout seuls dans Anki connecté à votre compte.',
+    empty:
+      'Vous ne suivez encore aucun deck. Sur la page d’un deck, choisissez « Suivre dans Anki ».',
+    browse: 'Parcourir le catalogue',
+    edition: (code: string) => `Édition ${code}`,
+    by: 'par',
+    withdrawn: 'Retiré',
+    withdrawnHint: 'Ce deck a été retiré du hub. Vos cartes restent dans Anki.',
+    followedAt: 'Suivi depuis le',
+    unfollow: 'Ne plus suivre',
+    unfollowLabel: (name: string, code: string) => `Ne plus suivre ${name} (${code})`,
+  },
   devices: {
     title: 'Autoriser cet Anki ?',
     codeLabel: 'Code affiché dans Anki',
@@ -159,6 +175,20 @@ const fr = {
 type DeckMessages = typeof fr
 
 const en: DeckMessages = {
+  follows: {
+    listTitle: 'My followed decks',
+    nav: 'Followed',
+    intro: 'The decks you follow install and update themselves in Anki connected to your account.',
+    empty: 'You do not follow any deck yet. On a deck’s page, choose “Follow in Anki”.',
+    browse: 'Browse the catalogue',
+    edition: (code: string) => `Edition ${code}`,
+    by: 'by',
+    withdrawn: 'Withdrawn',
+    withdrawnHint: 'This deck was withdrawn from the hub. Your cards stay in Anki.',
+    followedAt: 'Followed since',
+    unfollow: 'Unfollow',
+    unfollowLabel: (name: string, code: string) => `Unfollow ${name} (${code})`,
+  },
   devices: {
     title: 'Authorize this Anki?',
     codeLabel: 'Code shown in Anki',
