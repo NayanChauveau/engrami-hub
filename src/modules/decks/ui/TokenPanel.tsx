@@ -11,13 +11,13 @@ import {
   type RevokeResult,
   type TokenResult,
 } from './results'
-import { TokenReveal } from './TokenReveal'
+import { TokenDialog } from './TokenDialog'
 
 type Step = 'idle' | 'regenerate' | 'revoke'
 type Outcome = 'revoked' | Failure | null
 
 /**
- * Regenerating (the new token is shown once) and revoking a deck's token. Both are confirmed first:
+ * Regenerating (the new token is shown once, in a dialog) and revoking a deck's token. Both are confirmed first:
  * either one stops the token in the repository's secret from working.
  */
 export function TokenPanel({
@@ -122,15 +122,13 @@ export function TokenPanel({
           </div>
         </div>
       )}
-      {token && (
-        <TokenReveal
-          locale={locale}
-          token={token}
-          onHide={() => {
-            setToken(null)
-          }}
-        />
-      )}
+      <TokenDialog
+        locale={locale}
+        token={token}
+        onHide={() => {
+          setToken(null)
+        }}
+      />
       {outcome === 'revoked' && <Notice>{t.revoked}</Notice>}
       {outcome && outcome !== 'revoked' && (
         <Notice tone="error">{failureText(messages, outcome)}</Notice>

@@ -7,12 +7,11 @@ import { DeckIcon } from './components/DeckIcon'
 import { Section } from './components/Section'
 import { StatusBadge } from './components/StatusBadge'
 import { HandleForm } from './HandleForm'
-import { NewDeckForm } from './NewDeckForm'
-import { versionLabel } from './format'
+import { NewDeckDialog } from './NewDeckDialog'
+import { statusLabel, versionLabel } from './format'
 import type { CreateDeckResult, HandleResult } from './results'
 
 const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
-const primary = `inline-flex min-h-11 shrink-0 items-center justify-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-[var(--shadow-card)] transition hover:brightness-110 ${focus}`
 
 /** A small line of parts, « · » between them for the eye, a comma for assistive technologies. */
 function Parts({ parts }: { parts: readonly string[] }) {
@@ -32,7 +31,7 @@ function Parts({ parts }: { parts: readonly string[] }) {
 /**
  * « Mes decks » (spec 2026-11-26-refonte-ux): the handle to choose first; then the author's decks
  * (icon or initial, name, identifier, editions, last version, status pill with a hidden deck's
- * reason), « + Nouveau deck » and the form it leads to.
+ * reason), and « + Nouveau deck », which opens its dialog.
  */
 export function AuthorDecksView({
   locale,
@@ -54,11 +53,7 @@ export function AuthorDecksView({
     <>
       <header className="flex min-w-0 flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{t.title}</h1>
-        {handle && (
-          <a href="#deck-new" className={primary}>
-            {t.newDeck}
-          </a>
-        )}
+        {handle && <NewDeckDialog locale={locale} create={createDeck} />}
       </header>
       <p className="max-w-prose text-sm text-muted-foreground">{t.intro}</p>
       {handle ? (
@@ -104,12 +99,6 @@ export function AuthorDecksView({
               <p className="text-sm text-muted-foreground">{t.noDecks}</p>
             )}
           </Section>
-          <Section id="deck-new" title={t.newTitle}>
-            <div className="flex flex-col gap-4">
-              <p className="text-sm text-muted-foreground">{t.newIntro}</p>
-              <NewDeckForm locale={locale} create={createDeck} />
-            </div>
-          </Section>
         </>
       ) : (
         <Section id="decks-handle" title={t.handleTitle}>
@@ -129,7 +118,7 @@ function Status({ locale, summary }: { locale: Locale; summary: AuthorDeckSummar
   return (
     <StatusBadge
       status={status}
-      label={messages.status[status]}
+      label={statusLabel(messages, status, summary.version !== null)}
       reason={hiddenReason}
       reasonLabel={messages.deck.hiddenReason}
     />

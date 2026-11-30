@@ -102,9 +102,11 @@ test('espace auteur : pseudo, deck, jeton copié, publication, validation par l�
   await page.keyboard.press('Escape')
   await expect(page.getByText(t.space.noDecks)).toBeVisible()
 
-  // A deck and its token, shown once and copied.
-  await page.getByRole('textbox', { name: t.space.deckIdLabel }).fill('verbs')
-  await page.getByRole('button', { name: t.space.newSubmit }).click()
+  // A deck and its token, shown once in a dialog and copied.
+  await expect(page.getByRole('button', { name: t.space.newSubmit })).toHaveCount(0)
+  await page.getByRole('button', { name: t.space.newDeck }).click()
+  await page.getByRole('dialog').getByRole('textbox', { name: t.space.deckIdLabel }).fill('verbs')
+  await page.getByRole('dialog').getByRole('button', { name: t.space.newSubmit }).click()
   const tokenField = page.getByRole('textbox', { name: t.token.label })
   await expect(tokenField).toHaveValue(/^enk_[A-Za-z0-9_-]{43}$/)
   const token = await tokenField.inputValue()
@@ -114,10 +116,14 @@ test('espace auteur : pseudo, deck, jeton copié, publication, validation par l�
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(token)
   expect(await accessibilityViolations(page)).toEqual([])
   await noOverflowAt390(page)
+  await expect(page.getByRole('dialog', { name: t.token.newTitle })).toContainText(t.token.warning)
   await page.getByRole('button', { name: t.token.hide }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByRole('textbox', { name: t.token.label })).toHaveCount(0)
   expect(await page.content()).not.toContain(token)
   await expect(page.getByRole('link', { name: 'verbs' })).toBeVisible()
+  await page.reload()
+  expect(await page.content()).not.toContain(token)
   // The list: its status pill, and the sidebar of the author space (tabs at 390 px).
   const account = accountMessages.fr.account
   const sidebar = page.getByRole('navigation', { name: account.linksLabel })
@@ -220,8 +226,11 @@ test('espace auteur : pseudo, deck, jeton copié, publication, validation par l�
   // Regenerating gives a new token, shown once; the old one no longer publishes.
   await page.getByRole('button', { name: t.token.regenerate }).click()
   await page.getByRole('button', { name: t.token.regenerateConfirm }).click()
-  await expect(page.getByRole('textbox', { name: t.token.label })).toHaveValue(/^enk_/)
-  expect(await page.getByRole('textbox', { name: t.token.label }).inputValue()).not.toBe(token)
+  const regenerated = page.getByRole('dialog', { name: t.token.newTitle })
+  await expect(regenerated.getByRole('textbox', { name: t.token.label })).toHaveValue(/^enk_/)
+  expect(await regenerated.getByRole('textbox', { name: t.token.label }).inputValue()).not.toBe(
+    token,
+  )
   const stale = await page.request.post('/api/publish/en', {
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/gzip' },
     data: await editionArchive(deckJson({ id: 'verbs', edition: 'en', version: '2026-11-27-e2e' })),
@@ -261,8 +270,9 @@ test('un administrateur aussi connecté comme visiteur : son menu, puis son espa
   await page.getByRole('textbox', { name: t.space.handleLabel }).fill(handle)
   await page.getByRole('button', { name: t.space.handleSubmit }).click()
   await expect(page.getByRole('main').getByText(handle, { exact: true })).toBeVisible()
-  await page.getByRole('textbox', { name: t.space.deckIdLabel }).fill('verbs')
-  await page.getByRole('button', { name: t.space.newSubmit }).click()
+  await page.getByRole('button', { name: t.space.newDeck }).click()
+  await page.getByRole('dialog').getByRole('textbox', { name: t.space.deckIdLabel }).fill('verbs')
+  await page.getByRole('dialog').getByRole('button', { name: t.space.newSubmit }).click()
   const token = await page.getByRole('textbox', { name: t.token.label }).inputValue()
   const published = await page.request.post('/api/publish/en', {
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/gzip' },
@@ -373,8 +383,9 @@ test('espace auteur à 390 px : nom de 80 caractères, pseudo de 30, identifiant
   await expect(page.getByRole('main').getByText(handle, { exact: true })).toBeVisible()
   const deckId = `${'tres-long-'.repeat(10).slice(0, 99)}9`
   expect(deckId).toHaveLength(100)
-  await page.getByRole('textbox', { name: t.space.deckIdLabel }).fill(deckId)
-  await page.getByRole('button', { name: t.space.newSubmit }).click()
+  await page.getByRole('button', { name: t.space.newDeck }).click()
+  await page.getByRole('dialog').getByRole('textbox', { name: t.space.deckIdLabel }).fill(deckId)
+  await page.getByRole('dialog').getByRole('button', { name: t.space.newSubmit }).click()
   const token = await page.getByRole('textbox', { name: t.token.label }).inputValue()
   // An 80-character name, as the CI's deck.json gives it.
   const longDeck = deckJson({ id: deckId, edition: 'en', version: '2026-11-26-long' })

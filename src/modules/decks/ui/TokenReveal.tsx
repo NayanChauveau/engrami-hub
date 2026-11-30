@@ -7,8 +7,9 @@ import { deckMessages } from '../messages'
 import { CopyButton } from './CopyButton'
 
 /**
- * A publish token, shown once right after the server made it. It lives only in this component's
- * state: never stored, logged or put in an address. "I have copied the token" removes it for good.
+ * A publish token, shown once right after the server made it, inside the dialog that names it
+ * (`TokenDialog`). It lives only in the caller's state: never stored, logged or put in an address.
+ * "I have copied the token" removes it for good.
  */
 export function TokenReveal({
   locale,
@@ -26,12 +27,8 @@ export function TokenReveal({
     warning.current?.focus()
   }, [])
   return (
-    <section
-      aria-labelledby={`${id}-title`}
-      className="flex flex-col gap-4 rounded-lg border border-border p-4"
-    >
-      <h3 id={`${id}-title`}>{t.newTitle}</h3>
-      <p ref={warning} tabIndex={-1} className="font-semibold">
+    <div className="flex flex-col gap-4">
+      <p ref={warning} tabIndex={-1} className="font-semibold outline-none">
         {t.warning}
       </p>
       <TextField
@@ -46,12 +43,13 @@ export function TokenReveal({
           event.currentTarget.select()
         }}
       />
+      <p className="text-sm text-muted-foreground">{t.where}</p>
       <CopyButton value={token} label={t.copy} copied={t.copied} failed={t.copyFailed} />
       <div>
         <Button type="button" onClick={onHide}>
           {t.hide}
         </Button>
       </div>
-    </section>
+    </div>
   )
 }

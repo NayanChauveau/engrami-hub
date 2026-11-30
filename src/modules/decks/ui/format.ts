@@ -1,4 +1,5 @@
 import type { Locale } from '@/core/i18n/locales'
+import type { DeckStatus } from '../domain/status'
 
 /** A date and time as the author reads it (the hub's time zone, Paris). */
 export const formatDate = (locale: Locale, date: Date): string =>
@@ -84,4 +85,16 @@ export function versionLabels(locale: Locale, versions: readonly string[]): stri
       ? versionLabel(locale, version, true)
       : (plain[index] ?? version),
   )
+}
+
+/**
+ * A deck's status as its author reads it: a `pending` deck that has received nothing yet waits for
+ * its first version, not for a review (spec 2026-11-30-revue-ux-ouverture, point 10).
+ */
+export function statusLabel(
+  messages: { status: Record<DeckStatus, string>; awaitingFirstVersion: string },
+  status: DeckStatus,
+  received: boolean,
+): string {
+  return status === 'pending' && !received ? messages.awaitingFirstVersion : messages.status[status]
 }

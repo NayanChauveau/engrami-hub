@@ -9,7 +9,7 @@ import { DeckIcon } from './components/DeckIcon'
 import { Section } from './components/Section'
 import { StatusBadge } from './components/StatusBadge'
 import { DeckEditions } from './DeckEditions'
-import { formatDate } from './format'
+import { formatDate, statusLabel } from './format'
 import type { RevokeResult, TokenResult } from './results'
 import { TokenPanel } from './TokenPanel'
 
@@ -82,14 +82,18 @@ export function AuthorDeckView({
           )}
           <StatusBadge
             status={deck.status}
-            label={messages.status[deck.status]}
+            label={statusLabel(messages, deck.status, received)}
             reason={deck.hiddenReason}
             reasonLabel={t.hiddenReason}
             testId="deck-status"
           />
         </div>
       </header>
-      <p className="max-w-prose text-sm text-muted-foreground">{t.statusHelp[deck.status]}</p>
+      <p className="max-w-prose text-sm text-muted-foreground">
+        {deck.status === 'pending' && !received
+          ? t.awaitingFirstVersionHelp
+          : t.statusHelp[deck.status]}
+      </p>
       {received && deck.status !== 'hidden' && (
         <p>
           <Link

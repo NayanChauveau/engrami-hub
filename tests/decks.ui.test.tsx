@@ -1,9 +1,9 @@
 import './support/dom'
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react/pure'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react/pure'
 import { HandleForm } from '../src/modules/decks/ui/HandleForm'
-import { NewDeckForm } from '../src/modules/decks/ui/NewDeckForm'
+import { NewDeckDialog } from '../src/modules/decks/ui/NewDeckDialog'
 import { TokenPanel } from '../src/modules/decks/ui/TokenPanel'
 import { DeckEditions } from '../src/modules/decks/ui/DeckEditions'
 import { deckMessages } from '../src/modules/decks/messages'
@@ -88,12 +88,12 @@ void test('the handle form refuses an empty handle without a request (English)',
   assert.equal(calls, 0)
 })
 
-void test('a new deck shows its token once, with Copy, then hides it for good', async () => {
+void test('a new deck is created in a dialog that shows its token once, then closes for good', async () => {
   const t = deckMessages.fr
   const copied = recordClipboard()
   const created: string[] = []
   render(
-    <NewDeckForm
+    <NewDeckDialog
       locale="fr"
       create={async (deckId) => {
         created.push(deckId)
@@ -102,32 +102,48 @@ void test('a new deck shows its token once, with Copy, then hides it for good', 
       }}
     />,
   )
-  const field = screen.getByLabelText(t.space.deckIdLabel)
+  assert.equal(screen.queryByRole('dialog'), null)
+  fireEvent.click(screen.getByRole('button', { name: t.space.newDeck }))
+  const dialog = await screen.findByRole('dialog', { name: t.space.newTitle })
+  const field = within(dialog).getByLabelText(t.space.deckIdLabel)
   fireEvent.change(field, { target: { value: 'eleventh' } })
-  fireEvent.click(screen.getByRole('button', { name: t.space.newSubmit }))
-  assert.ok(await screen.findByText(t.space.createErrors.deck_limit))
+  fireEvent.click(within(dialog).getByRole('button', { name: t.space.newSubmit }))
+  assert.ok(await within(dialog).findByText(t.space.createErrors.deck_limit))
   assert.match(t.space.createErrors.deck_limit, /10 decks/)
   fireEvent.change(field, { target: { value: 'kanji' } })
-  fireEvent.click(screen.getByRole('button', { name: t.space.newSubmit }))
-  assert.ok(await screen.findByText(t.space.createErrors.deck_exists))
+  fireEvent.click(within(dialog).getByRole('button', { name: t.space.newSubmit }))
+  assert.ok(await within(dialog).findByText(t.space.createErrors.deck_exists))
 
   fireEvent.change(field, { target: { value: 'verbs' } })
-  fireEvent.click(screen.getByRole('button', { name: t.space.newSubmit }))
+  fireEvent.click(within(dialog).getByRole('button', { name: t.space.newSubmit }))
   const shown = await screen.findByLabelText(t.token.label)
+  const tokenDialog = screen.getByRole('dialog')
+  assert.ok(tokenDialog.contains(shown), 'the token is in the dialog')
   assert.equal((shown as HTMLInputElement).value, TOKEN)
-  assert.ok(screen.getByText(t.token.warning))
   assert.equal(
-    screen.getByRole('link', { name: t.space.openDeck }).getAttribute('href'),
+    t.token.warning,
+    'Copiez ce jeton maintenant : il ne sera plus affiché. Perdu ? Régénérez-le depuis la page du deck.',
+  )
+  assert.ok(within(tokenDialog).getByText(t.token.warning))
+  assert.equal(
+    within(tokenDialog).getByRole('link', { name: t.space.openDeck }).getAttribute('href'),
     '/fr/compte/decks/verbs',
   )
-  fireEvent.click(screen.getByRole('button', { name: t.token.copy }))
-  await screen.findByText(t.token.copied)
+  fireEvent.click(within(tokenDialog).getByRole('button', { name: t.token.copy }))
+  await within(tokenDialog).findByText(t.token.copied)
   assert.deepEqual(copied, [TOKEN])
 
-  fireEvent.click(screen.getByRole('button', { name: t.token.hide }))
-  assert.equal(screen.queryByLabelText(t.token.label), null)
+  fireEvent.click(within(tokenDialog).getByRole('button', { name: t.token.hide }))
+  await waitFor(() => {
+    assert.equal(screen.queryByRole('dialog'), null)
+  })
   assert.ok(!document.body.innerHTML.includes(TOKEN), 'the token is gone from the page')
   assert.deepEqual(created, ['eleventh', 'kanji', 'verbs'])
+  // Opened again: a fresh form, no token.
+  fireEvent.click(screen.getByRole('button', { name: t.space.newDeck }))
+  const again = await screen.findByRole('dialog', { name: t.space.newTitle })
+  assert.ok(within(again).getByLabelText(t.space.deckIdLabel))
+  assert.ok(!document.body.innerHTML.includes(TOKEN))
 })
 
 void test('regenerating and revoking a token ask for confirmation first', async () => {
@@ -156,7 +172,12 @@ void test('regenerating and revoking a token ask for confirmation first', async 
   fireEvent.click(screen.getByRole('button', { name: t.regenerateConfirm }))
   const shown = await screen.findByLabelText(t.label)
   assert.equal((shown as HTMLInputElement).value, TOKEN)
-  fireEvent.click(screen.getByRole('button', { name: t.hide }))
+  const dialog = screen.getByRole('dialog', { name: t.newTitle })
+  assert.ok(dialog.contains(shown), 'the new token is shown in a dialog')
+  fireEvent.click(within(dialog).getByRole('button', { name: t.hide }))
+  await waitFor(() => {
+    assert.equal(screen.queryByRole('dialog'), null)
+  })
   assert.ok(!document.body.innerHTML.includes(TOKEN))
 
   fireEvent.click(screen.getByRole('button', { name: t.revoke }))
@@ -322,6 +343,7 @@ void test('the author space lists each deck: icon, identifier, editions, last ve
         ),
         summarizeDeck(deck('my-deck', 'pending'), [], 'fr'),
         summarizeDeck(deck('old', 'hidden', 'Contenu en double'), [edition('fr')], 'fr'),
+        summarizeDeck(deck('sent', 'pending'), [edition('fr')], 'fr'),
       ]}
       chooseHandle={async () => ({ ok: true })}
       createDeck={async () => ({ ok: false, error: 'deck_exists' })}
@@ -330,8 +352,8 @@ void test('the author space lists each deck: icon, identifier, editions, last ve
   assert.ok(screen.getByRole('heading', { level: 1, name: t.space.title }))
   assert.ok(screen.getByText('alice'))
   const items = screen.getAllByRole('listitem')
-  assert.equal(items.length, 3)
-  const [geo, mine, old] = items as [HTMLElement, HTMLElement, HTMLElement]
+  assert.equal(items.length, 4)
+  const [geo, mine, old, sent] = items as [HTMLElement, HTMLElement, HTMLElement, HTMLElement]
   assert.equal(geo.querySelector('a')?.getAttribute('href'), '/fr/compte/decks/geo-fr')
   assert.equal(geo.querySelector('a')?.textContent, 'Géographie')
   assert.ok(geo.textContent.includes('🗺️'), 'its icon')
@@ -344,16 +366,17 @@ void test('the author space lists each deck: icon, identifier, editions, last ve
   assert.equal(mine.querySelector('a')?.textContent, 'my-deck')
   assert.ok(mine.textContent.includes('M'))
   assert.ok(mine.textContent.includes(t.space.noVersion))
-  assert.ok(mine.textContent.includes(t.status.pending))
+  // Nothing received yet: waiting for a first version, not for a review.
+  assert.ok(mine.textContent.includes('En attente de la première version'))
+  assert.ok(!mine.textContent.includes(t.status.pending))
+  // A version received: now it awaits the review.
+  assert.ok(sent.textContent.includes(t.status.pending))
   // Hidden: the reason is shown with the status.
   assert.ok(old.textContent.includes(t.status.hidden))
   assert.ok(old.textContent.includes('Contenu en double'))
-  // « + Nouveau deck » leads to the form, which stays on the page.
-  assert.equal(
-    screen.getByRole('link', { name: t.space.newDeck }).getAttribute('href'),
-    '#deck-new',
-  )
-  assert.ok(screen.getByRole('button', { name: t.space.newSubmit }))
+  // « + Nouveau deck » opens a dialog; no form stays on the page.
+  assert.ok(screen.getByRole('button', { name: t.space.newDeck }))
+  assert.equal(screen.queryByRole('button', { name: t.space.newSubmit }), null)
   assert.equal(screen.queryByRole('button', { name: t.space.handleSubmit }), null)
 })
 
@@ -430,7 +453,12 @@ void test('before any version, the deck page shows the 3-step guide with the hub
     />,
   )
   assert.ok(screen.getByRole('heading', { level: 1, name: 'verbs' }))
-  assert.equal(screen.getByTestId('deck-status').textContent, t.status.pending)
+  assert.equal(screen.getByTestId('deck-status').textContent, 'En attente de la première version')
+  assert.ok(
+    screen.getByText(
+      'Publiez une première version depuis votre dépôt : elle sera ensuite relue avant d’apparaître dans le catalogue.',
+    ),
+  )
   const guide = screen.getByRole('region', { name: t.deck.guideTitle })
   const steps = guide.querySelectorAll('ol > li')
   assert.equal(steps.length, 3)

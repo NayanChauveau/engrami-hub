@@ -76,7 +76,10 @@ for (const locale of ['fr', 'en'] as const)
     // Arriving from another site (a shared link, a cross-site navigation): the page still shows
     // the visitor's own state, as the header does, never « Se connecter pour suivre ».
     const shared = new URL(deckPath, page.url()).href
-    await page.goto(`data:text/html,<a href="${shared}">lien partagé</a>`)
+    await page.route('https://ailleurs.example/', (route) =>
+      route.fulfill({ contentType: 'text/html', body: `<a href="${shared}">lien partagé</a>` }),
+    )
+    await page.goto('https://ailleurs.example/')
     await page.getByRole('link', { name: 'lien partagé' }).click()
     await page.waitForLoadState('networkidle')
     await expect(follow.getByRole('button', { name: t.unfollow })).toBeVisible()

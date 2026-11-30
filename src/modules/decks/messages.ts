@@ -93,6 +93,8 @@ const fr = {
     approved: 'Publié',
     hidden: 'Masqué',
   } satisfies Record<DeckStatus, string>,
+  /** A `pending` deck that has received nothing yet. */
+  awaitingFirstVersion: 'En attente de la première version',
   deck: {
     breadcrumb: 'Fil d’Ariane',
     guideTitle: 'Mettre en ligne ce deck',
@@ -124,6 +126,8 @@ const fr = {
       approved: 'Ce deck est publié : il apparaît dans le catalogue.',
       hidden: 'Ce deck est masqué : il n’apparaît plus dans le catalogue et n’est plus servi.',
     } satisfies Record<DeckStatus, string>,
+    awaitingFirstVersionHelp:
+      'Publiez une première version depuis votre dépôt : elle sera ensuite relue avant d’apparaître dans le catalogue.',
     hiddenReason: 'Raison :',
     editionsTitle: 'Éditions et versions',
     noEditions:
@@ -153,7 +157,9 @@ const fr = {
       'La CI s’identifie auprès d’Engrami avec ce jeton. Il n’est affiché qu’une fois : s’il est perdu, régénérez-en un.',
     newTitle: 'Votre nouveau jeton',
     warning:
-      'Copiez-le maintenant : il ne sera plus affiché. Collez-le dans le secret ENGRAMI_TOKEN du dépôt.',
+      'Copiez ce jeton maintenant : il ne sera plus affiché. Perdu ? Régénérez-le depuis la page du deck.',
+    where: 'Collez-le dans le secret ENGRAMI_TOKEN du dépôt du deck.',
+    close: 'Fermer',
     label: 'Jeton de publication',
     copy: 'Copier',
     copied: 'Copié.',
@@ -263,6 +269,7 @@ const en: DeckMessages = {
     approved: 'Published',
     hidden: 'Hidden',
   },
+  awaitingFirstVersion: 'Waiting for a first version',
   deck: {
     breadcrumb: 'Breadcrumb',
     guideTitle: 'Put this deck online',
@@ -294,6 +301,8 @@ const en: DeckMessages = {
       approved: 'This deck is published: it appears in the catalogue.',
       hidden: 'This deck is hidden: it no longer appears in the catalogue and is no longer served.',
     },
+    awaitingFirstVersionHelp:
+      'Publish a first version from your repository: it will then be reviewed before it appears in the catalogue.',
     hiddenReason: 'Reason:',
     editionsTitle: 'Editions and versions',
     noEditions:
@@ -322,7 +331,9 @@ const en: DeckMessages = {
       'The CI identifies itself to Engrami with this token. It is shown only once: if it is lost, regenerate one.',
     newTitle: 'Your new token',
     warning:
-      'Copy it now: it will not be shown again. Paste it into the ENGRAMI_TOKEN secret of the repository.',
+      'Copy this token now: it will not be shown again. Lost? Regenerate it from the deck’s page.',
+    where: 'Paste it into the ENGRAMI_TOKEN secret of the deck’s repository.',
+    close: 'Close',
     label: 'Publish token',
     copy: 'Copy',
     copied: 'Copied.',
