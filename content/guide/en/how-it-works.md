@@ -26,34 +26,9 @@ An `.apkg` file is a frozen snapshot: if you fix a mistake, you have to send the
 
 ## What learners get
 
-The learner installs the [Engrami add-on](https://github.com/NayanChauveau/engrami/tree/main/addon) in Anki once (a one-click install page is coming soon). Then:
-
-1. they find your deck in this site’s catalogue and copy the address of the edition they want;
-2. in Anki, they open **Tools › Engrami**, click **Add** and paste the address;
-3. the deck is installed; whenever you publish a new version, the add-on offers it and applies it.
+The learner installs the Engrami add-on in Anki once and connects Anki to their account. Then they click **Follow in Anki** on your deck’s page: the deck installs, and every new version you publish reaches them on its own. The whole learner path is in [Using Engrami](/en/guide/using-engrami).
 
 Their reviews carry over from one version to the next: a corrected note is still the same note for Anki, with its history. This is why a few things (the deck’s id, the edition codes, the notes’ ids) must never change once the deck is published. The details are in [The format in detail](/en/guide/format).
-
-## Follow a deck from the site
-
-Instead of copying the address, a learner signed in to their account can click **Follow in Anki** on a deck’s page. The follow is for the edition shown: following the `fr` and the `en` editions of the same deck makes two follows.
-
-- Their follows are listed in **My account › My followed decks**, where **Unfollow** removes them.
-- An Anki connected to the account installs followed decks on its own, when the profile opens and then at every update check.
-- Unfollowing a deck stops its updates, but never deletes the cards or the progress already in Anki.
-- If a deck is withdrawn from Engrami, it stays in the list, marked **Withdrawn**.
-
-Adding a deck in Anki by its address still works, and does not create a follow on the account.
-
-## Connect Anki to your account
-
-For followed decks to install on their own, link each Anki profile to your account once:
-
-1. in Anki, open **Tools › Engrami › Connect**;
-2. a page of this site opens with a code: check that it is the same as the one shown in Anki, sign in if needed, then click **Authorize**;
-3. back in Anki, the add-on shows the connected account.
-
-The **My account › Connected devices** page lists the Ankis linked to your account; **Disconnect** removes the access of one of them.
 
 ## Review by an administrator
 

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { guidePath } from '@/core/i18n/guide'
+import { guidePath, learnerGuideSlug } from '@/core/i18n/guide'
 import { isLocale, type Locale } from '@/core/i18n/locales'
 import { alternates, robots } from '@/core/http/seo'
 import { maintenanceMetadata } from '@/core/http/maintenance'
@@ -13,8 +13,10 @@ import { guidePage, guidePages } from './load'
 
 export const guideMessages = {
   fr: {
-    title: 'Guide des auteurs',
-    lead: 'Tout pour publier un deck sur Engrami, même si vous n’avez jamais codé : comment ça marche, la publication pas à pas depuis GitHub, l’envoi sans GitHub et le format en détail.',
+    title: 'Guide',
+    lead: 'Pour apprendre : installer l’extension, connecter Anki et suivre des decks. Pour publier : partager un deck qui se met à jour tout seul, même si vous n’avez jamais codé.',
+    learn: 'Pour apprendre',
+    publish: 'Pour publier',
     contents: 'Sommaire du guide',
     home: 'Accueil du guide',
     start: 'Commencer par le début',
@@ -26,8 +28,10 @@ export const guideMessages = {
     copyFailed: 'Copie impossible : sélectionnez le texte',
   },
   en: {
-    title: 'Author guide',
-    lead: 'Everything you need to publish a deck on Engrami, even if you have never written code: how it works, publishing step by step from GitHub, sending without GitHub, and the format in detail.',
+    title: 'Guide',
+    lead: 'To learn: install the add-on, connect Anki and follow decks. To publish: share a deck that updates itself, even if you have never written code.',
+    learn: 'To learn',
+    publish: 'To publish',
     contents: 'Guide contents',
     home: 'Guide home',
     start: 'Start at the beginning',
@@ -134,27 +138,39 @@ export default async function GuideRoute({ params }: Props) {
                 {t.title}
               </h1>
               <p className="mt-4 max-w-2xl text-lg text-muted-foreground">{t.lead}</p>
-              <ol className="mt-8 grid gap-4 sm:grid-cols-2">
-                {pages.map((page, i) => (
-                  <li key={page.slug} className={`${card} relative p-5`}>
-                    <span
-                      aria-hidden="true"
-                      className="flex size-8 items-center justify-center rounded-full bg-accent text-sm font-bold text-brand"
-                    >
-                      {i + 1}
-                    </span>
-                    <h2 className="mt-4 text-base font-semibold">
-                      <Link
-                        href={guidePath(locale, page.slug)}
-                        className={`after:absolute after:inset-0 after:rounded-[var(--radius)] hover:text-brand ${focus}`}
-                      >
-                        {page.title}
-                      </Link>
-                    </h2>
-                    <p className="mt-1 text-sm text-muted-foreground">{page.summary}</p>
-                  </li>
-                ))}
-              </ol>
+              {(
+                [
+                  ['learn', pages.filter((page) => page.slug === learnerGuideSlug[locale])],
+                  ['publish', pages.filter((page) => page.slug !== learnerGuideSlug[locale])],
+                ] as const
+              ).map(([group, entries]) => (
+                <section key={group} aria-labelledby={`guide-${group}`} className="mt-10">
+                  <h2 id={`guide-${group}`} className="text-xl font-semibold">
+                    {t[group]}
+                  </h2>
+                  <ol className="mt-4 grid gap-4 sm:grid-cols-2">
+                    {entries.map((page, i) => (
+                      <li key={page.slug} className={`${card} relative p-5`}>
+                        <span
+                          aria-hidden="true"
+                          className="flex size-8 items-center justify-center rounded-full bg-accent text-sm font-bold text-brand"
+                        >
+                          {i + 1}
+                        </span>
+                        <h3 className="mt-4 text-base font-semibold">
+                          <Link
+                            href={guidePath(locale, page.slug)}
+                            className={`after:absolute after:inset-0 after:rounded-[var(--radius)] hover:text-brand ${focus}`}
+                          >
+                            {page.title}
+                          </Link>
+                        </h3>
+                        <p className="mt-1 text-sm text-muted-foreground">{page.summary}</p>
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+              ))}
             </>
           ) : (
             <>
