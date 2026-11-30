@@ -39,7 +39,7 @@ const get = (value: unknown, key: string): unknown =>
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null)
 
 /**
- * The facts of a `deck.json` that `deckdock check` accepted. Read defensively all the same: a
+ * The facts of a `deck.json` that `engrami check` accepted. Read defensively all the same: a
  * value of the wrong type becomes empty rather than trusted.
  */
 export function deckFacts(json: unknown): DeckFacts {

@@ -50,7 +50,7 @@ const config = withPayload({
   async headers() {
     return [
       { source: '/:path*', headers: security },
-      // DeckDock hub (decks module): a card preview (/preview/…) sets its own policy, with the hub's
+      // Engrami hub (decks module): a card preview (/preview/…) sets its own policy, with the hub's
       // origin read at run time (src/modules/decks/adapters/http/preview-route.ts). A header set
       // here would replace the route's, so the baseline policy skips that path.
       { source: '/:path((?!preview/).*)', headers: [baselinePolicy] },
@@ -77,7 +77,7 @@ const config = withPayload({
           },
         ],
       },
-      // DeckDock hub (decks module): published decks and their media, served to the add-on
+      // Engrami hub (decks module): published decks and their media, served to the add-on
       // (src/modules/decks/adapters/http/serve-route.ts). A header set here wins over the route's
       // own, so the media policy is set here: an SVG or HTML file of a deck never runs.
       {

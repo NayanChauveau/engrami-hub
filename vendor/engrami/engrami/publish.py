@@ -1,6 +1,6 @@
-"""Publish compiled DeckDock editions to a hub. Standard library only.
+"""Publish compiled Engrami editions to a hub. Standard library only.
 
-The single implementation behind `deckdock publish` and the Action's `publish` command
+The single implementation behind `engrami publish` and the Action's `publish` command
 (action/publish.py imports this module from the Action's checkout, without installing anything).
 
 For each <dist>/<edition>/ containing deck.json, the edition directory is archived as tar.gz
@@ -254,7 +254,7 @@ def publish_dist(
         reporter.error("hub-url is required for the publish command.")
         return 1
     if not token:
-        reporter.error("DECKDOCK_TOKEN is required for the publish command.")
+        reporter.error("ENGRAMI_TOKEN is required for the publish command.")
         return 1
     problem = check_hub_url(hub_url)
     if problem:
@@ -283,18 +283,23 @@ def parse_max_bytes(raw: str) -> int | None:
     return None
 
 
+def env_value(env: Mapping[str, str], suffix: str) -> str:
+    """`ENGRAMI_<suffix>`, else the pre-rename `DECKDOCK_<suffix>`, else ""."""
+    return env.get(f"ENGRAMI_{suffix}") or env.get(f"DECKDOCK_{suffix}") or ""
+
+
 def main_from_env(env: Mapping[str, str] = os.environ) -> int:
-    """The Action's entry point: DECKDOCK_HUB_URL, DECKDOCK_TOKEN, DECKDOCK_PATH, DECKDOCK_MAX_BYTES."""
+    """The Action's entry point: ENGRAMI_HUB_URL, ENGRAMI_TOKEN, ENGRAMI_PATH, ENGRAMI_MAX_BYTES."""
     reporter = GithubReporter()
-    hub_url = (env.get("DECKDOCK_HUB_URL") or "").strip()
-    token = env.get("DECKDOCK_TOKEN") or ""
-    dist = Path(env.get("DECKDOCK_PATH") or "dist")
-    raw_max = env.get("DECKDOCK_MAX_BYTES") or ""
+    hub_url = env_value(env, "HUB_URL").strip()
+    token = env_value(env, "TOKEN")
+    dist = Path(env_value(env, "PATH") or "dist")
+    raw_max = env_value(env, "MAX_BYTES")
     if not hub_url:
         reporter.error("hub-url is required for the publish command.")
         return 1
     if not token:
-        reporter.error("DECKDOCK_TOKEN is required for the publish command.")
+        reporter.error("ENGRAMI_TOKEN is required for the publish command.")
         return 1
     problem = check_hub_url(hub_url)
     if problem:

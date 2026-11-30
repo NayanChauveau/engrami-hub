@@ -7,7 +7,7 @@ export const PNG = Buffer.from(
 )
 
 /**
- * A valid `deckdock/1` edition for the catalogue tests: a French or English edition with a
+ * A valid `engrami/1` edition for the catalogue tests: a French or English edition with a
  * Markdown description (and HTML that must stay text), a standard notetype whose template holds a
  * script (CARD_SCRIPT_MARKER, which must never reach the site's pages), a cloze notetype, and one
  * media file.
@@ -23,7 +23,7 @@ export function catalogueDeck(options: {
 }) {
   const fr = options.edition === 'fr'
   return {
-    format: 'deckdock/1',
+    format: 'engrami/1',
     deck: {
       id: options.id,
       edition: options.edition,
@@ -41,7 +41,7 @@ export function catalogueDeck(options: {
     notetypes: [
       {
         id: 'basic',
-        name: 'DeckDock Basic',
+        name: 'Engrami Basic',
         kind: 'standard',
         fields: ['Front', 'Back'],
         templates: [
@@ -59,7 +59,7 @@ export function catalogueDeck(options: {
       },
       {
         id: 'cloze',
-        name: 'DeckDock Cloze',
+        name: 'Engrami Cloze',
         kind: 'cloze',
         fields: ['Text', 'Extra'],
         templates: [

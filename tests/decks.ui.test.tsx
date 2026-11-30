@@ -14,7 +14,7 @@ import { AuthorDecksView } from '../src/modules/decks/ui/AuthorDecksView'
 import { AuthorDeckView } from '../src/modules/decks/ui/AuthorDeckView'
 import { AuthorShell } from '../src/modules/decks/ui/AuthorShell'
 
-const TOKEN = `ddk_${'A'.repeat(43)}`
+const TOKEN = `enk_${'A'.repeat(43)}`
 afterEach(() => {
   cleanup()
 })
@@ -434,8 +434,8 @@ void test('before any version, the deck page shows the 3-step guide with the hub
   const guide = screen.getByRole('region', { name: t.deck.guideTitle })
   const steps = guide.querySelectorAll('ol > li')
   assert.equal(steps.length, 3)
-  assert.ok(guide.textContent.includes('DECKDOCK_TOKEN'))
-  assert.ok(guide.textContent.includes('DECKDOCK_HUB_URL'))
+  assert.ok(guide.textContent.includes('ENGRAMI_TOKEN'))
+  assert.ok(guide.textContent.includes('ENGRAMI_HUB_URL'))
   assert.equal(screen.getByTestId('hub-url').textContent, 'https://hub.example')
   fireEvent.click(screen.getByRole('button', { name: t.token.copy }))
   await screen.findByText(t.token.copied)
@@ -470,7 +470,7 @@ void test('once a version is received, the guide gives way to the versions and t
   assert.equal(screen.getByTestId('deck-status').textContent, t.status.hidden)
   assert.ok(screen.getByText(/Duplicate content/))
   assert.ok(screen.getByText('https://hub.example/d/alice/verbs/en/'))
-  assert.ok(screen.getByText('DECKDOCK_TOKEN', { exact: true }))
-  assert.ok(screen.getByText('DECKDOCK_HUB_URL', { exact: true }))
+  assert.ok(screen.getByText('ENGRAMI_TOKEN', { exact: true }))
+  assert.ok(screen.getByText('ENGRAMI_HUB_URL', { exact: true }))
   assert.ok(screen.getByRole('button', { name: t.token.regenerate }))
 })

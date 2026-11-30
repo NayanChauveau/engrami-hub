@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import type { NotetypeChange } from '../../application/publish'
 
-/** One issue of `deckdock check --json`. */
+/** One issue of `engrami check --json`. */
 export interface CheckIssue {
   path: string
   where: string
@@ -9,8 +9,8 @@ export interface CheckIssue {
   line: number | null
 }
 
-/** The official deckdock library, run as `python3 -m deckdock` (vendor/deckdock, /opt/deckdock). */
-export interface DeckdockChecker {
+/** The official engrami library, run as `python3 -m engrami` (vendor/engrami, /opt/engrami). */
+export interface EngramiChecker {
   /** `check --non-strict --json` on a dist directory (`<dist>/<edition>/deck.json`). */
   check(distDir: string): Promise<CheckIssue[]>
   /** `compat PREVIOUS NEW --json`: the structure changes of the notetypes found in both. */
@@ -31,7 +31,7 @@ export class CheckerError extends Error {
  */
 export class CheckerOutOfMemory extends Error {
   constructor(command: string) {
-    super(`deckdock ${command}: out of memory`)
+    super(`engrami ${command}: out of memory`)
     this.name = 'CheckerOutOfMemory'
   }
 }
@@ -48,7 +48,7 @@ export const CHECKER_MAX_MEMORY_BYTES = 768 * 1024 * 1024
 const OUT_OF_MEMORY_EXIT = 3
 
 /**
- * `python3 -P -c LAUNCHER <args>`: limits the address space, then runs `deckdock` as `-m` would.
+ * `python3 -P -c LAUNCHER <args>`: limits the address space, then runs `engrami` as `-m` would.
  * The limit is mandatory on Linux (the image); macOS cannot lower RLIMIT_AS, so development runs
  * there without it.
  */
@@ -61,7 +61,7 @@ const launcher = (maxMemoryBytes: number) =>
     "    if sys.platform != 'darwin':",
     '        raise',
     'try:',
-    "    runpy.run_module('deckdock', run_name='__main__', alter_sys=True)",
+    "    runpy.run_module('engrami', run_name='__main__', alter_sys=True)",
     'except MemoryError:',
     `    sys.exit(${OUT_OF_MEMORY_EXIT})`,
   ].join('\n')
@@ -72,7 +72,7 @@ const text = (value: unknown): string => (typeof value === 'string' ? value : ''
 
 /**
  * The interpreter is `HUB_PYTHON` (default `python3`, the image's 3.13). It finds the library on
- * `PYTHONPATH` (`/opt/deckdock` in the image, `vendor/deckdock` in development and tests). It runs
+ * `PYTHONPATH` (`/opt/engrami` in the image, `vendor/engrami` in development and tests). It runs
  * with `-P` (no current directory on `sys.path`, so nothing uploaded can be imported) and with a
  * minimal environment: none of the site's secrets reach it. Its address space is limited to
  * `maxMemoryBytes` (see `launcher`).
@@ -81,7 +81,7 @@ export function pythonChecker(
   env: Record<string, string | undefined> = process.env,
   timeoutMs = 120_000,
   maxMemoryBytes = CHECKER_MAX_MEMORY_BYTES,
-): DeckdockChecker {
+): EngramiChecker {
   const python = env['HUB_PYTHON'] || 'python3'
   const childEnv = {
     PATH: env['PATH'] ?? '/usr/local/bin:/usr/bin:/bin',
@@ -109,7 +109,7 @@ export function pythonChecker(
             return
           }
           const detail = stderr.trim().split('\n').at(-1) ?? ''
-          reject(new CheckerError(`deckdock ${args[0]} failed (${String(code)}): ${detail}`))
+          reject(new CheckerError(`engrami ${args[0]} failed (${String(code)}): ${detail}`))
         },
       )
     })
@@ -117,7 +117,7 @@ export function pythonChecker(
     try {
       return JSON.parse(stdout)
     } catch {
-      throw new CheckerError(`deckdock ${command}: no JSON on stdout`)
+      throw new CheckerError(`engrami ${command}: no JSON on stdout`)
     }
   }
 
@@ -126,7 +126,7 @@ export function pythonChecker(
       const report = parse('check', await run(['check', '--non-strict', '--json', distDir]))
       const issues = get(report, 'issues')
       if (typeof get(report, 'ok') !== 'boolean' || !Array.isArray(issues))
-        throw new CheckerError('deckdock check: unexpected report')
+        throw new CheckerError('engrami check: unexpected report')
       return issues.map((issue) => {
         const line = get(issue, 'line')
         return {
@@ -143,11 +143,11 @@ export function pythonChecker(
         'compat',
         await run(['compat', previousDeckJson, newDeckJson, '--json']),
       )
-      if (!Array.isArray(changes)) throw new CheckerError('deckdock compat: unexpected report')
+      if (!Array.isArray(changes)) throw new CheckerError('engrami compat: unexpected report')
       return changes.map((change) => {
         const kind = get(change, 'kind')
         if (kind !== 'appended_fields' && kind !== 'breaking')
-          throw new CheckerError(`deckdock compat: unknown kind ${String(kind)}`)
+          throw new CheckerError(`engrami compat: unknown kind ${String(kind)}`)
         return {
           notetype: text(get(change, 'notetype')),
           kind,

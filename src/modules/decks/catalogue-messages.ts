@@ -3,9 +3,9 @@ const fr = {
   catalogue: {
     title: 'Catalogue des decks',
     description:
-      'Des decks Anki publiés avec DeckDock : cherchez un deck, puis collez son adresse dans le plugin pour le suivre.',
+      'Des decks Anki publiés avec Engrami : cherchez un deck, puis collez son adresse dans le plugin pour le suivre.',
     intro:
-      'Des decks Anki publiés depuis leur dépôt et validés par un administrateur. Choisissez un deck, puis collez son adresse dans le plugin DeckDock pour recevoir ses mises à jour.',
+      'Des decks Anki publiés depuis leur dépôt et validés par un administrateur. Choisissez un deck, puis collez son adresse dans le plugin Engrami pour recevoir ses mises à jour.',
     searchLabel: 'Rechercher un deck',
     searchPlaceholder: 'Un deck, une matière, un thème…',
     searchHint: 'Dans le nom et la description, sans tenir compte des majuscules ni des accents.',
@@ -53,7 +53,7 @@ const fr = {
     copy: 'Copier',
     copied: 'Adresse copiée.',
     copyFailed: 'Copie impossible : sélectionnez l’adresse et copiez-la.',
-    followHow: 'Dans Anki : Outils › DeckDock › Ajouter, puis collez l’adresse.',
+    followHow: 'Dans Anki : Outils › Engrami › Ajouter, puis collez l’adresse.',
     installAddon: 'Installer le plugin',
     follow: 'Suivre dans Anki',
     following: 'Suivi',
@@ -96,9 +96,9 @@ const en: CatalogueMessages = {
   catalogue: {
     title: 'Deck catalogue',
     description:
-      'Anki decks published with DeckDock: find a deck, then paste its address into the add-on to follow it.',
+      'Anki decks published with Engrami: find a deck, then paste its address into the add-on to follow it.',
     intro:
-      'Anki decks published from their repository and approved by an administrator. Pick a deck, then paste its address into the DeckDock add-on to receive its updates.',
+      'Anki decks published from their repository and approved by an administrator. Pick a deck, then paste its address into the Engrami add-on to receive its updates.',
     searchLabel: 'Search for a deck',
     searchPlaceholder: 'A deck, a subject, a topic…',
     searchHint: 'In the name and description, ignoring case and accents.',
@@ -144,7 +144,7 @@ const en: CatalogueMessages = {
     copy: 'Copy',
     copied: 'Address copied.',
     copyFailed: 'Could not copy: select the address and copy it.',
-    followHow: 'In Anki: Tools › DeckDock › Add, then paste the address.',
+    followHow: 'In Anki: Tools › Engrami › Add, then paste the address.',
     installAddon: 'Install the add-on',
     follow: 'Follow in Anki',
     following: 'Following',

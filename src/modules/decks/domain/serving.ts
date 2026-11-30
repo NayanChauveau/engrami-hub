@@ -2,7 +2,7 @@ import { isEditionCode } from './edition'
 import { validateDeckId, validateHandle } from './handle'
 
 /** `index.json`'s format, in the format's "Publishing layout". */
-export const INDEX_FORMAT = 'deckdock-index/1'
+export const INDEX_FORMAT = 'engrami-index/1'
 
 /** One line of `index.json`, copied from the `deck` object of the edition's latest deck.json. */
 export interface IndexEntry {

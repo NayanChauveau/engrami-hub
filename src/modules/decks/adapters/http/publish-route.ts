@@ -36,7 +36,7 @@ const serverError = (): PublishBody => ({
 
 /**
  * `POST /api/publish/<edition>`: a deck's CI sends one compiled edition as a tar.gz body, with the
- * deck's publish token. Always answers JSON in the shape the DeckDock Action reads, never a stack
+ * deck's publish token. Always answers JSON in the shape the Engrami Action reads, never a stack
  * or a server path. Not subject to the site's maintenance: authors publish before the site opens.
  */
 export async function POST(

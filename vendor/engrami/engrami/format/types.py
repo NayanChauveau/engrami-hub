@@ -1,4 +1,4 @@
-"""Typed shapes of a compiled deckdock/1 deck (standard library only).
+"""Typed shapes of a compiled engrami/1 deck (standard library only).
 
 For custom generators written in Python: build a `CompiledDeck`, write it as JSON,
 then check it with `check_deck` / `check_dist`. The types describe the structure

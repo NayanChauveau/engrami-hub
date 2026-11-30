@@ -8,7 +8,7 @@ Standard library only.
 from dataclasses import dataclass
 from typing import Literal
 
-from deckdock.format.types import CompiledDeck, Notetype
+from engrami.format.types import CompiledDeck, Notetype
 
 
 @dataclass(frozen=True)

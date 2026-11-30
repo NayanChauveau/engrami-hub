@@ -20,7 +20,7 @@ import {
   CheckerOutOfMemory,
   pythonChecker,
   type CheckIssue,
-  type DeckdockChecker,
+  type EngramiChecker,
 } from '../src/modules/decks/adapters/python/checker'
 import {
   DEFAULT_MAX_UPLOAD_BYTES,
@@ -43,7 +43,7 @@ async function dataDir() {
 /** Records the dist directory it is given, answers the scripted issues. */
 function fakeChecker(issues: (dist: string) => CheckIssue[] = () => []) {
   const seen: { dist?: string; compat?: [string, string] } = {}
-  const checker: DeckdockChecker = {
+  const checker: EngramiChecker = {
     check: async (dist) => {
       seen.dist = dist
       return issues(dist)
@@ -311,7 +311,7 @@ void test('a disk that fails while the body is written is a server error, not an
 
 void test('deck.edition is scanned without parsing the document', () => {
   const doc = (deck: unknown, extra = '') =>
-    `{"format":"deckdock/1",${extra}"deck":${JSON.stringify(deck)},"notes":[[1,{"a":"}"}]]}`
+    `{"format":"engrami/1",${extra}"deck":${JSON.stringify(deck)},"notes":[[1,{"a":"}"}]]}`
   assert.equal(declaredEdition(doc({ id: 'x', edition: 'fr' })), 'fr')
   assert.equal(declaredEdition(JSON.stringify(deckJson({ edition: 'pt-BR' }), null, 2)), 'pt-BR')
   // Escapes are decoded; nested "edition" keys elsewhere are ignored.
@@ -337,7 +337,7 @@ void test('deck.edition is scanned without parsing the document', () => {
 void test('deck.json is parsed only after the checker accepted it', async () => {
   const dir = await dataDir()
   let checking = false
-  const checker: DeckdockChecker = {
+  const checker: EngramiChecker = {
     check: async () => {
       checking = true
       return []
@@ -412,10 +412,7 @@ void test('the checker runs under an address-space limit, MemoryError has its ow
   assert.equal(args[0], '-P')
   assert.equal(args[1], '-c')
   assert.match(args[2] ?? '', /resource\.setrlimit\(resource\.RLIMIT_AS, \(1234, 1234\)\)/)
-  assert.match(
-    args[2] ?? '',
-    /runpy\.run_module\('deckdock', run_name='__main__', alter_sys=True\)/,
-  )
+  assert.match(args[2] ?? '', /runpy\.run_module\('engrami', run_name='__main__', alter_sys=True\)/)
   assert.deepEqual(args.slice(3, 7), ['check', '--non-strict', '--json', '/tmp/dist'])
   await fake(3)
   await assert.rejects(checker.check('/tmp/dist'), CheckerOutOfMemory)
@@ -438,7 +435,7 @@ void test(
     const checker = pythonChecker({
       HUB_PYTHON: process.env['HUB_PYTHON'],
       PATH: process.env['PATH'],
-      PYTHONPATH: join(process.cwd(), 'vendor/deckdock'),
+      PYTHONPATH: join(process.cwd(), 'vendor/engrami'),
     })
     assert.deepEqual(await checker.check(join(dir, 'dist')), [])
   },
@@ -482,13 +479,13 @@ void test('an upload not received in time is too slow, and is cleaned up', async
 })
 
 void test(
-  'the real checker accepts a single-emoji icon and refuses anything else (deckdock 0.3.0)',
+  'the real checker accepts a single-emoji icon and refuses anything else (engrami 0.3.0)',
   { skip: !process.env['HUB_PYTHON'] },
   async () => {
     const checker = pythonChecker({
       HUB_PYTHON: process.env['HUB_PYTHON'],
       PATH: process.env['PATH'],
-      PYTHONPATH: join(process.cwd(), 'vendor/deckdock'),
+      PYTHONPATH: join(process.cwd(), 'vendor/engrami'),
     })
     const checked = async (icon: string) => {
       const dir = await dataDir()

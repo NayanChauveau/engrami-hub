@@ -54,7 +54,7 @@ test('le guide : une page inconnue répond 404', async ({ page }) => {
 test('le guide : le bouton Copier copie le bloc de code', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/fr/guide/publier-sans-github')
-  const block = page.locator('.guide-code').filter({ hasText: 'deckdock publish dist' }).first()
+  const block = page.locator('.guide-code').filter({ hasText: 'engrami publish dist' }).first()
   const code = await block.locator('code').innerText()
   await block.getByRole('button', { name: 'Copier' }).click()
   await expect(block.getByRole('button', { name: 'Copié' })).toBeVisible()

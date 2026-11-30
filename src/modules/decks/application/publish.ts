@@ -6,7 +6,7 @@ import { searchText } from '../domain/search'
 import { findDeckByToken, recordTokenUse } from './decks'
 import type { DecksDeps } from './ports'
 
-/** One error or refusal, shown line by line by the DeckDock Action. */
+/** One error or refusal, shown line by line by the Engrami Action. */
 export interface PublishIssue {
   where: string
   message: string
@@ -37,7 +37,7 @@ export interface EditionWorkspace {
    * `edition` is the one of the URL.
    */
   unpack(edition: string): Promise<PublishIssue[]>
-  /** `deckdock check --non-strict` on the unpacked edition. */
+  /** `engrami check --non-strict` on the unpacked edition. */
   check(): Promise<PublishIssue[]>
   /** The parsed `deck.json`, once `check` passed (it is not parsed before). */
   deckJson(): Promise<unknown>
@@ -128,7 +128,7 @@ export interface PublishDeps<Archive> {
 
 export type PublishStatus = 'published' | 'already_published' | 'pending_review'
 
-/** The JSON body the DeckDock Action reads, for successes and refusals alike. */
+/** The JSON body the Engrami Action reads, for successes and refusals alike. */
 export interface PublishBody {
   status: PublishStatus | 'rejected'
   version: string

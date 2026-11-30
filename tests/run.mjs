@@ -49,7 +49,7 @@ Object.assign(base, {
   NEXT_DIST_DIR: build,
   NEXT_TSCONFIG_PATH: `.test-tsconfig-${id}.json`,
   MEDIA_DIR: join(directory, 'media'),
-  // DeckDock hub: uploaded decks (/data/hub in production).
+  // Engrami hub: uploaded decks (/data/hub in production).
   HUB_DATA_DIR: join(directory, 'hub'),
   APP_URL: 'http://127.0.0.1:3201',
   DATABASE_URL: 'postgresql://build:build@127.0.0.1:1/build_test',
@@ -181,7 +181,7 @@ async function withServer(mode, env, action) {
   }
 }
 /**
- * The interpreter of the deckdock checker (Python >= 3.13, as in the image): HUB_PYTHON when set,
+ * The interpreter of the engrami checker (Python >= 3.13, as in the image): HUB_PYTHON when set,
  * otherwise the first of python3.14, python3.13 and python3 that is recent enough.
  */
 async function hubPython() {
@@ -433,16 +433,16 @@ try {
         // Small enough to send a larger body quickly; the valid test archives weigh a few KiB.
         HUB_MAX_UPLOAD_BYTES: String(1024 * 1024),
         HUB_PYTHON: await hubPython(),
-        PYTHONPATH: resolve('vendor/deckdock'),
+        PYTHONPATH: resolve('vendor/engrami'),
       }
       // The site's settings, so that the catalogue script can open the site (maintenance stays on).
       await payload(['run', 'src/scripts/seed.ts'], withoutTotp(env))
       await withServer('start', env, async (env) => {
         await payload(['run', 'tests/decks.http.ts'], withoutTotp(env))
-        // Reads back what it publishes, then runs deckdock/addon (../deckdock) when present.
-        const addon = resolve(base.DECKDOCK_ADDON_SRC || '../deckdock/addon/src')
-        if (!existsSync(join(addon, 'deckdock_addon', 'sources.py')))
-          console.log(`  SKIP test réel du plugin : ${addon} absent (dépôt deckdock à côté)`)
+        // Reads back what it publishes, then runs engrami/addon (../engrami) when present.
+        const addon = resolve(base.ENGRAMI_ADDON_SRC || '../engrami/addon/src')
+        if (!existsSync(join(addon, 'engrami_addon', 'sources.py')))
+          console.log(`  SKIP test réel du plugin : ${addon} absent (dépôt engrami à côté)`)
         await payload(['run', 'tests/decks.serve.http.ts'], withoutTotp(env))
         // The catalogue, the deck page and the card preview (turns maintenance off).
         await payload(['run', 'tests/decks.catalogue.http.ts'], withoutTotp(env))
@@ -520,7 +520,7 @@ try {
         ACCOUNTS_TEST_MAILBOX: join(directory, 'browser-mailbox.jsonl'),
         // The author journey publishes through the API (tests/e2e/decks-author.spec.ts).
         ...(existsSync('tests/e2e/decks-author.spec.ts')
-          ? { HUB_PYTHON: await hubPython(), PYTHONPATH: resolve('vendor/deckdock') }
+          ? { HUB_PYTHON: await hubPython(), PYTHONPATH: resolve('vendor/engrami') }
           : {}),
       }
       // The demo order of the order journey (tests/e2e/orders.spec.ts), while orders is kept.

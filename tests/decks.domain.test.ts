@@ -87,9 +87,9 @@ void test('status transitions', () => {
 void test('a publish token is prefixed, long, random, and only its hash is kept', () => {
   const { token, hash: stored } = newPublishToken(random, hash)
   assert.ok(token.startsWith(TOKEN_PREFIX))
-  assert.equal(TOKEN_PREFIX, 'ddk_')
+  assert.equal(TOKEN_PREFIX, 'enk_')
   assert.ok(token.length >= 47, String(token.length))
-  assert.match(token, /^ddk_[A-Za-z0-9_-]{43}$/)
+  assert.match(token, /^enk_[A-Za-z0-9_-]{43}$/)
   assert.match(stored, /^[0-9a-f]{64}$/)
   assert.ok(!stored.includes(token))
   assert.ok(!stored.includes(token.slice(TOKEN_PREFIX.length)))
@@ -112,19 +112,19 @@ void test('the token encodes 32 random bytes in base64url without padding', () =
     return bytes
   }, hash)
   assert.deepEqual(asked, [32])
-  assert.equal(token, `ddk_${Buffer.from(bytes).toString('base64url')}`)
+  assert.equal(token, `enk_${Buffer.from(bytes).toString('base64url')}`)
 })
 
 void test('malformed tokens are recognised without a lookup', () => {
   for (const token of [
     '',
-    'ddk_',
-    'ddk_short',
+    'enk_',
+    'enk_short',
     `xyz_${'a'.repeat(43)}`,
-    `ddk_${'a'.repeat(42)}`,
-    `ddk_${'a'.repeat(44)}`,
-    `ddk_${'a'.repeat(42)}=`,
-    `ddk_${'a'.repeat(42)}+`,
+    `enk_${'a'.repeat(42)}`,
+    `enk_${'a'.repeat(44)}`,
+    `enk_${'a'.repeat(42)}=`,
+    `enk_${'a'.repeat(42)}+`,
   ])
     assert.ok(!isPublishTokenFormat(token), token)
 })

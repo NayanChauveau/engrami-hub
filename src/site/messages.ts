@@ -1,6 +1,6 @@
 import { messages as coreMessages } from '@/core/i18n/messages'
 
-/** DeckDock's own interface texts, FR and EN: the shared header and footer (the homepage's are in home-content.ts). */
+/** Engrami's own interface texts, FR and EN: the shared header and footer (the homepage's are in home-content.ts). */
 export const siteMessages = {
   fr: {
     catalogue: 'Catalogue',
@@ -15,9 +15,9 @@ export const siteMessages = {
     menu: 'Menu',
     openSource: 'open source',
     footerNavigation: 'Liens du pied de page',
-    githubAddon: 'deckdock sur GitHub',
-    githubHub: 'deckdock-hub sur GitHub',
-    maintenanceText: 'DeckDock ouvre ici dans quelques jours. Merci de votre patience.',
+    githubAddon: 'engrami sur GitHub',
+    githubHub: 'engrami-hub sur GitHub',
+    maintenanceText: 'Engrami ouvre ici dans quelques jours. Merci de votre patience.',
   },
   en: {
     catalogue: 'Catalogue',
@@ -32,9 +32,9 @@ export const siteMessages = {
     menu: 'Menu',
     openSource: 'open source',
     footerNavigation: 'Footer links',
-    githubAddon: 'deckdock on GitHub',
-    githubHub: 'deckdock-hub on GitHub',
-    maintenanceText: 'DeckDock opens here in a few days. Thank you for your patience.',
+    githubAddon: 'engrami on GitHub',
+    githubHub: 'engrami-hub on GitHub',
+    maintenanceText: 'Engrami opens here in a few days. Thank you for your patience.',
   },
 } as const
 

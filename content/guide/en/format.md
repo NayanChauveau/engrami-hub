@@ -1,8 +1,8 @@
 # The format in detail
 
-This page describes the files of a deck created from the [template](https://github.com/NayanChauveau/deckdock-template): `deckdock.yaml`, the notes, the media, then what happens with each version. The full technical reference is the [deckdock/1 specification](https://github.com/NayanChauveau/deckdock/blob/main/spec/deckdock-1.md).
+This page describes the files of a deck created from the [template](https://github.com/NayanChauveau/engrami-template): `engrami.yaml`, the notes, the media, then what happens with each version. The full technical reference is the [engrami/1 specification](https://github.com/NayanChauveau/engrami/blob/main/spec/engrami-1.md).
 
-## The deckdock.yaml file
+## The engrami.yaml file
 
 This is the deck’s identity card, at the root of the repository.
 

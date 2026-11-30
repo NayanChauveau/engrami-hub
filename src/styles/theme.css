@@ -1,4 +1,4 @@
-/* Semantic tokens of the public site: the DeckDock palette (indigo accent, soft violet-tinted page),
+/* Semantic tokens of the public site: the Engrami palette (indigo accent, soft violet-tinted page),
    light by default. `.dark` on <html> (src/core/ui/theme) redefines every colour;
    tests/theme-contrast.test.ts checks both themes. */
 :root {

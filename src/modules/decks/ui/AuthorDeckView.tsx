@@ -20,7 +20,7 @@ const code = 'rounded bg-muted px-1 py-0.5 font-mono text-[0.85em] wrap-anywhere
 /**
  * One deck of the author (spec 2026-11-26-refonte-ux, « Détail d'un deck »): breadcrumb, icon, name
  * and status (a hidden deck's reason with it). Until a first version is received, the 3-step guide
- * (the `DECKDOCK_TOKEN` secret, the `DECKDOCK_HUB_URL` variable with the hub's address to copy, the
+ * (the `ENGRAMI_TOKEN` secret, the `ENGRAMI_HUB_URL` variable with the hub's address to copy, the
  * push), then the editions with their addresses and versions, and the token (regenerate, revoke).
  * Once a version is in, a short CI reminder takes the guide's place, after the token.
  */
@@ -35,7 +35,7 @@ export function AuthorDeckView({
   revoke,
 }: {
   locale: Locale
-  /** The hub's public address: `DECKDOCK_HUB_URL` and the editions' addresses. */
+  /** The hub's public address: `ENGRAMI_HUB_URL` and the editions' addresses. */
   origin: string
   handle: string
   deck: Deck
@@ -99,7 +99,7 @@ export function AuthorDeckView({
               <li className="flex min-w-0 flex-col gap-2 rounded-xl border border-dashed border-border p-4 text-sm">
                 <h3 className="font-semibold">1 · {steps.token.title}</h3>
                 <p className="text-muted-foreground">
-                  {steps.token.before} <code className={code}>DECKDOCK_TOKEN</code>{' '}
+                  {steps.token.before} <code className={code}>ENGRAMI_TOKEN</code>{' '}
                   {steps.token.after}
                 </p>
                 <p>
@@ -111,7 +111,7 @@ export function AuthorDeckView({
               <li className="flex min-w-0 flex-col gap-2 rounded-xl border border-dashed border-border p-4 text-sm">
                 <h3 className="font-semibold">2 · {steps.address.title}</h3>
                 <p className="text-muted-foreground">
-                  {steps.address.before} <code className={code}>DECKDOCK_HUB_URL</code>{' '}
+                  {steps.address.before} <code className={code}>ENGRAMI_HUB_URL</code>{' '}
                   {steps.address.after}
                 </p>
                 <CopyField
@@ -166,13 +166,13 @@ export function AuthorDeckView({
             <dl className="flex flex-col gap-3">
               <div className="flex min-w-0 flex-col gap-1">
                 <dt className="font-medium">
-                  {t.ciSecret} <code className={code}>DECKDOCK_TOKEN</code>
+                  {t.ciSecret} <code className={code}>ENGRAMI_TOKEN</code>
                 </dt>
                 <dd className="text-muted-foreground">{t.ciSecretValue}</dd>
               </div>
               <div className="flex min-w-0 flex-col gap-1">
                 <dt className="font-medium">
-                  {t.ciVariable} <code className={code}>DECKDOCK_HUB_URL</code>
+                  {t.ciVariable} <code className={code}>ENGRAMI_HUB_URL</code>
                 </dt>
                 <dd>
                   <code className="font-mono break-all">{origin}</code>

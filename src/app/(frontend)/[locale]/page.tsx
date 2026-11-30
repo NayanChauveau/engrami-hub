@@ -15,7 +15,7 @@ interface Props {
   params: Promise<{ locale: string }>
 }
 
-/** The homepage's metadata, written in code (src/site/home-content.ts) under the name DeckDock. */
+/** The homepage's metadata, written in code (src/site/home-content.ts) under the name Engrami. */
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params
   if (!isLocale(locale)) notFound()
@@ -38,7 +38,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 }
 
-/** The DeckDock homepage, in the site's frame; its recent decks come from the decks module. */
+/** The Engrami homepage, in the site's frame; its recent decks come from the decks module. */
 export default async function Home({ params }: Props) {
   const { locale } = await params
   if (!isLocale(locale)) notFound()

@@ -26,7 +26,7 @@ const hash = (text: string) => createHash('sha256').update(text, 'utf8').digest(
 const sha = (text: string) => hash(text)
 
 const deckJson = (over: Record<string, unknown> = {}) => ({
-  format: 'deckdock/1',
+  format: 'engrami/1',
   deck: {
     id: 'verbs',
     edition: 'en',
@@ -333,7 +333,7 @@ void test('an approved deck is published at once', async () => {
 
 void test('a wrong, malformed or revoked token is 401, before anything is read', async () => {
   const ctx = await setup()
-  for (const token of ['', 'nope', `ddk_${'A'.repeat(43)}`]) {
+  for (const token of ['', 'nope', `enk_${'A'.repeat(43)}`]) {
     const { deps, calls } = ctx.deps({})
     const result = await run(deps, token)
     assert.equal(result.httpStatus, 401, token)

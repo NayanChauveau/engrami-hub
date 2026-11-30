@@ -6,25 +6,26 @@ import os
 from pathlib import Path
 from typing import cast
 
-from deckdock import __version__
-from deckdock.compat import notetype_changes
-from deckdock.format import CompiledDeck, check_deck, check_dist
-from deckdock.issues import Issue, print_issues
-from deckdock.publish import (
+from engrami import __version__
+from engrami.compat import notetype_changes
+from engrami.format import CompiledDeck, check_deck, check_dist
+from engrami.issues import Issue, print_issues
+from engrami.publish import (
     DEFAULT_MAX_BYTES,
     JsonReporter,
     TextReporter,
+    env_value,
     publish_dist,
 )
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="deckdock")
+    parser = argparse.ArgumentParser(prog="engrami")
     _ = parser.add_argument(
         "--version", action="store_true", help="show version and exit"
     )
     subparsers = parser.add_subparsers(dest="command", metavar="<command>")
-    check = subparsers.add_parser("check", help="check compiled deckdock/1 editions")
+    check = subparsers.add_parser("check", help="check compiled engrami/1 editions")
     _ = check.add_argument(
         "dist", nargs="?", default="dist", help="dist directory (default: dist)"
     )
@@ -46,7 +47,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     publish = subparsers.add_parser(
         "publish",
-        help="publish compiled editions to a DeckDock hub (token in DECKDOCK_TOKEN)",
+        help="publish compiled editions to a Engrami hub (token in ENGRAMI_TOKEN)",
     )
     _ = publish.add_argument(
         "dist", nargs="?", default="dist", help="dist directory (default: dist)"
@@ -54,7 +55,7 @@ def build_parser() -> argparse.ArgumentParser:
     _ = publish.add_argument(
         "--hub",
         default=None,
-        help="hub URL, https (default: the DECKDOCK_HUB_URL environment variable)",
+        help="hub URL, https (default: the ENGRAMI_HUB_URL environment variable)",
     )
     _ = publish.add_argument(
         "--max-bytes",
@@ -69,8 +70,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _publish(args: argparse.Namespace) -> int:
-    hub = cast(str | None, args.hub) or os.environ.get("DECKDOCK_HUB_URL", "")
-    token = os.environ.get("DECKDOCK_TOKEN", "")
+    hub = cast(str | None, args.hub) or env_value(os.environ, "HUB_URL")
+    token = env_value(os.environ, "TOKEN")
     max_bytes = cast(int, args.max_bytes)
     dist = Path(cast(str, args.dist))
     if not cast(bool, args.json):
@@ -156,7 +157,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if cast(bool, args.version):
-        print(f"deckdock {__version__}")
+        print(f"engrami {__version__}")
         return 0
     command = cast(str | None, args.command)
     if command is None:

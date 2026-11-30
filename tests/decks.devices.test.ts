@@ -128,7 +128,7 @@ void test('start, pending, approve, exchange once; only hashes are stored', asyn
   assert.equal(await api.revokeDevice(2, identity.deviceId), false)
   assert.equal(await api.revokeDeviceToken(result.token), true)
   assert.equal(await api.deviceIdentity(result.token), null)
-  assert.equal(await api.deviceIdentity('ddk_' + 'a'.repeat(43)), null)
+  assert.equal(await api.deviceIdentity('enk_' + 'a'.repeat(43)), null)
 })
 
 void test('poll interval, expiry, denial and account-wide revocation', async () => {

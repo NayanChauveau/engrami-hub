@@ -10,7 +10,7 @@ import { archive, deckJson, editionArchive, MEDIA, sha256 } from './support/deck
 import { present } from './support/present'
 
 // The publish API on the production build (tests/run.mjs: HUB_MAX_UPLOAD_BYTES = 1 MiB, the
-// checker from vendor/deckdock). Tokens and archives are made here; the admin's approval goes
+// checker from vendor/engrami). Tokens and archives are made here; the admin's approval goes
 // through the Local API (the admin screens come later).
 if (!new URL(process.env['DATABASE_URL'] || '').pathname.endsWith('_test'))
   throw new Error('Une base isolée finissant par _test est requise.')
@@ -289,7 +289,7 @@ try {
 
   // A wrong token, no token, a revoked token: 401.
   {
-    for (const token of [`ddk_${'A'.repeat(43)}`, 'not-a-token', null]) {
+    for (const token of [`enk_${'A'.repeat(43)}`, 'not-a-token', null]) {
       const answer = await publish('en', await editionArchive(nouns()), token)
       assert.equal(answer.status, 401, answer.text)
       assert.equal(answer.json.errors[0]?.where, 'token')

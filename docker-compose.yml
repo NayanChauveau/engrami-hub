@@ -1,17 +1,17 @@
-name: deckdock-hub
+name: engrami-hub
 services:
   postgres:
     image: postgres:18.7-alpine@sha256:b6972e1115a4ff8eba5d7f7d19184926d1e16d7d1136ae1e1a7ebf286da0f015
     environment:
-      POSTGRES_DB: deckdock_hub_dev
-      POSTGRES_USER: deckdock_hub
-      POSTGRES_PASSWORD: deckdock_hub_local_only
+      POSTGRES_DB: engrami_hub_dev
+      POSTGRES_USER: engrami_hub
+      POSTGRES_PASSWORD: engrami_hub_local_only
     ports:
       - '127.0.0.1:5435:5432'
     volumes:
       - pgdata18:/var/lib/postgresql
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U deckdock_hub -d deckdock_hub']
+      test: ['CMD-SHELL', 'pg_isready -U engrami_hub -d engrami_hub']
       interval: 2s
       timeout: 5s
       retries: 15
@@ -19,3 +19,5 @@ services:
 volumes:
   # Postgres 18 (new data layout): a new volume, so an old local Postgres 16 volume is not reused.
   pgdata18:
+    # Created before the DeckDock -> Engrami rename: the data stays in the volume of that name.
+    name: deckdock-hub_pgdata18

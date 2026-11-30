@@ -8,7 +8,7 @@ import { Decks } from './adapters/payload/Decks'
 import { Editions } from './adapters/payload/Editions'
 import { Versions } from './adapters/payload/Versions'
 
-/** DeckDock decks: authors' handles, decks and their publish tokens, editions and versions. */
+/** Engrami decks: authors' handles, decks and their publish tokens, editions and versions. */
 export const decksModule: SiteModule = {
   name: 'decks',
   // `authors.customer` points to the accounts module's `customers` collection.

@@ -103,7 +103,7 @@ test('espace auteur : pseudo, deck, jeton copi√©, publication, validation par l‚
   await page.getByRole('textbox', { name: t.space.deckIdLabel }).fill('verbs')
   await page.getByRole('button', { name: t.space.newSubmit }).click()
   const tokenField = page.getByRole('textbox', { name: t.token.label })
-  await expect(tokenField).toHaveValue(/^ddk_[A-Za-z0-9_-]{43}$/)
+  await expect(tokenField).toHaveValue(/^enk_[A-Za-z0-9_-]{43}$/)
   const token = await tokenField.inputValue()
   expect(page.url()).not.toContain(token)
   await page.getByRole('button', { name: t.token.copy }).click()
@@ -176,8 +176,8 @@ test('espace auteur : pseudo, deck, jeton copi√©, publication, validation par l‚
   await expect(page.getByText('<edition>')).toHaveCount(0)
   const origin = new URL(page.url()).origin
   await expect(page.getByText(`${origin}/d/${handle}/verbs/en/`, { exact: true })).toBeVisible()
-  await expect(page.getByText('DECKDOCK_TOKEN', { exact: true })).toBeVisible()
-  await expect(page.getByText('DECKDOCK_HUB_URL', { exact: true })).toBeVisible()
+  await expect(page.getByText('ENGRAMI_TOKEN', { exact: true })).toBeVisible()
+  await expect(page.getByText('ENGRAMI_HUB_URL', { exact: true })).toBeVisible()
   expect(await accessibilityViolations(page)).toEqual([])
   await noOverflowAt390(page)
   // Confirmation steps are part of the page too.
@@ -216,7 +216,7 @@ test('espace auteur : pseudo, deck, jeton copi√©, publication, validation par l‚
   // Regenerating gives a new token, shown once; the old one no longer publishes.
   await page.getByRole('button', { name: t.token.regenerate }).click()
   await page.getByRole('button', { name: t.token.regenerateConfirm }).click()
-  await expect(page.getByRole('textbox', { name: t.token.label })).toHaveValue(/^ddk_/)
+  await expect(page.getByRole('textbox', { name: t.token.label })).toHaveValue(/^enk_/)
   expect(await page.getByRole('textbox', { name: t.token.label }).inputValue()).not.toBe(token)
   const stale = await page.request.post('/api/publish/en', {
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/gzip' },

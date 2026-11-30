@@ -39,7 +39,7 @@ export default async function AuthorDeckPage(props: Props) {
       <AuthorShell locale={locale} current="decks">
         <AuthorDeckView
           locale={locale}
-          // The hub's public address (`serverURL`): the value of DECKDOCK_HUB_URL.
+          // The hub's public address (`serverURL`): the value of ENGRAMI_HUB_URL.
           origin={payload.config.serverURL}
           handle={author.handle}
           deck={deck}

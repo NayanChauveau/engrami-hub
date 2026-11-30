@@ -107,7 +107,7 @@ void test('rendering: title, anchored headings, links, callouts, code with Copy,
       '> Une citation.',
       '',
       '```sh',
-      'deckdock publish dist --hub https://<hub>',
+      'engrami publish dist --hub https://<hub>',
       '```',
       '',
       '![Le bouton](/guide/bouton.png)',
@@ -128,7 +128,7 @@ void test('rendering: title, anchored headings, links, callouts, code with Copy,
   assert.match(html, /<blockquote>\s*<p>Une citation/)
   assert.match(
     html,
-    /<pre><code class="language-sh">deckdock publish dist --hub https:\/\/&lt;hub&gt;/,
+    /<pre><code class="language-sh">engrami publish dist --hub https:\/\/&lt;hub&gt;/,
   )
   assert.match(
     html,
@@ -152,13 +152,13 @@ void test('screenshot placeholders stay invisible', () => {
 const source = (locale: string, slug: string) =>
   readFileSync(`content/guide/${locale}/${slug}.md`, 'utf8')
 
-void test('« Publier sans GitHub » shows deckdock publish and the curl request', () => {
+void test('« Publier sans GitHub » shows engrami publish and the curl request', () => {
   for (const [locale, slug] of [
     ['fr', 'publier-sans-github'],
     ['en', 'publish-without-github'],
   ] as const) {
     const html = guidePage(locale, slug)?.html ?? ''
-    assert.match(html, /deckdock publish dist --hub/, locale)
+    assert.match(html, /engrami publish dist --hub/, locale)
     assert.match(html, /curl /, locale)
     assert.match(html, /POST \/api\/publish\/&lt;(édition|edition)&gt;/, locale)
     for (const status of ['published', 'pending_review', 'already_published', 'rejected'])
@@ -174,7 +174,7 @@ void test('« Publier avec GitHub » keeps marked screenshot placeholders, not r
     assert.ok((source(locale, slug).match(/<!-- capture: .+ -->/g) ?? []).length >= 3, locale)
     const html = guidePage(locale, slug)?.html ?? ''
     assert.ok(!html.includes('capture:'), locale)
-    for (const word of ['Use this template', 'DECKDOCK_TOKEN', 'DECKDOCK_HUB_URL', 'Actions'])
+    for (const word of ['Use this template', 'ENGRAMI_TOKEN', 'ENGRAMI_HUB_URL', 'Actions'])
       assert.ok(html.includes(word), `${locale}: ${word}`)
   }
 })
@@ -182,7 +182,7 @@ void test('« Publier avec GitHub » keeps marked screenshot placeholders, not r
 void test('« Le format en détail » covers icon, homepage, editions, media and versions', () => {
   for (const locale of locales) {
     const html = guidePage(locale, 'format')?.html ?? ''
-    for (const word of ['deckdock.yaml', 'icon', 'homepage', 'editions', 'media/'])
+    for (const word of ['engrami.yaml', 'icon', 'homepage', 'editions', 'media/'])
       assert.ok(html.includes(word), `${locale}: ${word}`)
   }
 })

@@ -11,7 +11,7 @@ import type { Viewer } from '@/site/viewer'
 // No server-only import here: the error page, a client component, renders this frame too.
 
 /** The site's name, as the header, the footer and the homepage's metadata show it. */
-export const SITE_NAME = 'DeckDock'
+export const SITE_NAME = 'Engrami'
 
 /** Where the header and footer lead, in `locale` (account pages: the accounts and decks modules). */
 export function siteLinks(locale: Locale) {
@@ -42,7 +42,7 @@ interface HeaderProps {
 }
 
 /**
- * The header of every public page: « ● DeckDock », Catalogue, Publier un deck, Guide, FR · EN, the
+ * The header of every public page: « ● Engrami », Catalogue, Publier un deck, Guide, FR · EN, the
  * theme button, then « Connexion » or the visitor's menu. Under 768 px the links and the account
  * fold into the menu button's panel; FR · EN and the theme button stay in the bar.
  */
@@ -151,7 +151,7 @@ export function SiteHeader({ locale, paths, viewer, navigate }: HeaderProps) {
   )
 }
 
-/** The footer of every public page: « ● DeckDock · open source », the repositories, guide, legal. */
+/** The footer of every public page: « ● Engrami · open source », the repositories, guide, legal. */
 export function SiteFooter({ locale }: { locale: Locale }) {
   const t = messages[locale]
   return (
@@ -164,8 +164,8 @@ export function SiteFooter({ locale }: { locale: Locale }) {
           {SITE_NAME} · {t.openSource}
         </p>
         <nav aria-label={t.footerNavigation} className="footer-links">
-          <a href={`${GITHUB}/deckdock`}>{t.githubAddon}</a>
-          <a href={`${GITHUB}/deckdock-hub`}>{t.githubHub}</a>
+          <a href={`${GITHUB}/engrami`}>{t.githubAddon}</a>
+          <a href={`${GITHUB}/engrami-hub`}>{t.githubHub}</a>
           <Link href={siteLinks(locale).guide}>{t.guide}</Link>
           <Link href={legalPath(locale, 'legalNotice')}>{legalLabels[locale].legalNotice}</Link>
           <Link href={legalPath(locale, 'privacy')}>{legalLabels[locale].privacy}</Link>

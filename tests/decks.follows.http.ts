@@ -89,7 +89,7 @@ try {
   for (const headers of [
     {},
     { Authorization: `Bearer ${publishToken}` },
-    { Authorization: 'Bearer dda_x' },
+    { Authorization: 'Bearer ena_x' },
   ]) {
     const refused = await call('GET', headers)
     assert.equal(refused.status, 401)

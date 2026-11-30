@@ -206,7 +206,7 @@
     "tests/starter-coverage.test.ts",
     "tests/starter-update.test.ts",
     "vendor/**",
-    "scripts/vendor-deckdock.mjs",
+    "scripts/vendor-engrami.mjs",
     "tests/test_hub_image.py"
   ]
 }

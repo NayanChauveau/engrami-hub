@@ -139,7 +139,7 @@
       "cookie": null
     },
     {
-      "compose": ["exec", "-T", "web", "python3", "-m", "deckdock", "--version"],
+      "compose": ["exec", "-T", "web", "python3", "-m", "engrami", "--version"],
       "input": null
     },
     {
@@ -149,7 +149,7 @@
         "web",
         "python3",
         "-c",
-        "\nimport argparse, collections.abc, dataclasses, hashlib, html, json, pathlib, re, string, sys, typing\nimport unicodedata, urllib.parse\nimport deckdock.cli, deckdock.compat, deckdock.format, deckdock.guid, deckdock.issues\nassert sys.version_info[:2] == (3, 13), sys.version\nassert hashlib.sha256(b\"deckdock\").hexdigest() == \"b748c5359d2a1205b67296142d1b1bba1b9c5b2aad532828c587932d52c79343\", \"sha256\"\nassert unicodedata.normalize(\"NFC\", \"é\") == \"é\"\nfor name in (\"_ssl\", \"_hashlib\", \"_sqlite3\", \"_curses\", \"readline\", \"_gdbm\", \"_testcapi\"):\n    try:\n        __import__(name)\n    except ModuleNotFoundError:\n        continue\n    raise AssertionError(name + \" should be absent\")\nprint(\"python-runtime-ok\")\n"
+        "\nimport argparse, collections.abc, dataclasses, hashlib, html, json, pathlib, re, string, sys, typing\nimport unicodedata, urllib.parse\nimport engrami.cli, engrami.compat, engrami.format, engrami.guid, engrami.issues\nassert sys.version_info[:2] == (3, 13), sys.version\nassert hashlib.sha256(b\"engrami\").hexdigest() == \"a221588ffb230283f7dfc04ff25e9d4ed183a215fe33d6ba5f5fee4be17ade73\", \"sha256\"\nassert unicodedata.normalize(\"NFC\", \"é\") == \"é\"\nfor name in (\"_ssl\", \"_hashlib\", \"_sqlite3\", \"_curses\", \"readline\", \"_gdbm\", \"_testcapi\"):\n    try:\n        __import__(name)\n    except ModuleNotFoundError:\n        continue\n    raise AssertionError(name + \" should be absent\")\nprint(\"python-runtime-ok\")\n"
       ],
       "input": null
     },
@@ -178,7 +178,7 @@
       "input": null
     },
     {
-      "compose": ["exec", "-T", "web", "test", "!", "-w", "/opt/deckdock/deckdock"],
+      "compose": ["exec", "-T", "web", "test", "!", "-w", "/opt/engrami/engrami"],
       "input": null
     },
     {
@@ -190,7 +190,7 @@
         "-c",
         "mkdir -p /data/hub/smoke-valid/en && cat > /data/hub/smoke-valid/en/deck.json"
       ],
-      "input": "1e71a73e9de2fd12"
+      "input": "5c0789b0f20d02a6"
     },
     {
       "compose": [
@@ -199,7 +199,7 @@
         "web",
         "python3",
         "-m",
-        "deckdock",
+        "engrami",
         "check",
         "--non-strict",
         "--json",
@@ -216,7 +216,7 @@
         "-c",
         "mkdir -p /data/hub/smoke-invalid/en && cat > /data/hub/smoke-invalid/en/deck.json"
       ],
-      "input": "b4fca3e233813431"
+      "input": "fabc2c1bd3021efd"
     },
     {
       "compose": [
@@ -225,7 +225,7 @@
         "web",
         "python3",
         "-m",
-        "deckdock",
+        "engrami",
         "check",
         "--non-strict",
         "--json",
@@ -828,5 +828,5 @@
       "volumes": ["media:/app/storage/media"]
     }
   },
-  "output": "Images web et ops vérifiées : UID non root, runtime minimal, vérificateur deckdock (Python sans pip, volume hub-files), migrations, bootstrap idempotent, purge, email de test, cookies Secure, double authentification, upload, sauvegardes, persistance après recréation et réinitialisation administrateur.\n"
+  "output": "Images web et ops vérifiées : UID non root, runtime minimal, vérificateur engrami (Python sans pip, volume hub-files), migrations, bootstrap idempotent, purge, email de test, cookies Secure, double authentification, upload, sauvegardes, persistance après recréation et réinitialisation administrateur.\n"
 }

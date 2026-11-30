@@ -49,7 +49,7 @@ class AuthRateLimitTest(unittest.TestCase):
 
 
 class PublishRateLimitTest(unittest.TestCase):
-    """DeckDock hub: deck publishing has its own router and per-IP bucket, never the auth one."""
+    """Engrami hub: deck publishing has its own router and per-IP bucket, never the auth one."""
 
     def label(self, key: str) -> str:
         text = COMPOSE.read_text(encoding='utf-8')

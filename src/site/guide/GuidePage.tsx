@@ -14,7 +14,7 @@ import { guidePage, guidePages } from './load'
 export const guideMessages = {
   fr: {
     title: 'Guide des auteurs',
-    lead: 'Tout pour publier un deck sur DeckDock, même si vous n’avez jamais codé : comment ça marche, la publication pas à pas depuis GitHub, l’envoi sans GitHub et le format en détail.',
+    lead: 'Tout pour publier un deck sur Engrami, même si vous n’avez jamais codé : comment ça marche, la publication pas à pas depuis GitHub, l’envoi sans GitHub et le format en détail.',
     contents: 'Sommaire du guide',
     home: 'Accueil du guide',
     start: 'Commencer par le début',
@@ -27,7 +27,7 @@ export const guideMessages = {
   },
   en: {
     title: 'Author guide',
-    lead: 'Everything you need to publish a deck on DeckDock, even if you have never written code: how it works, publishing step by step from GitHub, sending without GitHub, and the format in detail.',
+    lead: 'Everything you need to publish a deck on Engrami, even if you have never written code: how it works, publishing step by step from GitHub, sending without GitHub, and the format in detail.',
     contents: 'Guide contents',
     home: 'Guide home',
     start: 'Start at the beginning',

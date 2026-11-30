@@ -4,6 +4,7 @@ import { afterEach, test } from 'node:test'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react/pure'
 import { SiteFooter, SiteHeader } from '../src/site/SiteChrome'
 import { messages } from '../src/site/messages'
+import { site } from '../src/core/site'
 import { viewerFrom } from '../src/site/viewer'
 
 const paths = { fr: '/fr/decks', en: '/en/decks' }
@@ -21,7 +22,7 @@ void test('the header links to the catalogue, publishing guide and guide, in the
   assert.equal(link('Catalogue').getAttribute('href'), '/fr/decks')
   assert.equal(link('Publier un deck').getAttribute('href'), '/fr/guide/publier-avec-github')
   assert.equal(link('Guide').getAttribute('href'), '/fr/guide')
-  assert.equal(link(/DeckDock/).getAttribute('href'), '/fr')
+  assert.equal(link(/Engrami/).getAttribute('href'), '/fr')
   cleanup()
   render(<SiteHeader locale="en" paths={paths} viewer={{ signedIn: false }} />)
   assert.equal(link('Catalogue').getAttribute('href'), '/en/decks')
@@ -136,14 +137,14 @@ void test('the mobile menu button opens the links in a column', () => {
   assert.equal(document.activeElement, button)
 })
 
-void test('the footer: DeckDock · open source, GitHub repositories, guide and legal pages', () => {
+void test('the footer: Engrami · open source, GitHub repositories, guide and legal pages', () => {
   render(<SiteFooter locale="fr" />)
   const footer = within(screen.getByRole('contentinfo'))
   assert.ok(footer.getByText(/open source/))
   const hrefs = footer.getAllByRole('link').map((anchor) => anchor.getAttribute('href'))
   assert.deepEqual(hrefs, [
-    'https://github.com/NayanChauveau/deckdock',
-    'https://github.com/NayanChauveau/deckdock-hub',
+    'https://github.com/NayanChauveau/engrami',
+    `https://github.com/NayanChauveau/${site.slug}`,
     '/fr/guide',
     '/fr/mentions-legales',
     '/fr/confidentialite',

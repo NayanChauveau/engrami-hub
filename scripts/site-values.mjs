@@ -49,8 +49,15 @@ export function siteValues(config) {
     // The analytics website id is per site too (site.config.json `analytics`).
     ...(config.analytics ? [config.analytics.websiteId] : []),
   ]
-  return [...new Set(values.filter(Boolean))]
+  return [...new Set(values.filter(Boolean))].filter(
+    (value) => !sharedWords.has(value.toLowerCase()),
+  )
 }
+
+// Engrami hub: the deck checker library, its command and its format (`engrami/1`) are named after
+// the site, so the bare name is not a per-site value here. The slug, domain, directory, host and
+// port still are.
+const sharedWords = new Set(['engrami'])
 
 /**
  * Every line of `entries` ([path, text]) that holds a value of `config`, once per value.

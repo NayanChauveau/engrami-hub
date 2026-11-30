@@ -21,7 +21,7 @@ import {
 const hash = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex')
 const sha = (c: string) => c.repeat(64)
 
-void test('index.json: deckdock-index/1, sorted by edition code point, as make_index.py writes it', () => {
+void test('index.json: engrami-index/1, sorted by edition code point, as make_index.py writes it', () => {
   const text = indexText([
     { edition: 'fr', name: 'Verbes', language: ['fr'], version: 'v2' },
     { edition: 'en', name: 'Verbs "é"', language: ['en', 'fr'], version: 'v1' },
@@ -31,15 +31,15 @@ void test('index.json: deckdock-index/1, sorted by edition code point, as make_i
   ])
   assert.ok(text.endsWith('}\n'))
   const parsed = JSON.parse(text) as { format: string; editions: { edition: string }[] }
-  assert.equal(parsed.format, 'deckdock-index/1')
+  assert.equal(parsed.format, 'engrami-index/1')
   assert.deepEqual(
     parsed.editions.map((entry) => entry.edition),
     ['en', 'fr', '～', '\u{1F600}'],
   )
   // Python's json.dumps(..., ensure_ascii=False, indent=2) + "\n": two-space indent, ": ".
-  assert.ok(text.startsWith('{\n  "format": "deckdock-index/1",\n  "editions": [\n    {\n'))
+  assert.ok(text.startsWith('{\n  "format": "engrami-index/1",\n  "editions": [\n    {\n'))
   assert.ok(text.includes('"name": "Verbs \\"é\\""'))
-  assert.equal(indexText([]), '{\n  "format": "deckdock-index/1",\n  "editions": []\n}\n')
+  assert.equal(indexText([]), '{\n  "format": "engrami-index/1",\n  "editions": []\n}\n')
   // Key order of each entry: edition, name, language, version.
   assert.deepEqual(Object.keys(present0(parsed.editions)), [
     'edition',
