@@ -747,9 +747,15 @@ void test('markdown: pathological 200 KB inputs parse in linear time', () => {
     return fastest
   }
   for (const shape of shapes) {
-    const small = best(shape(50_000))
-    const large = best(shape(200_000))
     const label = JSON.stringify(shape(200_000).slice(0, 8))
+    // Measured up to 3 times: a busy machine (other test files run in parallel) can slow one
+    // measurement down, never three in a row; a quadratic parser fails all three.
+    let small = 0
+    let large = Infinity
+    for (let attempt = 0; attempt < 3 && !(large < Math.max(8 * small, 60)); attempt++) {
+      small = best(shape(50_000))
+      large = best(shape(200_000))
+    }
     assert.ok(
       // 60 ms floor: a garbage collection pause on a shared runner, never a quadratic parser (which
       // already takes well over that at 50 KB, so 16 times more at 200 KB).

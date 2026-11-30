@@ -3,7 +3,7 @@ import type { EditionHistory } from '../domain/model'
 import { editionAddress, servePath } from '../domain/serving'
 import { deckMessages } from '../messages'
 import { CopyButton } from './CopyButton'
-import { formatDate } from './format'
+import { formatDate, versionLabels } from './format'
 
 /**
  * A deck's editions, each with its test address (to paste into the add-on) and its received
@@ -26,6 +26,15 @@ export function DeckEditions({
   const t = messages.deck
   const address = (edition: string) => editionAddress(origin, handle, deckId, edition)
   const addressPattern = `${origin.replace(/\/+$/, '')}${servePath(handle, deckId)}/<edition>/`
+  const labelsOf = new Map(
+    editions.map((edition) => [
+      edition.code,
+      versionLabels(
+        locale,
+        edition.versions.map((version) => version.version),
+      ),
+    ]),
+  )
   return (
     <section
       aria-labelledby="deck-editions"
@@ -62,10 +71,12 @@ export function DeckEditions({
                   </tr>
                 </thead>
                 <tbody>
-                  {edition.versions.map((version) => (
+                  {edition.versions.map((version, index) => (
                     <tr key={version.version}>
                       <td>{formatDate(locale, version.receivedAt)}</td>
-                      <td className="break-all">{version.version}</td>
+                      <td className="break-all" title={version.version}>
+                        {labelsOf.get(edition.code)?.[index]}
+                      </td>
                       <td>{version.notes}</td>
                     </tr>
                   ))}

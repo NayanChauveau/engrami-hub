@@ -337,7 +337,8 @@ void test('the author space lists each deck: icon, identifier, editions, last ve
   assert.ok(geo.textContent.includes('🗺️'), 'its icon')
   assert.ok(geo.textContent.includes('geo-fr'))
   assert.ok(geo.textContent.includes('en, fr'))
-  assert.ok(geo.textContent.includes(t.space.lastVersion('2026-11-24')))
+  // A dated version reads as its date.
+  assert.ok(geo.textContent.includes(t.space.lastVersion('24 nov. 2026')))
   assert.ok(geo.textContent.includes(t.status.approved))
   // No version: the initial of its identifier, and « Aucune version reçue ».
   assert.equal(mine.querySelector('a')?.textContent, 'my-deck')

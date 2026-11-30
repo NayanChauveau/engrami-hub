@@ -52,3 +52,36 @@ export function relativeTime(locale: Locale, date: Date, now: Date): string | nu
   }
   return null
 }
+
+// A version that starts with a date (CI versions: `2026-11-30T09:12:33Z+abc1234`).
+const DATED = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?Z)?(?:\+(.+))?$/
+const COMMIT = /^[0-9a-f]{7,40}$/
+
+/**
+ * A version as a reader reads it: its date ("30 nov. 2026"), with the time when asked, then what
+ * follows the `+` unless it is a commit id (`+v0.1.3` → "· v0.1.3"). Any other version string is
+ * shown as it is: versions are opaque, this only dresses the common CI shape.
+ */
+export function versionLabel(locale: Locale, version: string, withTime = false): string {
+  const match = DATED.exec(version)
+  if (!match) return version
+  const [, day = '', time, suffix] = match
+  const date = new Date(`${day}T${time ?? '12:00'}:00Z`)
+  if (Number.isNaN(date.getTime())) return version
+  const label = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', {
+    dateStyle: 'medium',
+    ...(withTime && time ? { timeStyle: 'short' } : {}),
+    timeZone: time ? 'Europe/Paris' : 'UTC',
+  }).format(date)
+  return suffix && !COMMIT.test(suffix) ? `${label} · ${suffix}` : label
+}
+
+/** Labels for a list of versions: the time is added only where two would read the same. */
+export function versionLabels(locale: Locale, versions: readonly string[]): string[] {
+  const plain = versions.map((version) => versionLabel(locale, version))
+  return versions.map((version, index) =>
+    plain.indexOf(plain[index] ?? '') !== plain.lastIndexOf(plain[index] ?? '')
+      ? versionLabel(locale, version, true)
+      : (plain[index] ?? version),
+  )
+}

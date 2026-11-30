@@ -8,6 +8,7 @@ import { Section } from './components/Section'
 import { StatusBadge } from './components/StatusBadge'
 import { HandleForm } from './HandleForm'
 import { NewDeckForm } from './NewDeckForm'
+import { versionLabel } from './format'
 import type { CreateDeckResult, HandleResult } from './results'
 
 const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
@@ -73,7 +74,9 @@ export function AuthorDecksView({
                   const meta = [
                     deck.deckId,
                     ...(summary.editions.length ? [summary.editions.join(', ')] : []),
-                    summary.version ? t.lastVersion(summary.version) : t.noVersion,
+                    summary.version
+                      ? t.lastVersion(versionLabel(locale, summary.version))
+                      : t.noVersion,
                   ]
                   return (
                     <li key={deck.id} className="flex min-w-0 flex-wrap items-center gap-3 py-3">
