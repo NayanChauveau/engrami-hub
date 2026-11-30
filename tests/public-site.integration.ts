@@ -9,7 +9,7 @@ import { readPublicSite } from '../src/site/public-site'
 import { missingTranslations } from '../src/core/i18n/translation-status'
 import { messages } from '../src/site/messages'
 import { site } from '../src/core/site'
-import { fillEmptyLegalPages } from '../src/site/legal-placeholders'
+import { fillEmptyLegalPages, legalPlaceholders } from '../src/site/legal-placeholders'
 import {
   engramiLegalTexts,
   legalRichText,
@@ -57,10 +57,10 @@ try {
     locale: 'fr',
     data: { siteName: 'Atelier de test', footerText: 'Pied de page français' },
   })
-  // The placeholder legal texts of src/site, as `pnpm db:seed` loads them; never overwritten.
-  assert.equal(await fillEmptyLegalPages(payload), true)
+  // The migrations already wrote the site's legal texts into the empty pages: the seed's
+  // placeholders never overwrite them.
   assert.equal(await fillEmptyLegalPages(payload), false)
-  // legal texts: the migration replaces untouched placeholders and leaves edited pages alone.
+  // legal texts: the starter's placeholder is replaced, an edited page is left alone.
   await payload.updateGlobal({
     ...options,
     slug: 'legal-pages',
@@ -69,13 +69,20 @@ try {
       privacy: { title: 'Confidentialité modifiée', body: legalRichText(['Texte modifié.']) },
     },
   })
-  assert.deepEqual(await replacePlaceholderLegalPages(payload), [
-    'fr:legalNotice',
-    'fr:terms',
-    'en:legalNotice',
-    'en:terms',
-    'en:privacy',
-  ])
+  await payload.updateGlobal({
+    ...options,
+    slug: 'legal-pages',
+    locale: 'en',
+    data: {
+      terms: {
+        title: legalPlaceholders.en.terms.title,
+        body: legalRichText(legalPlaceholders.en.terms.body),
+        // One version for both languages (the field is not localized).
+        version: '2026-11-30',
+      },
+    },
+  })
+  assert.deepEqual(await replacePlaceholderLegalPages(payload), ['en:terms'])
   assert.deepEqual(await replacePlaceholderLegalPages(payload), [], 'once only')
   // A visitor's sign-in request (module accounts); an empty one, so that no email is ever sent.
   const signIn = (cookie?: string) =>
@@ -311,7 +318,7 @@ try {
         edited ? html.includes('Texte modifié.') : html.includes(texts.body[1] as string),
         `${path}: text`,
       )
-      if (key === 'terms') assert.ok(html.includes('brouillon'), `${path}: version shown`)
+      if (key === 'terms') assert.ok(html.includes('2026-11-30'), `${path}: version shown`)
       assert.match(
         html,
         /<meta name="robots" content="noindex, nofollow"/,

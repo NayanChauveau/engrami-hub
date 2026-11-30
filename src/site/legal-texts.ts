@@ -7,6 +7,8 @@ import { legalPlaceholders } from './legal-placeholders'
 export type LegalBlock = string | { h: string }
 
 const CONTACT = 'bonjour@engrami.app'
+/** The version of the terms these texts are (shown on the page, kept with what refers to them). */
+export const LEGAL_TEXTS_VERSION = '2026-11-30'
 const HOST_FR =
   'Hostinger International Ltd., 61 Lordou Vironos Street, 6023 Larnaca, Chypre. Le serveur est situé à Paris (France).'
 const HOST_EN =
@@ -195,8 +197,8 @@ export function plainText(body: unknown): string {
 }
 
 /**
- * Puts Engrami's texts in the legal pages that still hold the starter's placeholder (same text,
- * read as plain text); a page edited in the administration is never touched. Returns the pages
+ * Puts Engrami's texts in the legal pages that are empty or still hold the starter's placeholder
+ * (same text, read as plain text); a page edited in the administration is never touched. Returns the pages
  * replaced, as `locale:key`.
  */
 export async function replacePlaceholderLegalPages(
@@ -215,9 +217,19 @@ export async function replacePlaceholderLegalPages(
     const data: Record<string, unknown> = {}
     for (const key of ['legalNotice', 'terms', 'privacy'] as const) {
       const placeholder = legalPlaceholders[locale][key].body.join('\n')
-      if (plainText(current[key].body) !== placeholder) continue
+      const written = plainText(current[key].body).trim()
+      // Never written (empty), or still the starter's placeholder: the site's texts go in.
+      if (written && written !== placeholder) continue
       const texts = engramiLegalTexts[locale][key]
-      data[key] = { ...current[key], title: texts.title, body: legalRichText(texts.body) }
+      const page: Record<string, unknown> = {
+        ...current[key],
+        title: texts.title,
+        body: legalRichText(texts.body),
+      }
+      // The terms' version: these texts' own, unless the placeholder already had a real one (a
+      // page never written only has the default « brouillon »).
+      if (key === 'terms' && (!written || !page['version'])) page['version'] = LEGAL_TEXTS_VERSION
+      data[key] = page
       replaced.push(`${locale}:${key}`)
     }
     if (Object.keys(data).length)
