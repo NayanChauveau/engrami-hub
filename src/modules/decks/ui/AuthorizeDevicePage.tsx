@@ -5,7 +5,7 @@ import { deviceCodeAttempt, findPendingByUserCode, parseUserCode, formatUserCode
 import { approveDeviceAction, denyDeviceAction } from './actions'
 import { AuthorizeDeviceView } from './AuthorizeDeviceView'
 import { accountPage, authorMetadata } from './page-shell'
-import { signedInCustomer, sitePayload } from './session'
+import { displayedCustomer, sitePayload } from './session'
 
 export interface AuthorizePageProps {
   params: Promise<{ locale: string }>
@@ -19,7 +19,7 @@ export default async function AuthorizeDevicePage(props: AuthorizePageProps) {
     if (!parsed) return <AuthorizeDeviceView locale={locale} state="code" code="" />
     const code = formatUserCode(parsed)
     const payload = await sitePayload()
-    const customer = await signedInCustomer(payload)
+    const customer = await displayedCustomer(payload)
     if (customer === null) return <AuthorizeDeviceView locale={locale} state="signIn" code={code} />
     const allowed = deviceCodeAttempt(
       requestIdentity(new Request('https://local.invalid', { headers: await headers() })),

@@ -73,6 +73,14 @@ for (const locale of ['fr', 'en'] as const)
     await checkPage(page)
     // Still followed after the reloads.
     await expect(follow.getByRole('button', { name: t.unfollow })).toBeVisible()
+    // Arriving from another site (a shared link, a cross-site navigation): the page still shows
+    // the visitor's own state, as the header does, never « Se connecter pour suivre ».
+    const shared = new URL(deckPath, page.url()).href
+    await page.goto(`data:text/html,<a href="${shared}">lien partagé</a>`)
+    await page.getByRole('link', { name: 'lien partagé' }).click()
+    await page.waitForLoadState('networkidle')
+    await expect(follow.getByRole('button', { name: t.unfollow })).toBeVisible()
+    await expect(follow.getByRole('link', { name: t.followSignIn })).toHaveCount(0)
 
     // The account page leads to the followed decks and to the connected devices.
     await page.goto(`/${locale}/compte`)

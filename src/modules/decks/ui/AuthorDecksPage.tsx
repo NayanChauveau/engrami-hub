@@ -6,7 +6,7 @@ import { chooseHandleAction, createDeckAction } from './actions'
 import { AuthorDecksView } from './AuthorDecksView'
 import { AuthorShell } from './AuthorShell'
 import { accountPage, authorMetadata } from './page-shell'
-import { signedInCustomer, sitePayload } from './session'
+import { displayedCustomer, sitePayload } from './session'
 
 export const generateMetadata = authorMetadata((locale) => deckMessages[locale].space.title)
 
@@ -17,7 +17,7 @@ export const generateMetadata = authorMetadata((locale) => deckMessages[locale].
 export default async function AuthorDecksPage(props: { params: Promise<{ locale: string }> }) {
   return accountPage(props, async (locale) => {
     const payload = await sitePayload()
-    const customerId = await signedInCustomer(payload)
+    const customerId = await displayedCustomer(payload)
     if (customerId === null) redirect(signInPath(locale))
     const { author, decks } = await authorSpace(payload, customerId)
     return (

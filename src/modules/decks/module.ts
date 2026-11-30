@@ -71,6 +71,7 @@ export const decksModule: SiteModule = {
     'tests/decks.preview.test.ts',
     'tests/decks.publish.test.ts',
     'tests/decks.review.test.ts',
+    'tests/decks.session.test.ts',
     'tests/decks.version-label.test.ts',
     'tests/decks.ui.test.tsx',
     'tests/decks.serve.http.ts',
