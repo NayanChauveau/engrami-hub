@@ -75,12 +75,16 @@ Un envoi refusé ou interrompu peut occuper jusqu’à 100 Mo (compressé) plus 
 disque le temps du traitement. Les blobs d’un envoi dont l’enregistrement a échoué restent (orphelins,
 acceptés pour cette étape) ; ne rien supprimer sous `blobs/` sans comparer à la base.
 
-> **À RÉGLER AVANT LE PREMIER DÉPLOIEMENT.** `hub-files` n’est **pas sauvegardé** : il est géré par
-> compose, hors de la liste des volumes du kit de déploiement. Ni la sauvegarde d’avant déploiement
-> (`deploy/release.py`), ni la sauvegarde nocturne d’infra-traefik ne le contiennent. Sans lui, une
-> restauration de la base laisse des versions dont les fichiers manquent. Il faut l’entrée du site
-> dans le registre `sites.json` d’`infra-traefik`, déclarant ce volume, avant d’accepter de vrais
-> decks. Ce n’est pas fait (hors du périmètre du dépôt).
+> **Sauvegarde.** `hub-files` est géré par compose, hors de la liste des volumes du kit de
+> déploiement : la sauvegarde d’avant déploiement (`deploy/release.py`) **ne le contient pas**. La
+> sauvegarde de la nuit d’`infra-traefik` le contient : le registre `sites.json` y déclare ce volume
+> (`fileVolumes` du site `engrami-hub`). Chaque nuit, l’instantané restic `engrami-hub` reçoit
+> `files-hub-files.tar` et `files-hub-files.sha256` à côté de la base et des médias. Le test de
+> restauration du lundi vérifie l’archive et que chaque blob listé par `versions.files` de la base
+> restaurée s’y trouve. Restauration : `docs/restauration.md` d’`infra-traefik` (comme `media.tar`,
+> propriétaire 1001:1001). Le volume n’existe qu’après le premier `docker compose up` du site : la
+> sauvegarde de la nuit échoue tant que le site n’est pas déployé. Ces garanties ne valent qu’une fois
+> cette version d’`infra-traefik` (PR NayanChauveau/infra-traefik#4) fusionnée et déployée.
 
 ### Modération
 
