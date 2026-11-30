@@ -3,6 +3,27 @@ import { MAX_DECKS_PER_AUTHOR } from './domain/quotas'
 import type { Failure } from './ui/results'
 
 const fr = {
+  devices: {
+    title: 'Autoriser cet Anki ?',
+    codeLabel: 'Code affiché dans Anki',
+    continue: 'Continuer',
+    signInLead: 'Connectez-vous pour autoriser cet Anki',
+    signIn: 'Se connecter',
+    compare: 'Vérifiez que c’est le même code que dans Anki.',
+    approve: 'Autoriser',
+    deny: 'Refuser',
+    invalid: 'Ce code n’est plus valable. Relancez la connexion depuis Anki.',
+    approved: 'C’est bon ! Vous pouvez retourner dans Anki.',
+    denied: 'Demande refusée.',
+    listTitle: 'Appareils connectés',
+    nav: 'Appareils',
+    empty: 'Aucun Anki connecté. Dans Anki : Outils › DeckDock › Se connecter.',
+    connectedAt: 'Connecté le',
+    lastUsed: 'Dernière utilisation',
+    never: 'Pas encore utilisé',
+    justNow: 'À l’instant',
+    disconnect: 'Déconnecter',
+  },
   common: {
     busy: 'Un instant…',
     error: 'Impossible de traiter la demande. Réessayez dans quelques instants.',
@@ -138,6 +159,27 @@ const fr = {
 type DeckMessages = typeof fr
 
 const en: DeckMessages = {
+  devices: {
+    title: 'Authorize this Anki?',
+    codeLabel: 'Code shown in Anki',
+    continue: 'Continue',
+    signInLead: 'Sign in to authorize this Anki',
+    signIn: 'Sign in',
+    compare: 'Check that this is the same code as in Anki.',
+    approve: 'Authorize',
+    deny: 'Deny',
+    invalid: 'This code is no longer valid. Start connecting again from Anki.',
+    approved: 'All done! You can return to Anki.',
+    denied: 'Request denied.',
+    listTitle: 'Connected devices',
+    nav: 'Devices',
+    empty: 'No Anki connected. In Anki: Tools › DeckDock › Connect.',
+    connectedAt: 'Connected on',
+    lastUsed: 'Last used',
+    never: 'Not used yet',
+    justNow: 'Just now',
+    disconnect: 'Disconnect',
+  },
   common: {
     busy: 'One moment…',
     error: 'The request cannot be processed. Please try again in a few moments.',

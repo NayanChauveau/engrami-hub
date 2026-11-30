@@ -79,12 +79,24 @@ function launch(command, args, env = base) {
 async function run(command, args, env = base, timeout = 180000) {
   if (interrupted) throw new Error('Suite interrompue')
   const child = launch(command, args, env)
-  const timer = setTimeout(() => void stop(child), timeout)
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    void stop(child)
+  }, timeout)
   try {
     await new Promise((done, reject) => {
       child.once('error', reject)
       child.once('exit', (code, signal) =>
-        code === 0 ? done() : reject(new Error(`${command} ${args.join(' ')} : ${signal || code}`)),
+        code === 0
+          ? done()
+          : reject(
+              new Error(
+                timedOut
+                  ? `${command} ${args.join(' ')} : délai de ${timeout / 1000} s dépassé, arrêté`
+                  : `${command} ${args.join(' ')} : ${signal || code}`,
+              ),
+            ),
       )
     })
   } finally {
@@ -329,7 +341,13 @@ try {
   await stage(
     'database',
     'Intégration decks : pseudos, decks, jetons de publication, accès et versions immuables',
-    () => payload(['run', 'tests/decks.integration.ts'], withoutTotp(environment('decks'))),
+    async () => {
+      await payload(['run', 'tests/decks.integration.ts'], withoutTotp(environment('decks')))
+      await payload(
+        ['run', 'tests/decks.devices.integration.ts'],
+        withoutTotp(environment('decks')),
+      )
+    },
     ['tests/decks.integration.ts'],
   )
   await stage('database', 'Migrations : base vide migrée, aucune migration en attente', () =>
@@ -424,6 +442,7 @@ try {
         await payload(['run', 'tests/decks.serve.http.ts'], withoutTotp(env))
         // The catalogue, the deck page and the card preview (turns maintenance off).
         await payload(['run', 'tests/decks.catalogue.http.ts'], withoutTotp(env))
+        await payload(['run', 'tests/decks.devices.http.ts'], withoutTotp(env))
       })
     },
     [
@@ -514,7 +533,8 @@ try {
           'node',
           ['node_modules/@playwright/test/cli.js', 'test'],
           { ...env, E2E_ORIGIN: env.TEST_ORIGIN, E2E_OUTPUT_DIR: join(directory, 'playwright') },
-          300000,
+          // The whole browser suite, not one test: CI runners take over 5 minutes since step 1.
+          600000,
         ),
       )
     },

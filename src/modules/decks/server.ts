@@ -16,7 +16,7 @@ import * as publishUseCase from './application/publish'
 import type { PublishResult } from './application/publish'
 import * as serveUseCase from './application/serve'
 import type { ServeRequest, ServeResult } from './application/serve'
-import { catalogueDeps, decksDeps, publishDeps, serveDeps } from './composition'
+import { catalogueDeps, decksDeps, devices, publishDeps, serveDeps } from './composition'
 import type { Author, Deck, EditionHistory, PendingDeck, RecordId } from './domain/model'
 
 export { DecksError, type DecksErrorCode } from './domain/errors'
@@ -161,3 +161,36 @@ export const previewCard = (
 /** Whether the deck at `/d/<handle>/<deck-id>` was hidden (its page then says "withdrawn"). */
 export const deckGone = (payload: Payload, input: { handle: string; deckId: string }) =>
   catalogueUseCases.deckGone(catalogueDeps(payload), input)
+
+export const startDeviceAuthorization = (payload: Payload, input: { deviceName: string }) =>
+  devices(payload).startDeviceAuthorization(input)
+
+export const findPendingByUserCode = (payload: Payload, code: string) =>
+  devices(payload).findPendingByUserCode(code)
+
+export const approveDevice = (payload: Payload, input: { userCode: string; customerId: number }) =>
+  devices(payload).approveDevice(input)
+
+export const denyDevice = (payload: Payload, input: { userCode: string; customerId: number }) =>
+  devices(payload).denyDevice(input)
+
+export const pollDeviceToken = (payload: Payload, input: { deviceCode: string }) =>
+  devices(payload).pollDeviceToken(input)
+
+export const deviceIdentity = (payload: Payload, token: string) =>
+  devices(payload).deviceIdentity(token)
+
+export const revokeDeviceToken = (payload: Payload, token: string) =>
+  devices(payload).revokeDeviceToken(token)
+
+export const listDevices = (payload: Payload, customerId: number) =>
+  devices(payload).listDevices(customerId)
+
+export const revokeDevice = (payload: Payload, customerId: number, deviceId: number) =>
+  devices(payload).revokeDevice(customerId, deviceId)
+
+export const revokeAllDevices = (payload: Payload, customerId: number) =>
+  devices(payload).revokeAllDevices(customerId)
+
+export { deviceCodeAttempt } from './composition'
+export { parseUserCode, formatUserCode } from './domain/device'

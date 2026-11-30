@@ -1,3 +1,5 @@
+import { DeviceAuthorizations } from './adapters/payload/DeviceAuthorizations'
+import { DeviceTokens } from './adapters/payload/DeviceTokens'
 import type { SiteModule } from '@/core/modules/types'
 import { accountsExtension } from './adapters/payload/account-deletion'
 import { Authors } from './adapters/payload/Authors'
@@ -10,15 +12,27 @@ export const decksModule: SiteModule = {
   name: 'decks',
   // `authors.customer` points to the accounts module's `customers` collection.
   dependsOn: ['accounts'],
-  collections: [Authors, Decks, Editions, Versions],
+  collections: [Authors, Decks, Editions, Versions, DeviceAuthorizations, DeviceTokens],
   // Account deletion hides the decks; the account page links to the author space (account-deletion.ts).
   extensions: { accounts: accountsExtension },
   // The review panel: pending decks, "Valider" and "Masquer" (admin/PendingDecks.tsx).
   dashboard: ['/modules/decks/admin/PendingDecks#PendingDecks'],
-  migrations: ['20261125_224245_decks', '20261126_005922_versions_preview'],
+  migrations: [
+    '20261127_115552_anki_devices',
+    '20261125_224245_decks',
+    '20261126_005922_versions_preview',
+  ],
   // The hub's homepage shows the recent decks (ui/RecentDecks.tsx): it belongs to this module, like
   // the catalogue's route (a file that imports a module is listed by it; tests/architecture.test.ts).
   routes: [
+    'src/app/(frontend)/[locale]/anki/autoriser/page.tsx',
+    'src/app/(frontend)/[locale]/compte/appareils/page.tsx',
+
+    'src/app/(frontend)/api/anki/device/route.ts',
+    'src/app/(frontend)/api/anki/token/route.ts',
+    'src/app/(frontend)/api/anki/me/route.ts',
+    'src/app/(frontend)/api/anki/revoke/route.ts',
+
     'src/app/(frontend)/[locale]/page.tsx',
     'src/app/(frontend)/api/publish/[edition]/route.ts',
     'src/app/(frontend)/d/[[...path]]/route.ts',
@@ -30,6 +44,12 @@ export const decksModule: SiteModule = {
     'src/app/(frontend)/preview/[handle]/[deck]/[edition]/[note]/[side]/route.ts',
   ],
   files: [
+    'tests/decks.devices.ui.test.tsx',
+    'tests/e2e/anki-connect.spec.ts',
+
+    'tests/decks.devices.http.ts',
+    'tests/decks.devices.test.ts',
+    'tests/decks.devices.integration.ts',
     'tests/decks.addon.test.py',
     'tests/decks.components.ui.test.tsx',
     'tests/decks.domain.test.ts',

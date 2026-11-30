@@ -52,6 +52,8 @@ export const accountsModule: SiteModule = {
     'src/app/(frontend)/[locale]/compte/supprime/page.tsx',
   ],
   files: [
+    'tests/return-path.test.ts',
+
     'tests/accounts.test.ts',
     'tests/accounts.integration.ts',
     'tests/accounts.http.ts',

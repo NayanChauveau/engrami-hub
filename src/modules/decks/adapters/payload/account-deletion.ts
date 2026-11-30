@@ -1,9 +1,9 @@
 import { isLocale } from '@/core/i18n/locales'
 import type { AccountsExtension } from '@/modules/accounts/extension'
 import { retireAccountDecks } from '../../application/review'
-import { decksDeps } from '../../composition'
+import { decksDeps, devices } from '../../composition'
 import { deckMessages } from '../../messages'
-import { authorSpacePath } from '../../paths'
+import { authorSpacePath, devicesPath } from '../../paths'
 
 /**
  * What decks adds to visitor accounts:
@@ -15,11 +15,15 @@ import { authorSpacePath } from '../../paths'
  */
 export const accountsExtension: AccountsExtension = {
   async beforeCustomerDelete({ req, customerId }) {
+    await devices(req.payload, req).revokeAllDevices(customerId)
     await retireAccountDecks(decksDeps(req.payload, req), customerId)
   },
   accountLinks: (locale) =>
     isLocale(locale)
-      ? [{ href: authorSpacePath(locale), label: deckMessages[locale].space.title }]
+      ? [
+          { href: authorSpacePath(locale), label: deckMessages[locale].space.title },
+          { href: devicesPath(locale), label: deckMessages[locale].devices.listTitle },
+        ]
       : [],
   async visitorName({ payload, customerId }) {
     return (await decksDeps(payload).store.authorOfCustomer(customerId))?.handle ?? null

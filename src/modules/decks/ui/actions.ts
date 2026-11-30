@@ -1,9 +1,21 @@
 'use server'
+import { headers } from 'next/headers'
+import { requestIdentity } from '@/core/http/request-guards'
+import type { DeviceDecision } from './AuthorizeDeviceView'
 import { refresh } from 'next/cache'
 import type { Payload } from 'payload'
 import { requestMaintenance } from '@/core/http/maintenance'
 import { logger } from '@/core/logger'
-import { chooseHandle, createDeck, regenerateToken, revokeToken } from '../server'
+import {
+  approveDevice,
+  denyDevice,
+  deviceCodeAttempt,
+  revokeDevice,
+  chooseHandle,
+  createDeck,
+  regenerateToken,
+  revokeToken,
+} from '../server'
 import { runAuthorAction, type AuthorActionEnv } from './author-action'
 import type { CreateDeckResult, Failed, HandleResult, RevokeResult, TokenResult } from './results'
 import { signedInCustomer, sitePayload } from './session'
@@ -54,6 +66,37 @@ export async function regenerateTokenAction(deckId: string): Promise<TokenResult
 export async function revokeTokenAction(deckId: string): Promise<RevokeResult> {
   return asAuthor('revoke-token', async (payload, customerId) => {
     await revokeToken(payload, customerId, asText(deckId))
+    return { ok: true }
+  })
+}
+
+export async function approveDeviceAction(code: string): Promise<DeviceDecision> {
+  return asAuthor('approve-device', async (payload, customerId) => {
+    const allowed = deviceCodeAttempt(
+      requestIdentity(new Request('https://local.invalid', { headers: await headers() })),
+    )
+    const result = allowed
+      ? await approveDevice(payload, { userCode: asText(code), customerId })
+      : 'unknown'
+    return { ok: true, state: result === 'approved' ? 'approved' : 'invalid' }
+  })
+}
+export async function denyDeviceAction(code: string): Promise<DeviceDecision> {
+  return asAuthor('deny-device', async (payload, customerId) => {
+    const allowed = deviceCodeAttempt(
+      requestIdentity(new Request('https://local.invalid', { headers: await headers() })),
+    )
+    const result = allowed
+      ? await denyDevice(payload, { userCode: asText(code), customerId })
+      : 'unknown'
+    return { ok: true, state: result === 'denied' ? 'denied' : 'invalid' }
+  })
+}
+export async function revokeDeviceAction(id: number): Promise<RevokeResult> {
+  return asAuthor('revoke-device', async (payload, customerId) => {
+    if (!Number.isSafeInteger(id) || id <= 0 || !(await revokeDevice(payload, customerId, id)))
+      return { ok: true }
+    refresh()
     return { ok: true }
   })
 }

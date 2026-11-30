@@ -20,9 +20,11 @@ const baselinePolicy = {
   value: "frame-ancestors 'self'; base-uri 'self'; object-src 'none'",
 }
 
-export default withPayload({
+const config = withPayload({
   // No "X-Powered-By: Next.js, Payload" (withPayload adds it unless this is false).
   poweredByHeader: false,
+  // Sign-in and password-reset URLs contain one-use credentials. Never log them in development.
+  logging: { incomingRequests: { ignore: [/\/api\/auth\//, /\/admin\/reset\//] } },
   experimental: { globalNotFound: true },
   // The Docker build sets NEXT_OUTPUT=standalone: the web image then ships only the traced server
   // files (no build tooling). Local and test builds keep the regular `.next` output for `next start`.
@@ -102,3 +104,12 @@ export default withPayload({
     ]
   },
 })
+
+// Payload adds Critical-CH globally. Chromium then replays a first navigation to /api/auth,
+// consuming a magic link twice when opened in a new browser. API calls do not render a theme.
+const payloadHeaders = config.headers
+config.headers = async () => [
+  ...(await payloadHeaders()),
+  { source: '/api/:path*', headers: [{ key: 'Critical-CH', value: '' }] },
+]
+export default config
