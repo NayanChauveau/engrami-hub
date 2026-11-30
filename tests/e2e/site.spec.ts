@@ -245,9 +245,16 @@ test('404 : rendue sur le serveur dans le layout public, sombre dès le chargeme
 test('mode sombre : choix mémorisé après rechargement et navigation', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' })
   await page.goto('/fr')
+  // The toggle works once the page is hydrated: wait for it, and retry if the click came first.
+  await page.waitForLoadState('networkidle')
   const toggle = page.getByRole('button', { name: /^Thème :/ })
-  await toggle.click() // système → clair
-  await expect(page.getByRole('button', { name: 'Thème : clair' })).toBeVisible()
+  await expect(async () => {
+    if (!(await page.getByRole('button', { name: 'Thème : clair' }).isVisible()))
+      await toggle.click() // système → clair
+    await expect(page.getByRole('button', { name: 'Thème : clair' })).toBeVisible({
+      timeout: 2_000,
+    })
+  }).toPass({ timeout: 20_000 })
   await toggle.click() // clair → sombre
   await expect(page.getByRole('button', { name: 'Thème : sombre' })).toBeVisible()
   expect(await isDark(page)).toBe(true)
