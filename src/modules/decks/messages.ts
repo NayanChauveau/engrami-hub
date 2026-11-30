@@ -4,7 +4,7 @@ import type { Failure } from './ui/results'
 
 const fr = {
   follows: {
-    listTitle: 'Mes decks suivis',
+    listTitle: 'Decks suivis',
     nav: 'Decks suivis',
     intro:
       'Les decks que vous suivez s’installent et se mettent à jour tout seuls dans Anki connecté à votre compte.',
@@ -17,7 +17,7 @@ const fr = {
     withdrawnHint: 'Ce deck a été retiré d’Engrami. Vos cartes restent dans Anki.',
     followedAt: 'Suivi depuis le',
     unfollow: 'Ne plus suivre',
-    unfollowLabel: (name: string, code: string) => `Ne plus suivre ${name} (${code})`,
+    unfollowLabel: (name: string, edition: string) => `Ne plus suivre ${name} (${edition})`,
   },
   devices: {
     title: 'Autoriser cet Anki ?',
@@ -48,7 +48,7 @@ const fr = {
     cancel: 'Annuler',
   },
   space: {
-    title: 'Mes decks',
+    title: 'Espace auteur',
     intro:
       'Publiez vos decks Engrami depuis leur dépôt : chaque deck a son jeton, que la CI utilise pour envoyer ses éditions à Engrami.',
     handleTitle: 'Choisissez votre pseudo',
@@ -182,7 +182,7 @@ type DeckMessages = typeof fr
 
 const en: DeckMessages = {
   follows: {
-    listTitle: 'My followed decks',
+    listTitle: 'Followed decks',
     nav: 'Followed decks',
     intro: 'The decks you follow install and update themselves in Anki connected to your account.',
     empty: 'You do not follow any deck yet. On a deck’s page, choose “Follow in Anki”.',
@@ -193,7 +193,7 @@ const en: DeckMessages = {
     withdrawnHint: 'This deck was withdrawn from Engrami. Your cards stay in Anki.',
     followedAt: 'Followed since',
     unfollow: 'Unfollow',
-    unfollowLabel: (name: string, code: string) => `Unfollow ${name} (${code})`,
+    unfollowLabel: (name: string, edition: string) => `Unfollow ${name} (${edition})`,
   },
   devices: {
     title: 'Authorize this Anki?',
@@ -224,7 +224,7 @@ const en: DeckMessages = {
     cancel: 'Cancel',
   },
   space: {
-    title: 'My decks',
+    title: 'Author space',
     intro:
       'Publish your Engrami decks from their repository: each deck has its token, which the CI uses to send its editions to Engrami.',
     handleTitle: 'Choose your handle',

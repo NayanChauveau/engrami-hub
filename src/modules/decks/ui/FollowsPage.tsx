@@ -11,7 +11,7 @@ import { displayedCustomer, sitePayload } from './session'
 
 export const generateMetadata = authorMetadata((locale) => deckMessages[locale].follows.listTitle)
 
-/** « Mes decks suivis » (`/{locale}/compte/suivis`): the signed-in visitor's followed editions. */
+/** « Decks suivis » (`/{locale}/compte/suivis`): the signed-in visitor's followed editions. */
 export default async function FollowsPage(props: { params: Promise<{ locale: string }> }) {
   return accountPage(props, async (locale) => {
     const payload = await sitePayload()

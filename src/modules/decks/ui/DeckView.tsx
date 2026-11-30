@@ -243,7 +243,9 @@ export function DeckView({
           <Section id="deck-history" title={t.historyTitle}>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <caption className="sr-only">{t.historyCaption(shown.code)}</caption>
+                <caption className="sr-only">
+                  {t.historyCaption(languageName(locale, shown.code))}
+                </caption>
                 <thead className="text-muted-foreground">
                   <tr className="border-b border-border">
                     <th scope="col" className="py-2 pr-4 font-medium">

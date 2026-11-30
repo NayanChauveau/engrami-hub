@@ -47,3 +47,16 @@ void test('displayedCustomerFrom: an administrator user is never a visitor', asy
   const { payload } = fakePayload({ collection: 'users', id: 1 })
   assert.equal(await displayedCustomerFrom(payload, new Headers({ cookie: 'x=1' })), null)
 })
+
+void test('displayedCustomerFrom: a failing session read shows the page signed out', async () => {
+  const payload = {
+    config: { cookiePrefix: 'payload' },
+    auth: async () => {
+      throw new Error('database unavailable')
+    },
+  } as unknown as Payload
+  assert.equal(
+    await displayedCustomerFrom(payload, new Headers({ cookie: 'better-auth.session_token=abc' })),
+    null,
+  )
+})

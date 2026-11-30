@@ -38,6 +38,7 @@ export function TokenPanel({
   const [token, setToken] = useState<string | null>(null)
   const [outcome, setOutcome] = useState<Outcome>(null)
   const question = useRef<HTMLParagraphElement>(null)
+  const regenerateButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (step !== 'idle') question.current?.focus()
   }, [step])
@@ -73,6 +74,7 @@ export function TokenPanel({
       {step === 'idle' ? (
         <div className="flex flex-wrap gap-3">
           <Button
+            ref={regenerateButton}
             type="button"
             variant="outline"
             onClick={() => {
@@ -125,6 +127,7 @@ export function TokenPanel({
       <TokenDialog
         locale={locale}
         token={token}
+        returnFocus={regenerateButton}
         onHide={() => {
           setToken(null)
         }}

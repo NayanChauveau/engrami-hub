@@ -14,8 +14,13 @@ export async function displayedCustomerFrom(
 ): Promise<number | null> {
   const visitor = visitorCookies(requestHeaders.get('cookie') ?? '', payload.config.cookiePrefix)
   if (!visitor) return null
-  const { user } = await payload.auth({
-    headers: new Headers({ cookie: visitor, 'sec-fetch-site': 'same-origin' }),
-  })
-  return customerIdOf(user)
+  try {
+    const { user } = await payload.auth({
+      headers: new Headers({ cookie: visitor, 'sec-fetch-site': 'same-origin' }),
+    })
+    return customerIdOf(user)
+  } catch {
+    // As the header does: a session that cannot be read shows the page signed out.
+    return null
+  }
 }

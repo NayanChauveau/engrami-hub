@@ -29,7 +29,7 @@ function Parts({ parts }: { parts: readonly string[] }) {
 }
 
 /**
- * « Mes decks » (spec 2026-11-26-refonte-ux): the handle to choose first; then the author's decks
+ * « Espace auteur » (spec 2026-11-26-refonte-ux): the handle to choose first; then the author's decks
  * (icon or initial, name, identifier, editions, last version, status pill with a hidden deck's
  * reason), and « + Nouveau deck », which opens its dialog.
  */

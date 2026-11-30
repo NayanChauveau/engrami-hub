@@ -11,7 +11,7 @@ import { displayedCustomer, sitePayload } from './session'
 export const generateMetadata = authorMetadata((locale) => deckMessages[locale].space.title)
 
 /**
- * "Mes decks": the handle to choose first, then the author's decks and a form for a new one.
+ * "Espace auteur": the handle to choose first, then the author's decks and a form for a new one.
  * Signed-in visitors only; the others go to the sign-in page of the accounts module.
  */
 export default async function AuthorDecksPage(props: { params: Promise<{ locale: string }> }) {

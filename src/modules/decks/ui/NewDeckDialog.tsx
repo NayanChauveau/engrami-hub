@@ -69,7 +69,9 @@ export function NewDeckDialog({
             locale={locale}
             create={create}
             onCreated={(deckId, token) => {
+              // Closed while the server was answering: open again, the token is shown only here.
               setCreated({ deckId, token })
+              setOpen(true)
             }}
           />
         </DialogContent>

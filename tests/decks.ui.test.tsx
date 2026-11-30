@@ -523,3 +523,63 @@ void test('a click beside the token dialog keeps it open: only a deliberate clos
   assert.ok(screen.queryByRole('dialog'), 'still open')
   assert.ok(document.body.innerHTML.includes(TOKEN), 'the token is still there')
 })
+
+void test('page titles say what the account navigation says', () => {
+  assert.equal(deckMessages.fr.space.title, 'Espace auteur')
+  assert.equal(deckMessages.fr.follows.listTitle, 'Decks suivis')
+  assert.equal(deckMessages.en.space.title, 'Author space')
+  assert.equal(deckMessages.en.follows.listTitle, 'Followed decks')
+})
+
+void test('closing the regenerated token dialog gives the focus back to « Régénérer le jeton »', async () => {
+  const t = deckMessages.fr.token
+  render(
+    <TokenPanel
+      locale="fr"
+      deckId="verbs"
+      regenerate={async () => ({ ok: true, token: TOKEN })}
+      revoke={async () => ({ ok: true })}
+    />,
+  )
+  fireEvent.click(screen.getByRole('button', { name: t.regenerate }))
+  fireEvent.click(screen.getByRole('button', { name: t.regenerateConfirm }))
+  const dialog = await screen.findByRole('dialog', { name: t.newTitle })
+  fireEvent.click(within(dialog).getByRole('button', { name: t.hide }))
+  await waitFor(() => {
+    assert.equal(screen.queryByRole('dialog'), null)
+  })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.ok(
+    document.activeElement === screen.getByRole('button', { name: t.regenerate }),
+    'focus back on the button',
+  )
+})
+
+void test('closing the new deck dialog while the deck is being created still shows its token', async () => {
+  const t = deckMessages.fr
+  let answer: (value: { ok: true; deckId: string; token: string }) => void = () => undefined
+  render(
+    <NewDeckDialog
+      locale="fr"
+      create={() =>
+        new Promise((resolve) => {
+          answer = resolve
+        })
+      }
+    />,
+  )
+  fireEvent.click(screen.getByRole('button', { name: t.space.newDeck }))
+  const dialog = await screen.findByRole('dialog', { name: t.space.newTitle })
+  fireEvent.change(within(dialog).getByLabelText(t.space.deckIdLabel), {
+    target: { value: 'verbs' },
+  })
+  fireEvent.click(within(dialog).getByRole('button', { name: t.space.newSubmit }))
+  fireEvent.keyDown(dialog, { key: 'Escape' })
+  await waitFor(() => {
+    assert.equal(screen.queryByRole('dialog'), null)
+  })
+  answer({ ok: true, deckId: 'verbs', token: TOKEN })
+  const shown = await screen.findByLabelText(t.token.label)
+  assert.equal((shown as HTMLInputElement).value, TOKEN)
+  assert.ok(screen.getByRole('dialog', { name: t.token.newTitle }))
+})

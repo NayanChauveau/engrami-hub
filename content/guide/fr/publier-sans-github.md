@@ -13,7 +13,7 @@ GitHub n’est pas obligatoire : toute machine qui sait fabriquer le deck peut l
 
 ## Le jeton
 
-Chaque deck a son **jeton de publication**, qui commence par `enk_`. Il s’obtient en créant le deck dans votre espace auteur (**Mes decks › + Nouveau deck**, avec l’identifiant `deck.id` de votre deck) et n’est affiché qu’une fois.
+Chaque deck a son **jeton de publication**, qui commence par `enk_`. Il s’obtient en créant le deck dans votre espace auteur (**Espace auteur › + Nouveau deck**, avec l’identifiant `deck.id` de votre deck) et n’est affiché qu’une fois.
 
 - Gardez-le comme un mot de passe : ne l’écrivez jamais dans un fichier que vous partagez ou publiez.
 - Les outils le lisent dans la variable d’environnement `ENGRAMI_TOKEN`.

@@ -121,7 +121,7 @@ Pour une image : déposez le fichier dans `media/` (**Add file › Upload files*
 ## 7. Créer le deck sur ce site
 
 1. **Connectez-vous** avec le bouton **Connexion** en haut de la page : saisissez votre adresse e-mail et ouvrez le lien reçu. Il n’y a pas de mot de passe ; le lien sert une fois et expire au bout de 15 minutes.
-2. **Choisissez votre pseudo** dans **Mes decks**. Il apparaît dans l’adresse de tous vos decks et **ne peut plus être changé ensuite** : de 3 à 30 caractères, lettres minuscules, chiffres et tirets.
+2. **Choisissez votre pseudo** dans l’**Espace auteur**. Il apparaît dans l’adresse de tous vos decks et **ne peut plus être changé ensuite** : de 3 à 30 caractères, lettres minuscules, chiffres et tirets.
 3. Cliquez sur **+ Nouveau deck** et saisissez l’identifiant du deck : exactement la valeur de `id` dans votre `engrami.yaml`. Validez avec **Créer le deck**.
 4. Le site affiche le **jeton de publication**, une longue suite de caractères qui commence par `enk_`. **Copiez-le tout de suite** : il n’est montré qu’une fois.
 

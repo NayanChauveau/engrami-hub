@@ -13,7 +13,7 @@ export { deckPagePath } from './domain/serving'
 export { guidePath, publishGuidePath } from '@/core/i18n/guide'
 
 export const devicesPath = (locale: string) => `/${locale}/compte/appareils`
-/** The visitor's followed decks (« Mes decks suivis »). */
+/** The visitor's followed decks (« Decks suivis »). */
 export const followsPath = (locale: string) => `/${locale}/compte/suivis`
 export const authorizeDevicePath = (locale: string, code?: string) =>
   `/${locale}/anki/autoriser${code ? `?code=${encodeURIComponent(code)}` : ''}`

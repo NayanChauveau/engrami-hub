@@ -374,3 +374,9 @@ void test('follow button: followed but no Anki connected, the page says so and l
     '/fr/guide/utiliser-engrami#connecter-anki-a-votre-compte',
   )
 })
+
+void test('deck page: the history table names the edition by its language', () => {
+  render(<DeckView locale="fr" page={found()} now={NOW} />)
+  const caption = document.querySelector('caption')
+  assert.equal(caption?.textContent, 'Versions reçues pour l’édition (français)')
+})

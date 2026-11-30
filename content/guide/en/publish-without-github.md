@@ -13,7 +13,7 @@ GitHub is not required: any machine that can build the deck can send it to this 
 
 ## The token
 
-Each deck has its own **publish token**, starting with `enk_`. You get it by creating the deck in your author space (**My decks › + New deck**, with your deck’s `deck.id`), and it is shown only once.
+Each deck has its own **publish token**, starting with `enk_`. You get it by creating the deck in your author space (**Author space › + New deck**, with your deck’s `deck.id`), and it is shown only once.
 
 - Keep it like a password: never write it in a file you share or publish.
 - The tools read it from the `ENGRAMI_TOKEN` environment variable.

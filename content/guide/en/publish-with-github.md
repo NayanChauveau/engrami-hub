@@ -121,7 +121,7 @@ For an image: upload the file to `media/` (**Add file › Upload files**), then 
 ## 7. Create the deck on this site
 
 1. **Sign in** with the **Sign in** button at the top of the page: enter your email address and open the link you receive. There is no password; the link works once and expires after 15 minutes.
-2. **Choose your handle** in **My decks**. It appears in the address of all your decks and **cannot be changed afterwards**: 3 to 30 characters, lowercase letters, digits and dashes.
+2. **Choose your handle** in the **Author space**. It appears in the address of all your decks and **cannot be changed afterwards**: 3 to 30 characters, lowercase letters, digits and dashes.
 3. Click **+ New deck** and enter the deck’s id: exactly the value of `id` in your `engrami.yaml`. Confirm with **Create the deck**.
 4. The site shows the **publish token**, a long string of characters starting with `enk_`. **Copy it right away**: it is shown only once.
 

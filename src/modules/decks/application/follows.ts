@@ -39,7 +39,7 @@ export interface FollowsStore {
 
 export type FollowState = 'available' | 'withdrawn'
 
-/** One follow as the add-on and the « Mes decks suivis » page see it. */
+/** One follow as the add-on and the « Decks suivis » page see it. */
 export interface FollowView {
   /** The edition's add-on address (`editionAddress`), the follow's stable identifier. */
   address: string
