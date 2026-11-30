@@ -387,25 +387,24 @@ void test('an author with no deck yet is told so', () => {
   assert.ok(screen.getByText(deckMessages.fr.space.noDecks))
 })
 
-void test('the author space sidebar: my decks, followed, devices, account, author guide; the current page is marked', () => {
-  const t = deckMessages.fr.space.nav
+void test('the author space shows the account navigation: followed, devices, author space, account, guide', () => {
   render(
     <AuthorShell locale="fr" current="decks">
       <p>contenu</p>
     </AuthorShell>,
   )
-  const nav = screen.getByRole('navigation', { name: deckMessages.fr.space.navLabel })
+  const nav = screen.getByRole('navigation', { name: 'Pages de votre compte' })
   const links = [...nav.querySelectorAll('a')].map((a) => [
     a.textContent,
     a.getAttribute('href'),
     a.getAttribute('aria-current'),
   ])
   assert.deepEqual(links, [
-    [t.decks, '/fr/compte/decks', 'page'],
-    [deckMessages.fr.follows.nav, '/fr/compte/suivis', null],
-    [deckMessages.fr.devices.nav, '/fr/compte/appareils', null],
-    [t.account, '/fr/compte', null],
-    [t.guide, '/fr/guide', null],
+    ['Decks suivis', '/fr/compte/suivis', null],
+    ['Appareils connectés', '/fr/compte/appareils', null],
+    ['Espace auteur', '/fr/compte/decks', 'page'],
+    ['Compte', '/fr/compte', null],
+    ['Guide', '/fr/guide', null],
   ])
   assert.ok(screen.getByText('contenu'))
 })

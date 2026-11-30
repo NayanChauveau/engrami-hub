@@ -85,10 +85,13 @@ for (const locale of ['fr', 'en'] as const)
     // The account page leads to the followed decks and to the connected devices.
     await page.goto(`/${locale}/compte`)
     await page.waitForLoadState('networkidle')
+    const accountNav = page.getByRole('navigation', {
+      name: accountMessages[locale].account.linksLabel,
+    })
     await expect(
-      page.getByRole('link', { name: deckMessages[locale].devices.listTitle }),
+      accountNav.getByRole('link', { name: deckMessages[locale].devices.nav }),
     ).toBeVisible()
-    await page.getByRole('link', { name: f.listTitle }).click()
+    await accountNav.getByRole('link', { name: f.nav }).click()
     await expect(page).toHaveURL(new RegExp(`/${locale}/compte/suivis$`))
     const row = page.getByTestId(`follow-${approved.deckId}-${edition}`)
     await expect(row.getByRole('link', { name })).toBeVisible()

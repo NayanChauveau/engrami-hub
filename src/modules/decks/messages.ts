@@ -5,7 +5,7 @@ import type { Failure } from './ui/results'
 const fr = {
   follows: {
     listTitle: 'Mes decks suivis',
-    nav: 'Suivis',
+    nav: 'Decks suivis',
     intro:
       'Les decks que vous suivez s’installent et se mettent à jour tout seuls dans Anki connecté à votre compte.',
     empty:
@@ -32,7 +32,7 @@ const fr = {
     approved: 'C’est bon ! Vous pouvez retourner dans Anki.',
     denied: 'Demande refusée.',
     listTitle: 'Appareils connectés',
-    nav: 'Appareils',
+    nav: 'Appareils connectés',
     empty: 'Aucun Anki connecté. Dans Anki : Outils › Engrami › Se connecter.',
     connectedAt: 'Connecté le',
     lastUsed: 'Dernière utilisation',
@@ -86,8 +86,7 @@ const fr = {
     newDeck: '+ Nouveau deck',
     noVersion: 'Aucune version reçue',
     lastVersion: (version: string) => `version ${version}`,
-    navLabel: 'Espace auteur',
-    nav: { decks: 'Mes decks', account: 'Compte', guide: 'Guide auteur' },
+    nav: 'Espace auteur',
   },
   status: {
     pending: 'En attente de validation',
@@ -178,7 +177,7 @@ type DeckMessages = typeof fr
 const en: DeckMessages = {
   follows: {
     listTitle: 'My followed decks',
-    nav: 'Followed',
+    nav: 'Followed decks',
     intro: 'The decks you follow install and update themselves in Anki connected to your account.',
     empty: 'You do not follow any deck yet. On a deck’s page, choose “Follow in Anki”.',
     browse: 'Browse the catalogue',
@@ -203,7 +202,7 @@ const en: DeckMessages = {
     approved: 'All done! You can return to Anki.',
     denied: 'Request denied.',
     listTitle: 'Connected devices',
-    nav: 'Devices',
+    nav: 'Connected devices',
     empty: 'No Anki connected. In Anki: Tools › Engrami › Connect.',
     connectedAt: 'Connected on',
     lastUsed: 'Last used',
@@ -257,8 +256,7 @@ const en: DeckMessages = {
     newDeck: '+ New deck',
     noVersion: 'No version received yet',
     lastVersion: (version: string) => `version ${version}`,
-    navLabel: 'Author space',
-    nav: { decks: 'My decks', account: 'Account', guide: 'Author guide' },
+    nav: 'Author space',
   },
   status: {
     pending: 'Awaiting approval',

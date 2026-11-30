@@ -64,10 +64,12 @@ void test('a signed-in visitor without a handle gets the « Compte » menu', () 
   assert.equal(within(header()).queryByRole('link', { name: 'Connexion' }), null)
   const menu = within(header()).getByRole('button', { name: /^Compte/ })
   assert.equal(menu.getAttribute('aria-expanded'), 'false')
-  assert.equal(within(header()).queryByRole('link', { name: 'Mes decks' }), null)
+  assert.equal(within(header()).queryByRole('link', { name: 'Espace auteur' }), null)
   fireEvent.click(menu)
   assert.equal(menu.getAttribute('aria-expanded'), 'true')
-  assert.equal(link('Mes decks').getAttribute('href'), '/fr/compte/decks')
+  // The account navigation's labels, learners' page first.
+  assert.equal(link('Decks suivis').getAttribute('href'), '/fr/compte/suivis')
+  assert.equal(link('Espace auteur').getAttribute('href'), '/fr/compte/decks')
   assert.equal(link('Compte').getAttribute('href'), '/fr/compte')
   assert.ok(within(header()).getByRole('button', { name: 'Déconnexion' }))
 })
@@ -76,11 +78,11 @@ void test('a signed-in author gets a menu named after the handle; Escape closes 
   render(<SiteHeader locale="en" paths={paths} viewer={{ signedIn: true, handle: 'demo' }} />)
   const menu = within(header()).getByRole('button', { name: /^demo/ })
   fireEvent.click(menu)
-  assert.equal(link('My decks').getAttribute('href'), '/en/compte/decks')
+  assert.equal(link('Author space').getAttribute('href'), '/en/compte/decks')
   assert.equal(link('Account').getAttribute('href'), '/en/compte')
   fireEvent.keyDown(menu, { key: 'Escape' })
   assert.equal(menu.getAttribute('aria-expanded'), 'false')
-  assert.equal(within(header()).queryByRole('link', { name: 'My decks' }), null)
+  assert.equal(within(header()).queryByRole('link', { name: 'Author space' }), null)
 })
 
 void test('signing out from the menu posts to Better Auth, then leaves for the homepage', async () => {
@@ -124,7 +126,7 @@ void test('the mobile menu button opens the links in a column', () => {
   const inPanel = within(panel)
   assert.equal(inPanel.getByRole('link', { name: 'Catalogue' }).getAttribute('href'), '/fr/decks')
   assert.equal(
-    inPanel.getByRole('link', { name: 'Mes decks' }).getAttribute('href'),
+    inPanel.getByRole('link', { name: 'Espace auteur' }).getAttribute('href'),
     '/fr/compte/decks',
   )
   assert.ok(inPanel.getByRole('button', { name: 'Déconnexion' }))

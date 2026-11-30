@@ -150,19 +150,37 @@ void test('a deletion link refused by the rate limit says so, not that it expire
   assert.equal(screen.getByRole('alert').textContent, accountMessages.en.signIn.tooMany)
 })
 
-void test('my account links to the pages other modules add', () => {
-  const t = accountMessages.en.account
+void test('my account: the account navigation, the pages other modules add first', () => {
   recordFetch()
   render(
     <AccountView
-      locale="en"
+      locale="fr"
       email="visitor@example.test"
-      links={[{ href: '/en/compte/decks', label: 'My decks' }]}
+      links={[
+        { href: '/fr/compte/suivis', label: 'Decks suivis' },
+        { href: '/fr/compte/decks', label: 'Espace auteur' },
+      ]}
     />,
   )
-  const nav = screen.getByRole('navigation', { name: t.linksLabel })
-  assert.equal(nav.querySelector('a')?.getAttribute('href'), '/en/compte/decks')
-  assert.ok(screen.getByRole('link', { name: 'My decks' }))
+  const nav = screen.getByRole('navigation', { name: 'Pages de votre compte' })
+  assert.deepEqual(
+    [...nav.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('aria-current')]),
+    [
+      ['Decks suivis', null],
+      ['Espace auteur', null],
+      ['Compte', 'page'],
+      ['Guide', null],
+    ],
+  )
+})
+
+void test('my account: « Fermer toutes mes sessions web » is not about the connected Ankis', () => {
+  recordFetch()
+  render(<AccountView locale="fr" email="visitor@example.test" />)
+  assert.ok(screen.getByRole('button', { name: 'Fermer toutes mes sessions web' }))
+  assert.ok(
+    screen.getByText('Vos Anki connectés restent connectés : gérez-les dans Appareils connectés.'),
+  )
 })
 
 void test('the sign-in card says an account is created on the first sign-in', () => {

@@ -33,11 +33,11 @@ When the author publishes a new version, the add-on applies it. A corrected note
 
 ## Stop following a deck
 
-Your follows are listed in **My account › My followed decks**, where **Unfollow** removes one. The deck then stops receiving updates; its cards and your progress stay in Anki. If a deck is withdrawn from Engrami, it stays in the list marked **Withdrawn**.
+Your follows are listed in **Account › Followed decks**, where **Unfollow** removes one. The deck then stops receiving updates; its cards and your progress stay in Anki. If a deck is withdrawn from Engrami, it stays in the list marked **Withdrawn**.
 
 ## Disconnect a device
 
-The **My account › Connected devices** page lists the Anki profiles linked to your account. **Disconnect** removes access for one of them, for example a computer you no longer use. Decks already installed there stay, but no longer update.
+The **Account › Connected devices** page lists the Anki profiles linked to your account. **Disconnect** removes access for one of them, for example a computer you no longer use. Decks already installed there stay, but no longer update.
 
 ## Add a deck by hand
 

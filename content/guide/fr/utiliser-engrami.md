@@ -33,11 +33,11 @@ Quand l’auteur publie une nouvelle version, l’extension l’applique. Une no
 
 ## Ne plus suivre un deck
 
-Vos suivis sont listés dans **Mon compte › Mes decks suivis**, où **Ne plus suivre** en retire un. Le deck cesse alors de recevoir des mises à jour ; ses cartes et votre progression restent dans Anki. Si un deck est retiré d’Engrami, il reste dans la liste avec la mention **Retiré**.
+Vos suivis sont listés dans **Compte › Decks suivis**, où **Ne plus suivre** en retire un. Le deck cesse alors de recevoir des mises à jour ; ses cartes et votre progression restent dans Anki. Si un deck est retiré d’Engrami, il reste dans la liste avec la mention **Retiré**.
 
 ## Déconnecter un appareil
 
-La page **Mon compte › Appareils connectés** liste les Anki reliés à votre compte. **Déconnecter** retire l’accès à l’un d’eux, par exemple un ordinateur que vous n’utilisez plus. Les decks déjà installés y restent, mais ne se mettent plus à jour.
+La page **Compte › Appareils connectés** liste les Anki reliés à votre compte. **Déconnecter** retire l’accès à l’un d’eux, par exemple un ordinateur que vous n’utilisez plus. Les decks déjà installés y restent, mais ne se mettent plus à jour.
 
 ## Ajouter un deck à la main
 

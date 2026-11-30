@@ -22,6 +22,7 @@ export function siteLinks(locale: Locale) {
     guide: guidePath(locale),
     signIn: `/${locale}/compte/connexion`,
     account: `/${locale}/compte`,
+    followed: `/${locale}/compte/suivis`,
     myDecks: `/${locale}/compte/decks`,
   }
 }
@@ -77,6 +78,9 @@ export function SiteHeader({
   )
   const accountLinks = viewer?.signedIn && (
     <>
+      <Link className="menu-item" href={links.followed}>
+        {t.followed}
+      </Link>
       <Link className="menu-item" href={links.myDecks}>
         {t.myDecks}
       </Link>

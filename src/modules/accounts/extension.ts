@@ -1,9 +1,12 @@
+import type { LucideIcon } from 'lucide-react'
 import type { Payload, PayloadRequest } from 'payload'
 
-/** A page another module adds to the visitor's account ("Mon compte" links to it). */
+/** A page another module adds to the visitor's account (the account navigation links to it). */
 export interface AccountLink {
   href: string
   label: string
+  /** Drawn before the label in the navigation. */
+  Icon?: LucideIcon
 }
 
 /**
@@ -15,7 +18,7 @@ export interface AccountLink {
  *   reported and retried as any failed removal. Payload's deletion by `where` keeps going with
  *   the other documents and commits what succeeded, so writes made before the throw may stay:
  *   a contribution does its work in one statement, and is safe to run again.
- * - `accountLinks` lists the module's pages for the visitor's account page, in its language.
+ * - `accountLinks` lists the module's pages for the account navigation, in its language and order.
  * - `visitorName` gives the name the site shows for a signed-in visitor (the header's menu), for
  *   example an author's handle, or null; the site layer (src/site/PublicShell.tsx) reads it
  *   through `extensionsOf`, the first name given wins.

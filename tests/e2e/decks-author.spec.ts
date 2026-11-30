@@ -71,7 +71,10 @@ test('espace auteur : pseudo, deck, jeton copiÃ©, publication, validation par lâ
   await signIn(page, 'fr', `author-${suffix()}@example.test`)
 
   // Handle: refused, then chosen. The account page leads to the author space.
-  await page.getByRole('link', { name: t.space.title, exact: true }).click()
+  await page
+    .getByRole('navigation', { name: accountMessages.fr.account.linksLabel })
+    .getByRole('link', { name: t.space.nav })
+    .click()
   await expect(page).toHaveURL(/\/fr\/compte\/decks$/)
   await page.waitForLoadState('networkidle')
   await expect(page.getByRole('heading', { level: 1, name: t.space.title })).toBeVisible()
@@ -91,7 +94,7 @@ test('espace auteur : pseudo, deck, jeton copiÃ©, publication, validation par lâ
   // The header now names the menu after the handle, from the page's refresh.
   await expect(banner.getByRole('button', { name: new RegExp(`^${handle}`) })).toBeVisible()
   await banner.getByRole('button', { name: new RegExp(`^${handle}`) }).click()
-  await expect(banner.getByRole('link', { name: t.space.title, exact: true })).toHaveAttribute(
+  await expect(banner.getByRole('link', { name: t.space.nav, exact: true })).toHaveAttribute(
     'href',
     '/fr/compte/decks',
   )
@@ -116,12 +119,13 @@ test('espace auteur : pseudo, deck, jeton copiÃ©, publication, validation par lâ
   expect(await page.content()).not.toContain(token)
   await expect(page.getByRole('link', { name: 'verbs' })).toBeVisible()
   // The list: its status pill, and the sidebar of the author space (tabs at 390 px).
-  const sidebar = page.getByRole('navigation', { name: t.space.navLabel })
-  await expect(sidebar.getByRole('link', { name: t.space.nav.decks })).toHaveAttribute(
+  const account = accountMessages.fr.account
+  const sidebar = page.getByRole('navigation', { name: account.linksLabel })
+  await expect(sidebar.getByRole('link', { name: t.space.nav })).toHaveAttribute(
     'aria-current',
     'page',
   )
-  await expect(sidebar.getByRole('link', { name: t.space.nav.account })).toHaveAttribute(
+  await expect(sidebar.getByRole('link', { name: account.nav.account })).toHaveAttribute(
     'href',
     '/fr/compte',
   )
@@ -289,8 +293,8 @@ test('author space in English', async ({ page }) => {
   await noOverflowAt390(page)
   // Under 768 px the sidebar is a row of tabs above the page.
   await page.setViewportSize({ width: 390, height: 844 })
-  const tabs = page.getByRole('navigation', { name: t.space.navLabel })
-  await expect(tabs.getByRole('link', { name: t.space.nav.guide })).toBeVisible()
+  const tabs = page.getByRole('navigation', { name: accountMessages.fr.account.linksLabel })
+  await expect(tabs.getByRole('link', { name: accountMessages.fr.account.nav.guide })).toBeVisible()
   expect(await accessibilityViolations(page)).toEqual([])
   await page.emulateMedia({ colorScheme: 'dark' })
   // Reloaded: axe would otherwise measure colours still transitioning to the dark theme.
