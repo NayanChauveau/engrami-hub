@@ -16,7 +16,7 @@ import * as publishUseCase from './application/publish'
 import type { PublishResult } from './application/publish'
 import * as serveUseCase from './application/serve'
 import type { ServeRequest, ServeResult } from './application/serve'
-import { catalogueDeps, decksDeps, devices, publishDeps, serveDeps } from './composition'
+import { catalogueDeps, decksDeps, devices, follows, publishDeps, serveDeps } from './composition'
 import type { Author, Deck, EditionHistory, PendingDeck, RecordId } from './domain/model'
 
 export { DecksError, type DecksErrorCode } from './domain/errors'
@@ -191,6 +191,17 @@ export const revokeDevice = (payload: Payload, customerId: number, deviceId: num
 
 export const revokeAllDevices = (payload: Payload, customerId: number) =>
   devices(payload).revokeAllDevices(customerId)
+
+/** Follows of the signed-in visitor (site actions) or of a device token's account (add-on API). */
+export const followEdition = (payload: Payload, customerId: number, address: string) =>
+  follows(payload).follow(customerId, address)
+export const unfollowEdition = (payload: Payload, customerId: number, address: string) =>
+  follows(payload).unfollow(customerId, address)
+export const listFollows = (payload: Payload, customerId: number) =>
+  follows(payload).list(customerId)
+export const isFollowing = (payload: Payload, customerId: number, address: string) =>
+  follows(payload).isFollowing(customerId, address)
+export type { FollowState, FollowView } from './application/follows'
 
 export { deviceCodeAttempt } from './composition'
 export { parseUserCode, formatUserCode } from './domain/device'

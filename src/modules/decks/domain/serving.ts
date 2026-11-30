@@ -1,4 +1,5 @@
 import { isEditionCode } from './edition'
+import { validateDeckId, validateHandle } from './handle'
 
 /** `index.json`'s format, in the format's "Publishing layout". */
 export const INDEX_FORMAT = 'deckdock-index/1'
@@ -79,6 +80,57 @@ export const editionAddress = (
   deckId: string,
   edition: string,
 ): string => `${origin.replace(/\/+$/, '')}${servePath(handle, deckId, edition)}/`
+
+/** What an edition's add-on address names. */
+export interface EditionAddressParts {
+  handle: string
+  deckId: string
+  edition: string
+}
+
+/** Longest address read back: well above the longest one `editionAddress` writes. */
+const MAX_ADDRESS_LENGTH = 2048
+
+const decodeSegment = (segment: string): string | null => {
+  try {
+    return decodeURIComponent(segment)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The reverse of `editionAddress`: the handle, deck id and edition of an address of this hub, or
+ * `null`. The scheme and host are compared after URL normalisation (lowercase, default port), the
+ * final `/` may be missing; another host, a query, a fragment, credentials, a path other than
+ * `/d/<handle>/<deck-id>/<edition>/` or a segment that the hub never writes are all refused.
+ */
+export function parseEditionAddress(origin: string, address: unknown): EditionAddressParts | null {
+  if (typeof address !== 'string' || address.length > MAX_ADDRESS_LENGTH) return null
+  let url: URL
+  let base: URL
+  try {
+    url = new URL(address)
+    base = new URL(origin)
+  } catch {
+    return null
+  }
+  if (url.protocol !== base.protocol || url.host !== base.host) return null
+  if (url.username || url.password || url.search || url.hash) return null
+  if (address.includes('?') || address.includes('#')) return null
+  const prefix = base.pathname.replace(/\/+$/, '')
+  if (!url.pathname.startsWith(`${prefix}/d/`)) return null
+  const match = /^\/d\/([^/]+)\/([^/]+)\/([^/]+)\/?$/.exec(url.pathname.slice(prefix.length))
+  if (!match) return null
+  const handle = decodeSegment(match[1] ?? '')
+  const deckId = decodeSegment(match[2] ?? '')
+  const edition = decodeSegment(match[3] ?? '')
+  if (handle === null || deckId === null || edition === null) return null
+  const validHandle = validateHandle(handle)
+  if (!validHandle.ok || validHandle.value !== handle) return null
+  if (!validateDeckId(deckId).ok || !isEditionCode(edition)) return null
+  return { handle, deckId, edition }
+}
 
 /** The public page of a deck: `/{locale}/d/<handle>/<deck-id>`. */
 export const deckPagePath = (locale: string, handle: string, deckId: string): string =>

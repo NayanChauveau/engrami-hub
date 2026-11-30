@@ -116,6 +116,7 @@
       "requires": ["accounts"],
       "module": "decks",
       "migrations": [
+        "20261130_092652_follows",
         "20261127_115552_anki_devices",
         "20261125_224245_decks",
         "20261126_005922_versions_preview"
@@ -163,7 +164,9 @@
         "tests/decks.devices.ui.test.tsx",
         "tests/e2e/anki-connect.spec.ts",
         "src/app/(frontend)/[locale]/anki/autoriser/page.tsx",
-        "src/app/(frontend)/[locale]/compte/appareils/page.tsx"
+        "src/app/(frontend)/[locale]/compte/appareils/page.tsx",
+        "tests/decks.follows.test.ts",
+        "tests/decks.follows.integration.ts"
       ]
     },
     "customer-uploads": {

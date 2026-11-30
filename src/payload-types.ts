@@ -77,6 +77,7 @@ export interface Config {
     versions: Version;
     'device-authorizations': DeviceAuthorization;
     'device-tokens': DeviceToken;
+    follows: Follow;
     'totp-attempts': TotpAttempt;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
@@ -95,6 +96,7 @@ export interface Config {
     versions: VersionsSelect<false> | VersionsSelect<true>;
     'device-authorizations': DeviceAuthorizationsSelect<false> | DeviceAuthorizationsSelect<true>;
     'device-tokens': DeviceTokensSelect<false> | DeviceTokensSelect<true>;
+    follows: FollowsSelect<false> | FollowsSelect<true>;
     'totp-attempts': TotpAttemptsSelect<false> | TotpAttemptsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
@@ -361,6 +363,17 @@ export interface DeviceToken {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "follows".
+ */
+export interface Follow {
+  id: number;
+  customer: number | Customer;
+  edition: number | Edition;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "totp-attempts".
  */
 export interface TotpAttempt {
@@ -528,6 +541,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'device-tokens';
         value: number | DeviceToken;
+      } | null)
+    | ({
+        relationTo: 'follows';
+        value: number | Follow;
       } | null);
   globalSlug?: string | null;
   user:
@@ -726,6 +743,16 @@ export interface DeviceTokensSelect<T extends boolean = true> {
   name?: T;
   lastUsedAt?: T;
   revokedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "follows_select".
+ */
+export interface FollowsSelect<T extends boolean = true> {
+  customer?: T;
+  edition?: T;
   updatedAt?: T;
   createdAt?: T;
 }
