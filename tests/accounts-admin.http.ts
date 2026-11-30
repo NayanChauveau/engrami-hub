@@ -89,8 +89,8 @@ assert.equal(verify.status === 404, mode === 'bypassed', `payload-totp ${mode}`)
   assert.match(present(visited.at(-1)), /^\/admin\/(login|create-first-user)/)
 }
 
-// A visitor: /admin/unauthorized, with a way back to the site instead of a logout that cannot end
-// its session; the visitor stays signed in.
+// A visitor: /admin/unauthorized, with a button that signs the visitor account out (then the
+// administration's sign-in) instead of a logout that cannot end its session.
 {
   const cookie = await signIn(`admin-visitor-${mode}-${String(Date.now())}@example.test`)
   // The enrolment page exists only while payload-totp is on.
@@ -109,9 +109,14 @@ assert.equal(verify.status === 404, mode === 'bypassed', `payload-totp ${mode}`)
       !html.includes('href="/admin/logout"'),
       `Payload's logout shown to a visitor: ${route}`,
     )
-    // The page's own button (Payload's classes) leads to the site.
-    assert.match(html, /class="[^"]*\bunauthorized__button\b[^"]*" href="\/"/, route)
-    assert.ok(/Retour au site|Back to the website/.test(html), `no way back to the site: ${route}`)
+    // The page's own button (Payload's classes) signs the visitor out, then back here.
+    assert.match(html, /class="[^"]*\bunauthorized__button\b/, route)
+    assert.ok(
+      /Me déconnecter du site et me connecter ici|Sign out of the website and sign in here/.test(
+        html,
+      ),
+      `no way to sign out of the visitor account: ${route}`,
+    )
   }
   // GraphQL is off: a visitor session gets nothing from it either.
   const graphql = await fetch(`${origin}/api/graphql`, {

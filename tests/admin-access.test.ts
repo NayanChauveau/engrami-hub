@@ -305,14 +305,16 @@ void test('/admin guard: another collection than users goes to /admin/unauthoriz
   )
 })
 
-void test('/admin/unauthorized: log out for an administrator, back to the site for a visitor', () => {
+void test('/admin/unauthorized: log out for an administrator; a visitor signs out of the site, then signs in here', () => {
   const routes = { adminRoute: '/admin', logoutRoute: '/logout' } as const
-  // Payload's logout only ends a `users` session: a visitor would stay signed in, in a loop.
+  // Payload's logout only ends a `users` session: a visitor would stay signed in, in a loop. An
+  // administrator who is also a visitor of the site signs out of the visitor account, then comes
+  // back to the administration's sign-in (even during maintenance, when the site shows no menu).
   assert.deepEqual(unauthorizedExit({ collection: 'customers' }, routes), {
-    kind: 'site',
-    href: '/',
+    kind: 'visitor',
+    href: '/admin',
   })
-  assert.deepEqual(unauthorizedExit({ id: 1 }, routes), { kind: 'site', href: '/' })
+  assert.deepEqual(unauthorizedExit({ id: 1 }, routes), { kind: 'visitor', href: '/admin' })
   for (const user of [{ collection: 'users', role: 'editor' }, null, undefined])
     assert.deepEqual(unauthorizedExit(user, routes), { kind: 'logout', href: '/admin/logout' })
   assert.deepEqual(unauthorizedExit(null, { adminRoute: '/cms', logoutRoute: '/sign-out' }), {
