@@ -12,7 +12,7 @@ import {
   summarizeCspReports,
 } from '../src/core/http/csp'
 import { createLogger } from '../src/core/logger'
-import { proxy } from '../src/proxy'
+import { config as proxyConfig, proxy } from '../src/proxy'
 
 const directive = (policy: string, name: string) =>
   policy
@@ -202,4 +202,32 @@ void test('a chunked report body (no Content-Length) is not read past the limit'
   } as RequestInit)
   assert.equal((await handle(request)).status, 413)
   assert.ok(sent < 64 * 1024, `read ${sent} bytes`)
+})
+
+void test('a forged Server Action id is refused before Next.js, without an error log', () => {
+  // Scanners post a fake `Next-Action` ("x", "0"…) to any page; Next.js refuses it
+  // but logs an error each time. A real id is 42 hexadecimal characters.
+  for (const forged of ['x', '0', '7f'.repeat(30), `${'a'.repeat(41)}g`]) {
+    const response = proxy(
+      new NextRequest('http://localhost/', { method: 'POST', headers: { 'next-action': forged } }),
+    )
+    assert.equal(response.status, 400, forged)
+  }
+  const real = proxy(
+    new NextRequest('http://localhost/fr', {
+      method: 'POST',
+      headers: { 'next-action': '40'.concat('ab'.repeat(20)) },
+    }),
+  )
+  assert.notEqual(real.status, 400)
+  assert.ok(real.headers.get('Content-Security-Policy'), 'a real action goes on as usual')
+  // The proxy runs on any path that carries the header, the root included.
+  assert.ok(
+    proxyConfig.matcher.some(
+      (entry) =>
+        typeof entry === 'object' &&
+        entry.source === '/:path*' &&
+        entry.has.some((rule) => rule.key === 'next-action'),
+    ),
+  )
 })

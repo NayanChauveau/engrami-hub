@@ -339,6 +339,16 @@ try {
     assert.equal(new URL(moved.headers.get('location') ?? '', origin).pathname, to)
   }
   // A legal slug of the other language leads to the page in the URL's language.
+  // A forged Server Action (scanners post `Next-Action: x` to any page) is refused before
+  // Next.js, on the root as elsewhere: 400, and no error in the server's log.
+  for (const path of ['/', '/fr', '/fr/mentions-legales']) {
+    const forged = await fetch(origin + path, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { 'Next-Action': 'x' },
+    })
+    assert.equal(forged.status, 400, `forged action on ${path}`)
+  }
   const otherLanguage = await fetch(`${origin}/en/mentions-legales`, { redirect: 'manual' })
   assert.equal(otherLanguage.status, 307)
   assert.equal(
