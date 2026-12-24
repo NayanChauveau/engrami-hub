@@ -19,7 +19,7 @@ const answer = (status: number, body: Record<string, unknown>) =>
   Response.json(body, { status, headers: noStore })
 
 /** Serial ids only: digits without a leading zero, within PostgreSQL's integer. */
-function parseID(value: unknown): RecordId | undefined {
+export function parseID(value: unknown): RecordId | undefined {
   const raw = typeof value === 'string' ? value : ''
   if (!/^[1-9]\d{0,9}$/.test(raw)) return undefined
   const id = Number(raw)

@@ -1,6 +1,7 @@
 import type { CollectionConfig, Field } from 'payload'
 import { isAdmin } from '@/core/payload/access'
 import { never } from './access'
+import { ratingsEndpoints } from './ratings-endpoints'
 
 const locked = { update: never }
 
@@ -24,7 +25,26 @@ export const Ratings: CollectionConfig = {
     delete: ({ req }) => isAdmin(req),
   },
   indexes: [{ fields: ['subject', 'person'], unique: true }],
+  endpoints: ratingsEndpoints,
   hooks: {
+    // Hiding through the edit form agrees with the « Masquer » endpoint: the rating's reports are
+    // handled with it, in the same transaction. Showing again leaves them as they are.
+    afterChange: [
+      async ({ req, doc, previousDoc, operation }) => {
+        const flag = (value: unknown): unknown => Reflect.get(Object(value), 'hidden')
+        if (operation !== 'update' || flag(doc) !== true || flag(previousDoc) === true) return
+        await req.payload.update({
+          collection: 'rating-reports',
+          where: {
+            rating: { equals: Reflect.get(Object(doc), 'id') },
+            handledAt: { exists: false },
+          },
+          data: { handledAt: new Date().toISOString() },
+          req,
+          overrideAccess: true,
+        })
+      },
+    ],
     // The reports' foreign key to the rating is not null: they go first, in the same transaction.
     beforeDelete: [
       async ({ req, id }) => {

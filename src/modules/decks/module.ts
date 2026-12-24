@@ -28,8 +28,12 @@ export const decksModule: SiteModule = {
   ],
   // Account deletion hides the decks; the account page links to the author space (account-deletion.ts).
   extensions: { accounts: accountsExtension },
-  // The review panel: pending decks, "Valider" and "Masquer" (admin/PendingDecks.tsx).
-  dashboard: ['/modules/decks/admin/PendingDecks#PendingDecks'],
+  // The review panels: pending decks, "Valider" and "Masquer" (admin/PendingDecks.tsx), then the
+  // reported ratings, "Masquer" and "Ignorer" (admin/ReportedRatings.tsx).
+  dashboard: [
+    '/modules/decks/admin/PendingDecks#PendingDecks',
+    '/modules/decks/admin/ReportedRatings#ReportedRatings',
+  ],
   migrations: [
     '20261224_110446_ratings',
     '20261130_092652_follows',
