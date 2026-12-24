@@ -47,6 +47,7 @@ function found(shown: Partial<PublicEdition> = {}, over: Partial<Found> = {}): F
     deckId: 'verbes',
     status: 'approved',
     icon: '📘',
+    followers: 0,
     editions: [en, fr],
     edition: fr,
     address: (code) => `https://hub.test/d/alice/verbes/${code}/`,
@@ -70,6 +71,22 @@ void test('deck header: icon, name, author, licence and relative update', () => 
     within(crumbs).getByRole('link', { name: t.catalogueCrumb }).getAttribute('href'),
     '/fr/decks',
   )
+})
+
+void test('deck header: the follower count after the update, none at 0', () => {
+  render(<DeckView locale="fr" page={found({}, { followers: 1 })} now={NOW} />)
+  const heading = screen.getByRole('heading', { level: 1, name: 'Verbes irréguliers' })
+  const header = heading.closest('header')
+  assert.ok(header, 'the deck header')
+  const text = header.textContent.replace(/\s/g, ' ')
+  assert.ok(text.endsWith('mis à jour il y a 2 j · , 1 suivi'), `« ${text} »`)
+  cleanup()
+  render(<DeckView locale="fr" page={found({}, { followers: 0 })} now={NOW} />)
+  const none = screen
+    .getByRole('heading', { level: 1, name: 'Verbes irréguliers' })
+    .closest('header')
+  assert.ok(none, 'the deck header')
+  assert.ok(!none.textContent.includes('suivi'))
 })
 
 void test('follow block: a tab per edition, the address to copy, how to add it, the add-on', () => {

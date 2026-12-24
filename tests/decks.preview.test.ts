@@ -404,6 +404,7 @@ function fakeStore(
             deckId: 'verbs',
             updatedAt: new Date('2026-11-26T10:00:00Z'),
             rating: null,
+            followers: 3,
             editions: [
               {
                 code: 'en',
@@ -435,6 +436,7 @@ function fakeStore(
       return decks[`${handle}/${deckId}`] ?? null
     },
     editions: async () => [edition('zh', ['zh']), edition('en', ['en-GB']), edition('fr', ['fr'])],
+    followers: async () => 2,
     preview: async (_deck, code) => (code === 'en' ? preview : null),
   }
   const deps: CatalogueDeps = { store, origin: 'https://hub.test' }
@@ -466,6 +468,8 @@ void test('catalogue: 20 per page, query folded, language checked, edition of th
   )
   // The French edition has no icon of its own: the card shows none (initial), not the English one.
   assert.equal(card.icon, null)
+  // The entry's follower count reaches its card.
+  assert.equal(card.followers, 3)
   assert.deepEqual(card.editions, ['en', 'fr'])
   assert.equal(card.href, '/fr/d/alice/verbs')
   // The shown edition's notes and the author's handle, for the card's pills.
@@ -557,6 +561,7 @@ void test('deck page: approved for all, pending for its author only, hidden is g
   )
   assert.equal(page.address('en'), 'https://hub.test/d/alice/verbs/en/')
   assert.equal(page.status, 'approved')
+  assert.equal(page.followers, 2)
   // An edition chosen by the address, and an unknown one falls back to the default.
   const fr = await deckPage(deps, {
     handle: 'alice',

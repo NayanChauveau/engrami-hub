@@ -4,7 +4,14 @@ import { sql } from '@payloadcms/db-postgres'
 import { getPayload } from 'payload'
 import config from '../src/payload.config'
 import { payloadStatsStore } from '../src/modules/decks/adapters/payload/stats-store'
-import { approveDeck, chooseHandle, createDeck } from '../src/modules/decks/server'
+import {
+  approveDeck,
+  catalogue,
+  chooseHandle,
+  createDeck,
+  deckPage,
+  recentDecks,
+} from '../src/modules/decks/server'
 import { closeAuth } from '../src/modules/accounts/server'
 
 // The stats store on the real database: the flush upsert adds up under concurrency and drops what
@@ -17,7 +24,8 @@ const customer = (email: string) =>
   payload.create({ collection: 'customers', data: { authUserId: randomUUID(), email } })
 try {
   const author = await customer('stats-author@example.test')
-  await chooseHandle(payload, author.id, `stats-${randomUUID().slice(0, 8)}`)
+  const handle = `stats-${randomUUID().slice(0, 8)}`
+  await chooseHandle(payload, author.id, handle)
   const { deck } = await createDeck(payload, author.id, 'verbes')
   await approveDeck(payload, deck.id)
   const editions: Record<string, number> = {}
@@ -32,7 +40,7 @@ try {
         edition: edition.id,
         version: 'v1',
         receivedAt: new Date().toISOString(),
-        summary: { name: `Verbes ${code}`, icon: '📚', notes: 1 },
+        summary: { name: `Verbes ${code} ${handle}`, icon: '📚', notes: 1 },
         files: { 'deck.json': { sha256: 'a'.repeat(64), size: 10 } },
         deckJsonSha256: 'a'.repeat(64),
       },
@@ -118,6 +126,26 @@ try {
   await follow(learnerA.id, 'fr-x')
   const followB = await follow(learnerB.id, 'fr')
   assert.equal(await store.followers(deck.id), 2)
+  // The public pages show the same number: the catalogue, the homepage's recent decks, the deck page.
+  const mine = (cards: { handle: string; deckId: string; followers: number }[]) =>
+    cards.find((card) => card.handle === handle && card.deckId === 'verbes')
+  const listed = await catalogue(payload, {
+    q: handle,
+    lang: undefined,
+    page: undefined,
+    sort: undefined,
+    locale: 'fr',
+  })
+  assert.equal(mine(listed.decks)?.followers, 2)
+  assert.equal(mine(await recentDecks(payload, { locale: 'fr', limit: 50 }))?.followers, 2)
+  const opened = await deckPage(payload, {
+    handle,
+    deckId: 'verbes',
+    edition: undefined,
+    locale: 'fr',
+    viewer: async () => null,
+  })
+  assert.equal(opened.kind === 'found' ? opened.followers : -1, 2)
   assert.deepEqual(await store.editionFollows(deck.id), [
     { edition: 'fr', count: 2 },
     { edition: 'fr-x', count: 1 },

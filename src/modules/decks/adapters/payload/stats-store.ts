@@ -125,11 +125,7 @@ export function payloadStatsStore(payload: Payload, req?: Partial<PayloadRequest
     },
     async followers(deck) {
       const row = (
-        await rowsOf(sql`
-          SELECT count(DISTINCT f.customer_id) AS followers
-          FROM follows f
-          JOIN editions e ON e.id = f.edition_id
-          WHERE e.deck_id = ${deck}`)
+        await rowsOf(sql`SELECT followers FROM (${FOLLOWERS_BY_DECK}) x WHERE deck = ${deck}`)
       )[0]
       return number(row?.['followers'] ?? 0)
     },
