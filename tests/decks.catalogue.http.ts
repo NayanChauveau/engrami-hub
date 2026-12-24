@@ -277,7 +277,7 @@ try {
     for (const frame of frames) {
       assert.match(frame, /sandbox="allow-scripts"/)
       assert.ok(!frame.includes('allow-same-origin'), frame)
-      assert.match(frame, /src="\/preview\/ivan\/verbes\/fr\/0\/(front|back)"/)
+      assert.match(frame, /src="\/preview\/ivan\/verbes\/fr\/0\/(front|back)\?locale=fr"/)
     }
     assert.ok(html.includes('Note 1 sur 2'), 'the carousel position')
     assert.ok(!html.includes('CARD_SCRIPT_MARKER'), 'template content stays out of the page')
@@ -286,7 +286,7 @@ try {
     // English visitor: the English edition by default; an edition can be chosen.
     const en = await get('/en/d/ivan/verbes')
     assert.ok(en.text.includes('Irregular verbs'))
-    assert.ok(en.text.includes('src="/preview/ivan/verbes/en/0/front"'))
+    assert.ok(en.text.includes('src="/preview/ivan/verbes/en/0/front?locale=en"'))
     assert.ok((await get('/en/d/ivan/verbes?edition=fr')).text.includes('Verbes irréguliers'))
   }
 
@@ -357,6 +357,21 @@ try {
     assert.ok(back.text.includes('<span class="cloze">parti</span>'), back.text)
     const front = await get('/preview/ivan/verbes/fr/1/front')
     assert.ok(front.text.includes('<span class="cloze">[...]</span>'), front.text)
+    // External images show a placeholder in the visitor's locale; French without a known one.
+    const english = await get('/preview/ivan/verbes/fr/1/back?locale=en')
+    assert.equal(english.status, 200, english.text)
+    assert.ok(english.text.includes('data-engrami-placeholder="image"'), english.text)
+    assert.ok(english.text.includes('Carte<br>External image, shown in Anki'), english.text)
+    assert.ok(!english.text.includes('elsewhere.test'))
+    for (const path of [
+      '/preview/ivan/verbes/fr/1/back',
+      '/preview/ivan/verbes/fr/1/back?locale=de',
+    ]) {
+      const french = await get(path)
+      assert.equal(french.status, 200, path)
+      assert.ok(french.text.includes('Image externe, visible dans Anki'), path)
+      assert.equal(french.headers.get('content-security-policy'), previewCSP(mediaBase, HASH), path)
+    }
     // Its media URL is served by the hub.
     assert.equal((await get('/d/ivan/verbes/fr/media/a.png')).status, 200)
     for (const path of [

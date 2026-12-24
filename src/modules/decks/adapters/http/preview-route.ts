@@ -1,7 +1,9 @@
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { visitorHeaders } from '@/core/http/visitor-cookies'
+import { isLocale, locales } from '@/core/i18n/locales'
 import { logger } from '@/core/logger'
+import { catalogueMessages } from '../../catalogue-messages'
 import { previewCard } from '../../server'
 import { customerIdOf, moderatorFrom } from '../payload/access'
 
@@ -41,6 +43,10 @@ export async function GET(request: Request): Promise<Response> {
   const parts = segments(request)
   if (!parts) return missing()
   const [handle = '', deckId = '', edition = '', index = '', side = ''] = parts
+  // The placeholders' language: the deck page's locale, French when it is missing or unknown.
+  const asked = new URL(request.url).searchParams.get('locale') ?? ''
+  const locale = isLocale(asked) ? asked : locales[0]
+  const labels = { lang: locale, ...catalogueMessages[locale].deck.externalMedia }
   try {
     const payload = await getPayload({ config })
     // Read only for a pending deck, which its author alone may preview. As on the deck page, the
@@ -54,6 +60,7 @@ export async function GET(request: Request): Promise<Response> {
       edition,
       index,
       side,
+      labels,
       viewer,
       moderator,
     })

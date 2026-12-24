@@ -27,6 +27,7 @@ import {
   ratings,
   serveDeps,
 } from './composition'
+import type { PreviewLabels } from './application/preview'
 import type { Author, Deck, EditionHistory, PendingDeck, RecordId } from './domain/model'
 
 export { DecksError, type DecksErrorCode } from './domain/errors'
@@ -166,6 +167,7 @@ export const previewCard = (
     edition: string
     index: string
     side: string
+    labels: PreviewLabels
     viewer: Viewer
     moderator?: Moderator
   },
