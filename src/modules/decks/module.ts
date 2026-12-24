@@ -63,6 +63,7 @@ export const decksModule: SiteModule = {
   files: [
     'tests/decks.ratings.test.ts',
     'tests/decks.ratings.integration.ts',
+    'tests/decks.ratings.ui.test.tsx',
     'tests/support/payload-api.ts',
     'tests/decks.follows.test.ts',
     'tests/decks.follows.integration.ts',

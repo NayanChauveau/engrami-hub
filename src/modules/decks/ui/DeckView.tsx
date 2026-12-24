@@ -11,6 +11,7 @@ import { Section } from './components/Section'
 import { formatDate, languageAutonym, languageName, relativeTime, versionLabels } from './format'
 import { Markdown } from './Markdown'
 import { PreviewCarousel } from './PreviewCarousel'
+import { RatingsSection, type RatingsProps } from './RatingsSection'
 
 /** The Anki add-on « Engrami » on AnkiWeb (install code 33416300). */
 export const ADDON_URL = 'https://ankiweb.net/shared/info/33416300'
@@ -61,12 +62,15 @@ export function DeckView({
   page,
   now,
   follow,
+  ratings,
 }: {
   locale: Locale
   page: Found
   now: Date
   /** « Suivre dans Anki » for the edition shown (left out: the address only). */
   follow?: FollowStatus | undefined
+  /** The « Avis » section (left out: none). */
+  ratings?: RatingsProps | undefined
 }) {
   const t = catalogueMessages[locale].deck
   const shown = page.edition
@@ -263,6 +267,8 @@ export function DeckView({
               </div>
             </Section>
           )}
+
+          {ratings && <RatingsSection locale={locale} deckHandle={page.handle} {...ratings} />}
 
           <Section id="deck-history" title={t.historyTitle}>
             <div className="overflow-x-auto">

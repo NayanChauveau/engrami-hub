@@ -41,6 +41,7 @@ function found(shown: Partial<PublicEdition> = {}, over: Partial<Found> = {}): F
   const en = edition({ code: 'en', name: 'Irregular verbs', languages: ['en'], icon: '📗' })
   return {
     kind: 'found',
+    id: 1,
     handle: 'alice',
     deckId: 'verbes',
     status: 'approved',
