@@ -30,6 +30,7 @@ const card = (over: Partial<CatalogueCard> = {}): CatalogueCard => ({
   languages: ['fr'],
   editions: ['en', 'fr'],
   notes: 80,
+  rating: null,
   updatedAt: new Date('2026-11-24T11:00:00Z'),
   ...over,
 })
@@ -110,6 +111,20 @@ void test('CatalogueDeckCard (catalogue and home): languages, notes, relative ti
   assert.match(description, /80 notes/)
   assert.match(description, /il y a 2 j/)
   assert.match(description, /par alice/)
+})
+
+void test('catalogue card: « 4,3/5 · 12 avis » pill only with ratings', () => {
+  render(
+    <CatalogueDeckCard
+      locale="fr"
+      deck={card({ rating: { average: 4.25, count: 12 } })}
+      now={NOW}
+    />,
+  )
+  assert.ok(screen.getByText('4,3/5 · 12 avis', { exact: false }))
+  cleanup()
+  render(<CatalogueDeckCard locale="fr" deck={card({ rating: null })} now={NOW} />)
+  assert.equal(screen.queryByText('/5', { exact: false }), null)
 })
 
 void test('catalogue: big search, language pills as links keeping q and sort, sort select', () => {

@@ -7,6 +7,7 @@ import { payloadRatingsStore } from '../src/modules/decks/adapters/payload/ratin
 import {
   answerRating,
   approveDeck,
+  catalogue,
   chooseHandle,
   createDeck,
   followEdition,
@@ -297,6 +298,40 @@ try {
     ok: false,
     error: 'own_subject',
   })
+
+  // The catalogue shows the average of the visible ratings; a deck without any shows none.
+  const listed = async () =>
+    (await catalogue(payload, { q: '', lang: '', page: undefined, sort: undefined, locale: 'fr' }))
+      .decks
+  assert.deepEqual((await listed()).find((d) => d.deckId === 'cartes')?.rating, {
+    average: 4,
+    count: 1,
+  })
+  const bare = await createDeck(payload, wiredAuthor.id, 'sans-avis')
+  const bareEdition = await payload.create({
+    collection: 'editions',
+    data: { deck: bare.deck.id, code: 'fr' },
+  })
+  const bareVersion = await payload.create({
+    collection: 'versions',
+    data: {
+      edition: bareEdition.id,
+      version: 'v1',
+      receivedAt: new Date().toISOString(),
+      summary: { name: 'Sans avis', notes: 1 },
+      files: { 'deck.json': { sha256: 'b'.repeat(64), size: 10 } },
+      deckJsonSha256: 'b'.repeat(64),
+    },
+  })
+  await payload.update({
+    collection: 'editions',
+    id: bareEdition.id,
+    data: { latestVersion: bareVersion.id },
+  })
+  await approveDeck(payload, bare.deck.id)
+  const unrated = (await listed()).find((d) => d.deckId === 'sans-avis')
+  assert.ok(unrated)
+  assert.equal(unrated.rating, null)
 
   const learnerView = await ratingsPage(payload, deckNumber, learner.id, undefined)
   assert.ok(learnerView)
