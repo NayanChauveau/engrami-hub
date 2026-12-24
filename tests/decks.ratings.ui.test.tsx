@@ -1,9 +1,11 @@
 import './support/dom'
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
+import type { ReactElement } from 'react'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react/pure'
 import type { RatingsPage, RatingView } from '../src/modules/decks/application/ratings'
 import { catalogueMessages } from '../src/modules/decks/catalogue-messages'
+import { deckMessages } from '../src/modules/decks/messages'
 import {
   RatingsSection,
   type RatingActions,
@@ -333,4 +335,193 @@ void test('ratings section: empty stars use the strong border token (3:1 non-tex
   const glyphs = Array.from(stars.children)
   assert.equal(glyphs.filter((g) => g.classList.contains('text-border-strong')).length, 3)
   assert.equal(glyphs.filter((g) => g.classList.contains('text-border')).length, 0)
+})
+
+void test('ratings section in English: « 1 review » singular, « 2 reviews » plural', () => {
+  const en = catalogueMessages.en.ratings
+  const { rerender } = render(
+    <RatingsSection
+      locale="en"
+      deckHandle="alice"
+      {...props({ page: page({ summary: { average: 5, count: 1 } }) })}
+    />,
+  )
+  assert.ok(screen.getByRole('heading', { level: 2, name: en.title }))
+  assert.ok(screen.getByText('5.0 out of 5 · 1 review'))
+  rerender(
+    <RatingsSection
+      locale="en"
+      deckHandle="alice"
+      {...props({ page: page({ summary: { average: 4.5, count: 2 } }) })}
+    />,
+  )
+  assert.ok(screen.getByText('4.5 out of 5 · 2 reviews'))
+})
+
+void test('ratings section: a lost session or the maintenance says the common sentence', async () => {
+  const common = deckMessages.fr.common
+  const signedOut = fake({ ok: false, error: 'signed_out' })
+  const first = section({}, signedOut.actions)
+  fireEvent.click(screen.getByLabelText('3 étoiles'))
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: t.publish }))
+  })
+  assert.equal(screen.getByRole('alert').textContent, common.signedOut)
+  first.unmount()
+
+  const maintenance = fake({ ok: false, error: 'maintenance' })
+  section({}, maintenance.actions)
+  fireEvent.click(screen.getByLabelText('3 étoiles'))
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: t.publish }))
+  })
+  assert.equal(screen.getByRole('alert').textContent, common.maintenance)
+})
+
+void test('answer form: « Annuler » closes it and drops the typed text', () => {
+  const { actions } = fake()
+  section({ page: page({ items: [view({ id: 1, canAnswer: true })] }) }, actions)
+  const article = screen.getByRole('article', { name: 'bob' })
+  fireEvent.click(within(article).getByRole('button', { name: t.answer }))
+  fireEvent.change(within(article).getByLabelText(t.answerLabel), {
+    target: { value: 'Brouillon' },
+  })
+  fireEvent.click(within(article).getByRole('button', { name: deckMessages.fr.common.cancel }))
+  assert.equal(within(article).queryByLabelText(t.answerLabel), null)
+  const reopen = within(article).getByRole('button', { name: t.answer })
+  assert.ok(document.activeElement === reopen, 'focus returns to « Répondre »')
+  fireEvent.click(reopen)
+  assert.equal(within(article).getByLabelText<HTMLTextAreaElement>(t.answerLabel).value, '')
+})
+
+void test('own rating: « Annuler » closes the edit form and drops unsaved changes', () => {
+  const { calls, actions } = fake()
+  section({ page: page({ own: view({ id: 9, stars: 2, body: 'Bof' }) }) }, actions)
+  fireEvent.click(screen.getByRole('button', { name: t.edit }))
+  fireEvent.click(screen.getByLabelText('5 étoiles'))
+  fireEvent.change(screen.getByLabelText(t.commentLabel), { target: { value: 'Changé' } })
+  fireEvent.click(screen.getByRole('button', { name: deckMessages.fr.common.cancel }))
+  assert.equal(screen.queryByRole('group', { name: t.yourRating }), null)
+  assert.equal(calls.save.length, 0)
+  const edit = screen.getByRole('button', { name: t.edit })
+  assert.ok(document.activeElement === edit, 'focus returns to « Modifier mon avis »')
+  fireEvent.click(edit)
+  assert.equal(screen.getByLabelText<HTMLInputElement>('2 étoiles').checked, true)
+  assert.equal(screen.getByLabelText<HTMLTextAreaElement>(t.commentLabel).value, 'Bof')
+})
+
+void test('focus: after a first « Publier », the section heading takes it', async () => {
+  const { actions } = fake()
+  section({}, actions)
+  fireEvent.click(screen.getByLabelText('4 étoiles'))
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: t.publish }))
+  })
+  assert.ok(document.activeElement === screen.getByRole('heading', { level: 2, name: t.title }))
+})
+
+void test('focus: after a confirmed delete, the section heading takes it', async () => {
+  const { actions } = fake()
+  section({ page: page({ own: view({ id: 9 }) }) }, actions)
+  fireEvent.click(screen.getByRole('button', { name: t.delete }))
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: t.deleteYes }))
+  })
+  assert.ok(document.activeElement === screen.getByRole('heading', { level: 2, name: t.title }))
+})
+
+void test('focus: a refused delete keeps the focus where it was', async () => {
+  const { actions } = fake({ ok: false, error: 'rate_limited' })
+  section({ page: page({ own: view({ id: 9 }) }) }, actions)
+  fireEvent.click(screen.getByRole('button', { name: t.delete }))
+  const yes = screen.getByRole('button', { name: t.deleteYes })
+  yes.focus()
+  await act(async () => {
+    fireEvent.click(yes)
+  })
+  assert.ok(document.activeElement !== screen.getByRole('heading', { level: 2, name: t.title }))
+})
+
+void test('focus: after a report, the « Signalé, merci. » line takes it', async () => {
+  const { actions } = fake()
+  section({ page: page({ items: [view({ id: 2, handle: 'carl', canReport: true })] }) }, actions)
+  const carl = screen.getByRole('article', { name: 'carl' })
+  await act(async () => {
+    fireEvent.click(within(carl).getByRole('button', { name: t.reportSubmit }))
+  })
+  const status = within(carl).getByRole('status')
+  assert.equal(status.textContent, t.reported)
+  assert.ok(document.activeElement === status, 'focus is on the status line')
+})
+
+const rerenderWith = (rerender: (ui: ReactElement) => void, over: Partial<RatingsProps>) => {
+  rerender(<RatingsSection locale="fr" deckHandle="alice" {...props(over)} />)
+}
+
+void test('focus: once the page refreshes after a report, the confirmation keeps the focus', async () => {
+  const { actions } = fake()
+  const { rerender } = section(
+    { page: page({ items: [view({ id: 2, handle: 'carl', canReport: true })] }) },
+    actions,
+  )
+  const carl = screen.getByRole('article', { name: 'carl' })
+  await act(async () => {
+    fireEvent.click(within(carl).getByRole('button', { name: t.reportSubmit }))
+  })
+  const status = within(carl).getByRole('status')
+  rerenderWith(rerender, {
+    actions,
+    page: page({ items: [view({ id: 2, handle: 'carl', canReport: false, reported: true })] }),
+  })
+  const after = within(screen.getByRole('article', { name: 'carl' })).getByRole('status')
+  assert.ok(after === status, 'same element')
+  assert.ok(document.activeElement === after)
+})
+
+void test('focus: after an answer is saved and the page refreshes, the button keeps the focus', async () => {
+  const { actions } = fake()
+  const owner = (text: string | null) =>
+    page({
+      items: [
+        view({
+          id: 1,
+          canAnswer: true,
+          answer: text ? { text, at: new Date('2026-12-02T10:00:00Z'), ownerGone: false } : null,
+        }),
+      ],
+    })
+  const { rerender } = section({ page: owner(null) }, actions)
+  const article = () => screen.getByRole('article', { name: 'bob' })
+  fireEvent.click(within(article()).getByRole('button', { name: t.answer }))
+  fireEvent.change(within(article()).getByLabelText(t.answerLabel), { target: { value: 'Merci' } })
+  await act(async () => {
+    fireEvent.click(within(article()).getByRole('button', { name: t.answerSubmit }))
+  })
+  rerenderWith(rerender, { actions, page: owner('Merci') })
+  const edit = within(article()).getByRole('button', { name: t.answerEdit })
+  assert.ok(document.activeElement === edit)
+  fireEvent.click(edit)
+  assert.equal(within(article()).getByLabelText<HTMLTextAreaElement>(t.answerLabel).value, 'Merci')
+})
+
+void test('focus: after an answer is deleted and the page refreshes, « Répondre » has the focus', async () => {
+  const { actions } = fake()
+  const answered = page({
+    items: [
+      view({
+        id: 1,
+        canAnswer: true,
+        answer: { text: 'Merci', at: new Date('2026-12-02T10:00:00Z'), ownerGone: false },
+      }),
+    ],
+  })
+  const { rerender } = section({ page: answered }, actions)
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: t.answerDelete }))
+  })
+  rerenderWith(rerender, {
+    actions,
+    page: page({ items: [view({ id: 1, canAnswer: true })] }),
+  })
+  assert.ok(document.activeElement === screen.getByRole('button', { name: t.answer }))
 })

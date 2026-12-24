@@ -83,7 +83,6 @@ function Item({
         )}
         {item.canAnswer && (
           <RatingAnswerForm
-            key={item.answer?.text ?? ''}
             locale={locale}
             rating={item.id}
             current={item.answer?.text ?? null}
@@ -91,15 +90,14 @@ function Item({
             removeAnswer={actions.removeAnswer}
           />
         )}
-        {item.canReport ? (
+        {item.canReport || item.reported ? (
           <RatingReportForm
             locale={locale}
             rating={item.id}
             handle={item.handle}
+            reported={item.reported}
             report={actions.report}
           />
-        ) : item.reported ? (
-          <p className="text-sm text-muted-foreground">{t.reported}</p>
         ) : null}
       </article>
     </li>

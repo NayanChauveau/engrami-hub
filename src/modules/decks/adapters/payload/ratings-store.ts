@@ -7,6 +7,7 @@ import {
   type StoredRating,
   type StoredReport,
 } from '../../application/ratings'
+import { transactionDb } from './transaction-db'
 
 /** The table a rating's `name` points to: the only name table the store knows. */
 const NAMES = sql.raw('authors')
@@ -61,15 +62,7 @@ const RATING = sql`
  * statement. With `req`, joins that request's transaction.
  */
 export function payloadRatingsStore(payload: Payload, req?: Partial<PayloadRequest>): RatingsStore {
-  const database = async () => {
-    const transaction = req?.transactionID === undefined ? undefined : await req.transactionID
-    const session: unknown =
-      transaction === undefined ? undefined : Reflect.get(Object(payload.db.sessions), transaction)
-    return (
-      (Reflect.get(Object(session), 'db') as typeof payload.db.drizzle | undefined) ??
-      payload.db.drizzle
-    )
-  }
+  const database = () => transactionDb(payload, req)
   const one = async (query: ReturnType<typeof sql>) => {
     const row = (await (await database()).execute(query)).rows[0]
     return row ? ratingOf(row) : null

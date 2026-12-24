@@ -1,5 +1,4 @@
 import {
-  addDataAndFileToRequest,
   commitTransaction,
   initTransaction,
   killTransaction,
@@ -7,31 +6,32 @@ import {
   type PayloadRequest,
 } from 'payload'
 import { isVerifiedAdmin } from '@/core/payload/access'
-import type { RatingOutcome } from '../../application/ratings'
+import type { RatingOutcome, RatingRefusal } from '../../application/ratings'
 import { ratings } from '../../composition'
-import { parseID } from './review-endpoints'
+import { parseID, reasonOf } from './review-endpoints'
 
 const noStore = { 'Cache-Control': 'no-store' }
 const answer = (status: number, body: Record<string, unknown>) =>
   Response.json(body, { status, headers: noStore })
 
-const refusals = {
+/** What each refusal answers; the moderation actions only meet some of them, none is left out. */
+const refusals: Record<RatingRefusal, { status: number; message: string }> = {
   not_found: { status: 404, message: 'Avis introuvable.' },
   reason_required: {
     status: 400,
     message: 'Une raison est obligatoire pour masquer un avis.',
   },
-} as const
-
-async function reasonOf(req: PayloadRequest): Promise<string> {
-  try {
-    await addDataAndFileToRequest(req)
-  } catch {
-    // A body that is not JSON carries no reason: refused as an empty one.
-    return ''
-  }
-  const reason: unknown = Reflect.get(Object(req.data), 'reason')
-  return typeof reason === 'string' ? reason : ''
+  too_long: { status: 400, message: 'La raison est trop longue (1 000 caractères au plus).' },
+  invalid_rating: { status: 400, message: 'Note invalide.' },
+  empty_answer: { status: 400, message: 'Réponse vide.' },
+  not_following: { status: 403, message: 'Accès refusé.' },
+  own_subject: { status: 403, message: 'Accès refusé.' },
+  no_subject: { status: 404, message: 'Avis introuvable.' },
+  no_identity: { status: 403, message: 'Accès refusé.' },
+  not_owner: { status: 403, message: 'Accès refusé.' },
+  own_rating: { status: 403, message: 'Accès refusé.' },
+  invalid_reason: { status: 400, message: 'Raison invalide.' },
+  rate_limited: { status: 429, message: 'Trop de demandes.' },
 }
 
 /**
@@ -51,8 +51,8 @@ async function moderate(
     const outcome = await action(id)
     if (!outcome.ok) {
       await killTransaction(req)
-      const code = outcome.error === 'reason_required' ? 'reason_required' : 'not_found'
-      return answer(refusals[code].status, { code, message: refusals[code].message })
+      const { status, message } = refusals[outcome.error]
+      return answer(status, { code: outcome.error, message })
     }
     if (shouldCommit) await commitTransaction(req)
     return answer(200, { ok: true })

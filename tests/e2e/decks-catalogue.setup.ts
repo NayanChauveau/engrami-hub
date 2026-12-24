@@ -1,6 +1,6 @@
 // Publishes the decks of tests/e2e/decks-catalogue.spec.ts before the browser stage's server starts
-// (tests/run.mjs): an approved deck with a French and an English edition (and three reviews, one hidden), an approved deck with
-// very long texts, and a pending deck.
+// (tests/run.mjs): an approved deck with a French and an English edition (and three reviews, one
+// hidden), an approved deck with very long texts, and a pending deck.
 // Through the publish use case itself (checker, blobs, versions), not HTTP.
 import { randomBytes, randomUUID } from 'node:crypto'
 import { Readable } from 'node:stream'

@@ -12,6 +12,8 @@ import {
 } from '../src/modules/decks/application/ratings'
 import { deckRatingSubjects } from '../src/modules/decks/application/deck-ratings'
 import type { DeckStatus } from '../src/modules/decks/domain/status'
+import { payloadDeckRatingFacts } from '../src/modules/decks/adapters/payload/deck-rating-facts'
+import type { Payload } from 'payload'
 
 const OWNER = 9
 const SUBJECT = 10
@@ -206,9 +208,11 @@ void test('ratings: only the owner answers, once, edits and deletes; empty or 10
   assert.deepEqual(await useCases.answer(OWNER, 404, 'x'), refused('not_found'))
   assert.deepEqual(await useCases.answer(OWNER, id, '  '), refused('empty_answer'))
   assert.deepEqual(await useCases.answer(OWNER, id, 'x'.repeat(1001)), refused('too_long'))
+  assert.deepEqual(await useCases.answer(OWNER, id, 'x'.repeat(1000)), ok)
+  assert.equal(ratings[0]?.answer?.length, 1000)
   assert.deepEqual(await useCases.answer(OWNER, id, 'Merci'), ok)
   assert.deepEqual(await useCases.answer(OWNER, id, 'Merci encore'), ok)
-  assert.equal(ratings[0]?.answer, 'Merci encore')
+  assert.equal(ratings[0].answer, 'Merci encore')
   assert.ok(ratings[0].answeredAt)
   assert.deepEqual(await useCases.removeAnswer(3, id), refused('not_owner'))
   assert.deepEqual(await useCases.removeAnswer(OWNER, id), ok)
@@ -219,6 +223,23 @@ void test('ratings: only the owner answers, once, edits and deletes; empty or 10
   subjects.set(SUBJECT, { ownerPerson: OWNER, visible: true })
   await useCases.hide(id, 'abus')
   assert.deepEqual(await useCases.answer(OWNER, id, 'Merci'), refused('not_found'))
+})
+
+void test('ratings: the owner deletes their answer even when the review is hidden', async () => {
+  const { useCases, ratings, subjects } = fixture()
+  await useCases.save(2, SUBJECT, 5, '')
+  const id = ratings[0]?.id ?? 0
+  await useCases.answer(OWNER, id, 'Merci')
+  await useCases.hide(id, 'abus')
+  assert.deepEqual(await useCases.removeAnswer(3, id), refused('not_owner'))
+  assert.deepEqual(await useCases.removeAnswer(OWNER, 404), refused('not_found'))
+  assert.deepEqual(await useCases.removeAnswer(OWNER, id), ok)
+  assert.equal(ratings[0]?.answer, null)
+  assert.equal(ratings[0].answeredAt, null)
+  // A subject that is no longer shown still hides everything.
+  await useCases.answer(OWNER, id, 'x')
+  subjects.set(SUBJECT, { ownerPerson: OWNER, visible: false })
+  assert.deepEqual(await useCases.removeAnswer(OWNER, id), refused('not_found'))
 })
 
 void test('ratings: report once by anyone but the reviewer; reasons and the 500 note', async () => {
@@ -239,6 +260,39 @@ void test('ratings: report once by anyone but the reviewer; reasons and the 500 
   subjects.set(SUBJECT, { ownerPerson: OWNER, visible: true })
   await useCases.hide(id, 'abus')
   assert.deepEqual(await useCases.report(4, id, 'spam', ''), refused('not_found'))
+})
+
+void test('ratings: refused writes do not use the rate limit', async () => {
+  const { useCases, ratings, permissions, identities, limit } = fixture()
+  permissions.set(3, 'not_following')
+  permissions.set(OWNER, 'own_subject')
+  identities.set(4, null)
+  await useCases.save(2, SUBJECT, 5, '')
+  const id = ratings[0]?.id ?? 0
+  const spent = limit.writes
+  assert.equal(spent, 1)
+  // save
+  for (const [person, stars, body] of [
+    [2, 0, ''],
+    [2, 5, 'x'.repeat(1001)],
+    [3, 5, ''],
+    [OWNER, 5, ''],
+    [4, 5, ''],
+  ] as const)
+    assert.equal((await useCases.save(person, SUBJECT, stars, body)).ok, false)
+  assert.equal((await useCases.save(2, 404, 5, '')).ok, false)
+  // answer
+  assert.equal((await useCases.answer(3, id, 'x')).ok, false)
+  assert.equal((await useCases.answer(OWNER, 404, 'x')).ok, false)
+  assert.equal((await useCases.answer(OWNER, id, ' ')).ok, false)
+  assert.equal((await useCases.answer(OWNER, id, 'x'.repeat(1001))).ok, false)
+  // report
+  assert.equal((await useCases.report(2, id, 'spam', '')).ok, false)
+  assert.equal((await useCases.report(3, id, 'rude', '')).ok, false)
+  assert.equal((await useCases.report(3, id, 'other', '')).ok, false)
+  assert.equal((await useCases.report(3, id, 'spam', 'x'.repeat(501))).ok, false)
+  assert.equal((await useCases.report(3, 404, 'spam', '')).ok, false)
+  assert.equal(limit.writes, spent)
 })
 
 void test('ratings: 20 writes per person, deletions not counted', async () => {
@@ -363,6 +417,16 @@ void test('ratings: hide needs a reason; hide and dismiss of a missing rating ar
   assert.equal(ratings[0]?.hidden, true)
 })
 
+void test('ratings: the admin reason is cleaned and capped at 1000 characters', async () => {
+  const { useCases, ratings } = fixture()
+  await useCases.save(2, SUBJECT, 4, 'Bien')
+  const id = ratings[0]?.id ?? 0
+  assert.deepEqual(await useCases.hide(id, 'x'.repeat(1001)), refused('too_long'))
+  assert.equal(ratings[0]?.hidden, false)
+  assert.deepEqual(await useCases.hide(id, 'x'.repeat(999) + '\r\n '), ok)
+  assert.equal(ratings[0].hidden, true)
+})
+
 void test('deck ratings: approved only, author before follower, identity from the authors entry', async () => {
   const decks = new Map<number, { status: DeckStatus; ownerPerson: number | null }>([
     [1, { status: 'approved', ownerPerson: 5 }],
@@ -387,4 +451,18 @@ void test('deck ratings: approved only, author before follower, identity from th
   assert.equal(await subjects.canReview(6, 1), 'ok')
   assert.deepEqual(await subjects.publicIdentity(6), { nameId: 7, handle: 'bob' })
   assert.equal(await subjects.publicIdentity(8), null)
+})
+
+void test('deck rating facts: an unknown status is read as hidden, a known one as it is', async () => {
+  const rows: Record<string, unknown>[] = []
+  const payload = {
+    db: { sessions: {}, drizzle: { execute: async () => ({ rows }) } },
+  } as unknown as Payload
+  const facts = payloadDeckRatingFacts(payload)
+  rows.splice(0, rows.length, { status: 'archived-by-mistake', customer_id: '5' })
+  assert.deepEqual(await facts.deck(1), { status: 'hidden', ownerPerson: 5 })
+  rows.splice(0, rows.length, { status: 'approved', customer_id: null })
+  assert.deepEqual(await facts.deck(1), { status: 'approved', ownerPerson: null })
+  rows.splice(0)
+  assert.equal(await facts.deck(1), null)
 })

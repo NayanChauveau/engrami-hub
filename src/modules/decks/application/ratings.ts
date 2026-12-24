@@ -282,10 +282,13 @@ export function ratingsUseCases(deps: RatingsDeps) {
       return done
     },
 
+    /** The owner deletes their answer, even once the review is hidden (as its reviewer can delete it). */
     async removeAnswer(person: number, id: number): Promise<RatingOutcome> {
-      const found = await shown(id)
-      if (!found) return refuse('not_found')
-      if (found.subject.ownerPerson !== person) return refuse('not_owner')
+      const rating = await store.byId(id)
+      if (!rating) return refuse('not_found')
+      const subject = await subjects.subject(rating.subject)
+      if (!subject?.visible) return refuse('not_found')
+      if (subject.ownerPerson !== person) return refuse('not_owner')
       await store.setAnswer(id, null, null)
       return done
     },
@@ -315,6 +318,7 @@ export function ratingsUseCases(deps: RatingsDeps) {
     async hide(id: number, reason: unknown): Promise<RatingOutcome> {
       const text = cleanText(reason)
       if (text === '') return refuse('reason_required')
+      if (text.length > MAX_RATING_TEXT) return refuse('too_long')
       return (await store.hide(id, text, now())) ? done : refuse('not_found')
     },
 

@@ -27,6 +27,9 @@ const inlineLink = `font-medium text-brand underline-offset-2 hover:underline ${
 const prose =
   'flex flex-col gap-3 text-sm leading-relaxed wrap-anywhere [&_a]:inline [&_a]:border-0 [&_a]:p-0 [&_a]:text-sm [&_a]:text-brand [&_a]:underline [&_a]:underline-offset-2 [&_h3]:font-semibold [&_h4]:font-semibold [&_pre]:rounded-lg [&_pre]:bg-muted [&_pre]:p-3'
 
+/** What an outbound link to a deck author's page carries: no ranking credit, no opener. */
+const EXTERNAL_REL = 'nofollow ugc noopener noreferrer'
+
 /** The homepage, as « Source », only when it is an https URL (never http, javascript:…). */
 function sourceURL(homepage: string | null): URL | null {
   if (!homepage) return null
@@ -46,7 +49,8 @@ export function issuesURL(homepage: string | null): string | null {
   const url = sourceURL(homepage)
   if (url?.hostname !== 'github.com' || url.port) return null
   const match = /^\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/.exec(url.pathname)
-  return match ? `https://github.com/${match[1]}/${match[2]}/issues` : null
+  // A repository cannot be named exactly `.git`: that is the suffix alone.
+  return match && match[2] !== '.git' ? `https://github.com/${match[1]}/${match[2]}/issues` : null
 }
 
 /**
@@ -215,21 +219,13 @@ export function DeckView({
                 <div className="flex justify-between gap-4 py-2">
                   <dt className="shrink-0">{t.source}</dt>
                   <dd className="min-w-0 text-right wrap-anywhere">
-                    <a
-                      href={source.href}
-                      className={inlineLink}
-                      rel="nofollow ugc noopener noreferrer"
-                    >
+                    <a href={source.href} className={inlineLink} rel={EXTERNAL_REL}>
                       {source.hostname} <span aria-hidden="true">↗</span>
                     </a>
                     {issues ? (
                       <>
                         <br />
-                        <a
-                          href={issues}
-                          className={inlineLink}
-                          rel="nofollow ugc noopener noreferrer"
-                        >
+                        <a href={issues} className={inlineLink} rel={EXTERNAL_REL}>
                           {t.reportError} <span aria-hidden="true">↗</span>
                         </a>
                       </>

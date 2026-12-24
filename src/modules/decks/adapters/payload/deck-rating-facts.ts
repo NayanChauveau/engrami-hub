@@ -2,6 +2,7 @@ import { sql } from '@payloadcms/db-postgres'
 import type { Payload, PayloadRequest } from 'payload'
 import type { DeckRatingFacts } from '../../application/deck-ratings'
 import { isDeckStatus } from '../../domain/status'
+import { transactionDb } from './transaction-db'
 
 const id = (value: unknown): number | null => {
   const number = Number(value)
@@ -19,15 +20,7 @@ export function payloadDeckRatingFacts(
 ): DeckRatingFacts & {
   paths(deckIds: readonly number[]): Promise<Map<number, { handle: string; deckId: string }>>
 } {
-  const database = async () => {
-    const transaction = req?.transactionID === undefined ? undefined : await req.transactionID
-    const session: unknown =
-      transaction === undefined ? undefined : Reflect.get(Object(payload.db.sessions), transaction)
-    return (
-      (Reflect.get(Object(session), 'db') as typeof payload.db.drizzle | undefined) ??
-      payload.db.drizzle
-    )
-  }
+  const database = () => transactionDb(payload, req)
   return {
     async deck(deckId) {
       const row = (

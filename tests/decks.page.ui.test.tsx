@@ -172,6 +172,18 @@ void test('facts: « Signaler une erreur » to the GitHub issues of a repository
   )
 })
 
+void test('issuesURL: dotted names, a double .git, and a repository named exactly .git', () => {
+  assert.equal(issuesURL('https://github.com/a/x.git.git'), 'https://github.com/a/x.git/issues')
+  assert.equal(issuesURL('https://github.com/a/b.git/'), 'https://github.com/a/b/issues')
+  assert.equal(
+    issuesURL('https://github.com/a/my.repo_x-y'),
+    'https://github.com/a/my.repo_x-y/issues',
+  )
+  assert.equal(issuesURL('https://github.com/a/.git'), null)
+  assert.equal(issuesURL('https://github.com/a/.git/'), null)
+  assert.equal(issuesURL('https://github.com/a/.git.git'), null)
+})
+
 void test('the follow block comes right after the deck header, before the preview', () => {
   render(<DeckView locale="fr" page={found()} now={NOW} />)
   const header = screen.getByRole('heading', { level: 1 }).closest('header')
