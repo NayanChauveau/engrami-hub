@@ -8,7 +8,14 @@ import {
   weekStart,
 } from '../src/modules/decks/domain/stats'
 import { deckStatsCounter, startDeckStatsFlush } from '../src/modules/decks/adapters/stats/counter'
-import type { CountRow, FetchCount } from '../src/modules/decks/application/stats'
+import { deckStats } from '../src/modules/decks/application/stats'
+import type {
+  CountRow,
+  FetchCount,
+  StatsDeps,
+  StatsStore,
+} from '../src/modules/decks/application/stats'
+import type { RatingSummary } from '../src/modules/decks/application/ratings'
 
 void test('fetchMetric: the spec table, 200 and 304 alike', () => {
   const ua = 'Engrami'
@@ -256,4 +263,123 @@ void test('startDeckStatsFlush: adds no signal listener when nothing else handle
     for (const signal of ['SIGTERM', 'SIGINT'] as const)
       for (const listener of saved[signal]) process.on(signal, listener as () => void)
   }
+})
+
+type Daily = Awaited<ReturnType<StatsStore['daily']>>
+type Totals = Awaited<ReturnType<StatsStore['totals']>>
+
+const statsDeps = (
+  data: {
+    daily?: Daily
+    totals?: Totals
+    editionFollows?: { edition: string; count: number }[]
+    rating?: RatingSummary
+  } = {},
+): StatsDeps => ({
+  store: {
+    add: () => Promise.resolve(),
+    snapshotFollows: () => Promise.resolve(),
+    daily: (_deck, from) => Promise.resolve((data.daily ?? []).filter((r) => r.day >= from)),
+    totals: () => Promise.resolve(data.totals ?? []),
+    editionFollows: () => Promise.resolve(data.editionFollows ?? []),
+    followers: () => Promise.resolve(3),
+  },
+  ratings: () => Promise.resolve(data.rating ?? { average: 0, count: 0 }),
+  clock: () => new Date('2026-12-24T10:00:00Z'), // a Thursday
+})
+
+const row = (edition: string, day: string, metric: Daily[number]['metric'], count: number) => ({
+  edition,
+  day,
+  metric,
+  count,
+})
+
+void test('deckStats: 12 Monday weeks ending this week, zeros for a young deck', async () => {
+  const stats = await deckStats(statsDeps(), 1)
+  assert.equal(stats.weeks.length, 12)
+  assert.equal(stats.weeks[11]?.start, '2026-12-21')
+  assert.equal(stats.weeks[0]?.start, '2026-10-05')
+  assert.deepEqual(
+    stats.weeks.map((w) => w.installs),
+    Array(12).fill(0),
+  )
+  assert.equal(stats.active, null)
+  assert.equal(stats.followers, 3)
+  assert.deepEqual(stats.allTime, { installs: 0, updates: 0, unknown: 0, since: null })
+})
+
+void test('deckStats: the reviews’ average and count, null without any', async () => {
+  const rated = await deckStats(statsDeps({ rating: { average: 4.25, count: 12 } }), 1)
+  assert.deepEqual(rated.rating, { average: 4.25, count: 12 })
+  const none = await deckStats(statsDeps({ rating: { average: 0, count: 0 } }), 1)
+  assert.equal(none.rating, null)
+})
+
+void test('deckStats: active installs average the 7 full days before today, today excluded', async () => {
+  const days = ['17', '18', '19', '20', '21', '22', '23']
+  const daily = [
+    ...days.map((d) => row('fr', `2026-12-${d}`, 'check', 10)),
+    row('fr', '2026-12-24', 'check', 500),
+  ]
+  const totals: Totals = [{ edition: 'fr', metric: 'check', count: 570, first: '2026-12-01' }]
+  assert.equal((await deckStats(statsDeps({ daily, totals }), 1)).active, 10)
+  const two = [...daily, row('fr-x', '2026-12-23', 'check', 4)]
+  assert.equal((await deckStats(statsDeps({ daily: two, totals }), 1)).active, 11) // round(74 / 7)
+})
+
+void test('deckStats: unknown is separate, never part of installs; last 30 days bounded', async () => {
+  const daily = [
+    row('fr', '2026-11-25', 'install', 3),
+    row('fr', '2026-11-24', 'install', 5),
+    row('fr', '2026-12-24', 'unknown', 7),
+  ]
+  const totals: Totals = [
+    { edition: 'fr', metric: 'install', count: 8, first: '2026-11-24' },
+    { edition: 'fr', metric: 'unknown', count: 7, first: '2026-12-24' },
+  ]
+  const stats = await deckStats(statsDeps({ daily, totals }), 1)
+  assert.deepEqual(stats.last30, { installs: 3, updates: 0, unknown: 7 })
+  assert.deepEqual(stats.allTime, { installs: 8, updates: 0, unknown: 7, since: '2026-11-24' })
+})
+
+void test('deckStats: follows per week are the latest snapshot of the week, summed over editions', async () => {
+  const daily = [
+    row('fr', '2026-12-15', 'follows', 2),
+    row('fr', '2026-12-17', 'follows', 4),
+    row('fr-x', '2026-12-16', 'follows', 1),
+  ]
+  const stats = await deckStats(statsDeps({ daily }), 1)
+  assert.equal(stats.weeks[10]?.start, '2026-12-14')
+  assert.equal(stats.weeks[10].follows, 5)
+  assert.equal(stats.weeks[11]?.follows, null)
+})
+
+void test('deckStats: this week’s active average divides by the full days so far', async () => {
+  const daily = [
+    row('fr', '2026-12-21', 'check', 9),
+    row('fr', '2026-12-22', 'check', 9),
+    row('fr', '2026-12-23', 'check', 9),
+    row('fr', '2026-12-24', 'check', 400),
+  ]
+  const stats = await deckStats(statsDeps({ daily }), 1)
+  assert.equal(stats.weeks[11]?.active, 9)
+})
+
+void test('deckStats: editions sorted by code, all-time installs and live follows', async () => {
+  const totals: Totals = [
+    { edition: 'fr', metric: 'install', count: 6, first: '2026-12-01' },
+    { edition: 'fr', metric: 'install', count: 2, first: '2026-12-01' },
+    { edition: 'en', metric: 'check', count: 9, first: '2026-12-02' },
+  ]
+  const editionFollows = [
+    { edition: 'fr', count: 4 },
+    { edition: 'de', count: 1 },
+  ]
+  const stats = await deckStats(statsDeps({ totals, editionFollows }), 1)
+  assert.deepEqual(stats.editions, [
+    { code: 'de', installs: 0, follows: 1 },
+    { code: 'en', installs: 0, follows: 0 },
+    { code: 'fr', installs: 8, follows: 4 },
+  ])
 })
