@@ -102,9 +102,11 @@ export async function deckStats(deps: StatsDeps, deck: RecordId): Promise<DeckSt
   const last30From = addDays(today, 1 - LAST_DAYS)
   const yesterday = addDays(today, -1)
   const young = since === null || since >= today
-  const active = young
-    ? null
-    : Math.round(inDays('check', addDays(today, -ACTIVE_DAYS), yesterday) / ACTIVE_DAYS)
+  const activeDays = since === null ? 0 : Math.min(ACTIVE_DAYS, daysBetween(since, today))
+  const active =
+    young || activeDays === 0
+      ? null
+      : Math.round(inDays('check', addDays(today, -activeDays), yesterday) / activeDays)
 
   const weeks = Array.from({ length: WEEKS }, (_, index) => {
     const start = addDays(thisWeek, -7 * (WEEKS - 1 - index))
@@ -115,13 +117,15 @@ export async function deckStats(deps: StatsDeps, deck: RecordId): Promise<DeckSt
       const seen = latest.get(row.edition)
       if (!seen || row.day > seen.day) latest.set(row.edition, { day: row.day, count: row.count })
     }
-    const fullDays = Math.min(7, Math.max(0, daysBetween(start, today)))
+    // Full days of the week on or after the first count and before today.
+    const first = since !== null && since > start ? since : start
+    const last = end < yesterday ? end : yesterday
+    const fullDays = since === null ? 0 : Math.max(0, daysBetween(first, last) + 1)
     return {
       start,
       follows: latest.size === 0 ? null : sum([...latest.values()].map((v) => v.count)),
       installs: inDays('install', start, end),
-      active:
-        fullDays === 0 ? null : inDays('check', start, addDays(start, fullDays - 1)) / fullDays,
+      active: fullDays === 0 ? null : inDays('check', first, last) / fullDays,
     }
   })
 
