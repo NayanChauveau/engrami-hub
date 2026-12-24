@@ -4,6 +4,7 @@ import { afterEach, test } from 'node:test'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react/pure'
 import type { DeckPageResult, PublicEdition } from '../src/modules/decks/application/catalogue'
 import { catalogueMessages } from '../src/modules/decks/catalogue-messages'
+import type { RatingsProps } from '../src/modules/decks/ui/RatingsSection'
 import { ADDON_URL, DeckView, issuesURL } from '../src/modules/decks/ui/DeckView'
 
 // The deck page's markup, drawn from a use case result (DeckView): the server page only reads the
@@ -421,4 +422,34 @@ void test('deck page: the history table names the edition by its language', () =
   render(<DeckView locale="fr" page={found()} now={NOW} />)
   const caption = document.querySelector('caption')
   assert.equal(caption?.textContent, 'Versions reçues pour l’édition (français)')
+})
+
+void test('deck page: the « Avis » section comes after the description, absent without ratings', () => {
+  const ratings: RatingsProps = {
+    page: {
+      subject: 1,
+      summary: { average: 0, count: 0 },
+      permission: 'signed_out',
+      own: null,
+      items: [],
+      page: 1,
+      pageCount: 1,
+    },
+    signInHref: '/fr/connexion',
+    pageHref: '/fr/d/alice/verbes?edition=fr',
+    actions: {
+      save: () => Promise.resolve({ ok: true }),
+      remove: () => Promise.resolve({ ok: true }),
+      answer: () => Promise.resolve({ ok: true }),
+      removeAnswer: () => Promise.resolve({ ok: true }),
+      report: () => Promise.resolve({ ok: true }),
+    },
+    chooseHandle: () => Promise.resolve({ ok: true }),
+  }
+  const { container, rerender } = render(<DeckView locale="fr" page={found()} now={NOW} />)
+  assert.equal(container.querySelector('#avis'), null)
+  rerender(<DeckView locale="fr" page={found()} now={NOW} ratings={ratings} />)
+  const ids = [...container.querySelectorAll('section[id]')].map((node) => node.id)
+  assert.ok(ids.indexOf('avis') > ids.indexOf('deck-description'))
+  assert.ok(ids.indexOf('avis') < ids.indexOf('deck-history'))
 })
