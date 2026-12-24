@@ -22,7 +22,7 @@ export function PreviewCarousel({
 }: {
   locale: Locale
   /** The preview routes of each note, front and back. */
-  notes: readonly { front: string; back: string }[]
+  notes: readonly { front: string; back: string; script: boolean }[]
 }) {
   const t = catalogueMessages[locale].deck
   const [index, setIndex] = useState(0)
@@ -61,6 +61,7 @@ export function PreviewCarousel({
           )
         })}
       </div>
+      {note.script ? <p className="text-sm text-muted-foreground">{t.scriptNotice}</p> : null}
       {count > 1 ? (
         <div className="flex items-center justify-between gap-3">
           <Button

@@ -51,6 +51,7 @@ function found(shown: Partial<PublicEdition> = {}, over: Partial<Found> = {}): F
     edition: fr,
     address: (code) => `https://hub.test/d/alice/verbes/${code}/`,
     preview: (index, side) => `/preview/alice/verbes/${fr.code}/${index}/${side}?locale=fr`,
+    scripts: [],
     ...over,
   }
 }
@@ -200,6 +201,31 @@ void test('the follow block comes right after the deck header, before the previe
     document.querySelectorAll('section[aria-labelledby]')[0],
     follow,
     'the first section is the follow block',
+  )
+})
+
+void test('preview carousel: the script notice under a note whose card uses a script', () => {
+  render(
+    <DeckView
+      locale="fr"
+      page={found({}, { scripts: [true, false, false, false, false] })}
+      now={NOW}
+    />,
+  )
+  const preview = screen.getByRole('region', { name: t.previewTitle })
+  assert.ok(within(preview).getByText(t.scriptNotice))
+  fireEvent.click(within(preview).getByRole('button', { name: t.nextNote }))
+  assert.equal(within(preview).queryByText(t.scriptNotice), null)
+})
+
+void test('script notice: the copy', () => {
+  assert.equal(
+    catalogueMessages.fr.deck.scriptNotice,
+    'Cette carte utilise un script : elle s’affiche entièrement dans Anki.',
+  )
+  assert.equal(
+    catalogueMessages.en.deck.scriptNotice,
+    'This card uses a script: it shows fully in Anki.',
   )
 })
 
