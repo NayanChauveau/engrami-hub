@@ -9,6 +9,7 @@ import { Label } from '@/core/ui/label'
 import { Textarea } from '@/core/ui/textarea'
 import { MAX_RATING_TEXT, type RatingView } from '../application/ratings'
 import { catalogueMessages } from '../catalogue-messages'
+import { deckMessages } from '../messages'
 import { ratingErrorText } from './rating-errors'
 import { RatingStars } from './RatingStars'
 import type { RatingResult } from './results'
@@ -184,6 +185,16 @@ export function OwnRating({
           <p className="text-sm">{t.deleteConfirm}</p>
           <Button type="button" variant="destructive" disabled={busy} onClick={confirmDelete}>
             {t.deleteYes}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => {
+              setConfirming(false)
+            }}
+          >
+            {deckMessages[locale].common.cancel}
           </Button>
         </div>
       ) : (

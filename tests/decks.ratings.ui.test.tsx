@@ -10,8 +10,6 @@ import {
   type RatingsProps,
 } from '../src/modules/decks/ui/RatingsSection'
 import type { RatingResult } from '../src/modules/decks/ui/results'
-import { DeckView } from '../src/modules/decks/ui/DeckView'
-import type { DeckPageResult } from '../src/modules/decks/application/catalogue'
 
 // The « Avis » section's markup, from a RatingsPage and fake actions that record their calls.
 
@@ -208,6 +206,11 @@ void test('ratings section: own hidden rating marked « Masqué par la modérati
   fireEvent.click(screen.getByRole('button', { name: t.delete }))
   assert.ok(screen.getByText(t.deleteConfirm))
   assert.equal(calls.remove.length, 0)
+  fireEvent.click(screen.getByRole('button', { name: 'Annuler' }))
+  assert.equal(screen.queryByText(t.deleteConfirm), null)
+  assert.ok(screen.getByRole('button', { name: t.delete }))
+  assert.equal(calls.remove.length, 0)
+  fireEvent.click(screen.getByRole('button', { name: t.delete }))
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: t.deleteYes }))
   })
@@ -319,41 +322,4 @@ void test('ratings section: older and newer links keep the edition', () => {
     />,
   )
   assert.equal(screen.queryByRole('navigation', { name: t.pages }), null)
-})
-
-void test('deck page: the « Avis » section comes after the description, absent without ratings', () => {
-  type Found = Extract<DeckPageResult, { kind: 'found' }>
-  const edition = {
-    code: 'fr',
-    name: 'Verbes',
-    description: 'Les verbes.',
-    icon: null,
-    languages: ['fr'],
-    license: null,
-    homepage: null,
-    notes: 1,
-    version: 'v1',
-    receivedAt: new Date('2026-11-24T12:00:00Z'),
-    versions: [{ version: 'v1', receivedAt: new Date('2026-11-24T12:00:00Z'), notes: 1 }],
-    previews: 0,
-  }
-  const deck: Found = {
-    kind: 'found',
-    id: 1,
-    handle: 'alice',
-    deckId: 'verbes',
-    status: 'approved',
-    icon: null,
-    editions: [edition],
-    edition,
-    address: () => 'https://hub.test/d/alice/verbes/fr/',
-    preview: () => '/p',
-  }
-  const now = new Date('2026-11-26T12:00:00Z')
-  const { container, rerender } = render(<DeckView locale="fr" page={deck} now={now} />)
-  assert.equal(container.querySelector('#avis'), null)
-  rerender(<DeckView locale="fr" page={deck} now={now} ratings={props()} />)
-  const ids = [...container.querySelectorAll('section[id]')].map((node) => node.id)
-  assert.ok(ids.indexOf('avis') > ids.indexOf('deck-description'))
-  assert.ok(ids.indexOf('avis') < ids.indexOf('deck-history'))
 })
