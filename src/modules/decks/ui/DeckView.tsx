@@ -131,6 +131,13 @@ export function DeckView({
             <span aria-hidden="true"> · </span>
             <span className="sr-only">, </span>
             <span>{updated}</span>
+            {page.followers >= 1 ? (
+              <>
+                <span aria-hidden="true"> · </span>
+                <span className="sr-only">, </span>
+                <span>{t.followers(page.followers)}</span>
+              </>
+            ) : null}
           </p>
         </div>
       </header>

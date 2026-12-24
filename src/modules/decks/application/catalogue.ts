@@ -40,6 +40,8 @@ export interface CatalogueEntry {
   updatedAt: Date
   /** Average and count of the ratings not hidden; `null` without any. */
   rating: RatingSummary | null
+  /** Distinct accounts following at least one edition. */
+  followers: number
   editions: EditionCard[]
 }
 
@@ -79,6 +81,8 @@ export interface CatalogueStore {
   ): Promise<{ id: RecordId; status: DeckStatus; customerId: RecordId | null } | null>
   /** The deck's editions that have a latest version (any order). */
   editions(deck: RecordId): Promise<PublicEdition[]>
+  /** Distinct accounts following at least one edition of the deck, live (0 without any). */
+  followers(deck: RecordId): Promise<number>
   /** The stored preview of the edition's latest version (unparsed), or `null`. */
   preview(deck: RecordId, edition: string): Promise<unknown>
 }
@@ -129,6 +133,8 @@ export interface CatalogueCard {
   notes: number
   /** Average and count of the visible ratings; `null` without any. */
   rating: RatingSummary | null
+  /** Distinct accounts following the deck; the card shows it from 1. */
+  followers: number
   updatedAt: Date
 }
 
@@ -161,6 +167,7 @@ function cards(entries: readonly CatalogueEntry[], locale: string): CatalogueCar
         editions: byCode(entry.editions).map((edition) => edition.code),
         notes: shown.notes,
         rating: entry.rating,
+        followers: entry.followers,
         updatedAt: entry.updatedAt,
       },
     ]
@@ -269,6 +276,8 @@ export type DeckPageResult =
       status: DeckStatus
       /** The deck's icon: the visitor's edition, otherwise the first by code (not the tab chosen). */
       icon: string | null
+      /** Distinct accounts following at least one edition. */
+      followers: number
       /** Sorted by code. */
       editions: PublicEdition[]
       edition: PublicEdition
@@ -295,7 +304,11 @@ export async function deckPage(
 ): Promise<DeckPageResult> {
   const deck = await access(deps, input.handle, input.deckId, input.viewer, input.moderator)
   if (deck.kind !== 'open') return deck
-  const editions = byCode(await deps.store.editions(deck.id))
+  const [stored, followers] = await Promise.all([
+    deps.store.editions(deck.id),
+    deps.store.followers(deck.id),
+  ])
+  const editions = byCode(stored)
   const edition =
     editions.find((candidate) => candidate.code === input.edition) ??
     defaultEdition(editions, input.locale)
@@ -308,6 +321,7 @@ export async function deckPage(
     deckId,
     status: deck.status,
     icon: defaultEdition(editions, input.locale)?.icon ?? null,
+    followers,
     editions,
     edition,
     address: (code) => editionAddress(deps.origin, handle, deckId, code),
