@@ -83,7 +83,15 @@ export function deckStatsCounter(options: {
   }
 }
 
-/** Flushes every `intervalMs`, and on SIGTERM / SIGINT with `onSignal`. Returns `stop`. */
+/**
+ * Flushes every `intervalMs`, and on SIGTERM / SIGINT with `onSignal`. Returns `stop`.
+ *
+ * A signal listener switches off Node's default "exit on signal". `next start` registers its own
+ * SIGINT / SIGTERM listeners (start-server.js: close the server, then `process.exit`), unless
+ * NEXT_MANUAL_SIG_HANDLE is set. So a signal is only listened to when another listener is already
+ * there: the process then still ends as that listener decides, and the flush is best effort (it may
+ * be cut short by the exit). When nobody listens, we add none, so the default exit is kept.
+ */
 export function startDeckStatsFlush(
   counter: DeckStatsCounter,
   options: { intervalMs: number; onSignal?: boolean },
@@ -93,13 +101,12 @@ export function startDeckStatsFlush(
   }
   const timer = setInterval(flush, options.intervalMs)
   timer.unref()
-  if (options.onSignal) {
-    process.once('SIGTERM', flush)
-    process.once('SIGINT', flush)
-  }
+  const signals = (['SIGTERM', 'SIGINT'] as const).filter(
+    (signal) => options.onSignal && process.listenerCount(signal) > 0,
+  )
+  for (const signal of signals) process.on(signal, flush)
   return () => {
     clearInterval(timer)
-    process.removeListener('SIGTERM', flush)
-    process.removeListener('SIGINT', flush)
+    for (const signal of signals) process.removeListener(signal, flush)
   }
 }

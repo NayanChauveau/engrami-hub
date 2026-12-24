@@ -4,6 +4,7 @@ import { getPayload } from 'payload'
 import config from '@payload-config'
 import { logger } from '@/core/logger'
 import { hubDataDir } from '../../composition'
+import { FETCH_HEADER } from '../../domain/stats'
 import { serveDeckFile, type ServeResult } from '../../server'
 import { blobPath } from '../files/blob-store'
 import { contentDisposition, etagMatches, etagOf, mediaType } from './serve-headers'
@@ -67,12 +68,26 @@ async function serve(request: Request, head: boolean): Promise<Response> {
   if (handle === undefined || deckId === undefined) return failure(404)
   try {
     const payload = await getPayload({ config })
-    const result = await serveDeckFile(payload, { handle, deckId, path })
+    // An empty If-None-Match counts as absent. A HEAD is never counted: no client.
+    const ifNoneMatch = request.headers.get('if-none-match') || null
+    const client = head
+      ? undefined
+      : {
+          userAgent: request.headers.get('user-agent'),
+          fetchHeader: request.headers.get(FETCH_HEADER),
+          ifNoneMatch,
+        }
+    const result = await serveDeckFile(payload, {
+      handle,
+      deckId,
+      path,
+      ...(client ? { client } : {}),
+    })
     if (result.kind === 'missing') return failure(404)
     if (result.kind === 'gone') return failure(410)
 
     const headers = headersOf(result)
-    if (etagMatches(request.headers.get('if-none-match'), headers['ETag'] ?? ''))
+    if (etagMatches(ifNoneMatch, headers['ETag'] ?? ''))
       return new Response(null, { status: 304, headers })
 
     // Next.js drops a route's Content-Length and sends the body chunked (send-response.ts).

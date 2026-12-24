@@ -2,6 +2,8 @@ import { validateDeckId, validateHandle } from '../domain/handle'
 import type { RecordId } from '../domain/model'
 import { indexText, parseServePath, type IndexEntry } from '../domain/serving'
 import type { DeckStatus } from '../domain/status'
+import { fetchMetric, utcDay } from '../domain/stats'
+import type { FetchCount } from './stats'
 
 /**
  * What serving reads: a deck by its public address, and the latest version of its editions
@@ -28,6 +30,9 @@ export interface ServeDeps {
   store: ServeStore
   /** sha256 hex of a string's UTF-8 bytes (the ETag of index.json). */
   hash: (text: string) => string
+  /** Counts a deck.json request. Synchronous; a failure here never changes the answer. */
+  count: (hit: FetchCount) => void
+  clock: () => Date
 }
 
 export interface ServeRequest {
@@ -35,6 +40,8 @@ export interface ServeRequest {
   deckId: string
   /** The path below `/d/<handle>/<deck-id>/`, one percent-decoded string per segment. */
   path: string[]
+  /** The headers that tell the add-on's requests apart; set for GET only (a HEAD is not counted). */
+  client?: { userAgent: string | null; fetchHeader: string | null; ifNoneMatch: string | null }
 }
 
 export type ServeResult =
@@ -84,6 +91,8 @@ export async function serveDeckFile(deps: ServeDeps, request: ServeRequest): Pro
       : [`media/${target.filename}`, target.filename]
   const file = await deps.store.latestFile(deck.id, target.edition, key)
   if (!file) return missing
+  if (target.kind === 'deck' && request.client)
+    countFetch(deps, deck.id, target.edition, request.client)
   return {
     kind: 'blob',
     file: target.kind,
@@ -91,5 +100,20 @@ export async function serveDeckFile(deps: ServeDeps, request: ServeRequest): Pro
     sha256: file.sha256,
     size: file.size,
     noindex,
+  }
+}
+
+/** Counting is best effort: it never changes the answer. */
+function countFetch(
+  deps: ServeDeps,
+  deck: RecordId,
+  edition: string,
+  client: NonNullable<ServeRequest['client']>,
+): void {
+  try {
+    const metric = fetchMetric(client)
+    if (metric !== null) deps.count({ deck, edition, day: utcDay(deps.clock()), metric })
+  } catch {
+    // ignored
   }
 }

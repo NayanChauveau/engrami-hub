@@ -437,6 +437,8 @@ try {
         HUB_DATA_DIR: join(directory, 'decks-hub'),
         // Small enough to send a larger body quickly; the valid test archives weigh a few KiB.
         HUB_MAX_UPLOAD_BYTES: String(1024 * 1024),
+        // Short, so that the stats test sees the counts in the database within seconds.
+        DECK_STATS_FLUSH_MS: '300',
         HUB_PYTHON: await hubPython(),
         PYTHONPATH: resolve('vendor/engrami'),
       }
@@ -449,6 +451,7 @@ try {
         if (!existsSync(join(addon, 'engrami_addon', 'sources.py')))
           console.log(`  SKIP test réel du plugin : ${addon} absent (dépôt engrami à côté)`)
         await payload(['run', 'tests/decks.serve.http.ts'], withoutTotp(env))
+        await payload(['run', 'tests/decks.stats.http.ts'], withoutTotp(env))
         // The catalogue, the deck page and the card preview (turns maintenance off).
         await payload(['run', 'tests/decks.catalogue.http.ts'], withoutTotp(env))
         await payload(['run', 'tests/decks.devices.http.ts'], withoutTotp(env))
@@ -458,6 +461,7 @@ try {
     [
       'tests/decks.http.ts',
       'tests/decks.serve.http.ts',
+      'tests/decks.stats.http.ts',
       'tests/decks.addon.test.py',
       'tests/decks.catalogue.http.ts',
     ],

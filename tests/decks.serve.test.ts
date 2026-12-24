@@ -6,6 +6,7 @@ import {
   type ServeDeps,
   type ServeStore,
 } from '../src/modules/decks/application/serve'
+import type { FetchCount } from '../src/modules/decks/application/stats'
 import {
   editionAddress,
   indexText,
@@ -164,7 +165,12 @@ const files = {
   'deck.json': { sha256: sha('d'), size: 120 },
   'media/a b.png': { sha256: sha('m'), size: 9 },
 }
-const deps = (store: ServeStore): ServeDeps => ({ store, hash })
+const deps = (store: ServeStore): ServeDeps => ({
+  store,
+  hash,
+  count: () => undefined,
+  clock: () => new Date(),
+})
 
 void test('serving: index.json with its hash, deck.json and media by their stored digest', async () => {
   const { store, calls } = fakeStore('approved', {
@@ -273,4 +279,57 @@ void test('serving: a deck with no published edition has an empty index', async 
   })
   assert.ok(index.kind === 'text')
   assert.deepEqual((JSON.parse(index.text) as { editions: unknown[] }).editions, [])
+})
+
+const counting = (store: ServeStore, hits: FetchCount[]): ServeDeps => ({
+  ...deps(store),
+  count: (h) => hits.push(h),
+  clock: () => new Date('2026-12-24T10:00:00Z'),
+})
+void test('serving counts deck.json for the add-on only, never media, index, 404, 410 or HEAD', async () => {
+  const hits: FetchCount[] = []
+  const addon = { userAgent: 'Engrami', fetchHeader: 'install', ifNoneMatch: null }
+  const approved = counting(fakeStore('approved', { fr: { version: 'v1', files } }).store, hits)
+  const at = (path: string[], client?: typeof addon) => ({
+    handle: 'alice',
+    deckId: 'verbs',
+    path,
+    ...(client ? { client } : {}),
+  })
+  await serveDeckFile(approved, at(['fr', 'deck.json'], addon))
+  await serveDeckFile(approved, at(['fr', 'media', 'a b.png'], addon))
+  await serveDeckFile(approved, at(['index.json'], addon))
+  await serveDeckFile(approved, at(['xx', 'deck.json'], addon))
+  await serveDeckFile(approved, at(['fr', 'deck.json'])) // HEAD: no client
+  await serveDeckFile(approved, at(['fr', 'deck.json'], { ...addon, userAgent: 'Mozilla/5.0' }))
+  await serveDeckFile(
+    counting(fakeStore('hidden', { fr: { version: 'v1', files } }).store, hits),
+    at(['fr', 'deck.json'], addon),
+  )
+  await serveDeckFile(
+    counting(fakeStore('pending', { fr: { version: 'v1', files } }).store, hits),
+    at(['fr', 'deck.json'], { ...addon, fetchHeader: 'check' }),
+  )
+  assert.deepEqual(hits, [
+    { deck: 7, edition: 'fr', day: '2026-12-24', metric: 'install' },
+    { deck: 7, edition: 'fr', day: '2026-12-24', metric: 'check' }, // pending is counted
+  ])
+})
+void test('serving answers deck.json even when counting throws', async () => {
+  const { store } = fakeStore('approved', { fr: { version: 'v1', files } })
+  const result = await serveDeckFile(
+    {
+      ...deps(store),
+      count: () => {
+        throw new Error('x')
+      },
+    },
+    {
+      handle: 'alice',
+      deckId: 'verbs',
+      path: ['fr', 'deck.json'],
+      client: { userAgent: 'Engrami', fetchHeader: null, ifNoneMatch: null },
+    },
+  )
+  assert.equal(result.kind, 'blob')
 })

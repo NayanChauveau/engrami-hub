@@ -119,6 +119,7 @@ export const decksModule: SiteModule = {
     'tests/decks.version-label.test.ts',
     'tests/decks.ui.test.tsx',
     'tests/decks.serve.http.ts',
+    'tests/decks.stats.http.ts',
     'tests/decks.serve.test.ts',
     'tests/decks.workspace.test.ts',
     'tests/e2e/decks-author.spec.ts',
