@@ -525,6 +525,8 @@ try {
         ...environment('browser'),
         NEXT_DIST_DIR: `${build}/browser`,
         DEMO_ORDER_FILE: join(directory, 'browser-order.json'),
+        // The deck statistics reach the database within a test's wait (tests/e2e/decks-author.spec.ts).
+        DECK_STATS_FLUSH_MS: '300',
         // The visitor emails of the account journey (tests/e2e/accounts.spec.ts); development server.
         ACCOUNTS_TEST_MAILBOX: join(directory, 'browser-mailbox.jsonl'),
         // The author journey publishes through the API (tests/e2e/decks-author.spec.ts).
