@@ -393,8 +393,12 @@ const PLACEHOLDER_STYLE =
  *   placeholder (with its alt text) when its `src` is external, or when it only has a `srcset`.
  * - `<audio>`, `<video>`: an external `poster` or `src` dropped, and each `<source>` of the element
  *   (up to its first `</audio` or `</video`) that is not internal; the whole element replaced by a
- *   placeholder when no internal source is left.
+ *   placeholder when it named a source and no internal one is left.
  * - `<source>` elsewhere (`<picture>`): removed unless its `src` is internal.
+ *
+ * Best effort, on these tags only: matches inside other tags' attribute values, comments or
+ * raw-text elements (`<script>`, `<style>`…) may be rewritten too, and `<track>` is not handled.
+ * Nothing external loads either way: previewCSP blocks it.
  */
 export function placeholdExternalMedia(
   html: string,
@@ -481,6 +485,8 @@ export function placeholdExternalMedia(
     let close = closeAt(kind, tag.end)
     let inner = ''
     let playable = kept(tag)
+    // An element that names no source at all (no `src`, no `<source>`) is left as it is.
+    let referenced = attribute(tag, 'src') !== undefined
     let at = tag.end
     while (close !== -1) {
       const child = next(at)
@@ -493,6 +499,7 @@ export function placeholdExternalMedia(
       at = child.end
       if (child.name === 'img') inner += image(child)
       else if (child.name === 'source') {
+        referenced = true
         if (internal(attribute(child, 'src'))) {
           inner += clean(child)
           playable = true
@@ -503,7 +510,8 @@ export function placeholdExternalMedia(
       // A `</video` inside the child's attributes does not close the element.
       if (child.end > close) close = closeAt(kind, child.end)
     }
-    const shown = playable ? clean(tag) : placeholder(kind)
+    const keep = playable || !referenced
+    const shown = keep ? clean(tag) : placeholder(kind)
     if (close === -1) {
       // No closing tag: the opening tag alone is replaced.
       out += shown + inner
@@ -511,7 +519,7 @@ export function placeholdExternalMedia(
       continue
     }
     const closeEnd = readAttributes(html, close + 2 + kind.length)?.end ?? html.length
-    out += playable ? shown + inner + html.slice(at, closeEnd) : shown
+    out += keep ? shown + inner + html.slice(at, closeEnd) : shown
     pos = closeEnd
   }
   return out + html.slice(pos)

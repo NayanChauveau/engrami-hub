@@ -337,6 +337,32 @@ void test('placeholdExternalMedia: audio and video outside the media become plac
   )
 })
 
+void test('placeholdExternalMedia: audio and video edge cases', () => {
+  // An external own `src` is dropped when an internal source is kept (the browser prefers `src`).
+  assert.equal(
+    place(`<video src="https://elsewhere.test/v.mp4"><source src="${M}v.mp4"></video>`),
+    `<video><source src="${M}v.mp4"></video>`,
+  )
+  // A `</video` inside a child's attribute does not close the element.
+  const quoted = `<video><source title="</video>" src="${M}v.mp4"></video>`
+  assert.equal(place(quoted), quoted)
+  // No closing tag: the opening tag alone is replaced, its content still processed.
+  assert.equal(
+    place(
+      `<video src="https://elsewhere.test/v.mp4">x<source src="https://elsewhere.test/w.mp4"><img src="${M}a.png">`,
+    ),
+    `${placeholder('video', 'Vidéo externe, visible dans Anki')}x<img src="${M}a.png">`,
+  )
+  // A nested media element is fallback content: dropped with an external `src`.
+  assert.equal(
+    place(`<video src="${M}v.mp4"><audio src="https://elsewhere.test/a.mp3"></video>`),
+    `<video src="${M}v.mp4"></video>`,
+  )
+  // An empty `src` (a file missing from the edition) and no source at all are not external.
+  for (const html of ['<audio src=""></audio>', '<video></video>', '<audio controls></audio>'])
+    assert.equal(place(html), html)
+})
+
 void test('placeholdExternalMedia: tag spellings', () => {
   const image = 'Image externe, visible dans Anki'
   assert.equal(
@@ -1122,7 +1148,17 @@ void test('preview: adversarial inputs render in linear time', () => {
         }),
       )
     }
-    for (const unit of ['<img ', '<img alt="', '<video>', '<audio src=x>', '<source ']) {
+    for (const unit of [
+      '<img ',
+      '<img alt="',
+      '<video>',
+      '<audio src=x>',
+      '<source ',
+      '<video><source src="',
+      '<video></video',
+      '<video><source title="</video>">',
+      '<audio><img ',
+    ]) {
       const text = repeat(unit)
       time(`${unit} x ${size} (placeholders)`, () => placeholdExternalMedia(text, M, FR))
     }
