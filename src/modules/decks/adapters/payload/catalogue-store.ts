@@ -47,12 +47,14 @@ export function payloadCatalogueStore(payload: Payload): CatalogueStore {
         handle: unknown
         deck_id: unknown
         updated: unknown
+        author_deleted: unknown
         average: unknown
         rating_count: unknown
         editions: unknown
       }>(sql`
         WITH latest AS (
           SELECT d.id AS deck, a.handle, d.deck_id, e.code, v.summary, v.received_at,
+            a.customer_id IS NULL AS author_deleted,
             CASE WHEN jsonb_typeof(v.summary->'notes') = 'number'
               THEN (v.summary->>'notes')::numeric ELSE 0 END AS notes,
             EXISTS (
@@ -87,6 +89,7 @@ export function payloadCatalogueStore(payload: Payload): CatalogueStore {
         ),
         grouped AS (
           SELECT l.deck, min(l.handle) AS handle, min(l.deck_id) AS deck_id,
+            bool_or(l.author_deleted) AS author_deleted,
             max(l.received_at) AS updated, max(l.notes) AS notes,
             json_agg(json_build_object(
               'code', l.code,
@@ -99,8 +102,8 @@ export function payloadCatalogueStore(payload: Payload): CatalogueStore {
           WHERE l.deck IN (SELECT deck FROM matching)
           GROUP BY l.deck
         )
-        SELECT count(*) OVER () AS total, g.handle, g.deck_id, g.updated, g.editions,
-          r.average, r.n AS rating_count
+        SELECT count(*) OVER () AS total, g.handle, g.deck_id, g.author_deleted, g.updated,
+          g.editions, r.average, r.n AS rating_count
         FROM grouped g
         JOIN shown s ON s.deck = g.deck
         LEFT JOIN (
@@ -125,6 +128,7 @@ export function payloadCatalogueStore(payload: Payload): CatalogueStore {
         decks: rows.map((row) => ({
           handle: text(row.handle),
           deckId: text(row.deck_id),
+          authorDeleted: row.author_deleted === true,
           updatedAt: date(row.updated),
           rating:
             count(row.rating_count) > 0

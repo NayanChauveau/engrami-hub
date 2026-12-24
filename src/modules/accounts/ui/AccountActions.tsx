@@ -26,10 +26,13 @@ const leave = (url: string) => {
 export function AccountActions({
   locale,
   email,
+  contact,
   navigate = leave,
 }: {
   locale: Locale
   email: string
+  /** Where to ask for the removal of published decks. */
+  contact: string
   navigate?: (url: string) => void
 }) {
   const t = accountMessages[locale].account
@@ -114,7 +117,7 @@ export function AccountActions({
         <h2 id="account-delete" className="text-base font-semibold">
           {t.deleteTitle}
         </h2>
-        <p className="text-sm text-muted-foreground">{t.deleteIntro}</p>
+        <p className="text-sm text-muted-foreground">{t.deleteIntro(contact)}</p>
         {deletionSent ? (
           <Notice>{t.deletionSent(email)}</Notice>
         ) : confirming ? (

@@ -41,7 +41,9 @@ export function CatalogueDeckCard({
           : []),
         relativeTime(locale, deck.updatedAt, now) ?? t.justNow,
       ]}
-      meta={`${t.by} ${deck.handle}`}
+      meta={`${t.by} ${deck.handle}${
+        deck.authorDeleted ? ` (${catalogueMessages[locale].ratings.deleted})` : ''
+      }`}
     />
   )
 }

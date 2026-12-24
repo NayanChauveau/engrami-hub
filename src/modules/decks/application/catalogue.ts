@@ -40,6 +40,8 @@ export interface CatalogueEntry {
   updatedAt: Date
   /** Average and count of the ratings not hidden; `null` without any. */
   rating: RatingSummary | null
+  /** The author's account was deleted (`authors.customer` null); the deck stays. */
+  authorDeleted: boolean
   editions: EditionCard[]
 }
 
@@ -129,6 +131,8 @@ export interface CatalogueCard {
   notes: number
   /** Average and count of the visible ratings; `null` without any. */
   rating: RatingSummary | null
+  /** The author's account was deleted: the handle is marked on the card. */
+  authorDeleted: boolean
   updatedAt: Date
 }
 
@@ -161,6 +165,7 @@ function cards(entries: readonly CatalogueEntry[], locale: string): CatalogueCar
         editions: byCode(entry.editions).map((edition) => edition.code),
         notes: shown.notes,
         rating: entry.rating,
+        authorDeleted: entry.authorDeleted,
         updatedAt: entry.updatedAt,
       },
     ]
@@ -231,7 +236,9 @@ export async function recentDecks(
 }
 
 type Access =
-  { kind: 'missing' } | { kind: 'gone' } | { kind: 'open'; id: RecordId; status: DeckStatus }
+  | { kind: 'missing' }
+  | { kind: 'gone' }
+  | { kind: 'open'; id: RecordId; status: DeckStatus; authorDeleted: boolean }
 
 /**
  * Who may see a deck by its public address: anyone when approved, only its author and the
@@ -255,7 +262,7 @@ async function access(
     const author = customer !== null && customer === deck.customerId
     if (!author && !(moderator && (await moderator()))) return { kind: 'missing' }
   }
-  return { kind: 'open', id: deck.id, status: deck.status }
+  return { kind: 'open', id: deck.id, status: deck.status, authorDeleted: deck.customerId === null }
 }
 
 export type DeckPageResult =
@@ -267,6 +274,8 @@ export type DeckPageResult =
       handle: string
       deckId: string
       status: DeckStatus
+      /** The author's account is deleted: the deck stays, its handle is marked. */
+      authorDeleted: boolean
       /** The deck's icon: the visitor's edition, otherwise the first by code (not the tab chosen). */
       icon: string | null
       /** Sorted by code. */
@@ -307,6 +316,7 @@ export async function deckPage(
     handle,
     deckId,
     status: deck.status,
+    authorDeleted: deck.authorDeleted,
     icon: defaultEdition(editions, input.locale)?.icon ?? null,
     editions,
     edition,
