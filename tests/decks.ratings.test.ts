@@ -10,6 +10,8 @@ import {
   type StoredRating,
   type StoredReport,
 } from '../src/modules/decks/application/ratings'
+import { deckRatingSubjects } from '../src/modules/decks/application/deck-ratings'
+import type { DeckStatus } from '../src/modules/decks/domain/status'
 
 const OWNER = 9
 const SUBJECT = 10
@@ -357,4 +359,30 @@ void test('ratings: hide needs a reason; hide and dismiss of a missing rating ar
   assert.equal((await useCases.reported()).length, 0)
   assert.deepEqual(await useCases.hide(id, 'abus'), ok)
   assert.equal(ratings[0]?.hidden, true)
+})
+
+void test('deck ratings: approved only, author before follower, identity from the authors entry', async () => {
+  const decks = new Map<number, { status: DeckStatus; ownerPerson: number | null }>([
+    [1, { status: 'approved', ownerPerson: 5 }],
+    [2, { status: 'pending', ownerPerson: 5 }],
+    [3, { status: 'hidden', ownerPerson: 5 }],
+  ])
+  const subjects = deckRatingSubjects({
+    deck: async (id) => decks.get(id) ?? null,
+    follows: async (person) => person === 5 || person === 6,
+    author: async (person) => (person === 6 ? { id: 7, handle: 'bob' } : null),
+  })
+
+  for (const id of [2, 3]) {
+    assert.equal(await subjects.canReview(6, id), 'no_subject')
+    assert.equal((await subjects.subject(id))?.visible, false)
+  }
+  assert.equal(await subjects.canReview(6, 99), 'no_subject')
+  assert.equal(await subjects.subject(99), null)
+  assert.deepEqual(await subjects.subject(1), { ownerPerson: 5, visible: true })
+  assert.equal(await subjects.canReview(5, 1), 'own_subject')
+  assert.equal(await subjects.canReview(8, 1), 'not_following')
+  assert.equal(await subjects.canReview(6, 1), 'ok')
+  assert.deepEqual(await subjects.publicIdentity(6), { nameId: 7, handle: 'bob' })
+  assert.equal(await subjects.publicIdentity(8), null)
 })
