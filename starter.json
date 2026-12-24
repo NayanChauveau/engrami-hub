@@ -171,6 +171,7 @@
         "src/app/(frontend)/[locale]/compte/appareils/page.tsx",
         "tests/decks.ratings.config.test.ts",
         "tests/decks.ratings.test.ts",
+        "tests/decks.stats.test.ts",
         "tests/decks.ratings.integration.ts",
         "tests/decks.ratings.ui.test.tsx",
         "tests/support/payload-api.ts",
