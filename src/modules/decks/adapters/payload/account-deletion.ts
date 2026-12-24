@@ -1,7 +1,7 @@
 import { isLocale } from '@/core/i18n/locales'
 import type { AccountsExtension } from '@/modules/accounts/extension'
 import { retireAccountDecks } from '../../application/review'
-import { decksDeps, devices, follows } from '../../composition'
+import { decksDeps, devices, follows, ratings } from '../../composition'
 import { deckAccountLinks } from '../../ui/account-links'
 
 /**
@@ -10,6 +10,9 @@ import { deckAccountLinks } from '../../ui/account-links'
  *   statement of the deletion's transaction. The `authors` entry stays (its `customer` becomes
  *   null), so the handle is never given to someone else and the decks can't be approved again;
  * - deleting an account also revokes its Anki devices and deletes its follows;
+ * - deleting an account keeps its ratings and answers, under the handle (their person becomes
+ *   null, before the customer row goes: the foreign keys would set it null anyway on NOT NULL
+ *   columns), and deletes the account's reports, in one statement;
  * - the account navigation links to the followed decks, the connected devices and the author
  *   space, in that order (`deckAccountLinks`);
  * - the header names the visitor's menu after their handle, once chosen.
@@ -18,6 +21,7 @@ export const accountsExtension: AccountsExtension = {
   async beforeCustomerDelete({ req, customerId }) {
     await devices(req.payload, req).revokeAllDevices(customerId)
     await follows(req.payload, req).removeAll(customerId)
+    await ratings(req.payload, req).forgetPerson(customerId)
     await retireAccountDecks(decksDeps(req.payload, req), customerId)
   },
   accountLinks: (locale) => (isLocale(locale) ? deckAccountLinks(locale) : []),
