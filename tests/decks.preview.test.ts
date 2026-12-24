@@ -41,6 +41,7 @@ import {
   previewOf,
   type Note,
   type Notetype,
+  usesScript,
 } from '../src/modules/decks/domain/preview'
 import { foldSearch, searchText } from '../src/modules/decks/domain/search'
 import { present } from './support/present'
@@ -596,8 +597,16 @@ function fakeStore(
 ) {
   const calls: string[] = []
   const preview = previewOf({
-    notetypes: [basic],
+    notetypes: [
+      {
+        ...basic,
+        id: 'scripted',
+        templates: [{ name: 'Card 1', front: '<script>x</script>{{Front}}', back: '{{Back}}' }],
+      },
+      basic,
+    ],
     notes: [
+      { notetype: 'scripted', fields: { Front: 'zero', Back: 'b', Extra: '' }, tags: [] },
       { notetype: 'basic', fields: { Front: '<img src="a.png">', Back: 'b', Extra: '' }, tags: [] },
       { notetype: 'basic', fields: { Front: 'two', Back: 'b', Extra: '' }, tags: [] },
     ],
@@ -745,6 +754,45 @@ void test('default edition: the visitor’s language, otherwise the first by cod
   assert.equal(defaultEdition([], 'fr'), null)
 })
 
+void test('usesScript: a <script> in the shown template or a field, any case', () => {
+  const withTemplates = (front: string, back: string, second = ''): Notetype => ({
+    ...basic,
+    templates: [
+      { name: 'Card 1', front, back },
+      { name: 'Card 2', front: second, back: second },
+    ],
+  })
+  const plain = note({ Front: 'a', Back: 'b', Extra: '' })
+  for (const [notetype, n] of [
+    [withTemplates('<SCRIPT>x</SCRIPT>', ''), plain],
+    [withTemplates('', '<script type="module">'), plain],
+    [basic, note({ Front: '<script>x</script>', Back: '', Extra: '' })],
+  ] as const)
+    assert.equal(usesScript(notetype, n), true)
+  for (const [notetype, n] of [
+    [withTemplates('<noscript>x</noscript>', ''), plain],
+    [withTemplates('<scripts>', ''), plain],
+    [basic, note({ Front: '&lt;script&gt;', Back: '', Extra: '' })],
+    [withTemplates('', '', '<script>x</script>'), plain],
+  ] as const)
+    assert.equal(usesScript(notetype, n), false)
+})
+
+void test('deck page: scripts flags the preview notes whose card uses a script', async () => {
+  const { deps } = fakeStore({ 'alice/verbs': { id: 1, status: 'approved', customerId: 7 } })
+  const input = {
+    handle: 'alice',
+    deckId: 'verbs',
+    locale: 'en' as const,
+    viewer: async () => null,
+  }
+  const en = await deckPage(deps, { ...input, edition: 'en' })
+  assert.equal(en.kind === 'found' && en.scripts[0], true)
+  assert.equal(en.kind === 'found' && en.scripts[1], false)
+  const fr = await deckPage(deps, { ...input, edition: 'fr' })
+  assert.deepEqual(fr.kind === 'found' && fr.scripts, [])
+})
+
 void test('deck page: approved for all, pending for its author only, hidden is gone', async () => {
   const { deps } = fakeStore({
     'alice/verbs': { id: 1, status: 'approved', customerId: 7 },
@@ -823,7 +871,7 @@ void test('preview card: an approved deck’s card in its document, public; othe
     handle: 'alice',
     deckId: 'verbs',
     edition: 'en',
-    index: '0',
+    index: '1',
     side: 'back',
     labels: FR,
     viewer: anonymous,
@@ -843,13 +891,13 @@ void test('preview card: an approved deck’s card in its document, public; othe
     handle: 'alice',
     deckId: 'verbs',
     edition: 'en',
-    index: '0',
+    index: '1',
     side: 'front',
     labels: FR,
     viewer: anonymous,
   }
   for (const wrong of [
-    { index: '2' },
+    { index: '3' },
     { index: '-1' },
     { index: '01' },
     { side: 'middle' },

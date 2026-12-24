@@ -1,7 +1,7 @@
 import { isEditionCode } from '../domain/edition'
 import { validateDeckId, validateHandle } from '../domain/handle'
 import type { RecordId } from '../domain/model'
-import { parsePreview, type DeckPreview } from '../domain/preview'
+import { parsePreview, usesScript, type DeckPreview } from '../domain/preview'
 import { foldSearch, MAX_QUERY_LENGTH } from '../domain/search'
 import { deckPagePath, editionAddress, previewPath, servePath } from '../domain/serving'
 import type { DeckStatus } from '../domain/status'
@@ -278,6 +278,8 @@ export type DeckPageResult =
       address: (code: string) => string
       /** The preview route of the shown edition's note `index`, one side. */
       preview: (index: number, side: 'front' | 'back') => string
+      /** Per preview note, in order: whether its card uses a script (never run in the preview). */
+      scripts: readonly boolean[]
     }
 
 /**
@@ -303,6 +305,11 @@ export async function deckPage(
     defaultEdition(editions, input.locale)
   if (!edition) return { kind: 'missing' }
   const { handle, deckId } = input
+  const stored = parsePreview(await deps.store.preview(deck.id, edition.code))
+  const scripts = (stored?.notes ?? []).map((note) => {
+    const notetype = stored?.notetypes.find((candidate) => candidate.id === note.notetype)
+    return notetype ? usesScript(notetype, note) : false
+  })
   return {
     kind: 'found',
     id: deck.id,
@@ -314,6 +321,7 @@ export async function deckPage(
     edition,
     address: (code) => editionAddress(deps.origin, handle, deckId, code),
     preview: (index, side) => previewPath(handle, deckId, edition.code, index, side, input.locale),
+    scripts,
   }
 }
 
