@@ -12,6 +12,7 @@ import * as migration_20261130_200000_legal_texts from './20261130_200000_legal_
 import * as migration_20261130_220000_legal_texts_empty_pages from './20261130_220000_legal_texts_empty_pages'
 import * as migration_20261224_110446_ratings from './20261224_110446_ratings'
 import * as migration_20261224_235900_legal_texts_ratings from './20261224_235900_legal_texts_ratings'
+import * as migration_20261226_000000_legal_texts_kept_decks from './20261226_000000_legal_texts_kept_decks'
 
 export const migrations = [
   {
@@ -83,5 +84,10 @@ export const migrations = [
     up: migration_20261224_235900_legal_texts_ratings.up,
     down: migration_20261224_235900_legal_texts_ratings.down,
     name: '20261224_235900_legal_texts_ratings',
+  },
+  {
+    up: migration_20261226_000000_legal_texts_kept_decks.up,
+    down: migration_20261226_000000_legal_texts_kept_decks.down,
+    name: '20261226_000000_legal_texts_kept_decks',
   },
 ]

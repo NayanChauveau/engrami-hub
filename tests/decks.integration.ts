@@ -6,7 +6,6 @@ import config from '../src/payload.config'
 import { closeAuth, getAuth } from '../src/modules/accounts/server'
 import { deleteCustomer } from '../src/modules/accounts/adapters/payload/Customers'
 import {
-  ACCOUNT_DELETED_REASON,
   approveDeck,
   chooseHandle,
   createDeck,
@@ -383,7 +382,7 @@ try {
   })
   assert.deepEqual(restoredByAdmin.json, { ok: true, status: 'approved' })
 
-  // Account deletion (any path through Payload): decks hidden, tokens revoked, handle reserved.
+  // Account deletion (any path through Payload): decks kept, tokens revoked, handle reserved.
   const carol = await visitor()
   await chooseHandle(payload, carol.customerId, 'carol')
   const { deck: carolA, token: carolToken } = await createDeck(payload, carol.customerId, 'a')
@@ -392,7 +391,10 @@ try {
   const carolCustomer = await payload.findByID({ collection: 'customers', id: carol.customerId })
   // The visitor's own deletion and the orphan sweep both remove the customer this way.
   await deleteCustomer(payload, carolCustomer.authUserId)
-  for (const id of [carolA.id, carolB.id]) {
+  for (const [id, status] of [
+    [carolA.id, 'approved'],
+    [carolB.id, 'pending'],
+  ] as const) {
     const deck = await payload.findByID({
       collection: 'decks',
       id,
@@ -400,8 +402,8 @@ try {
       overrideAccess: true,
       showHiddenFields: true,
     })
-    assert.equal(deck.status, 'hidden', `deck ${String(id)} hidden`)
-    assert.equal(deck.hiddenReason, ACCOUNT_DELETED_REASON)
+    assert.equal(deck.status, status, `deck ${String(id)} keeps its status`)
+    assert.equal(deck.hiddenReason ?? null, null, 'nothing hidden')
     assert.equal(deck.tokenHash ?? null, null, 'token revoked')
   }
   assert.equal(await deckForToken(payload, carolToken), null)
@@ -414,18 +416,22 @@ try {
   assert.equal(carolAuthor.docs[0]?.customer ?? null, null, 'detached from the deleted customer')
   const dave = await visitor()
   assert.equal(await code(chooseHandle(payload, dave.customerId, 'carol')), 'handle_taken')
-  assert.equal(await code(approveDeck(payload, carolA.id)), 'account_deleted')
-  await assert.rejects(
-    payload.update({
-      collection: 'decks',
-      id: carolA.id,
-      data: { status: 'approved' },
-      user: admin,
-      overrideAccess: false,
-    }),
-    /supprimé/,
-    'not even through the admin form',
-  )
+  assert.equal((await approveDeck(payload, carolB.id)).status, 'approved')
+  // The admin form still reviews them: hide on request, then restore.
+  await payload.update({
+    collection: 'decks',
+    id: carolA.id,
+    data: { status: 'hidden', hiddenReason: 'Retrait demandé' },
+    user: admin,
+    overrideAccess: false,
+  })
+  await payload.update({
+    collection: 'decks',
+    id: carolA.id,
+    data: { status: 'approved' },
+    user: admin,
+    overrideAccess: false,
+  })
   // An administrator deleting the customer from the admin: the same.
   await chooseHandle(payload, dave.customerId, 'dave')
   const { deck: daveDeck } = await createDeck(payload, dave.customerId, 'kanji')
@@ -435,15 +441,23 @@ try {
     user: admin,
     overrideAccess: false,
   })
-  const daveAfter = await payload.findByID({ collection: 'decks', id: daveDeck.id, depth: 0 })
-  assert.equal(daveAfter.status, 'hidden')
-  assert.equal(daveAfter.hiddenReason, ACCOUNT_DELETED_REASON)
+  const daveAfter = await payload.findByID({
+    collection: 'decks',
+    id: daveDeck.id,
+    depth: 0,
+    overrideAccess: true,
+    showHiddenFields: true,
+  })
+  assert.equal(daveAfter.status, 'pending')
+  assert.equal(daveAfter.tokenHash ?? null, null, 'token revoked')
   // A customer without a handle is deleted as before.
   const erin = await visitor()
   await payload.delete({ collection: 'customers', id: erin.customerId, overrideAccess: true })
 
   console.log('Decks : pseudos et decks uniques, jetons, accès des visiteurs, versions immuables.')
-  console.log('Decks : relecture (raison obligatoire) et suppression de compte (decks masqués).')
+  console.log(
+    'Decks : relecture (raison obligatoire) et suppression de compte (decks gardés, jetons révoqués).',
+  )
 } finally {
   await closeAuth()
   await payload.destroy()

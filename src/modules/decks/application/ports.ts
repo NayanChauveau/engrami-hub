@@ -29,10 +29,10 @@ export interface DecksStore {
     review: { status: DeckStatus; hiddenReason: string | null },
   ): Promise<Deck>
   /**
-   * Hides every deck of the author with this reason and revokes their tokens, in one statement:
-   * all or nothing, whatever the caller's transaction does with other documents. Returns how many.
+   * Revokes the tokens of every deck of the author, in one statement: all or nothing, whatever the
+   * caller's transaction does with other documents. Statuses are untouched. Returns how many.
    */
-  retireDecksOfAuthor(authorId: RecordId, reason: string): Promise<number>
+  revokeDeckTokensOfAuthor(authorId: RecordId): Promise<number>
   /** The `pending` decks, oldest first. */
   pendingDecks(): Promise<PendingDeck[]>
   /** The deck's editions by code, each with its received versions, newest first. */
