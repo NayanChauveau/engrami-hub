@@ -400,6 +400,6 @@ void test('deckStats: on a Monday the current week has no full day yet', async (
   const totals: Totals = [{ edition: 'fr', metric: 'check', count: 310, first: '2026-12-14' }]
   const stats = await deckStats(statsDeps({ daily, totals, now: '2026-12-21T08:00:00Z' }), 1)
   assert.equal(stats.weeks[11]?.start, '2026-12-21')
-  assert.equal(stats.weeks[11]?.active, null)
+  assert.equal(stats.weeks[11].active, null)
   assert.equal(stats.weeks[10]?.active, 10 / 7)
 })
