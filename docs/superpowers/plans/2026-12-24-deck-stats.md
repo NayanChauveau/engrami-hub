@@ -31,7 +31,7 @@
 - Production runs one web container, and two overlap briefly during a deploy. Several counters add up correctly. The snapshot is idempotent.
 - Colours: no literal colour outside `src/styles/theme.css` (`tests/theme-contrast.test.ts`). The chart uses the `chart-*` tokens (`stroke-chart-1` etc.).
 - Every visible text exists in FR and EN (`catalogue-messages.ts`, `messages.ts`). In French the add-on is « l'extension ».
-- No text, comment, fixture or test value names another site: `tests/no-manon-data.test.ts` (part of `pnpm test:unit`) fails on the first site's names.
+- No text, comment, fixture or test value names another site: the other-site-name test (tests/no-…-data.test.ts) (part of `pnpm test:unit`) fails on the first site's names.
 - Architecture rules (`tests/architecture.test.ts`): `domain/` imports only `domain/`. `application/` imports `domain/`/`application/` and never calls `new Date()`/`Date.now()`/`process`. Every new test file goes in `decksModule.files`.
 - SQL stores take `(payload, req?)` and run each statement on `await transactionDb(payload, req)` (`adapters/payload/transaction-db.ts`), as `ratings-store.ts` and `deck-rating-facts.ts` do.
 - Migrations: Payload runs migration files in file-name order. Both new migrations must sort after `20261224_235900_legal_texts_ratings`. If `pnpm db:migrate:create` gives an earlier timestamp (it does on 2026-12-24), rename its `.ts` and `.json` to `20261225_000000_deck_stats`. The legal migration is `20261225_000100_legal_texts_deck_stats`.
@@ -585,7 +585,7 @@ void test('the author deck page shows no statistics without stats', () => {
 
 - [ ] **Step 2: Run** `node --import tsx --test tests/decks.stats.ui.test.tsx`. Expected: FAIL.
 - [ ] **Step 3: Implement** the section, the chart, the copy and the page wiring.
-- [ ] **Step 4: Run** `pnpm test:unit`: PASS, `theme-contrast` and `no-manon-data` included.
+- [ ] **Step 4: Run** `pnpm test:unit`: PASS, `theme-contrast` and the other-site-name check included.
 - [ ] **Step 5: e2e.** In `decks-author.spec.ts`, in the journey `espace auteur : pseudo, deck, jeton copié, publication, validation par l’admin`:
   - right after `const served = await page.request.get(\`/d/${handle}/verbs/en/deck.json\`)`, send the same `GET` with the headers `User-Agent: Engrami` and `X-Engrami-Fetch: install`;
   - go back to the author deck page and reload it until the « Statistiques » region shows « Installations » with 1 (at most 5 s);
