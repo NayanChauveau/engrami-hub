@@ -40,6 +40,8 @@ export interface CatalogueEntry {
   updatedAt: Date
   /** Average and count of the ratings not hidden; `null` without any. */
   rating: RatingSummary | null
+  /** The author's account was deleted (`authors.customer` null); the deck stays. */
+  authorDeleted: boolean
   editions: EditionCard[]
 }
 
@@ -129,6 +131,8 @@ export interface CatalogueCard {
   notes: number
   /** Average and count of the visible ratings; `null` without any. */
   rating: RatingSummary | null
+  /** The author's account was deleted: the handle is marked on the card. */
+  authorDeleted: boolean
   updatedAt: Date
 }
 
@@ -161,6 +165,7 @@ function cards(entries: readonly CatalogueEntry[], locale: string): CatalogueCar
         editions: byCode(entry.editions).map((edition) => edition.code),
         notes: shown.notes,
         rating: entry.rating,
+        authorDeleted: entry.authorDeleted,
         updatedAt: entry.updatedAt,
       },
     ]

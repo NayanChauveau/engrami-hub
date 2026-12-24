@@ -404,6 +404,7 @@ function fakeStore(
             deckId: 'verbs',
             updatedAt: new Date('2026-11-26T10:00:00Z'),
             rating: null,
+            authorDeleted: false,
             editions: [
               {
                 code: 'en',
@@ -467,6 +468,7 @@ void test('catalogue: 20 per page, query folded, language checked, edition of th
   // The French edition has no icon of its own: the card shows none (initial), not the English one.
   assert.equal(card.icon, null)
   assert.deepEqual(card.editions, ['en', 'fr'])
+  assert.equal(card.authorDeleted, false)
   assert.equal(card.href, '/fr/d/alice/verbs')
   // The shown edition's notes and the author's handle, for the card's pills.
   assert.equal(card.notes, 80)
