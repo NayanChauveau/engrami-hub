@@ -18,7 +18,7 @@ import {
   startDeckStatsFlush,
   type DeckStatsCounter,
 } from './adapters/stats/counter'
-import type { FetchCount } from './application/stats'
+import type { FetchCount, StatsDeps } from './application/stats'
 import { editionWorkspace, type Upload } from './adapters/files/workspace'
 import { windowRateLimiter } from './adapters/http/rate-limit'
 import { semaphore } from './adapters/http/semaphore'
@@ -204,3 +204,10 @@ export const deviceCodeAttempt = (identity: string): boolean => codeAttempts(ide
 /** The deck statistics' store (the flush, the nightly snapshot, the author's numbers). */
 export const statsStore = (payload: Payload, req?: Partial<PayloadRequest>) =>
   payloadStatsStore(payload, req)
+
+/** The author's statistics of a deck: its store, its visible ratings' summary and the clock. */
+export const statsDeps = (payload: Payload): StatsDeps => ({
+  store: statsStore(payload),
+  ratings: (deck) => payloadRatingsStore(payload).summary(deck),
+  clock: () => new Date(),
+})

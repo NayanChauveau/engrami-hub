@@ -1,5 +1,7 @@
+import { addDays, daysBetween, utcDay, weekStart } from '../domain/stats'
 import type { DeckStatMetric, FetchMetric } from '../domain/stats'
 import type { RecordId } from '../domain/model'
+import type { RatingSummary } from './ratings'
 
 /** One deck.json request that counts: the edition is its code, the day a UTC date. */
 export interface FetchCount {
@@ -32,4 +34,117 @@ export interface StatsStore {
   editionFollows(deck: RecordId): Promise<{ edition: string; count: number }[]>
   /** Live distinct accounts following at least one edition of the deck. */
   followers(deck: RecordId): Promise<number>
+}
+
+export interface StatsDeps {
+  store: StatsStore
+  ratings: (deck: RecordId) => Promise<RatingSummary>
+  clock: () => Date
+}
+
+export interface FetchTotals {
+  installs: number
+  updates: number
+  unknown: number
+}
+
+export interface DeckStats {
+  /** Live, distinct accounts. */
+  followers: number
+  /** The visible ratings' average and count; null without any. */
+  rating: RatingSummary | null
+  /** Estimate: the average daily `check` sum over the 7 full days before today; null for a deck under a day old. */
+  active: number | null
+  /** Today and the 29 days before. */
+  last30: FetchTotals
+  allTime: FetchTotals & { since: string | null }
+  /** Exactly 12 Monday weeks, oldest first, the last one containing today. */
+  weeks: { start: string; follows: number | null; installs: number; active: number | null }[]
+  /** Sorted by code: all-time installs and live follows. */
+  editions: { code: string; installs: number; follows: number }[]
+}
+
+const WEEKS = 12
+const ACTIVE_DAYS = 7
+const LAST_DAYS = 30
+
+const sum = (values: Iterable<number>): number => {
+  let total = 0
+  for (const value of values) total += value
+  return total
+}
+
+/** An author's statistics of one of their decks (the caller has checked the ownership). */
+export async function deckStats(deps: StatsDeps, deck: RecordId): Promise<DeckStats> {
+  const today = utcDay(deps.clock())
+  const thisWeek = weekStart(today)
+  const [daily, totals, editionFollows, followers, summary] = await Promise.all([
+    deps.store.daily(deck, addDays(thisWeek, -7 * (WEEKS - 1))),
+    deps.store.totals(deck),
+    deps.store.editionFollows(deck),
+    deps.store.followers(deck),
+    deps.ratings(deck),
+  ])
+
+  const since = totals.reduce<string | null>(
+    (first, row) => (first === null || row.first < first ? row.first : first),
+    null,
+  )
+  const all = (metric: FetchMetric) =>
+    sum(totals.filter((row) => row.metric === metric).map((row) => row.count))
+  const inDays = (metric: DeckStatMetric, from: string, to: string) =>
+    sum(
+      daily
+        .filter((row) => row.metric === metric && row.day >= from && row.day <= to)
+        .map((row) => row.count),
+    )
+
+  const last30From = addDays(today, 1 - LAST_DAYS)
+  const yesterday = addDays(today, -1)
+  const young = since === null || since >= today
+  const active = young
+    ? null
+    : Math.round(inDays('check', addDays(today, -ACTIVE_DAYS), yesterday) / ACTIVE_DAYS)
+
+  const weeks = Array.from({ length: WEEKS }, (_, index) => {
+    const start = addDays(thisWeek, -7 * (WEEKS - 1 - index))
+    const end = addDays(start, 6)
+    const latest = new Map<string, { day: string; count: number }>()
+    for (const row of daily) {
+      if (row.metric !== 'follows' || row.day < start || row.day > end) continue
+      const seen = latest.get(row.edition)
+      if (!seen || row.day > seen.day) latest.set(row.edition, { day: row.day, count: row.count })
+    }
+    const fullDays = Math.min(7, Math.max(0, daysBetween(start, today)))
+    return {
+      start,
+      follows: latest.size === 0 ? null : sum([...latest.values()].map((v) => v.count)),
+      installs: inDays('install', start, end),
+      active:
+        fullDays === 0 ? null : inDays('check', start, addDays(start, fullDays - 1)) / fullDays,
+    }
+  })
+
+  const codes = new Set([...totals.map((r) => r.edition), ...editionFollows.map((r) => r.edition)])
+  const editions = [...codes].sort().map((code) => ({
+    code,
+    installs: sum(
+      totals.filter((r) => r.edition === code && r.metric === 'install').map((r) => r.count),
+    ),
+    follows: editionFollows.find((r) => r.edition === code)?.count ?? 0,
+  }))
+
+  return {
+    followers,
+    rating: summary.count === 0 ? null : summary,
+    active,
+    last30: {
+      installs: inDays('install', last30From, today),
+      updates: inDays('update', last30From, today),
+      unknown: inDays('unknown', last30From, today),
+    },
+    allTime: { installs: all('install'), updates: all('update'), unknown: all('unknown'), since },
+    weeks,
+    editions,
+  }
 }
