@@ -195,10 +195,11 @@ Un deck a trois états : `pending` (en attente), `approved` (validé) et `hidden
   Un deck masqué disparaît du catalogue, ses adresses `/d/…` répondent 410, la publication est
   refusée (410) et sa page répond 404 avec un message « retiré ». Un administrateur peut le valider
   de nouveau (la raison est alors effacée).
-- **Compte supprimé** : supprimer un compte visiteur (par lui-même, par un administrateur ou par la
-  tâche de nettoyage) masque ses decks avec la raison « Compte supprimé » et révoque leurs jetons,
-  dans la transaction de la suppression. Ces decks **ne peuvent pas être validés de nouveau**
-  (l’auteur est détaché de son compte) et le pseudo reste réservé.
+- **Suppression de compte** : supprimer un compte visiteur (par lui-même, par un administrateur ou
+  par la tâche de nettoyage) révoque les jetons de ses decks, dans la transaction de la
+  suppression. Ses decks restent tels quels : un deck validé reste au catalogue et est servi, un
+  deck en attente peut encore être validé. Le pseudo reste réservé et s’affiche « (compte
+  supprimé) ». Seul un administrateur retire un deck, en le masquant.
 - Le pseudo est choisi une fois et ne change plus (un auteur qui s’est trompé s’adresse à un
   administrateur).
 

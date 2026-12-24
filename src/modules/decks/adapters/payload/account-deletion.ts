@@ -1,14 +1,14 @@
 import { isLocale } from '@/core/i18n/locales'
 import type { AccountsExtension } from '@/modules/accounts/extension'
-import { retireAccountDecks } from '../../application/review'
+import { revokeAccountDeckTokens } from '../../application/review'
 import { decksDeps, devices, follows, ratings } from '../../composition'
 import { deckAccountLinks } from '../../ui/account-links'
 
 /**
  * What decks adds to visitor accounts:
- * - deleting an account hides all its decks ("Compte supprimé") and revokes their tokens, in one
- *   statement of the deletion's transaction. The `authors` entry stays (its `customer` becomes
- *   null), so the handle is never given to someone else and the decks can't be approved again;
+ * - deleting an account keeps its decks as they are and revokes their tokens, in one statement of
+ *   the deletion's transaction. The `authors` entry stays (its `customer` becomes null), so the
+ *   handle is never given to someone else;
  * - deleting an account also revokes its Anki devices and deletes its follows;
  * - deleting an account keeps its ratings and answers, under the handle (their person becomes
  *   null, before the customer row goes: the foreign keys would set it null anyway on NOT NULL
@@ -22,7 +22,7 @@ export const accountsExtension: AccountsExtension = {
     await devices(req.payload, req).revokeAllDevices(customerId)
     await follows(req.payload, req).removeAll(customerId)
     await ratings(req.payload, req).forgetPerson(customerId)
-    await retireAccountDecks(decksDeps(req.payload, req), customerId)
+    await revokeAccountDeckTokens(decksDeps(req.payload, req), customerId)
   },
   accountLinks: (locale) => (isLocale(locale) ? deckAccountLinks(locale) : []),
   async visitorName({ payload, customerId }) {
