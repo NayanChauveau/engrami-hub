@@ -9,6 +9,13 @@ export const formatDate = (locale: Locale, date: Date): string =>
     timeZone: 'Europe/Paris',
   }).format(date)
 
+/** A rating's average as the reader reads it, one decimal (« 4,0 », "4.0"). */
+export const formatAverage = (locale: Locale, average: number): string =>
+  new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(average)
+
 /** A language's name in the reader's language (`fr` → "français"), or its code when unknown. */
 export function languageName(locale: Locale, code: string): string {
   try {

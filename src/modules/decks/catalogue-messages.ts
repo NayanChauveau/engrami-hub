@@ -22,6 +22,7 @@ const fr = {
     by: 'par',
     notes: (count: number) =>
       `${new Intl.NumberFormat('fr-FR').format(count)} ${count > 1 ? 'notes' : 'note'}`,
+    rating: (average: string, count: number) => `${average}/5 · ${count} avis`,
     justNow: 'à l’instant',
     emptyCatalogue: 'Aucun deck publié pour l’instant',
     emptyCatalogueText:
@@ -116,6 +117,8 @@ const en: CatalogueMessages = {
     by: 'by',
     notes: (count: number) =>
       `${new Intl.NumberFormat('en-GB').format(count)} ${count === 1 ? 'note' : 'notes'}`,
+    rating: (average: string, count: number) =>
+      `${average}/5 · ${count} ${count > 1 ? 'reviews' : 'review'}`,
     justNow: 'just now',
     emptyCatalogue: 'No deck published yet',
     emptyCatalogueText:

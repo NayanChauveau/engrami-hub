@@ -403,6 +403,7 @@ function fakeStore(
             handle: 'alice',
             deckId: 'verbs',
             updatedAt: new Date('2026-11-26T10:00:00Z'),
+            rating: null,
             editions: [
               {
                 code: 'en',
