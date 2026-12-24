@@ -286,8 +286,8 @@ test('un administrateur aussi connecté comme visiteur : son menu, puis son espa
   expect(published.status(), await published.text()).toBe(200)
   const deckPage = await page.goto(`/fr/d/${handle}/verbs`)
   expect(deckPage?.status()).toBe(200)
-  await page.locator('iframe[src$="/en/0/front"]').scrollIntoViewIfNeeded()
-  await expect(page.frameLocator('iframe[src$="/en/0/front"]').locator('body')).toContainText(
+  await page.locator('iframe[src*="/en/0/front?"]').scrollIntoViewIfNeeded()
+  await expect(page.frameLocator('iframe[src*="/en/0/front?"]').locator('body')).toContainText(
     'Front',
   )
 
