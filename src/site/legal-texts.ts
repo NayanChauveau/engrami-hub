@@ -162,8 +162,11 @@ function insertAfter(body: LegalBlock[], anchor: string, blocks: LegalBlock[]): 
   return [...body.slice(0, at + 1), ...blocks, ...body.slice(at + 1)]
 }
 
-/** Engrami's legal texts of 2026-12-24: the 2026-11-30 ones plus the deck reviews (« Avis »). */
-export const engramiLegalTexts: LegalTexts = {
+/**
+ * The legal texts of 2026-12-24: the 2026-11-30 ones plus the deck reviews (« Avis »). Kept
+ * unchanged to recognise a page that still holds them; `engramiLegalTexts` adds the statistics.
+ */
+export const reviewsLegalTexts: LegalTexts = {
   fr: {
     ...previousLegalTexts.fr,
     terms: {
@@ -216,6 +219,31 @@ export const engramiLegalTexts: LegalTexts = {
   },
 }
 
+/** Engrami's current legal texts: the 2026-12-24 ones plus the deck statistics, in the privacy policy only. */
+export const engramiLegalTexts: LegalTexts = {
+  fr: {
+    ...reviewsLegalTexts.fr,
+    privacy: {
+      ...reviewsLegalTexts.fr.privacy,
+      body: insertAfter(reviewsLegalTexts.fr.privacy.body, 'Decks suivis :', [
+        'Statistiques des decks : Engrami compte, par jour, les téléchargements et les vérifications de mise à jour de chaque deck par l’extension, et les suivis de chaque deck. Ces comptes ne contiennent rien qui permette d’identifier une personne : ni adresse IP, ni appareil, ni compte. Le nombre de personnes qui suivent un deck est public.',
+      ]),
+    },
+  },
+  en: {
+    ...reviewsLegalTexts.en,
+    privacy: {
+      ...reviewsLegalTexts.en.privacy,
+      body: insertAfter(reviewsLegalTexts.en.privacy.body, 'Followed decks:', [
+        'Deck statistics: Engrami counts, per day, the add-on’s downloads and update checks of each deck, and the follows of each deck. These counts hold nothing that identifies a person: no IP address, device or account. The number of people following a deck is public.',
+      ]),
+    },
+  },
+}
+
+/** Every version before the current one, oldest first. A new version appends the one it replaces. */
+export const earlierLegalTexts: readonly LegalTexts[] = [previousLegalTexts, reviewsLegalTexts]
+
 const node = { direction: 'ltr' as const, format: '' as const, indent: 0, version: 1 }
 const text = (value: string) => ({
   type: 'text',
@@ -260,7 +288,7 @@ export function plainText(body: unknown): string {
 
 /**
  * Puts Engrami's texts in the legal pages that are empty or still hold the starter's placeholder
- * (same text, read as plain text) or the previous texts (same rule); a page edited in the
+ * (same text, read as plain text) or any earlier version's texts (same rule); a page edited in the
  * administration is never touched. Returns the pages replaced, as `locale:key`.
  */
 export async function replacePlaceholderLegalPages(
@@ -282,17 +310,17 @@ export async function replacePlaceholderLegalPages(
       const written = plainText(current[key].body).trim()
       // Never written (empty), still the starter's placeholder, or still exactly the previous
       // texts: the site's texts go in. Anything else was edited by hand and stays.
-      const previous = plainText(legalRichText(previousLegalTexts[locale][key].body))
-      const isPrevious = written === previous.trim()
+      const matched = earlierLegalTexts.find(
+        (v) => plainText(legalRichText(v[locale][key].body)).trim() === written,
+      )
+      const isPrevious = written !== '' && matched !== undefined
       if (written && written !== placeholder && !isPrevious) continue
       const texts = engramiLegalTexts[locale][key]
-      // A page the reviews did not change (the legal notice) has nothing to upgrade.
-      if (isPrevious && previous === plainText(legalRichText(texts.body))) continue
-      // An upgraded page keeps a title the administrator changed; only the previous one moves on.
+      // A page this version did not change (the legal notice, the terms) has nothing to upgrade.
+      if (written && written === plainText(legalRichText(texts.body)).trim()) continue
+      // An upgraded page keeps a title the administrator changed; only the matched one moves on.
       const keepsTitle =
-        isPrevious &&
-        current[key].title &&
-        current[key].title !== previousLegalTexts[locale][key].title
+        matched && current[key].title && current[key].title !== matched[locale][key].title
       const page: Record<string, unknown> = {
         ...current[key],
         title: keepsTitle ? current[key].title : texts.title,
