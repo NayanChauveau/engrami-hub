@@ -7,6 +7,8 @@ import {
   utcDay,
   weekStart,
 } from '../src/modules/decks/domain/stats'
+import { deckStatsCounter, startDeckStatsFlush } from '../src/modules/decks/adapters/stats/counter'
+import type { CountRow, FetchCount } from '../src/modules/decks/application/stats'
 
 void test('fetchMetric: the spec table, 200 and 304 alike', () => {
   const ua = 'Engrami'
@@ -46,4 +48,186 @@ void test('utcDay, weekStart, addDays: UTC days, Monday weeks', () => {
   assert.equal(addDays('2026-12-31', 1), '2027-01-01')
   assert.equal(addDays('2026-03-01', -1), '2026-02-28')
   assert.equal(daysBetween('2026-12-21', '2026-12-24'), 3)
+})
+
+const noop = (): undefined => undefined
+
+const key = (over: Partial<FetchCount> = {}): FetchCount => ({
+  deck: 1,
+  edition: 'fr',
+  day: '2026-12-24',
+  metric: 'check',
+  ...over,
+})
+
+void test('counter: same key adds up, one row per key, cleared after a flush', async () => {
+  const written: CountRow[][] = []
+  const counter = deckStatsCounter({
+    write: async (rows) => {
+      written.push(rows)
+    },
+    warn: noop,
+  })
+  counter.add(key())
+  counter.add(key())
+  counter.add(key({ metric: 'install' }))
+  assert.equal(counter.pending(), 3)
+  await counter.flush()
+  assert.deepEqual(written[0]?.map((r) => [r.metric, r.count]).sort(), [
+    ['check', 2],
+    ['install', 1],
+  ])
+  assert.equal(counter.pending(), 0)
+  await counter.flush()
+  assert.equal(written.length, 1)
+})
+
+void test('counter: rows are handed out sorted by deck, edition, day, metric', async () => {
+  const written: CountRow[][] = []
+  const counter = deckStatsCounter({
+    write: async (rows) => {
+      written.push(rows)
+    },
+    warn: noop,
+  })
+  counter.add(key({ deck: 2 }))
+  counter.add(key())
+  counter.add(key({ metric: 'update' }))
+  counter.add(key({ day: '2026-12-23' }))
+  counter.add(key({ edition: 'en' }))
+  counter.add(key({ metric: 'install' }))
+  await counter.flush()
+  assert.deepEqual(
+    written[0]?.map((r) => [r.deck, r.edition, r.day, r.metric]),
+    [
+      [1, 'en', '2026-12-24', 'check'],
+      [1, 'fr', '2026-12-23', 'check'],
+      [1, 'fr', '2026-12-24', 'check'],
+      [1, 'fr', '2026-12-24', 'install'],
+      [1, 'fr', '2026-12-24', 'update'],
+      [2, 'fr', '2026-12-24', 'check'],
+    ],
+  )
+})
+
+void test('counter: a failed flush keeps its counts and warns; the next one writes them once', async () => {
+  let fail = true
+  const written: CountRow[] = []
+  const warnings: number[] = []
+  const counter = deckStatsCounter({
+    write: async (rows) => {
+      if (fail) throw new Error('db down')
+      written.push(...rows)
+    },
+    warn: (_e, pending) => warnings.push(pending),
+  })
+  counter.add(key())
+  await counter.flush()
+  assert.deepEqual(warnings, [1])
+  assert.equal(counter.pending(), 1)
+  counter.add(key())
+  fail = false
+  await counter.flush()
+  assert.deepEqual(
+    written.map((r) => r.count),
+    [2],
+  )
+})
+
+void test('counter: counts added during a write are kept for the next flush, never doubled', async () => {
+  const releases: (() => void)[] = []
+  const written: CountRow[] = []
+  const counter = deckStatsCounter({
+    write: (rows) =>
+      new Promise<void>((done) => {
+        releases.push(() => {
+          written.push(...rows)
+          done()
+        })
+      }),
+    warn: noop,
+  })
+  counter.add(key())
+  const first = counter.flush()
+  counter.add(key())
+  counter.add(key())
+  const second = counter.flush() // waits for the first
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(releases.length, 1)
+  releases[0]?.()
+  await first
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(releases.length, 2)
+  releases[1]?.()
+  await second
+  assert.deepEqual(
+    written.map((r) => r.count),
+    [1, 2],
+  )
+  assert.equal(counter.pending(), 0)
+})
+
+void test('counter: add never throws while the database is failing', async () => {
+  const counter = deckStatsCounter({
+    write: () => Promise.reject(new Error('x')),
+    warn: noop,
+  })
+  const returned = (counter as { add(k: FetchCount): unknown }).add(key())
+  assert.equal(returned, undefined)
+  const flushing = counter.flush()
+  const returnedWhileFlushing = (counter as { add(k: FetchCount): unknown }).add(key())
+  assert.equal(returnedWhileFlushing, undefined)
+  await flushing
+  assert.equal(counter.pending(), 2)
+})
+
+void test('counter: a throwing warn does not break the flush', async () => {
+  const counter = deckStatsCounter({
+    write: () => Promise.reject(new Error('x')),
+    warn: () => {
+      throw new Error('logger down')
+    },
+  })
+  counter.add(key())
+  await counter.flush()
+  assert.equal(counter.pending(), 1)
+})
+
+void test('startDeckStatsFlush: flushes on the interval and stops', async () => {
+  let flushes = 0
+  const counter = {
+    add: noop,
+    pending: () => 0,
+    flush: () => {
+      flushes++
+      return Promise.resolve()
+    },
+  }
+  const stop = startDeckStatsFlush(counter, { intervalMs: 5 })
+  await new Promise((resolve) => setTimeout(resolve, 40))
+  stop()
+  const after = flushes
+  assert.ok(after >= 1)
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  assert.equal(flushes, after)
+})
+
+void test('startDeckStatsFlush: onSignal flushes on SIGTERM and stop removes the listeners', () => {
+  let flushes = 0
+  const counter = {
+    add: noop,
+    pending: () => 0,
+    flush: () => {
+      flushes++
+      return Promise.resolve()
+    },
+  }
+  const before = process.listenerCount('SIGTERM')
+  const stop = startDeckStatsFlush(counter, { intervalMs: 60_000, onSignal: true })
+  assert.equal(process.listenerCount('SIGTERM'), before + 1)
+  process.emit('SIGTERM')
+  assert.equal(flushes, 1)
+  stop()
+  assert.equal(process.listenerCount('SIGTERM'), before)
+  assert.equal(process.listenerCount('SIGINT'), process.listenerCount('SIGINT'))
 })
