@@ -58,7 +58,7 @@ Errors in the cards are **not** reported here: they go to the deck's GitHub repo
 
 Kit rule (00 Telasora, 2026-12-24): a module enters the kit only when two sites use it and it
 says nothing of a trade. No other site plans reviews today (ratings make no sense for Telasora's
-artworks; nothing at Manon Karsenti). So A now, with seams that make the move a plain relocation.
+artworks; nothing planned on the other site). So A now, with seams that make the move a plain relocation.
 
 ## Design
 
