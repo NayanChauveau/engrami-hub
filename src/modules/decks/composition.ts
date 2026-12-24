@@ -1,6 +1,10 @@
 import { deviceUseCases } from './application/devices'
 import { followsUseCases } from './application/follows'
 import { payloadFollowsStore } from './adapters/payload/follows-store'
+import { payloadDeckRatingFacts } from './adapters/payload/deck-rating-facts'
+import { payloadRatingsStore } from './adapters/payload/ratings-store'
+import { deckRatingSubjects } from './application/deck-ratings'
+import { ratingsUseCases } from './application/ratings'
 import { payloadDevicesStore } from './adapters/payload/devices-store'
 import { accountsExtension } from './adapters/payload/account-deletion'
 import { createHash, randomBytes } from 'node:crypto'
@@ -127,6 +131,24 @@ export const follows = (payload: Payload, req?: Partial<PayloadRequest>) =>
     store: payloadFollowsStore(payload, req),
     origin: payload.config.serverURL,
     hash: sha256Hex,
+    now: () => new Date(),
+  })
+
+/** Rating writes (a rating, an answer, a report) accepted per account: 20 per 10 minutes. */
+export const RATING_WRITES = { limit: 20, windowMs: 10 * 60 * 1000 }
+// Per process, in memory: a restart or a second container starts again from zero.
+const ratingWrites = windowRateLimiter({ ...RATING_WRITES, clock: Date.now })
+
+/** What the ratings need to know of decks: status, owner, followers, public names and paths. */
+export const deckRatingFacts = (payload: Payload, req?: Partial<PayloadRequest>) =>
+  payloadDeckRatingFacts(payload, req)
+
+/** Ratings of decks (« Avis »): the generic rules over decks as subjects. */
+export const ratings = (payload: Payload, req?: Partial<PayloadRequest>) =>
+  ratingsUseCases({
+    store: payloadRatingsStore(payload, req),
+    subjects: deckRatingSubjects(deckRatingFacts(payload, req)),
+    allowWrite: (person) => ratingWrites(person) === null,
     now: () => new Date(),
   })
 

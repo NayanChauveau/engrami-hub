@@ -9,10 +9,13 @@ const text = (value: unknown): string => (typeof value === 'string' ? value : ''
 const nullableText = (value: unknown): string | null => (typeof value === 'string' ? value : null)
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
-const count = (value: unknown): number => {
+/** A number as node-postgres gives it (`avg` and `count(*)` arrive as text), 0 when it is not one. */
+const num = (value: unknown): number => {
   const number = Number(value)
   return Number.isFinite(number) ? number : 0
 }
+/** A whole number: a count or an id. */
+const count = (value: unknown): number => Math.trunc(num(value))
 /** A timestamp as node-postgres or a JSON aggregate gives it (Date or ISO text). */
 const date = (value: unknown): Date =>
   value instanceof Date ? value : new Date(typeof value === 'string' ? value : 0)
@@ -44,6 +47,8 @@ export function payloadCatalogueStore(payload: Payload): CatalogueStore {
         handle: unknown
         deck_id: unknown
         updated: unknown
+        average: unknown
+        rating_count: unknown
         editions: unknown
       }>(sql`
         WITH latest AS (
@@ -94,9 +99,14 @@ export function payloadCatalogueStore(payload: Payload): CatalogueStore {
           WHERE l.deck IN (SELECT deck FROM matching)
           GROUP BY l.deck
         )
-        SELECT count(*) OVER () AS total, g.handle, g.deck_id, g.updated, g.editions
+        SELECT count(*) OVER () AS total, g.handle, g.deck_id, g.updated, g.editions,
+          r.average, r.n AS rating_count
         FROM grouped g
         JOIN shown s ON s.deck = g.deck
+        LEFT JOIN (
+          SELECT subject_id, avg(stars) AS average, count(*) AS n
+          FROM ratings WHERE hidden IS NOT TRUE GROUP BY subject_id
+        ) r ON r.subject_id = g.deck
         -- Names in the Unicode order (accents and case as letters, « É » with « E »), notes largest
         -- first; ties and the default, most recently updated first.
         ORDER BY (CASE WHEN ${sort} = 'name' THEN s.name END) COLLATE "und-x-icu",
@@ -116,6 +126,10 @@ export function payloadCatalogueStore(payload: Payload): CatalogueStore {
           handle: text(row.handle),
           deckId: text(row.deck_id),
           updatedAt: date(row.updated),
+          rating:
+            count(row.rating_count) > 0
+              ? { average: num(row.average), count: count(row.rating_count) }
+              : null,
           editions: (Array.isArray(row.editions) ? row.editions : []).map(editionCard),
         })),
       }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
 import { makeSignature } from 'better-auth/crypto'
-import { getPayload, handleEndpoints } from 'payload'
+import { getPayload } from 'payload'
 import config from '../src/payload.config'
 import { closeAuth, getAuth } from '../src/modules/accounts/server'
 import { deleteCustomer } from '../src/modules/accounts/adapters/payload/Customers'
@@ -19,6 +19,7 @@ import {
 } from '../src/modules/decks/server'
 import { payloadDecksStore } from '../src/modules/decks/adapters/payload/store'
 import type { DeckId } from '../src/modules/decks/domain/handle'
+import { payloadApi } from './support/payload-api'
 import { present } from './support/present'
 
 // Runs on a database where `payload migrate` applied every migration, payload-totp disabled (an
@@ -34,22 +35,7 @@ const hashToken = (token: string) => createHash('sha256').update(token, 'utf8').
 const field = (value: unknown, key: string): unknown =>
   typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined
 
-/** Payload's REST API in process, exactly as the Next.js route calls it. */
-async function api(path: string, call: { cookie?: string; method?: string; body?: unknown } = {}) {
-  const headers = new Headers({ origin: appURL, 'sec-fetch-site': 'same-origin' })
-  if (call.cookie) headers.set('cookie', call.cookie)
-  if (call.body !== undefined) headers.set('content-type', 'application/json')
-  const response = await handleEndpoints({
-    config,
-    request: new Request(`${appURL}/api${path}`, {
-      method: call.method ?? 'GET',
-      headers,
-      ...(call.body === undefined ? {} : { body: JSON.stringify(call.body) }),
-    }),
-  })
-  const json: unknown = await response.json()
-  return { status: response.status, json }
-}
+const api = payloadApi(appURL)
 
 /** A signed-in visitor: a Better Auth session and its `customers` document. */
 async function visitor() {

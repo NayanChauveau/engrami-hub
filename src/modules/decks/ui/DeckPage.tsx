@@ -6,8 +6,17 @@ import { catalogueMessages } from '../catalogue-messages'
 import { markdownText } from '../domain/markdown'
 import { deckPagePath } from '../paths'
 import { signInPath } from '@/modules/accounts/paths'
-import { deckPage, isFollowing, listDevices } from '../server'
-import { followEditionAction, unfollowEditionAction } from './actions'
+import { deckPage, isFollowing, listDevices, ratingsPage } from '../server'
+import {
+  answerRatingAction,
+  chooseHandleAction,
+  deleteRatingAction,
+  deleteRatingAnswerAction,
+  followEditionAction,
+  reportRatingAction,
+  saveRatingAction,
+  unfollowEditionAction,
+} from './actions'
 import type { FollowStatus } from './FollowButton'
 import { DeckView } from './DeckView'
 import { param, publicMetadata, publicPage } from './public-shell'
@@ -76,6 +85,7 @@ export default async function DeckPage({ params, searchParams }: Props) {
     if (page.kind !== 'found') notFound()
     const payload = await sitePayload()
     const customerId = await displayedCustomer(payload)
+    // Always carries the edition: the « Avis » paging links append `&avis=N#avis` to it.
     const retour = `${deckPagePath(locale, page.handle, page.deckId)}?edition=${encodeURIComponent(page.edition.code)}`
     const follow: FollowStatus =
       customerId === null
@@ -90,6 +100,32 @@ export default async function DeckPage({ params, searchParams }: Props) {
             follow: followEditionAction,
             unfollow: unfollowEditionAction,
           }
-    return <DeckView locale={locale} page={page} now={new Date()} follow={follow} />
+    // Only an approved deck has reviews; a null page (hidden meanwhile) leaves the section out.
+    const list =
+      page.status === 'approved'
+        ? await ratingsPage(payload, page.id, customerId, param((await searchParams)['avis']))
+        : null
+    const ratings = list && {
+      page: list,
+      signInHref: `${signInPath(locale)}?retour=${encodeURIComponent(`${retour}#avis`)}`,
+      pageHref: retour,
+      actions: {
+        save: saveRatingAction,
+        remove: deleteRatingAction,
+        answer: answerRatingAction,
+        removeAnswer: deleteRatingAnswerAction,
+        report: reportRatingAction,
+      },
+      chooseHandle: chooseHandleAction,
+    }
+    return (
+      <DeckView
+        locale={locale}
+        page={page}
+        now={new Date()}
+        follow={follow}
+        ratings={ratings ?? undefined}
+      />
+    )
   })
 }

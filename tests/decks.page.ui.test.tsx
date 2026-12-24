@@ -4,7 +4,8 @@ import { afterEach, test } from 'node:test'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react/pure'
 import type { DeckPageResult, PublicEdition } from '../src/modules/decks/application/catalogue'
 import { catalogueMessages } from '../src/modules/decks/catalogue-messages'
-import { ADDON_URL, DeckView } from '../src/modules/decks/ui/DeckView'
+import type { RatingsProps } from '../src/modules/decks/ui/RatingsSection'
+import { ADDON_URL, DeckView, issuesURL } from '../src/modules/decks/ui/DeckView'
 
 // The deck page's markup, drawn from a use case result (DeckView): the server page only reads the
 // request and the database (tests/decks.catalogue.http.ts, tests/e2e/decks-catalogue.spec.ts).
@@ -41,6 +42,7 @@ function found(shown: Partial<PublicEdition> = {}, over: Partial<Found> = {}): F
   const en = edition({ code: 'en', name: 'Irregular verbs', languages: ['en'], icon: '📗' })
   return {
     kind: 'found',
+    id: 1,
     handle: 'alice',
     deckId: 'verbes',
     status: 'approved',
@@ -127,6 +129,59 @@ void test('facts: notes, languages, licence, Source for an https homepage only',
     assert.equal(within(facts()).queryAllByRole('link').length, 0, String(homepage))
     if (homepage) assert.ok(!document.body.innerHTML.includes(homepage.slice(0, 12)), homepage)
   }
+})
+
+void test('facts: « Signaler une erreur » to the GitHub issues of a repository homepage only', () => {
+  assert.equal(
+    issuesURL('https://github.com/alice/verbes'),
+    'https://github.com/alice/verbes/issues',
+  )
+  assert.equal(
+    issuesURL('https://github.com/alice/verbes/'),
+    'https://github.com/alice/verbes/issues',
+  )
+  assert.equal(
+    issuesURL('https://github.com/alice/verbes.git'),
+    'https://github.com/alice/verbes/issues',
+  )
+  assert.equal(
+    issuesURL('https://github.com/alice/verbes/?x=1#y'),
+    'https://github.com/alice/verbes/issues',
+  )
+  for (const no of [
+    'https://github.com/alice/verbes/tree/main',
+    'http://github.com/alice/verbes',
+    'https://www.github.com/alice/verbes',
+    'https://github.com/alice',
+    'https://gitlab.com/a/b',
+    'https://github.com:8443/a/b',
+    null,
+    'javascript:alert(1)',
+  ])
+    assert.equal(issuesURL(no), null, String(no))
+  const { rerender } = render(<DeckView locale="fr" page={found()} now={NOW} />)
+  const facts = () => screen.getByRole('region', { name: t.facts })
+  const link = within(facts()).getByRole('link', { name: new RegExp(t.reportError) })
+  assert.equal(link.getAttribute('href'), 'https://github.com/alice/verbes/issues')
+  assert.equal(link.getAttribute('rel'), 'nofollow ugc noopener noreferrer')
+  rerender(<DeckView locale="fr" page={found({ homepage: 'https://example.org/x' })} now={NOW} />)
+  assert.ok(facts().textContent.includes(t.source))
+  assert.equal(
+    within(facts()).queryAllByRole('link', { name: new RegExp(t.reportError) }).length,
+    0,
+  )
+})
+
+void test('issuesURL: dotted names, a double .git, and a repository named exactly .git', () => {
+  assert.equal(issuesURL('https://github.com/a/x.git.git'), 'https://github.com/a/x.git/issues')
+  assert.equal(issuesURL('https://github.com/a/b.git/'), 'https://github.com/a/b/issues')
+  assert.equal(
+    issuesURL('https://github.com/a/my.repo_x-y'),
+    'https://github.com/a/my.repo_x-y/issues',
+  )
+  assert.equal(issuesURL('https://github.com/a/.git'), null)
+  assert.equal(issuesURL('https://github.com/a/.git/'), null)
+  assert.equal(issuesURL('https://github.com/a/.git.git'), null)
 })
 
 void test('the follow block comes right after the deck header, before the preview', () => {
@@ -379,4 +434,34 @@ void test('deck page: the history table names the edition by its language', () =
   render(<DeckView locale="fr" page={found()} now={NOW} />)
   const caption = document.querySelector('caption')
   assert.equal(caption?.textContent, 'Versions reçues pour l’édition (français)')
+})
+
+void test('deck page: the « Avis » section comes after the description, absent without ratings', () => {
+  const ratings: RatingsProps = {
+    page: {
+      subject: 1,
+      summary: { average: 0, count: 0 },
+      permission: 'signed_out',
+      own: null,
+      items: [],
+      page: 1,
+      pageCount: 1,
+    },
+    signInHref: '/fr/connexion',
+    pageHref: '/fr/d/alice/verbes?edition=fr',
+    actions: {
+      save: () => Promise.resolve({ ok: true }),
+      remove: () => Promise.resolve({ ok: true }),
+      answer: () => Promise.resolve({ ok: true }),
+      removeAnswer: () => Promise.resolve({ ok: true }),
+      report: () => Promise.resolve({ ok: true }),
+    },
+    chooseHandle: () => Promise.resolve({ ok: true }),
+  }
+  const { container, rerender } = render(<DeckView locale="fr" page={found()} now={NOW} />)
+  assert.equal(container.querySelector('#avis'), null)
+  rerender(<DeckView locale="fr" page={found()} now={NOW} ratings={ratings} />)
+  const ids = [...container.querySelectorAll('section[id]')].map((node) => node.id)
+  assert.ok(ids.indexOf('avis') > ids.indexOf('deck-description'))
+  assert.ok(ids.indexOf('avis') < ids.indexOf('deck-history'))
 })

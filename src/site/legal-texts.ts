@@ -8,22 +8,23 @@ export type LegalBlock = string | { h: string }
 
 const CONTACT = 'bonjour@engrami.app'
 /** The version of the terms these texts are (shown on the page, kept with what refers to them). */
-export const LEGAL_TEXTS_VERSION = '2026-11-30'
+export const LEGAL_TEXTS_VERSION = '2026-12-24'
 const HOST_FR =
   'Hostinger International Ltd., 61 Lordou Vironos Street, 6023 Larnaca, Chypre. Le serveur est situé à Paris (France).'
 const HOST_EN =
   'Hostinger International Ltd., 61 Lordou Vironos Street, 6023 Larnaca, Cyprus. The server is located in Paris (France).'
+
+type LegalTexts = Record<Locale, Record<LegalPageKey, { title: string; body: LegalBlock[] }>>
 
 /**
  * Engrami's legal texts (spec 2026-11-30-revue-ux-ouverture, points 1 and 2): a free hub with
  * visitor accounts, connected Anki devices and decks published by their authors. Identity given by
  * the owner: a non-professional publisher, Nayan Chauveau; host Hostinger (as for the owner's other
  * sites). The migration `20261130_200000_legal_texts` loads them over untouched placeholders only.
+ * These are the texts of 2026-11-30, kept to recognise a page that still holds them (see
+ * `replacePlaceholderLegalPages`); `engramiLegalTexts` adds the deck reviews to them.
  */
-export const engramiLegalTexts: Record<
-  Locale,
-  Record<LegalPageKey, { title: string; body: LegalBlock[] }>
-> = {
+export const previousLegalTexts: LegalTexts = {
   fr: {
     legalNotice: {
       title: 'Mentions légales',
@@ -154,6 +155,67 @@ export const engramiLegalTexts: Record<
   },
 }
 
+/** `body` with `blocks` put right after the block `anchor` (a paragraph's start, or a heading). Throws when no block matches. */
+function insertAfter(body: LegalBlock[], anchor: string, blocks: LegalBlock[]): LegalBlock[] {
+  const at = body.findIndex((b) => (typeof b === 'string' ? b.startsWith(anchor) : b.h === anchor))
+  if (at < 0) throw new Error(`Legal texts: anchor not found: ${anchor}`)
+  return [...body.slice(0, at + 1), ...blocks, ...body.slice(at + 1)]
+}
+
+/** Engrami's legal texts of 2026-12-24: the 2026-11-30 ones plus the deck reviews (« Avis »). */
+export const engramiLegalTexts: LegalTexts = {
+  fr: {
+    ...previousLegalTexts.fr,
+    terms: {
+      ...previousLegalTexts.fr.terms,
+      body: insertAfter(
+        previousLegalTexts.fr.terms.body,
+        'Il est interdit de publier un contenu illicite',
+        [
+          { h: 'Avis sur les decks' },
+          'Un utilisateur connecté qui suit un deck peut lui donner une note de 1 à 5 et un court commentaire, publiés aussitôt et signés de son pseudo public. L’auteur du deck peut y répondre. Chacun reste responsable de ce qu’il écrit : un avis porte sur le deck, sans propos illicites, injurieux ou sans rapport, ni données personnelles d’autrui.',
+          'Un avis peut être signalé avec le lien « Signaler » qui l’accompagne. Engrami peut masquer un avis, avec sa réponse, qui ne respecte pas ces conditions. Les erreurs dans les cartes se signalent plutôt sur le dépôt du deck, avec le lien « Signaler une erreur » de sa page.',
+        ],
+      ),
+    },
+    privacy: {
+      ...previousLegalTexts.fr.privacy,
+      body: insertAfter(
+        insertAfter(previousLegalTexts.fr.privacy.body, 'Auteurs : votre pseudo', [
+          'Avis : la note, le commentaire et la réponse de l’auteur du deck sont publics, avec le pseudo et la date. Un signalement (motif et précision éventuelle) n’est vu que par l’éditeur.',
+        ]),
+        'Les données du compte, des appareils connectés',
+        [
+          `Un avis et une réponse restent publiés après la suppression du compte, sous le pseudo marqué « compte supprimé » : vous pouvez les supprimer vous-même avant, ou en demander l’effacement à ${CONTACT}. Les signalements sont effacés avec le compte de leur auteur.`,
+        ],
+      ),
+    },
+  },
+  en: {
+    ...previousLegalTexts.en,
+    terms: {
+      ...previousLegalTexts.en.terms,
+      body: insertAfter(previousLegalTexts.en.terms.body, 'Publishing content that is illegal', [
+        { h: 'Reviews of decks' },
+        'A signed-in user who follows a deck can give it a rating from 1 to 5 and a short comment, published at once and signed with their public handle. The deck’s author can answer. Everyone is responsible for what they write: a review is about the deck, with nothing illegal, abusive or off-topic, and no one else’s personal data.',
+        'A review can be reported with the “Report” link next to it. Engrami may hide a review that does not follow these terms, along with its answer. Errors in the cards are best reported on the deck’s repository, with the “Report an error” link on its page.',
+      ]),
+    },
+    privacy: {
+      ...previousLegalTexts.en.privacy,
+      body: insertAfter(
+        insertAfter(previousLegalTexts.en.privacy.body, 'Authors: your handle', [
+          'Reviews: the rating, the comment and the deck author’s answer are public, with the handle and the date. A report (reason and any details) is seen by the publisher only.',
+        ]),
+        'Account, connected device and follow data',
+        [
+          `A review and an answer stay published after the account is deleted, under the handle marked “account deleted”: you can delete them yourself beforehand, or ask for their erasure at ${CONTACT}. Reports are erased with their author’s account.`,
+        ],
+      ),
+    },
+  },
+}
+
 const node = { direction: 'ltr' as const, format: '' as const, indent: 0, version: 1 }
 const text = (value: string) => ({
   type: 'text',
@@ -198,8 +260,8 @@ export function plainText(body: unknown): string {
 
 /**
  * Puts Engrami's texts in the legal pages that are empty or still hold the starter's placeholder
- * (same text, read as plain text); a page edited in the administration is never touched. Returns the pages
- * replaced, as `locale:key`.
+ * (same text, read as plain text) or the previous texts (same rule); a page edited in the
+ * administration is never touched. Returns the pages replaced, as `locale:key`.
  */
 export async function replacePlaceholderLegalPages(
   payload: Payload,
@@ -218,17 +280,28 @@ export async function replacePlaceholderLegalPages(
     for (const key of ['legalNotice', 'terms', 'privacy'] as const) {
       const placeholder = legalPlaceholders[locale][key].body.join('\n')
       const written = plainText(current[key].body).trim()
-      // Never written (empty), or still the starter's placeholder: the site's texts go in.
-      if (written && written !== placeholder) continue
+      // Never written (empty), still the starter's placeholder, or still exactly the previous
+      // texts: the site's texts go in. Anything else was edited by hand and stays.
+      const previous = plainText(legalRichText(previousLegalTexts[locale][key].body))
+      const isPrevious = written === previous.trim()
+      if (written && written !== placeholder && !isPrevious) continue
       const texts = engramiLegalTexts[locale][key]
+      // A page the reviews did not change (the legal notice) has nothing to upgrade.
+      if (isPrevious && previous === plainText(legalRichText(texts.body))) continue
+      // An upgraded page keeps a title the administrator changed; only the previous one moves on.
+      const keepsTitle =
+        isPrevious &&
+        current[key].title &&
+        current[key].title !== previousLegalTexts[locale][key].title
       const page: Record<string, unknown> = {
         ...current[key],
-        title: texts.title,
+        title: keepsTitle ? current[key].title : texts.title,
         body: legalRichText(texts.body),
       }
       // The terms' version: these texts' own, unless the placeholder already had a real one (a
-      // page never written only has the default « brouillon »).
-      if (key === 'terms' && (!written || !page['version'])) page['version'] = LEGAL_TEXTS_VERSION
+      // page never written only has the default « brouillon »). Upgraded previous texts always move on.
+      if (key === 'terms' && (!written || !page['version'] || isPrevious))
+        page['version'] = LEGAL_TEXTS_VERSION
       data[key] = page
       replaced.push(`${locale}:${key}`)
     }

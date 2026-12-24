@@ -5,6 +5,7 @@ import { parsePreview, type DeckPreview } from '../domain/preview'
 import { foldSearch, MAX_QUERY_LENGTH } from '../domain/search'
 import { deckPagePath, editionAddress, previewPath, servePath } from '../domain/serving'
 import type { DeckStatus } from '../domain/status'
+import type { RatingSummary } from './ratings'
 import { cardDocument, previewCSP, renderCard } from './preview'
 
 /** Decks per catalogue page. */
@@ -37,6 +38,8 @@ export interface CatalogueEntry {
   deckId: string
   /** The latest version received among its editions. */
   updatedAt: Date
+  /** Average and count of the ratings not hidden; `null` without any. */
+  rating: RatingSummary | null
   editions: EditionCard[]
 }
 
@@ -124,6 +127,8 @@ export interface CatalogueCard {
   editions: string[]
   /** The shown edition's notes. */
   notes: number
+  /** Average and count of the visible ratings; `null` without any. */
+  rating: RatingSummary | null
   updatedAt: Date
 }
 
@@ -155,6 +160,7 @@ function cards(entries: readonly CatalogueEntry[], locale: string): CatalogueCar
         languages: shown.languages,
         editions: byCode(entry.editions).map((edition) => edition.code),
         notes: shown.notes,
+        rating: entry.rating,
         updatedAt: entry.updatedAt,
       },
     ]
@@ -257,6 +263,7 @@ export type DeckPageResult =
   | { kind: 'gone' }
   | {
       kind: 'found'
+      id: RecordId
       handle: string
       deckId: string
       status: DeckStatus
@@ -296,6 +303,7 @@ export async function deckPage(
   const { handle, deckId } = input
   return {
     kind: 'found',
+    id: deck.id,
     handle,
     deckId,
     status: deck.status,

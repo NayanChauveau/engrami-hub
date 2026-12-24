@@ -1,6 +1,8 @@
 import { DeviceAuthorizations } from './adapters/payload/DeviceAuthorizations'
 import { DeviceTokens } from './adapters/payload/DeviceTokens'
 import { Follows } from './adapters/payload/Follows'
+import { RatingReports } from './adapters/payload/RatingReports'
+import { Ratings } from './adapters/payload/Ratings'
 import type { SiteModule } from '@/core/modules/types'
 import { accountsExtension } from './adapters/payload/account-deletion'
 import { Authors } from './adapters/payload/Authors'
@@ -13,12 +15,27 @@ export const decksModule: SiteModule = {
   name: 'decks',
   // `authors.customer` points to the accounts module's `customers` collection.
   dependsOn: ['accounts'],
-  collections: [Authors, Decks, Editions, Versions, DeviceAuthorizations, DeviceTokens, Follows],
+  collections: [
+    Authors,
+    Decks,
+    Editions,
+    Versions,
+    DeviceAuthorizations,
+    DeviceTokens,
+    Follows,
+    Ratings,
+    RatingReports,
+  ],
   // Account deletion hides the decks; the account page links to the author space (account-deletion.ts).
   extensions: { accounts: accountsExtension },
-  // The review panel: pending decks, "Valider" and "Masquer" (admin/PendingDecks.tsx).
-  dashboard: ['/modules/decks/admin/PendingDecks#PendingDecks'],
+  // The review panels: pending decks, "Valider" and "Masquer" (admin/PendingDecks.tsx), then the
+  // reported ratings, "Masquer" and "Ignorer" (admin/ReportedRatings.tsx).
+  dashboard: [
+    '/modules/decks/admin/PendingDecks#PendingDecks',
+    '/modules/decks/admin/ReportedRatings#ReportedRatings',
+  ],
   migrations: [
+    '20261224_110446_ratings',
     '20261130_092652_follows',
     '20261127_115552_anki_devices',
     '20261125_224245_decks',
@@ -48,11 +65,17 @@ export const decksModule: SiteModule = {
     'src/app/(frontend)/preview/[handle]/[deck]/[edition]/[note]/[side]/route.ts',
   ],
   files: [
+    'tests/decks.ratings.config.test.ts',
+    'tests/decks.ratings.test.ts',
+    'tests/decks.ratings.integration.ts',
+    'tests/decks.ratings.ui.test.tsx',
+    'tests/support/payload-api.ts',
     'tests/decks.follows.test.ts',
     'tests/decks.follows.integration.ts',
     'tests/decks.follows.http.ts',
     'tests/decks.follows.ui.test.tsx',
     'tests/e2e/follows.spec.ts',
+    'tests/e2e/ratings.spec.ts',
     'tests/decks.devices.ui.test.tsx',
     'tests/e2e/anki-connect.spec.ts',
 

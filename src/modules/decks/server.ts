@@ -17,7 +17,16 @@ import * as publishUseCase from './application/publish'
 import type { PublishResult } from './application/publish'
 import * as serveUseCase from './application/serve'
 import type { ServeRequest, ServeResult } from './application/serve'
-import { catalogueDeps, decksDeps, devices, follows, publishDeps, serveDeps } from './composition'
+import {
+  catalogueDeps,
+  deckRatingFacts,
+  decksDeps,
+  devices,
+  follows,
+  publishDeps,
+  ratings,
+  serveDeps,
+} from './composition'
 import type { Author, Deck, EditionHistory, PendingDeck, RecordId } from './domain/model'
 
 export { DecksError, type DecksErrorCode } from './domain/errors'
@@ -206,6 +215,54 @@ export const listFollows = (payload: Payload, customerId: number) =>
 export const isFollowing = (payload: Payload, customerId: number, address: string) =>
   follows(payload).isFollowing(customerId, address)
 export type { FollowState, FollowView } from './application/follows'
+
+/** Ratings (« Avis ») of an approved deck, by its numeric id. */
+export const ratingsPage = (
+  payload: Payload,
+  subject: number,
+  viewer: number | null,
+  page: string | undefined,
+) => ratings(payload).page(subject, viewer, page)
+export const saveRating = (
+  payload: Payload,
+  person: number,
+  subject: number,
+  stars: unknown,
+  body: unknown,
+) => ratings(payload).save(person, subject, stars, body)
+export const removeRating = (payload: Payload, person: number, rating: number) =>
+  ratings(payload).remove(person, rating)
+export const answerRating = (payload: Payload, person: number, rating: number, text: unknown) =>
+  ratings(payload).answer(person, rating, text)
+export const removeRatingAnswer = (payload: Payload, person: number, rating: number) =>
+  ratings(payload).removeAnswer(person, rating)
+export const reportRating = (
+  payload: Payload,
+  person: number,
+  rating: number,
+  reason: unknown,
+  note: unknown,
+) => ratings(payload).report(person, rating, reason, note)
+
+/** The reported ratings, each with the public path of its deck (null once the deck is gone). */
+export async function reportedRatings(payload: Payload) {
+  const queue = await ratings(payload).reported()
+  const paths = await deckRatingFacts(payload).paths([
+    ...new Set(queue.map((entry) => entry.rating.subject)),
+  ])
+  return queue.map((entry) => ({
+    ...entry,
+    path: paths.get(entry.rating.subject) ?? null,
+  }))
+}
+export type {
+  RatingRefusal,
+  RatingsPage,
+  RatingSummary,
+  RatingView,
+  ReportReason,
+} from './application/ratings'
+export { MAX_RATING_TEXT, MAX_REPORT_NOTE, REPORT_REASONS } from './application/ratings'
 
 export { deviceCodeAttempt } from './composition'
 export { parseUserCode, formatUserCode } from './domain/device'
