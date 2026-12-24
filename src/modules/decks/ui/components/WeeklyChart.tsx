@@ -25,9 +25,11 @@ function points(weeks: readonly Week[], pick: (week: Week) => number | null): st
 }
 
 /**
- * The 12 last weeks as a server-rendered SVG (follows, installs, active installs, each on its own
- * scale and dash pattern, so the lines differ by more than colour, colours from the theme's chart tokens), hidden from screen readers, and the same figures
- * as a text table for them. The weekly active average is rounded for display, as the headline is.
+ * The 12 last weeks as a server-rendered SVG, hidden from screen readers, and the same figures as
+ * a text table for them. Follows, installs and active installs each have their own scale, theme
+ * chart colour and dash pattern, so the lines differ by more than colour. Strokes keep their
+ * pixel size when the SVG scales (non-scaling stroke), and dashed lines have butt caps so the gaps
+ * stay open. The weekly active average is rounded for display, as the headline is.
  */
 export function WeeklyChart({
   locale,
@@ -49,13 +51,13 @@ export function WeeklyChart({
     {
       label: labels.installs,
       stroke: 'stroke-chart-2',
-      dash: '6 4',
+      dash: '8 5',
       pick: (w: Week) => w.installs,
     },
     {
       label: labels.active,
       stroke: 'stroke-chart-4',
-      dash: '2 3',
+      dash: '2 4',
       pick: (w: Week) => (w.active === null ? null : Math.round(w.active)),
     },
   ]
@@ -76,7 +78,8 @@ export function WeeklyChart({
             fill="none"
             strokeWidth={2}
             strokeLinejoin="round"
-            strokeLinecap="round"
+            strokeLinecap={s.dash ? 'butt' : 'round'}
+            vectorEffect="non-scaling-stroke"
             strokeDasharray={s.dash}
             className={s.stroke}
           />
@@ -85,14 +88,15 @@ export function WeeklyChart({
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
         {series.map((s) => (
           <li key={s.label} className="flex items-center gap-1.5">
-            <svg aria-hidden="true" viewBox="0 0 24 4" width="24" height="4" className="shrink-0">
+            <svg aria-hidden="true" viewBox="0 0 40 4" width="40" height="4" className="shrink-0">
               <line
                 x1="1"
                 y1="2"
-                x2="23"
+                x2="39"
                 y2="2"
                 strokeWidth={2}
-                strokeLinecap="round"
+                strokeLinecap={s.dash ? 'butt' : 'round'}
+                vectorEffect="non-scaling-stroke"
                 strokeDasharray={s.dash}
                 className={s.stroke}
               />
