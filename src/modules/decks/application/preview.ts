@@ -304,7 +304,8 @@ export interface PreviewLabels {
  * under `mediaBase`, nothing but a file name after it, as rewriteMedia writes them. Relative and
  * rooted paths, other origins, look-alike directories and `..` (normalised by `URL`) are not.
  */
-function isInternal(value: string, mediaBase: string): boolean {
+function isInternal(value: string, mediaBase: string | null): boolean {
+  if (mediaBase === null) return false
   let href: string
   try {
     href = new URL(unescapeHtml(value)).href
@@ -405,6 +406,14 @@ export function placeholdExternalMedia(
   mediaBase: string,
   labels: PreviewLabels,
 ): string {
+  // Compared as `URL` writes it (lower-case host, no default port); unparsable: all external.
+  const base = ((): string | null => {
+    try {
+      return new URL(mediaBase).href
+    } catch {
+      return null
+    }
+  })()
   const finder = /<(img|audio|video|source)(?=[\t\n\f\r />])/gi
   const closers = {
     audio: /<\/audio(?=[\t\n\f\r />])/gi,
@@ -434,8 +443,8 @@ export function placeholdExternalMedia(
   }
   const attribute = (tag: Tag, name: string) => tag.attributes.find((a) => a.name === name)
   const external = (a: Attribute | undefined) =>
-    a !== undefined && unescapeHtml(a.value).trim() !== '' && !isInternal(a.value, mediaBase)
-  const internal = (a: Attribute | undefined) => a !== undefined && isInternal(a.value, mediaBase)
+    a !== undefined && unescapeHtml(a.value).trim() !== '' && !isInternal(a.value, base)
+  const internal = (a: Attribute | undefined) => a !== undefined && isInternal(a.value, base)
   /** Whether the tag's `src` is a file of the edition, or empty (missing from the edition). */
   const kept = (tag: Tag) => {
     const src = attribute(tag, 'src')
