@@ -13,6 +13,8 @@ import {
   recentDecks,
 } from '../src/modules/decks/server'
 import { closeAuth } from '../src/modules/accounts/server'
+import * as statsMigration from '../src/migrations/20261225_000000_deck_stats'
+import { present } from './support/present'
 
 // The stats store on the real database: the flush upsert adds up under concurrency and drops what
 // matches no edition, the follows snapshot replaces, the follower counts are live, and the table
@@ -191,6 +193,36 @@ try {
     columns.rows.map((row) => row['column_name']),
     ['id', 'deck_id', 'edition_id', 'day', 'metric', 'count', 'updated_at', 'created_at'],
   )
+
+  // The migration's down() runs to the end (the table's drop already removes the foreign key of
+  // the locked documents), keeps the other task slugs and drops its own. Rolled back.
+  {
+    const slugs = async (db: typeof payload.db.drizzle, type: string) =>
+      (
+        await db.execute<{ label: string }>(
+          sql.raw(
+            `SELECT enumlabel AS label FROM pg_enum WHERE enumtypid = '"public"."${type}"'::regtype ORDER BY enumsortorder`,
+          ),
+        )
+      ).rows.map((row) => row.label)
+    const before = await slugs(payload.db.drizzle, 'enum_payload_jobs_task_slug')
+    assert.ok(before.includes('decks-follows-snapshot'))
+    const transaction = present(await payload.db.beginTransaction())
+    const session: unknown = Reflect.get(Object(payload.db.sessions), transaction)
+    try {
+      const db = Reflect.get(Object(present(session)), 'db') as typeof payload.db.drizzle
+      await statsMigration.down({ db, payload, req: {} as never })
+      const tables = await db.execute(sql`SELECT to_regclass('public.deck_stats') AS name`)
+      assert.equal(tables.rows[0]?.['name'], null)
+      assert.deepEqual(
+        await slugs(db, 'enum_payload_jobs_task_slug'),
+        before.filter((label) => label !== 'decks-follows-snapshot'),
+      )
+    } finally {
+      await payload.db.rollbackTransaction(transaction)
+    }
+    assert.deepEqual(await slugs(payload.db.drizzle, 'enum_payload_jobs_task_slug'), before)
+  }
 
   console.log('decks.stats.integration: OK')
 } finally {

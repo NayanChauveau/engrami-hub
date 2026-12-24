@@ -16,6 +16,7 @@ import {
 import {
   contentDisposition,
   etagMatches,
+  ifNoneMatchOf,
   mediaType,
 } from '../src/modules/decks/adapters/http/serve-headers'
 
@@ -118,6 +119,13 @@ void test('ETag comparison for If-None-Match: list, *, weak, nothing else', () =
   assert.equal(etagMatches(sha('a'), etag), false)
   assert.equal(etagMatches('', etag), false)
   assert.equal(etagMatches(null, etag), false)
+})
+
+void test('If-None-Match: empty or whitespace-only counts as absent', () => {
+  assert.equal(ifNoneMatchOf(null), null)
+  assert.equal(ifNoneMatchOf(''), null)
+  assert.equal(ifNoneMatchOf('  \t '), null)
+  assert.equal(ifNoneMatchOf(' "x" '), '"x"')
 })
 
 void test('Content-Disposition: inline, RFC 5987 filename', () => {
