@@ -50,7 +50,9 @@ function Item({
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
           {item.deleted ? (
             <span>
-              <span className="font-semibold text-muted-foreground">{item.handle}</span>{' '}
+              <span className="font-semibold text-muted-foreground wrap-anywhere">
+                {item.handle}
+              </span>{' '}
               <span className="text-muted-foreground">({t.deleted})</span>
             </span>
           ) : (

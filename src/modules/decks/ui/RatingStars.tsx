@@ -7,7 +7,11 @@ export function RatingStars({ locale, stars }: { locale: Locale; stars: number }
   return (
     <span role="img" aria-label={t.stars(stars)} className="inline-flex text-base leading-none">
       {[1, 2, 3, 4, 5].map((n) => (
-        <span key={n} aria-hidden="true" className={n <= stars ? 'text-brand' : 'text-border'}>
+        <span
+          key={n}
+          aria-hidden="true"
+          className={n <= stars ? 'text-brand' : 'text-border-strong'}
+        >
           ★
         </span>
       ))}

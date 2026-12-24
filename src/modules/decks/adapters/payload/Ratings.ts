@@ -72,6 +72,7 @@ export const Ratings: CollectionConfig = {
       label: 'Compte',
       type: 'relationship',
       relationTo: 'customers',
+      admin: { hidden: true },
       index: true,
       access: locked,
     },

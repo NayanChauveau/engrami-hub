@@ -32,6 +32,7 @@ export const RatingReports: CollectionConfig = {
       label: 'Compte',
       type: 'relationship',
       relationTo: 'customers',
+      admin: { hidden: true },
       required: true,
       index: true,
     },

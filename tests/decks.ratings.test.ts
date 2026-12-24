@@ -341,6 +341,8 @@ void test('ratings: a reviewer whose account is gone: deleted, still reportable 
   assert.equal((await useCases.page(SUBJECT, null, undefined))?.items[0]?.canReport, false)
   assert.deepEqual(await useCases.report(3, id, 'spam', ''), ok)
   assert.equal((await useCases.page(SUBJECT, 3, undefined))?.items[0]?.reported, true)
+  // Once reported, the reporter is no longer offered the form again.
+  assert.equal((await useCases.page(SUBJECT, 3, undefined))?.items[0]?.canReport, false)
   subjects.set(SUBJECT, { ownerPerson: null, visible: true })
   assert.equal((await useCases.page(SUBJECT, 3, undefined))?.items[0]?.answer?.ownerGone, true)
 })

@@ -288,9 +288,14 @@ export async function replacePlaceholderLegalPages(
       const texts = engramiLegalTexts[locale][key]
       // A page the reviews did not change (the legal notice) has nothing to upgrade.
       if (isPrevious && previous === plainText(legalRichText(texts.body))) continue
+      // An upgraded page keeps a title the administrator changed; only the previous one moves on.
+      const keepsTitle =
+        isPrevious &&
+        current[key].title &&
+        current[key].title !== previousLegalTexts[locale][key].title
       const page: Record<string, unknown> = {
         ...current[key],
-        title: texts.title,
+        title: keepsTitle ? current[key].title : texts.title,
         body: legalRichText(texts.body),
       }
       // The terms' version: these texts' own, unless the placeholder already had a real one (a

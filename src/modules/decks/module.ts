@@ -65,6 +65,7 @@ export const decksModule: SiteModule = {
     'src/app/(frontend)/preview/[handle]/[deck]/[edition]/[note]/[side]/route.ts',
   ],
   files: [
+    'tests/decks.ratings.config.test.ts',
     'tests/decks.ratings.test.ts',
     'tests/decks.ratings.integration.ts',
     'tests/decks.ratings.ui.test.tsx',
