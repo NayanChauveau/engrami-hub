@@ -279,6 +279,16 @@ void test('placeholdExternalMedia: the edition’s media are kept as they are', 
     assert.equal(place(html), html)
 })
 
+void test('placeholdExternalMedia: a media base written with an upper-case host or default port still matches', () => {
+  const html = `<img src="${M}a.png" alt="a">`
+  assert.equal(
+    placeholdExternalMedia(html, 'https://HUB.test:443/d/alice/verbs/en/media/', FR),
+    html,
+  )
+  // An unparsable base keeps nothing: everything is external.
+  assert.match(placeholdExternalMedia(html, 'not a url', FR), /data-engrami-placeholder="image"/)
+})
+
 void test('placeholdExternalMedia: an external image becomes a placeholder keeping its alt text', () => {
   const out = place('<p><img src="https://elsewhere.test/x.png" alt="Carte &amp; légende"></p>')
   assert.equal(

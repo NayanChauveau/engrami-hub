@@ -29,7 +29,8 @@ export function PreviewCarousel({
   const [index, setIndex] = useState(0)
   // The height each frame posted, by its `src`: a new note's frames start at the fallback.
   const [heights, setHeights] = useState<Readonly<Record<string, number>>>({})
-  const frames = { front: useRef<HTMLIFrameElement>(null), back: useRef<HTMLIFrameElement>(null) }
+  const frontFrame = useRef<HTMLIFrameElement>(null)
+  const backFrame = useRef<HTMLIFrameElement>(null)
   const count = notes.length
   const note = notes[index]
   const frontSrc = note?.front
@@ -40,20 +41,22 @@ export function PreviewCarousel({
     const onMessage = (event: MessageEvent) => {
       const height = previewFrameHeight(event.data)
       if (height === null) return
-      for (const [side, src] of [
-        ['front', frontSrc],
-        ['back', backSrc],
+      for (const [frame, src] of [
+        [frontFrame.current, frontSrc],
+        [backFrame.current, backSrc],
       ] as const) {
-        const win = frames[side].current?.contentWindow
-        if (!src || !win || event.source !== win) continue
-        setHeights((current) => ({ ...current, [src]: height }))
+        const win = frame?.contentWindow
+        if (!frame || !src || !win || event.source !== win) continue
+        // The frame is border-box: its border comes on top of the document's height, so that the
+        // document's viewport is as tall as the document (no inner scroll).
+        const border = frame.offsetHeight - frame.clientHeight
+        setHeights((current) => ({ ...current, [src]: height + border }))
       }
     }
     window.addEventListener('message', onMessage)
     return () => {
       window.removeEventListener('message', onMessage)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the refs are stable objects
   }, [frontSrc, backSrc])
   if (!note) return null
   const go = (step: number) => {
@@ -73,13 +76,15 @@ export function PreviewCarousel({
                 {label}
               </figcaption>
               {/* The card's document assumes a white page: it keeps one in both themes, framed by a
-                  theme-coloured border on the muted mat, and `color-scheme: light` keeps the
-                  frame's canvas and scrollbars light under `.dark`. The frame follows the height
-                  its document posts (see previewFrameHeight); the fixed `h-96` is only the
-                  fallback until then. */}
+                  theme-coloured border on the muted mat, and `[color-scheme:light]` keeps the
+                  frame's own canvas and backdrop light under `.dark` (the scrollbars inside it
+                  follow the card document's scheme). The frame follows the height its document
+                  posts (see previewFrameHeight), plus its own border, which the border-box
+                  frame would otherwise take out of the document's viewport; the fixed `h-96` is
+                  only the fallback until then. */}
               <iframe
                 key={note[side]}
-                ref={frames[side]}
+                ref={side === 'front' ? frontFrame : backFrame}
                 src={note[side]}
                 style={heights[note[side]] ? { height: `${heights[note[side]]}px` } : undefined}
                 sandbox="allow-scripts"

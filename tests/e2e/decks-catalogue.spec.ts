@@ -252,6 +252,15 @@ test('page de deck en français : suivre dans Anki, aperçu en carrousel isolé,
       back.locator('#tall-end').evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight),
     )
     .toBe(true)
+  // The card shows whole: the frame's viewport (its border excluded) holds the document, so
+  // there is no inner scroll.
+  await expect
+    .poll(async () =>
+      back
+        .locator('html')
+        .evaluate((el) => el.scrollHeight <= window.innerHeight && el.scrollHeight > 600),
+    )
+    .toBe(true)
   const backFrame = preview.locator('iframe[src*="/fr/1/back?"]')
   const frontFrame = preview.locator('iframe[src*="/fr/1/front?"]')
   await expect.poll(async () => (await backFrame.boundingBox())?.height ?? 0).toBeGreaterThan(600)
