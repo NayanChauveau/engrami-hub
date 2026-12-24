@@ -7,9 +7,10 @@ import { customerIdOf, moderatorFrom } from '../payload/access'
 
 /**
  * `GET /preview/<handle>/<deck-id>/<edition>/<note>/<side>`: one side of a preview card, as its own
- * HTML document. The author's template runs here only, under previewCSP: `sandbox allow-scripts`
- * without allow-same-origin gives it an opaque origin (no cookie, no access to the site's pages),
- * and it loads nothing but the deck's media from the hub. The deck page frames it in
+ * HTML document. The author's template is shown here only, under previewCSP: `sandbox
+ * allow-scripts` without allow-same-origin gives it an opaque origin (no cookie, no access to the
+ * site's pages), and it loads nothing but the deck's media from the hub. Only the hub's height
+ * script runs (pinned by its hash); the card's own scripts are blocked. The deck page frames it in
  * `<iframe sandbox="allow-scripts">`. next.config.mjs leaves this path out of its baseline policy,
  * whose headers would otherwise replace this route's.
  */

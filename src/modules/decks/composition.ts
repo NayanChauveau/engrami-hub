@@ -20,6 +20,7 @@ import { payloadServeStore } from './adapters/payload/serve-store'
 import { payloadDecksStore } from './adapters/payload/store'
 import { pythonChecker } from './adapters/python/checker'
 import type { CatalogueDeps } from './application/catalogue'
+import { PREVIEW_HEIGHT_SCRIPT } from './application/preview-height'
 import type { DecksDeps } from './application/ports'
 import type { PublishDeps } from './application/publish'
 import type { ServeDeps } from './application/serve'
@@ -100,10 +101,14 @@ export const serveDeps = (payload: Payload): ServeDeps => ({
   hash: sha256Hex,
 })
 
+/** The CSP source of the preview document's height script, computed once. */
+export const PREVIEW_SCRIPT_HASH = `sha256-${createHash('sha256').update(PREVIEW_HEIGHT_SCRIPT, 'utf8').digest('base64')}`
+
 /** The public catalogue, deck pages and card previews: absolute addresses on `serverURL`. */
 export const catalogueDeps = (payload: Payload): CatalogueDeps => ({
   store: payloadCatalogueStore(payload),
   origin: payload.config.serverURL,
+  previewScriptHash: PREVIEW_SCRIPT_HASH,
 })
 
 /** Device grants and profile tokens; the account extension supplies the author's display name. */
