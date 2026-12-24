@@ -1,8 +1,9 @@
 'use client'
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Locale } from '@/core/i18n/locales'
 import { Button } from '@/core/ui/button'
+import { previewFrameHeight } from '../application/preview-height'
 import { catalogueMessages } from '../catalogue-messages'
 
 const SIDES = ['front', 'back'] as const
@@ -26,8 +27,34 @@ export function PreviewCarousel({
 }) {
   const t = catalogueMessages[locale].deck
   const [index, setIndex] = useState(0)
+  // The height each frame posted, by its `src`: a new note's frames start at the fallback.
+  const [heights, setHeights] = useState<Readonly<Record<string, number>>>({})
+  const frames = { front: useRef<HTMLIFrameElement>(null), back: useRef<HTMLIFrameElement>(null) }
   const count = notes.length
   const note = notes[index]
+  const frontSrc = note?.front
+  const backSrc = note?.back
+  useEffect(() => {
+    // A message is taken only from one of our own frames, by its window: the sandbox's origin is
+    // opaque (`'null'`), so the origin says nothing.
+    const onMessage = (event: MessageEvent) => {
+      const height = previewFrameHeight(event.data)
+      if (height === null) return
+      for (const [side, src] of [
+        ['front', frontSrc],
+        ['back', backSrc],
+      ] as const) {
+        const win = frames[side].current?.contentWindow
+        if (!src || !win || event.source !== win) continue
+        setHeights((current) => ({ ...current, [src]: height }))
+      }
+    }
+    window.addEventListener('message', onMessage)
+    return () => {
+      window.removeEventListener('message', onMessage)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the refs are stable objects
+  }, [frontSrc, backSrc])
   if (!note) return null
   const go = (step: number) => {
     setIndex((current) => (current + step + count) % count)
@@ -40,22 +67,26 @@ export function PreviewCarousel({
           return (
             <figure
               key={side}
-              className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-muted p-2"
+              className="flex min-w-0 flex-col gap-2 rounded-[var(--radius)] border border-border bg-muted p-2"
             >
               <figcaption className="px-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
                 {label}
               </figcaption>
-              {/* The card's document assumes a white page: a white frame in both themes. Same fixed
-                  height on both sides, tall enough for a back (front + answer): the sandbox has no
-                  same-origin access, so the frame cannot size itself to its content. */}
+              {/* The card's document assumes a white page: it keeps one in both themes, framed by a
+                  theme-coloured border on the muted mat, and `color-scheme: light` keeps the
+                  frame's canvas and scrollbars light under `.dark`. The frame follows the height
+                  its document posts (see previewFrameHeight); the fixed `h-96` is only the
+                  fallback until then. */}
               <iframe
                 key={note[side]}
+                ref={frames[side]}
                 src={note[side]}
+                style={heights[note[side]] ? { height: `${heights[note[side]]}px` } : undefined}
                 sandbox="allow-scripts"
                 title={t.frameTitle(index + 1, label)}
                 loading="lazy"
                 referrerPolicy="no-referrer"
-                className="h-96 w-full rounded-lg bg-white"
+                className="block h-96 w-full rounded-md border border-border-strong bg-white [color-scheme:light]"
               />
             </figure>
           )

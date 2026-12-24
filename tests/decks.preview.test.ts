@@ -25,6 +25,7 @@ import {
 import {
   PREVIEW_HEIGHT_MESSAGE,
   PREVIEW_HEIGHT_SCRIPT,
+  previewFrameHeight,
 } from '../src/modules/decks/application/preview-height'
 import {
   MAX_DESCRIPTION_CHARS,
@@ -1273,4 +1274,18 @@ void test('icon: the visitor’s edition, otherwise the first by code (catalogue
   })
   assert.equal(en.kind === 'found' && en.edition.icon, '📘')
   assert.equal(en.kind === 'found' && en.icon, '🇩🇪')
+})
+
+void test("previewFrameHeight: the hub's message, clamped to 160–1200; anything else ignored", () => {
+  const message = (height: unknown, type: unknown = PREVIEW_HEIGHT_MESSAGE) => ({ type, height })
+  assert.equal(previewFrameHeight(message(500)), 500)
+  assert.equal(previewFrameHeight(message(500.2)), 501)
+  assert.equal(previewFrameHeight(message(50)), 160)
+  assert.equal(previewFrameHeight(message(5000)), 1200)
+  for (const height of ['900', Number.NaN, Number.POSITIVE_INFINITY, 0, -3]) {
+    assert.equal(previewFrameHeight(message(height)), null, String(height))
+  }
+  assert.equal(previewFrameHeight(message(500, 'other')), null)
+  assert.equal(previewFrameHeight(null), null)
+  assert.equal(previewFrameHeight('engrami-preview-height'), null)
 })
