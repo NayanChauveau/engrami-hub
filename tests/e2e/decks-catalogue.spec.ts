@@ -166,6 +166,9 @@ test('page de deck en français : suivre dans Anki, aperçu en carrousel isolé,
 }) => {
   const t = catalogueMessages.fr.deck
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  // Every request the page makes, to prove the card's external image is never fetched.
+  const requested: string[] = []
+  page.on('request', (request) => requested.push(request.url()))
   await page.goto('/fr/decks')
   await page.getByRole('link', { name: 'Verbes irréguliers' }).click()
   await expect(page).toHaveURL(new RegExp(`${deckPath('fr')}$`))
@@ -222,6 +225,8 @@ test('page de deck en français : suivre dans Anki, aperçu en carrousel isolé,
   for (const frame of await frames.all())
     await expect(frame).toHaveAttribute('sandbox', 'allow-scripts')
   await loadPreviews(page)
+  // Note 1's template holds a script: the notice says the card shows fully in Anki.
+  await expect(preview.getByText(t.scriptNotice)).toBeVisible()
   const front = page.frameLocator('iframe[src*="/fr/0/front?"]')
   await expect(front.locator('img')).toBeVisible()
   expect(
@@ -234,6 +239,28 @@ test('page de deck en français : suivre dans Anki, aperçu en carrousel isolé,
   await preview.getByRole('button', { name: t.nextNote }).click()
   await expect(preview.getByRole('status')).toHaveText('Note 2 sur 2')
   await loadPreviews(page)
+  // Note 2: no script, so no notice; the external image is a placeholder; the tall back shows to
+  // its end, in a frame that grew to fit it.
+  await expect(preview.getByText(t.scriptNotice)).toHaveCount(0)
+  const back = page.frameLocator('iframe[src*="/fr/1/back?"]')
+  const placeholder = back.locator('[data-engrami-placeholder="image"]')
+  await expect(placeholder).toContainText('Carte')
+  await expect(placeholder).toContainText('Image externe, visible dans Anki')
+  await expect(back.locator('#tall-end')).toBeAttached()
+  await expect
+    .poll(async () =>
+      back.locator('#tall-end').evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight),
+    )
+    .toBe(true)
+  const backFrame = preview.locator('iframe[src*="/fr/1/back?"]')
+  const frontFrame = preview.locator('iframe[src*="/fr/1/front?"]')
+  await expect.poll(async () => (await backFrame.boundingBox())?.height ?? 0).toBeGreaterThan(600)
+  const backHeight = (await backFrame.boundingBox())?.height ?? 0
+  const frontHeight = (await frontFrame.boundingBox())?.height ?? 0
+  expect(backHeight).toBeLessThanOrEqual(1200)
+  expect(frontHeight).toBeGreaterThanOrEqual(160)
+  expect(frontHeight).toBeLessThan(backHeight)
+  expect(requested.filter((url) => url.includes('elsewhere.test'))).toEqual([])
   await expect(page.frameLocator('iframe[src*="/fr/1/back?"]').locator('.cloze')).toHaveText(
     'parti',
   )
