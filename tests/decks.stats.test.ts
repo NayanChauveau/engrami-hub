@@ -212,7 +212,7 @@ void test('startDeckStatsFlush: flushes on the interval and stops', async () => 
   assert.equal(flushes, after)
 })
 
-void test('startDeckStatsFlush: onSignal flushes on SIGTERM and stop removes the listeners', () => {
+void test('startDeckStatsFlush: onSignal flushes next to an existing handler, and stop removes the listeners', () => {
   let flushes = 0
   const counter = {
     add: noop,
@@ -222,12 +222,38 @@ void test('startDeckStatsFlush: onSignal flushes on SIGTERM and stop removes the
       return Promise.resolve()
     },
   }
-  const before = process.listenerCount('SIGTERM')
-  const stop = startDeckStatsFlush(counter, { intervalMs: 60_000, onSignal: true })
-  assert.equal(process.listenerCount('SIGTERM'), before + 1)
-  process.emit('SIGTERM')
-  assert.equal(flushes, 1)
-  stop()
-  assert.equal(process.listenerCount('SIGTERM'), before)
-  assert.equal(process.listenerCount('SIGINT'), process.listenerCount('SIGINT'))
+  // Stands for the server's own handler, which is the one that ends the process.
+  const owner = noop
+  process.on('SIGTERM', owner)
+  process.on('SIGINT', owner)
+  try {
+    const term = process.listenerCount('SIGTERM')
+    const int = process.listenerCount('SIGINT')
+    const stop = startDeckStatsFlush(counter, { intervalMs: 60_000, onSignal: true })
+    assert.equal(process.listenerCount('SIGTERM'), term + 1)
+    assert.equal(process.listenerCount('SIGINT'), int + 1)
+    for (const listener of process.listeners('SIGTERM')) if (listener !== owner) listener('SIGTERM')
+    assert.equal(flushes, 1)
+    stop()
+    assert.equal(process.listenerCount('SIGTERM'), term)
+    assert.equal(process.listenerCount('SIGINT'), int)
+  } finally {
+    process.removeListener('SIGTERM', owner)
+    process.removeListener('SIGINT', owner)
+  }
+})
+
+void test('startDeckStatsFlush: adds no signal listener when nothing else handles the signal (the default exit stays)', () => {
+  const counter = { add: noop, pending: () => 0, flush: () => Promise.resolve() }
+  const saved = { SIGTERM: process.rawListeners('SIGTERM'), SIGINT: process.rawListeners('SIGINT') }
+  for (const signal of ['SIGTERM', 'SIGINT'] as const) process.removeAllListeners(signal)
+  try {
+    const stop = startDeckStatsFlush(counter, { intervalMs: 60_000, onSignal: true })
+    assert.equal(process.listenerCount('SIGTERM'), 0)
+    assert.equal(process.listenerCount('SIGINT'), 0)
+    stop()
+  } finally {
+    for (const signal of ['SIGTERM', 'SIGINT'] as const)
+      for (const listener of saved[signal]) process.on(signal, listener as () => void)
+  }
 })

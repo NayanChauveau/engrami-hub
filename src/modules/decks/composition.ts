@@ -11,7 +11,14 @@ import { accountsExtension } from './adapters/payload/account-deletion'
 import { createHash, randomBytes } from 'node:crypto'
 import { resolve } from 'node:path'
 import type { Payload, PayloadRequest } from 'payload'
+import { logger } from '@/core/logger'
 import { site } from '@/core/site'
+import {
+  deckStatsCounter,
+  startDeckStatsFlush,
+  type DeckStatsCounter,
+} from './adapters/stats/counter'
+import type { FetchCount } from './application/stats'
 import { editionWorkspace, type Upload } from './adapters/files/workspace'
 import { windowRateLimiter } from './adapters/http/rate-limit'
 import { semaphore } from './adapters/http/semaphore'
@@ -99,7 +106,45 @@ export const publishDeps = (payload: Payload): PublishDeps<Upload> => {
 export const serveDeps = (payload: Payload): ServeDeps => ({
   store: payloadServeStore(payload),
   hash: sha256Hex,
+  count: deckFetchCounter(payload),
+  clock: () => new Date(),
 })
+
+const STATS_KEY = Symbol.for('engrami.deckStats')
+
+/**
+ * Counts deck.json requests in one counter per process (dev reloads and duplicate bundles share
+ * it through `globalThis`). The first call starts its flush every `DECK_STATS_FLUSH_MS` (a positive
+ * integer, otherwise 60 s) and on SIGTERM / SIGINT. Nothing is written by a request.
+ */
+export function deckFetchCounter(
+  payload: Payload,
+  env: Record<string, string | undefined> = process.env,
+): (hit: FetchCount) => void {
+  const shared = globalThis as unknown as Record<symbol, DeckStatsCounter | undefined>
+  let counter = shared[STATS_KEY]
+  if (!counter) {
+    const store = payloadStatsStore(payload)
+    counter = deckStatsCounter({
+      write: async (rows) => {
+        await store.add(rows)
+      },
+      warn: (err, pending) => {
+        logger.warn({ err, pending }, 'deck_stats_flush_failed')
+      },
+    })
+    shared[STATS_KEY] = counter
+    const configured = Number(env['DECK_STATS_FLUSH_MS'])
+    startDeckStatsFlush(counter, {
+      intervalMs: Number.isSafeInteger(configured) && configured > 0 ? configured : 60_000,
+      onSignal: true,
+    })
+  }
+  const target = counter
+  return (hit) => {
+    target.add(hit)
+  }
+}
 
 /** The public catalogue, deck pages and card previews: absolute addresses on `serverURL`. */
 export const catalogueDeps = (payload: Payload): CatalogueDeps => ({
