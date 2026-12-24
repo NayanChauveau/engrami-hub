@@ -134,12 +134,12 @@ void test('statistics: the three series differ by dash pattern too, and the lege
   const lines = [...container.querySelectorAll('svg > polyline')]
   assert.deepEqual(
     lines.map((line) => line.getAttribute('stroke-dasharray')),
-    [null, '6 4', '2 3'],
+    [null, '8 5', '2 4'],
   )
   const swatches = [...container.querySelectorAll('ul svg line')]
   assert.deepEqual(
     swatches.map((line) => line.getAttribute('stroke-dasharray')),
-    [null, '6 4', '2 3'],
+    [null, '8 5', '2 4'],
   )
   assert.deepEqual(
     swatches.map((line) => line.getAttribute('class')),
@@ -154,4 +154,22 @@ void test('statistics: the chart’s follows are named apart from the headline f
   assert.equal(within(table).queryByRole('columnheader', { name: 'Suivis' }), null)
   const figures = screen.getByTestId('deck-stats-figures')
   assert.ok(within(figures).getByText('Suivis'))
+})
+
+void test('statistics: dashed series keep open gaps in screen pixels, wider than the stroke', () => {
+  const { container } = render(<DeckStatsSection locale="fr" stats={sample} />)
+  const strokes = [...container.querySelectorAll('svg > polyline, ul svg line')]
+  assert.equal(strokes.length, 6)
+  for (const stroke of strokes) {
+    assert.equal(stroke.getAttribute('vector-effect'), 'non-scaling-stroke')
+    const dash = stroke.getAttribute('stroke-dasharray')
+    if (dash === null) continue
+    assert.equal(stroke.getAttribute('stroke-linecap'), 'butt')
+    const [, gap] = dash.split(' ').map(Number)
+    assert.ok(gap !== undefined && gap >= Number(stroke.getAttribute('stroke-width')))
+  }
+  // A swatch shows at least two dash periods of the longest pattern.
+  const swatch = container.querySelector('ul svg')
+  const period = 8 + 5
+  assert.ok(Number(swatch?.getAttribute('width')) >= 2 * period)
 })
