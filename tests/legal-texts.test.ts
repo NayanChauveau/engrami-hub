@@ -5,6 +5,7 @@ import {
   engramiLegalTexts,
   legalRichText,
   previousLegalTexts,
+  reviewsLegalTexts,
   plainText,
   replacePlaceholderLegalPages,
 } from '../src/site/legal-texts'
@@ -131,6 +132,8 @@ void test('legal: a page still holding the 2026-11-30 texts gets the reviews add
     (written[locale] as Record<string, Written> | undefined)?.[key]
   // An upgraded page holds the new heading.
   assert.match(plainText(wrote('fr', 'terms')?.body), /Avis sur les decks/)
+  // One run takes the 2026-11-30 texts straight to the current ones.
+  assert.match(plainText(wrote('fr', 'privacy')?.body), /Statistiques des decks/)
 
   // A page whose body is the previous text but whose title was edited: body upgraded, title kept.
   const retitled: Record<string, unknown> = {
@@ -172,4 +175,60 @@ void test('legal: the reviews additions are in both languages', () => {
   assert.match(read('fr', 'privacy'), /bonjour@engrami\.app/)
   assert.match(read('en', 'terms'), /Reviews of decks/)
   assert.match(read('en', 'privacy'), /account deleted/)
+})
+
+void test('legal: the privacy page says what deck statistics count and that followers are public', () => {
+  const read = (l: 'fr' | 'en') => plainText(legalRichText(engramiLegalTexts[l].privacy.body))
+  assert.match(read('fr'), /Statistiques des decks : Engrami compte, par jour/)
+  assert.match(read('fr'), /ni adresse IP/)
+  assert.match(read('fr'), /est public/)
+  assert.match(read('fr'), /compte supprimé/)
+  assert.match(read('en'), /Deck statistics: Engrami counts, per day/)
+  assert.match(read('en'), /is public/)
+  assert.doesNotMatch(plainText(legalRichText(reviewsLegalTexts.fr.privacy.body)), /par jour/)
+})
+
+void test('legal: a privacy page still holding the 2026-12-24 texts gets the statistics; the terms, unchanged, are left alone', async () => {
+  const held = (l: 'fr' | 'en', k: 'legalNotice' | 'terms' | 'privacy') => ({
+    title: reviewsLegalTexts[l][k].title,
+    body: legalRichText(reviewsLegalTexts[l][k].body),
+    ...(k === 'terms' ? { version: '2026-12-24' } : {}),
+  })
+  const handEdited = JSON.parse(
+    JSON.stringify(held('en', 'privacy').body).replace('Account', 'Accounts'),
+  ) as unknown
+  const pages: Record<string, Record<string, unknown>> = {
+    fr: {
+      legalNotice: held('fr', 'legalNotice'),
+      terms: held('fr', 'terms'),
+      privacy: held('fr', 'privacy'),
+    },
+    en: {
+      legalNotice: held('en', 'legalNotice'),
+      terms: held('en', 'terms'),
+      privacy: { ...held('en', 'privacy'), body: handEdited },
+    },
+  }
+  const written: Record<string, Record<string, { body?: unknown }>> = {}
+  const payload = {
+    findGlobal: async ({ locale }: { locale: 'fr' | 'en' }) => pages[locale],
+    updateGlobal: async ({
+      locale,
+      data,
+    }: {
+      locale: string
+      data: Record<string, { body?: unknown }>
+    }) => {
+      written[locale] = data
+      return data
+    },
+  } as unknown as Parameters<typeof replacePlaceholderLegalPages>[0]
+  assert.deepEqual(await replacePlaceholderLegalPages(payload), ['fr:privacy'])
+  assert.match(plainText(written['fr']?.['privacy']?.body), /Statistiques des decks/)
+  assert.equal(written['fr']?.['terms'], undefined)
+  assert.equal(written['en'], undefined)
+
+  // The legal notice is the same in every version, so a hand-edited-free EN page is upgraded too.
+  pages['en'] = { ...pages['en'], privacy: held('en', 'privacy') }
+  assert.deepEqual(await replacePlaceholderLegalPages(payload), ['fr:privacy', 'en:privacy'])
 })
