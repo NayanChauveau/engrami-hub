@@ -6,7 +6,7 @@ import { foldSearch, MAX_QUERY_LENGTH } from '../domain/search'
 import { deckPagePath, editionAddress, previewPath, servePath } from '../domain/serving'
 import type { DeckStatus } from '../domain/status'
 import type { RatingSummary } from './ratings'
-import { cardDocument, previewCSP, renderCard } from './preview'
+import { cardDocument, previewCSP, renderCard, type PreviewLabels } from './preview'
 
 /** Decks per catalogue page. */
 export const CATALOGUE_PAGE_SIZE = 20
@@ -313,7 +313,7 @@ export async function deckPage(
     editions,
     edition,
     address: (code) => editionAddress(deps.origin, handle, deckId, code),
-    preview: (index, side) => previewPath(handle, deckId, edition.code, index, side),
+    preview: (index, side) => previewPath(handle, deckId, edition.code, index, side, input.locale),
   }
 }
 
@@ -335,6 +335,7 @@ export async function previewCard(
     edition: string
     index: string
     side: string
+    labels: PreviewLabels
     viewer: Viewer
     moderator?: Moderator
   },
@@ -360,6 +361,7 @@ export async function previewCard(
     lang: preview.language,
     title: notetype.name,
     scriptHash: deps.previewScriptHash,
+    labels: input.labels,
   })
   return {
     kind: 'card',

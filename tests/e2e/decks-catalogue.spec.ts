@@ -222,7 +222,7 @@ test('page de deck en français : suivre dans Anki, aperçu en carrousel isolé,
   for (const frame of await frames.all())
     await expect(frame).toHaveAttribute('sandbox', 'allow-scripts')
   await loadPreviews(page)
-  const front = page.frameLocator('iframe[src$="/fr/0/front"]')
+  const front = page.frameLocator('iframe[src*="/fr/0/front?"]')
   await expect(front.locator('img')).toBeVisible()
   expect(
     await front.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth),
@@ -234,8 +234,10 @@ test('page de deck en français : suivre dans Anki, aperçu en carrousel isolé,
   await preview.getByRole('button', { name: t.nextNote }).click()
   await expect(preview.getByRole('status')).toHaveText('Note 2 sur 2')
   await loadPreviews(page)
-  await expect(page.frameLocator('iframe[src$="/fr/1/back"]').locator('.cloze')).toHaveText('parti')
-  await expect(page.frameLocator('iframe[src$="/fr/1/front"]').locator('.cloze')).toHaveText(
+  await expect(page.frameLocator('iframe[src*="/fr/1/back?"]').locator('.cloze')).toHaveText(
+    'parti',
+  )
+  await expect(page.frameLocator('iframe[src*="/fr/1/front?"]').locator('.cloze')).toHaveText(
     '[...]',
   )
   // Keyboard: the buttons are reachable and work with Enter.
@@ -324,7 +326,7 @@ test('le script d’une carte ne lit ni les cookies ni la page du site', async (
   await page.goto(deckPath('fr'))
   const title = await page.title()
   await loadPreviews(page)
-  const frame = page.frames().find((candidate) => candidate.url().endsWith('/fr/0/front'))
+  const frame = page.frames().find((candidate) => candidate.url().includes('/fr/0/front?'))
   expect(frame).toBeTruthy()
   if (!frame) return
   await expect(frame.locator('img')).toBeVisible()

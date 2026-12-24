@@ -50,7 +50,7 @@ function found(shown: Partial<PublicEdition> = {}, over: Partial<Found> = {}): F
     editions: [en, fr],
     edition: fr,
     address: (code) => `https://hub.test/d/alice/verbes/${code}/`,
-    preview: (index, side) => `/preview/alice/verbes/${fr.code}/${index}/${side}`,
+    preview: (index, side) => `/preview/alice/verbes/${fr.code}/${index}/${side}?locale=fr`,
     ...over,
   }
 }
@@ -213,8 +213,16 @@ void test('preview carousel: one note at a time, front and back, previous and ne
       title: frame.getAttribute('title'),
     }))
   assert.deepEqual(frames(), [
-    { src: '/preview/alice/verbes/fr/0/front', sandbox: 'allow-scripts', title: 'Note 1, recto' },
-    { src: '/preview/alice/verbes/fr/0/back', sandbox: 'allow-scripts', title: 'Note 1, verso' },
+    {
+      src: '/preview/alice/verbes/fr/0/front?locale=fr',
+      sandbox: 'allow-scripts',
+      title: 'Note 1, recto',
+    },
+    {
+      src: '/preview/alice/verbes/fr/0/back?locale=fr',
+      sandbox: 'allow-scripts',
+      title: 'Note 1, verso',
+    },
   ])
   const status = within(preview).getByRole('status')
   assert.equal(status.textContent, 'Note 1 sur 5')
@@ -222,7 +230,7 @@ void test('preview carousel: one note at a time, front and back, previous and ne
   assert.equal(status.textContent, 'Note 2 sur 5')
   assert.deepEqual(
     frames().map((frame) => frame.src),
-    ['/preview/alice/verbes/fr/1/front', '/preview/alice/verbes/fr/1/back'],
+    ['/preview/alice/verbes/fr/1/front?locale=fr', '/preview/alice/verbes/fr/1/back?locale=fr'],
   )
   for (const frame of frames()) assert.equal(frame.sandbox, 'allow-scripts')
   // Tall enough for a back side (front + answer) without scrolling in the frame, the same on both
@@ -239,7 +247,7 @@ void test('preview carousel: one note at a time, front and back, previous and ne
   fireEvent.click(within(preview).getByRole('button', { name: t.previousNote }))
   fireEvent.click(within(preview).getByRole('button', { name: t.previousNote }))
   assert.equal(status.textContent, 'Note 5 sur 5')
-  assert.equal(frames()[0]?.src, '/preview/alice/verbes/fr/4/front')
+  assert.equal(frames()[0]?.src, '/preview/alice/verbes/fr/4/front?locale=fr')
   fireEvent.click(within(preview).getByRole('button', { name: t.nextNote }))
   assert.equal(status.textContent, 'Note 1 sur 5')
 })

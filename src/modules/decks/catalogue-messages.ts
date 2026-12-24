@@ -79,6 +79,11 @@ const fr = {
     noPreview: 'Pas d’aperçu pour cette version.',
     previousNote: 'Note précédente',
     nextNote: 'Note suivante',
+    externalMedia: {
+      image: 'Image externe, visible dans Anki',
+      audio: 'Son externe, disponible dans Anki',
+      video: 'Vidéo externe, visible dans Anki',
+    },
     position: (n: number, total: number) => `Note ${n} sur ${total}`,
     front: 'Recto',
     back: 'Verso',
@@ -229,6 +234,11 @@ const en: CatalogueMessages = {
     noPreview: 'No preview for this version.',
     previousNote: 'Previous note',
     nextNote: 'Next note',
+    externalMedia: {
+      image: 'External image, shown in Anki',
+      audio: 'External sound, played in Anki',
+      video: 'External video, shown in Anki',
+    },
     position: (n: number, total: number) => `Note ${n} of ${total}`,
     front: 'Front',
     back: 'Back',

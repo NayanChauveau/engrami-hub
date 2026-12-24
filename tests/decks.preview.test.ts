@@ -16,7 +16,9 @@ import {
 } from '../src/modules/decks/application/catalogue'
 import {
   cardDocument,
+  placeholdExternalMedia,
   previewCSP,
+  type PreviewLabels,
   previewMetaCSP,
   renderCard,
 } from '../src/modules/decks/application/preview'
@@ -183,6 +185,18 @@ void test('renderCard: media references become the hub URLs; unknown names are d
 
 const MEDIA_BASE = 'https://hub.test/d/alice/verbs/en/media/'
 const HASH = `sha256-${createHash('sha256').update(PREVIEW_HEIGHT_SCRIPT, 'utf8').digest('base64')}`
+const FR: PreviewLabels = {
+  lang: 'fr',
+  image: 'Image externe, visible dans Anki',
+  audio: 'Son externe, disponible dans Anki',
+  video: 'Vidéo externe, visible dans Anki',
+}
+const M = MEDIA_BASE
+const STYLE =
+  'display:inline-block;box-sizing:border-box;max-width:100%;min-width:10em;margin:2px;padding:.75em 1em;border:1px dashed #9a98b0;border-radius:6px;background:#f6f6f9;color:#4a4960;font:13px/1.4 system-ui,sans-serif;text-align:center;vertical-align:middle'
+const placeholder = (kind: 'image' | 'audio' | 'video', text: string) =>
+  `<span lang="fr" data-engrami-placeholder="${kind}" style="${STYLE}">${text}</span>`
+const place = (html: string) => placeholdExternalMedia(html, M, FR)
 const sha = (text: string) => `sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}`
 
 void test('cardDocument: the notetype CSS (media rewritten) and the card in one document', () => {
@@ -191,6 +205,7 @@ void test('cardDocument: the notetype CSS (media rewritten) and the card in one 
     lang: 'en-GB',
     title: 'Basic <1>',
     scriptHash: HASH,
+    labels: FR,
   })
   // The policy (without sandbox, which a meta cannot set) is the head's first element: scripts stay
   // blocked even if the header were lost.
@@ -210,7 +225,7 @@ void test('cardDocument: the notetype CSS (media rewritten) and the card in one 
     { ...basic, css: 'a { content: "</STYLE><script>x()</script>" }' },
     '',
     media,
-    { mediaBase: MEDIA_BASE, lang: 'en" onload="x', title: 't', scriptHash: HASH },
+    { mediaBase: MEDIA_BASE, lang: 'en" onload="x', title: 't', scriptHash: HASH, labels: FR },
   )
   assert.ok(odd.startsWith('<!doctype html><html><head>'))
   assert.equal((odd.match(/<\/style/gi) ?? []).length, 1, 'only the real closing tag')
@@ -237,6 +252,7 @@ void test('cardDocument: the hub’s height script alone in the head, before the
     mediaBase: MEDIA_BASE,
     title: 't',
     scriptHash: HASH,
+    labels: FR,
   })
   const at = doc.indexOf(`<script>${PREVIEW_HEIGHT_SCRIPT}</script>`)
   assert.ok(at > doc.indexOf('<title>'))
@@ -248,6 +264,109 @@ void test('cardDocument: the hub’s height script alone in the head, before the
   assert.ok(meta.includes(`script-src '${HASH}'`))
   assert.deepEqual(scripts.slice(1), ['alert(1)'], 'the card’s script stays in the body')
   assert.notEqual(sha('alert(1)'), HASH)
+})
+
+void test('placeholdExternalMedia: the edition’s media are kept as they are', () => {
+  for (const html of [
+    `<img src="${M}a.png" alt="a">`,
+    `<audio controls src="${M}s.mp3"></audio>`,
+    `<video src="${M}v.mp4"></video>`,
+    '<img src="">',
+    '<img alt="x">',
+  ])
+    assert.equal(place(html), html)
+})
+
+void test('placeholdExternalMedia: an external image becomes a placeholder keeping its alt text', () => {
+  const out = place('<p><img src="https://elsewhere.test/x.png" alt="Carte &amp; légende"></p>')
+  assert.equal(
+    out,
+    `<p>${placeholder('image', 'Carte &amp; légende<br>Image externe, visible dans Anki')}</p>`,
+  )
+  assert.ok(!out.includes('elsewhere.test'))
+})
+
+void test('placeholdExternalMedia: relative, rooted, protocol-relative, data: and look-alike sources are external', () => {
+  for (const src of [
+    'img/x.png',
+    '../x.png',
+    '/x.png',
+    '//cdn.test/x.png',
+    'data:image/png;base64,AAAA',
+    `${M.replace('media/', 'media-evil/')}x.png`,
+    `${M}../x.png`,
+  ])
+    assert.ok(place(`<img src="${src}">`).includes('data-engrami-placeholder="image"'), src)
+})
+
+void test('placeholdExternalMedia: srcset and sizes dropped; picture sources removed', () => {
+  assert.equal(
+    place(`<img src="${M}a.png" srcset="https://elsewhere.test/2x.png 2x" sizes="50vw">`),
+    `<img src="${M}a.png">`,
+  )
+  assert.equal(
+    place('<img srcset="https://elsewhere.test/x.png">'),
+    placeholder('image', 'Image externe, visible dans Anki'),
+  )
+  assert.equal(
+    place(
+      `<picture><source srcset="https://elsewhere.test/x.webp"><img src="${M}a.png"></picture>`,
+    ),
+    `<picture><img src="${M}a.png"></picture>`,
+  )
+})
+
+void test('placeholdExternalMedia: audio and video outside the media become placeholders', () => {
+  assert.equal(
+    place('<audio controls src="https://elsewhere.test/a.mp3"></audio>'),
+    placeholder('audio', 'Son externe, disponible dans Anki'),
+  )
+  assert.equal(
+    place(
+      `<video controls><source src="https://elsewhere.test/v.mp4"><source src="${M}v.mp4"></video>`,
+    ),
+    `<video controls><source src="${M}v.mp4"></video>`,
+  )
+  assert.equal(
+    place('<video><source src="https://elsewhere.test/v.mp4">Fallback</video>'),
+    placeholder('video', 'Vidéo externe, visible dans Anki'),
+  )
+  assert.equal(
+    place(`<video src="${M}v.mp4" poster="https://elsewhere.test/p.png"></video>`),
+    `<video src="${M}v.mp4"></video>`,
+  )
+})
+
+void test('placeholdExternalMedia: tag spellings', () => {
+  const image = 'Image externe, visible dans Anki'
+  assert.equal(
+    place('<IMG SRC=https://elsewhere.test/x.png ALT=x>'),
+    placeholder('image', `x<br>${image}`),
+  )
+  assert.equal(
+    place('<img alt="a > b" src="https://elsewhere.test/x.png">'),
+    placeholder('image', `a &gt; b<br>${image}`),
+  )
+  assert.equal(place('<img src="https://elsewhere.test/x.png"/>'), placeholder('image', image))
+  assert.equal(
+    place('<imgx src="https://elsewhere.test/x.png">'),
+    '<imgx src="https://elsewhere.test/x.png">',
+  )
+})
+
+void test('cardDocument: an external image in the body comes out as the placeholder', () => {
+  const doc = cardDocument(basic, '<img src="https://elsewhere.test/x.png">', media, {
+    mediaBase: MEDIA_BASE,
+    title: 't',
+    scriptHash: HASH,
+    labels: FR,
+  })
+  assert.ok(
+    doc.includes(
+      `<body class="card">${placeholder('image', 'Image externe, visible dans Anki')}</body>`,
+    ),
+  )
+  assert.ok(!doc.includes('elsewhere.test'))
 })
 
 void test('height script: posts { type, height } to the parent once per height', () => {
@@ -622,6 +741,8 @@ void test('deck page: approved for all, pending for its author only, hidden is g
   )
   assert.equal(page.address('en'), 'https://hub.test/d/alice/verbs/en/')
   assert.equal(page.status, 'approved')
+  // The preview documents carry the visitor's locale, for their placeholders.
+  assert.equal(page.preview(0, 'front'), '/preview/alice/verbs/en/0/front?locale=en')
   // An edition chosen by the address, and an unknown one falls back to the default.
   const fr = await deckPage(deps, {
     handle: 'alice',
@@ -678,6 +799,7 @@ void test('preview card: an approved deck’s card in its document, public; othe
     edition: 'en',
     index: '0',
     side: 'back',
+    labels: FR,
     viewer: anonymous,
   })
   assert.equal(card.kind, 'card')
@@ -697,6 +819,7 @@ void test('preview card: an approved deck’s card in its document, public; othe
     edition: 'en',
     index: '0',
     side: 'front',
+    labels: FR,
     viewer: anonymous,
   }
   for (const wrong of [
@@ -747,6 +870,7 @@ void test('pending deck: administrators see its page and preview to review it, n
       edition: 'en',
       index: '0',
       side: 'front',
+      labels: FR,
       viewer: someone,
       moderator,
     })
@@ -953,6 +1077,7 @@ void test('preview scanners: same results as the reference patterns', () => {
       mediaBase: 'https://hub.test/m/',
       title: 't',
       scriptHash: HASH,
+      labels: FR,
     })
     const css = doc.slice(doc.indexOf('<style>') + 7, doc.lastIndexOf('</style>'))
     assert.equal(css, expectedCss, text)
@@ -993,8 +1118,13 @@ void test('preview: adversarial inputs render in linear time', () => {
           mediaBase: 'https://h/',
           title: 't',
           scriptHash: HASH,
+          labels: FR,
         }),
       )
+    }
+    for (const unit of ['<img ', '<img alt="', '<video>', '<audio src=x>', '<source ']) {
+      const text = repeat(unit)
+      time(`${unit} x ${size} (placeholders)`, () => placeholdExternalMedia(text, M, FR))
     }
   }
 })
