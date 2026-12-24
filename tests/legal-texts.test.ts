@@ -4,6 +4,7 @@ import { legalLabels, legalPageKeys, legalSlugs } from '../src/core/i18n/legal'
 import {
   engramiLegalTexts,
   legalRichText,
+  previousLegalTexts,
   plainText,
   replacePlaceholderLegalPages,
 } from '../src/site/legal-texts'
@@ -79,7 +80,67 @@ void test('legal: a page never written (as in production) gets the texts; an edi
   ])
   assert.deepEqual(updates, [
     // A page never written gets the texts' version, never the default « brouillon ».
-    { locale: 'fr', keys: ['legalNotice', 'terms'], version: '2026-11-30' },
-    { locale: 'en', keys: ['legalNotice', 'terms', 'privacy'], version: '2026-11-30' },
+    { locale: 'fr', keys: ['legalNotice', 'terms'], version: '2026-12-24' },
+    { locale: 'en', keys: ['legalNotice', 'terms', 'privacy'], version: '2026-12-24' },
   ])
+})
+
+void test('legal: a page still holding the 2026-11-30 texts gets the reviews additions and the new terms version; an edited one is kept', async () => {
+  const held = (l: 'fr' | 'en', k: 'legalNotice' | 'terms' | 'privacy') => ({
+    title: 'Ancien',
+    body: legalRichText(previousLegalTexts[l][k].body),
+    ...(k === 'terms' ? { version: '2026-11-30' } : {}),
+  })
+  const pages: Record<string, Record<string, unknown>> = {
+    fr: {
+      legalNotice: held('fr', 'legalNotice'),
+      terms: held('fr', 'terms'),
+      privacy: held('fr', 'privacy'),
+    },
+    en: {
+      legalNotice: held('en', 'legalNotice'),
+      terms: held('en', 'terms'),
+      privacy: held('en', 'privacy'),
+    },
+  }
+  const written: Record<string, Record<string, { version?: unknown }>> = {}
+  const payload = {
+    findGlobal: async ({ locale }: { locale: 'fr' | 'en' }) => pages[locale],
+    updateGlobal: async ({
+      locale,
+      data,
+    }: {
+      locale: string
+      data: Record<string, { version?: unknown }>
+    }) => {
+      written[locale] = data
+      return data
+    },
+  } as unknown as Parameters<typeof replacePlaceholderLegalPages>[0]
+  assert.deepEqual(await replacePlaceholderLegalPages(payload), [
+    'fr:terms',
+    'fr:privacy',
+    'en:terms',
+    'en:privacy',
+  ])
+  assert.equal(written['fr']?.['terms']?.version, '2026-12-24')
+  assert.equal(written['en']?.['terms']?.version, '2026-12-24')
+
+  // The legal notice is unchanged by the reviews: left as it is. One word changed by hand: the page is left alone.
+  const edited = JSON.stringify(pages['fr']?.['terms']).replace('Objet', 'Objets')
+  pages['fr'] = { ...pages['fr'], terms: JSON.parse(edited) as unknown }
+  const again = await replacePlaceholderLegalPages(payload)
+  assert.equal(again.includes('fr:terms'), false)
+  assert.equal(again.includes('fr:privacy'), true)
+})
+
+void test('legal: the reviews additions are in both languages', () => {
+  const read = (l: 'fr' | 'en', k: 'terms' | 'privacy') =>
+    plainText(legalRichText(engramiLegalTexts[l][k].body))
+  assert.match(read('fr', 'terms'), /Avis sur les decks/)
+  assert.match(read('fr', 'terms'), /Signaler une erreur/)
+  assert.match(read('fr', 'privacy'), /compte supprimé/)
+  assert.match(read('fr', 'privacy'), /bonjour@engrami\.app/)
+  assert.match(read('en', 'terms'), /Reviews of decks/)
+  assert.match(read('en', 'privacy'), /account deleted/)
 })
