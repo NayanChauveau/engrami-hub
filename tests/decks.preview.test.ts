@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { test } from 'node:test'
+import vm from 'node:vm'
 import {
   catalogue,
   CATALOGUE_SORTS,
@@ -18,6 +20,10 @@ import {
   previewMetaCSP,
   renderCard,
 } from '../src/modules/decks/application/preview'
+import {
+  PREVIEW_HEIGHT_MESSAGE,
+  PREVIEW_HEIGHT_SCRIPT,
+} from '../src/modules/decks/application/preview-height'
 import {
   MAX_DESCRIPTION_CHARS,
   MAX_SUMMARY_SOURCE_CHARS,
@@ -176,18 +182,21 @@ void test('renderCard: media references become the hub URLs; unknown names are d
 })
 
 const MEDIA_BASE = 'https://hub.test/d/alice/verbs/en/media/'
+const HASH = `sha256-${createHash('sha256').update(PREVIEW_HEIGHT_SCRIPT, 'utf8').digest('base64')}`
+const sha = (text: string) => `sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}`
 
 void test('cardDocument: the notetype CSS (media rewritten) and the card in one document', () => {
   const doc = cardDocument(basic, '<p>go</p>', media, {
     mediaBase: MEDIA_BASE,
     lang: 'en-GB',
     title: 'Basic <1>',
+    scriptHash: HASH,
   })
   // The policy (without sandbox, which a meta cannot set) is the head's first element: scripts stay
   // blocked even if the header were lost.
   assert.ok(
     doc.startsWith(
-      `<!doctype html><html lang="en-GB"><head><meta http-equiv="Content-Security-Policy" content="${previewMetaCSP(MEDIA_BASE)}">`,
+      `<!doctype html><html lang="en-GB"><head><meta http-equiv="Content-Security-Policy" content="${previewMetaCSP(MEDIA_BASE, HASH)}">`,
     ),
     doc.slice(0, 300),
   )
@@ -201,24 +210,80 @@ void test('cardDocument: the notetype CSS (media rewritten) and the card in one 
     { ...basic, css: 'a { content: "</STYLE><script>x()</script>" }' },
     '',
     media,
-    { mediaBase: MEDIA_BASE, lang: 'en" onload="x', title: 't' },
+    { mediaBase: MEDIA_BASE, lang: 'en" onload="x', title: 't', scriptHash: HASH },
   )
   assert.ok(odd.startsWith('<!doctype html><html><head>'))
   assert.equal((odd.match(/<\/style/gi) ?? []).length, 1, 'only the real closing tag')
   assert.ok(odd.includes('<\\/STYLE>'))
 })
 
-void test('previewCSP: the brief policy tightened, sandboxed scripts without allow-same-origin', () => {
-  const policy = previewCSP(MEDIA_BASE)
+void test('previewCSP: the brief policy tightened, the hub’s script only, sandboxed without allow-same-origin', () => {
+  const policy = previewCSP(MEDIA_BASE, HASH)
   assert.equal(
     policy,
-    "default-src 'none'; img-src https://hub.test/d/alice/verbs/en/media/; media-src https://hub.test/d/alice/verbs/en/media/; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; sandbox allow-scripts; frame-ancestors 'self'",
+    `default-src 'none'; script-src '${HASH}'; img-src ${MEDIA_BASE}; media-src ${MEDIA_BASE}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; sandbox allow-scripts; frame-ancestors 'self'`,
   )
   assert.ok(!policy.includes('allow-same-origin'))
   assert.equal(
-    previewMetaCSP(MEDIA_BASE),
-    "default-src 'none'; img-src https://hub.test/d/alice/verbs/en/media/; media-src https://hub.test/d/alice/verbs/en/media/; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
+    previewMetaCSP(MEDIA_BASE, HASH),
+    `default-src 'none'; script-src '${HASH}'; img-src ${MEDIA_BASE}; media-src ${MEDIA_BASE}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'`,
   )
+  const scripts = /script-src ([^;]*)/.exec(policy)?.[1]
+  assert.equal(scripts, `'${HASH}'`) // one token: no 'unsafe-inline', no origin
+})
+
+void test('cardDocument: the hub’s height script alone in the head, before the card’s CSS and markup, pinned by its hash', () => {
+  const doc = cardDocument(basic, '<form name="body"></form><script>alert(1)</script>', media, {
+    mediaBase: MEDIA_BASE,
+    title: 't',
+    scriptHash: HASH,
+  })
+  const at = doc.indexOf(`<script>${PREVIEW_HEIGHT_SCRIPT}</script>`)
+  assert.ok(at > doc.indexOf('<title>'))
+  assert.ok(at < doc.indexOf('<style>'))
+  assert.ok(at < doc.indexOf('<body'))
+  const scripts = [...doc.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1] ?? '')
+  assert.equal(sha(scripts[0] ?? ''), HASH)
+  const meta = /Content-Security-Policy" content="([^"]*)"/.exec(doc)?.[1] ?? ''
+  assert.ok(meta.includes(`script-src '${HASH}'`))
+  assert.deepEqual(scripts.slice(1), ['alert(1)'], 'the card’s script stays in the body')
+  assert.notEqual(sha('alert(1)'), HASH)
+})
+
+void test('height script: posts { type, height } to the parent once per height', () => {
+  let height = 320.2
+  const posted: unknown[] = []
+  const listeners: [string, () => void][] = []
+  const observers: (() => void)[] = []
+  const context = {
+    document: { documentElement: { getBoundingClientRect: () => ({ height }) } },
+    window: {
+      parent: {
+        postMessage: (message: unknown, origin: unknown) => posted.push([message, origin]),
+      },
+      addEventListener: (type: string, listener: () => void) => listeners.push([type, listener]),
+    },
+    ResizeObserver: class {
+      constructor(callback: () => void) {
+        observers.push(callback)
+      }
+      observe() {
+        /* the callback is fired by the test */
+      }
+    },
+  }
+  vm.runInNewContext(PREVIEW_HEIGHT_SCRIPT, context)
+  assert.equal(listeners[0]?.[0], 'load')
+  observers[0]?.()
+  const message = { type: PREVIEW_HEIGHT_MESSAGE, height: 321 }
+  // Through JSON: the objects come from the script's own realm.
+  const sent = () => JSON.parse(JSON.stringify(posted)) as unknown
+  assert.deepEqual(sent(), [[message, '*']])
+  observers[0]?.()
+  assert.equal(posted.length, 1, 'the same height is not posted twice')
+  height = 700
+  for (const [type, listener] of listeners) if (type === 'load') listener()
+  assert.deepEqual((sent() as unknown[])[1], [{ type: 'engrami-preview-height', height: 700 }, '*'])
 })
 
 void test('previewOf: an oversized notetype (CSS or template) is left out with its notes', () => {
@@ -437,7 +502,7 @@ function fakeStore(
     editions: async () => [edition('zh', ['zh']), edition('en', ['en-GB']), edition('fr', ['fr'])],
     preview: async (_deck, code) => (code === 'en' ? preview : null),
   }
-  const deps: CatalogueDeps = { store, origin: 'https://hub.test' }
+  const deps: CatalogueDeps = { store, origin: 'https://hub.test', previewScriptHash: HASH }
   return { deps, calls }
 }
 
@@ -622,8 +687,10 @@ void test('preview card: an approved deck’s card in its document, public; othe
       '<div><img src="https://hub.test/d/alice/verbs/en/media/a.png"></div><hr id=answer>b',
     ),
   )
-  assert.equal(card.csp, previewCSP(MEDIA_BASE))
-  assert.ok(card.html.includes(previewMetaCSP(MEDIA_BASE)))
+  assert.equal(card.csp, previewCSP(MEDIA_BASE, HASH))
+  assert.ok(card.html.includes(previewMetaCSP(MEDIA_BASE, HASH)))
+  const first = /<script>([\s\S]*?)<\/script>/.exec(card.html)?.[1] ?? ''
+  assert.ok(card.csp.includes(`'${sha(first)}'`), 'the first script is the one the policy pins')
   const base = {
     handle: 'alice',
     deckId: 'verbs',
@@ -885,6 +952,7 @@ void test('preview scanners: same results as the reference patterns', () => {
     const doc = cardDocument({ ...basic, css: text }, '', cssMedia, {
       mediaBase: 'https://hub.test/m/',
       title: 't',
+      scriptHash: HASH,
     })
     const css = doc.slice(doc.indexOf('<style>') + 7, doc.lastIndexOf('</style>'))
     assert.equal(css, expectedCss, text)
@@ -921,7 +989,11 @@ void test('preview: adversarial inputs render in linear time', () => {
         renderCard(basic, note({ Front: text }), 0, 'front', media),
       )
       time(`${unit} x ${size} (stylesheet)`, () =>
-        cardDocument({ ...basic, css: text }, '', media, { mediaBase: 'https://h/', title: 't' }),
+        cardDocument({ ...basic, css: text }, '', media, {
+          mediaBase: 'https://h/',
+          title: 't',
+          scriptHash: HASH,
+        }),
       )
     }
   }

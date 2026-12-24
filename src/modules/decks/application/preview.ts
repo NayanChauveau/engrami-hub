@@ -1,3 +1,4 @@
+import { PREVIEW_HEIGHT_SCRIPT } from './preview-height'
 import {
   mediaName,
   soundReferences,
@@ -11,7 +12,8 @@ import {
  *
  * The output is the author's HTML and JavaScript, untrusted: it is only ever served as the
  * preview route's own document (previewCSP, sandboxed without allow-same-origin) and shown in a
- * sandboxed iframe, never inserted into a page of the site.
+ * sandboxed iframe, never inserted into a page of the site. Only the hub's own height script runs
+ * there, pinned by its hash; the card's scripts stay blocked.
  */
 
 /** A media file's URL on the hub, or `''` when the name is not a file of the edition. */
@@ -19,10 +21,12 @@ export type MediaURL = (name: string) => string
 
 /**
  * The directives a `<meta>` can carry: nothing but the edition's media files (`mediaBase` is
- * `<origin>/d/<handle>/<deck>/<edition>/media/`), inline styles, no base URL, no form target.
+ * `<origin>/d/<handle>/<deck>/<edition>/media/`), inline styles, no base URL, no form target, and
+ * one script: the hub's, by its hash (`scriptHash`, a CSP source without quotes).
  */
-const directives = (mediaBase: string): string[] => [
+const directives = (mediaBase: string, scriptHash: string): string[] => [
   "default-src 'none'",
+  `script-src '${scriptHash}'`,
   `img-src ${mediaBase}`,
   `media-src ${mediaBase}`,
   "style-src 'unsafe-inline'",
@@ -32,14 +36,17 @@ const directives = (mediaBase: string): string[] => [
 
 /**
  * The preview response's policy: the brief's, tightened (media path instead of the whole origin,
- * `base-uri` and `form-action`, `frame-ancestors 'self'`), with scripts in a sandbox without
- * allow-same-origin.
+ * `base-uri` and `form-action`, `frame-ancestors 'self'`), with the hub's script alone in a sandbox
+ * without allow-same-origin.
  */
-export const previewCSP = (mediaBase: string): string =>
-  [...directives(mediaBase), 'sandbox allow-scripts', "frame-ancestors 'self'"].join('; ')
+export const previewCSP = (mediaBase: string, scriptHash: string): string =>
+  [...directives(mediaBase, scriptHash), 'sandbox allow-scripts', "frame-ancestors 'self'"].join(
+    '; ',
+  )
 
 /** The same policy in the document itself, should the header ever be lost (no sandbox in a meta). */
-export const previewMetaCSP = (mediaBase: string): string => directives(mediaBase).join('; ')
+export const previewMetaCSP = (mediaBase: string, scriptHash: string): string =>
+  directives(mediaBase, scriptHash).join('; ')
 
 type Node =
   | { kind: 'text'; text: string }
@@ -284,7 +291,8 @@ const escapeText = (value: string) =>
 const LANGUAGE_TAG = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/
 
 /**
- * The preview route's document: the policy as the head's first element, the notetype's CSS (media
+ * The preview route's document: the policy as the head's first element, the hub's height script
+ * (before any card markup, so the card cannot shadow what it reads), the notetype's CSS (media
  * rewritten, `</style` escaped so it cannot close the element) and the rendered card. `lang` is
  * set only when it is a language tag.
  */
@@ -292,7 +300,7 @@ export function cardDocument(
   notetype: Notetype,
   html: string,
   media: MediaURL,
-  options: { mediaBase: string; lang?: string | undefined; title: string },
+  options: { mediaBase: string; lang?: string | undefined; title: string; scriptHash: string },
 ): string {
   const lang = options.lang && LANGUAGE_TAG.test(options.lang) ? ` lang="${options.lang}"` : ''
   const css = rewriteCssMedia(notetype.css, media).replace(
@@ -301,11 +309,12 @@ export function cardDocument(
   )
   return [
     `<!doctype html><html${lang}><head>`,
-    `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(previewMetaCSP(options.mediaBase))}">`,
+    `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(previewMetaCSP(options.mediaBase, options.scriptHash))}">`,
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<meta name="robots" content="noindex">',
     `<title>${escapeText(options.title)}</title>`,
+    `<script>${PREVIEW_HEIGHT_SCRIPT}</script>`,
     `<style>${css}</style>`,
     `</head><body class="card">${html}</body></html>`,
   ].join('')

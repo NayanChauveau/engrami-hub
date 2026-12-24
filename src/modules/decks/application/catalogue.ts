@@ -87,6 +87,8 @@ export interface CatalogueDeps {
   store: CatalogueStore
   /** The hub's public origin (`serverURL`): addresses and media URLs are absolute. */
   origin: string
+  /** The CSP source (`sha256-…`, no quotes) of the preview document's height script. */
+  previewScriptHash: string
 }
 
 /** The signed-in visitor's `customers` id, read only when a pending deck needs it. */
@@ -357,11 +359,12 @@ export async function previewCard(
     mediaBase,
     lang: preview.language,
     title: notetype.name,
+    scriptHash: deps.previewScriptHash,
   })
   return {
     kind: 'card',
     html,
-    csp: previewCSP(mediaBase),
+    csp: previewCSP(mediaBase, deps.previewScriptHash),
     public: deck.status === 'approved',
   }
 }
