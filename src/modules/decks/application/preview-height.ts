@@ -25,3 +25,19 @@ export const PREVIEW_HEIGHT_SCRIPT = `(function () {
   window.addEventListener('load', post)
   if (typeof ResizeObserver === 'function') new ResizeObserver(post).observe(root)
 })()`
+
+export const PREVIEW_MIN_HEIGHT = 160
+export const PREVIEW_MAX_HEIGHT = 1200
+
+/**
+ * The height a frame should take for a message its document posted, or `null` when `data` is not
+ * the hub's message (wrong type, or a height that is not a finite number above 0). Clamped so a
+ * card cannot collapse its frame or stretch it without end; a clamped frame scrolls inside itself.
+ */
+export function previewFrameHeight(data: unknown): number | null {
+  if (typeof data !== 'object' || data === null) return null
+  const { type, height } = data as { type?: unknown; height?: unknown }
+  if (type !== PREVIEW_HEIGHT_MESSAGE) return null
+  if (typeof height !== 'number' || !Number.isFinite(height) || height <= 0) return null
+  return Math.min(PREVIEW_MAX_HEIGHT, Math.max(PREVIEW_MIN_HEIGHT, Math.ceil(height)))
+}
