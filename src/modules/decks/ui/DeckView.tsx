@@ -38,6 +38,17 @@ function sourceURL(homepage: string | null): URL | null {
 }
 
 /**
+ * The GitHub issues of the homepage, only when it is a plain repository
+ * (`https://github.com/<owner>/<repo>`, optional trailing `/` or `.git`; query and hash dropped).
+ */
+export function issuesURL(homepage: string | null): string | null {
+  const url = sourceURL(homepage)
+  if (url?.hostname !== 'github.com' || url.port) return null
+  const match = /^\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/.exec(url.pathname)
+  return match ? `https://github.com/${match[1]}/${match[2]}/issues` : null
+}
+
+/**
  * A deck's public page from the use case result (spec 2026-11-26-refonte-ux, « Page d'un deck »):
  * breadcrumb, header (icon, name, author, licence, last update), then « Suivre ce deck dans Anki »
  * (a tab per edition, « Suivre dans Anki » for the edition shown, then « Ou ajouter à la main »: its
@@ -69,6 +80,7 @@ export function DeckView({
   const description = shown.description ? truncateDescription(shown.description) : null
   const languages = shown.languages.map((code) => languageName(locale, code)).join(', ')
   const source = sourceURL(shown.homepage)
+  const issues = issuesURL(shown.homepage)
   const count = new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB')
   const historyLabels = versionLabels(
     locale,
@@ -206,6 +218,18 @@ export function DeckView({
                     >
                       {source.hostname} <span aria-hidden="true">↗</span>
                     </a>
+                    {issues ? (
+                      <>
+                        <br />
+                        <a
+                          href={issues}
+                          className={inlineLink}
+                          rel="nofollow ugc noopener noreferrer"
+                        >
+                          {t.reportError} <span aria-hidden="true">↗</span>
+                        </a>
+                      </>
+                    ) : null}
                   </dd>
                 </div>
               ) : null}

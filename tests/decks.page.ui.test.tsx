@@ -4,7 +4,7 @@ import { afterEach, test } from 'node:test'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react/pure'
 import type { DeckPageResult, PublicEdition } from '../src/modules/decks/application/catalogue'
 import { catalogueMessages } from '../src/modules/decks/catalogue-messages'
-import { ADDON_URL, DeckView } from '../src/modules/decks/ui/DeckView'
+import { ADDON_URL, DeckView, issuesURL } from '../src/modules/decks/ui/DeckView'
 
 // The deck page's markup, drawn from a use case result (DeckView): the server page only reads the
 // request and the database (tests/decks.catalogue.http.ts, tests/e2e/decks-catalogue.spec.ts).
@@ -127,6 +127,47 @@ void test('facts: notes, languages, licence, Source for an https homepage only',
     assert.equal(within(facts()).queryAllByRole('link').length, 0, String(homepage))
     if (homepage) assert.ok(!document.body.innerHTML.includes(homepage.slice(0, 12)), homepage)
   }
+})
+
+void test('facts: « Signaler une erreur » to the GitHub issues of a repository homepage only', () => {
+  assert.equal(
+    issuesURL('https://github.com/alice/verbes'),
+    'https://github.com/alice/verbes/issues',
+  )
+  assert.equal(
+    issuesURL('https://github.com/alice/verbes/'),
+    'https://github.com/alice/verbes/issues',
+  )
+  assert.equal(
+    issuesURL('https://github.com/alice/verbes.git'),
+    'https://github.com/alice/verbes/issues',
+  )
+  assert.equal(
+    issuesURL('https://github.com/alice/verbes/?x=1#y'),
+    'https://github.com/alice/verbes/issues',
+  )
+  for (const no of [
+    'https://github.com/alice/verbes/tree/main',
+    'http://github.com/alice/verbes',
+    'https://www.github.com/alice/verbes',
+    'https://github.com/alice',
+    'https://gitlab.com/a/b',
+    'https://github.com:8443/a/b',
+    null,
+    'javascript:alert(1)',
+  ])
+    assert.equal(issuesURL(no), null, String(no))
+  const { rerender } = render(<DeckView locale="fr" page={found()} now={NOW} />)
+  const facts = () => screen.getByRole('region', { name: t.facts })
+  const link = within(facts()).getByRole('link', { name: new RegExp(t.reportError) })
+  assert.equal(link.getAttribute('href'), 'https://github.com/alice/verbes/issues')
+  assert.equal(link.getAttribute('rel'), 'nofollow ugc noopener noreferrer')
+  rerender(<DeckView locale="fr" page={found({ homepage: 'https://example.org/x' })} now={NOW} />)
+  assert.ok(facts().textContent.includes(t.source))
+  assert.equal(
+    within(facts()).queryAllByRole('link', { name: new RegExp(t.reportError) }).length,
+    0,
+  )
 })
 
 void test('the follow block comes right after the deck header, before the preview', () => {
