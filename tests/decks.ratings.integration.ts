@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { sql } from '@payloadcms/db-postgres'
 import { getPayload } from 'payload'
 import config from '../src/payload.config'
@@ -18,6 +18,8 @@ import {
   saveRating,
 } from '../src/modules/decks/server'
 import { closeAuth } from '../src/modules/accounts/server'
+import { payloadApi } from './support/payload-api'
+import { present } from './support/present'
 
 // The ratings storage on the real database: one rating per (subject, person) under concurrency,
 // reports removed with their rating, hide and dismiss marking reports handled, the account
@@ -389,6 +391,174 @@ try {
     ok: false,
     error: 'rate_limited',
   })
+
+  // The admin endpoints: verified administrators only, a reason to hide, 404 for a missing rating.
+  const api = payloadApi(present(process.env['APP_URL']))
+  const field = (value: unknown, key: string): unknown =>
+    typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined
+  const adminPassword = randomBytes(24).toString('hex')
+  const adminDoc = await payload.create({
+    collection: 'users',
+    data: {
+      email: `admin-${randomBytes(4).toString('hex')}@example.test`,
+      name: 'Admin',
+      role: 'admin',
+      password: adminPassword,
+    },
+  })
+  const admin = { ...adminDoc, collection: 'users' as const }
+  const login = await api('/users/login', {
+    method: 'POST',
+    body: { email: adminDoc.email, password: adminPassword },
+  })
+  const adminCookie = `payload-token=${String(field(login.json, 'token'))}`
+  const rated = (await ratingsPage(payload, deckNumber, wiredAuthor.id, undefined))?.items.find(
+    (item) => item.handle === third.handle,
+  )
+  assert.ok(rated)
+  assert.deepEqual(await reportRating(payload, a.id, rated.id, 'offensive', 'insultes'), {
+    ok: true,
+  })
+  assert.equal(
+    (await reportedRatings(payload)).some((e) => e.rating.id === rated.id),
+    true,
+  )
+  const summaryBefore = (await ratingsPage(payload, deckNumber, wiredAuthor.id, undefined))?.summary
+  assert.equal(
+    (await api(`/ratings/${rated.id}/hide`, { method: 'POST', body: { reason: 'x' } })).status,
+    403,
+  )
+  assert.equal((await api(`/ratings/${rated.id}/dismiss`, { method: 'POST' })).status, 403)
+  const noReason = await api(`/ratings/${rated.id}/hide`, {
+    cookie: adminCookie,
+    method: 'POST',
+    body: { reason: ' ' },
+  })
+  assert.equal(noReason.status, 400)
+  assert.equal(field(noReason.json, 'code'), 'reason_required')
+  assert.equal(
+    (await api('/ratings/999999/dismiss', { cookie: adminCookie, method: 'POST' })).status,
+    404,
+  )
+  assert.equal(
+    (
+      await api('/ratings/999999/hide', {
+        cookie: adminCookie,
+        method: 'POST',
+        body: { reason: 'x' },
+      })
+    ).status,
+    404,
+  )
+  // Ignore: the reports are handled, the rating stays visible.
+  assert.deepEqual(
+    (await api(`/ratings/${rated.id}/dismiss`, { cookie: adminCookie, method: 'POST' })).json,
+    { ok: true },
+  )
+  assert.equal(
+    (await reportedRatings(payload)).some((e) => e.rating.id === rated.id),
+    false,
+  )
+  assert.deepEqual(
+    (await ratingsPage(payload, deckNumber, wiredAuthor.id, undefined))?.summary,
+    summaryBefore,
+  )
+  // Hide: out of the summary and of the page, its reports handled.
+  assert.deepEqual(await reportRating(payload, wiredAuthor.id, rated.id, 'spam', ''), { ok: true })
+  assert.deepEqual(
+    (
+      await api(`/ratings/${rated.id}/hide`, {
+        cookie: adminCookie,
+        method: 'POST',
+        body: { reason: 'Hors sujet' },
+      })
+    ).json,
+    { ok: true },
+  )
+  const hiddenRating = await payload.findByID({
+    collection: 'ratings',
+    id: rated.id,
+    overrideAccess: true,
+  })
+  assert.equal(hiddenRating.hidden, true)
+  assert.equal(hiddenRating.hiddenReason, 'Hors sujet')
+  assert.equal(
+    (await reportedRatings(payload)).some((e) => e.rating.id === rated.id),
+    false,
+  )
+  assert.equal(
+    (await ratingsPage(payload, deckNumber, wiredAuthor.id, undefined))?.items.some(
+      (item) => item.id === rated.id,
+    ),
+    false,
+  )
+  // Show again through the collection: back in the summary.
+  await payload.update({
+    collection: 'ratings',
+    id: rated.id,
+    data: { hidden: false },
+    overrideAccess: true,
+  })
+  assert.deepEqual(
+    (await ratingsPage(payload, deckNumber, wiredAuthor.id, undefined))?.summary,
+    summaryBefore,
+  )
+  // The administrator cannot rewrite a reviewer's text through the collection (field access).
+  await payload.update({
+    collection: 'ratings',
+    id: rated.id,
+    data: { body: 'réécrit' },
+    user: admin,
+    overrideAccess: false,
+  })
+  assert.notEqual(
+    (await payload.findByID({ collection: 'ratings', id: rated.id, overrideAccess: true })).body,
+    'réécrit',
+  )
+  // Hiding through the edit form agrees with the endpoint: the rating's reports are handled too.
+  assert.deepEqual(await reportRating(payload, d.id, rated.id, 'spam', ''), { ok: true })
+  assert.equal(
+    (await reportedRatings(payload)).some((e) => e.rating.id === rated.id),
+    true,
+  )
+  await assert.rejects(
+    payload.update({
+      collection: 'ratings',
+      id: rated.id,
+      data: { hidden: true, hiddenReason: ' ' },
+      overrideAccess: true,
+    }),
+  )
+  assert.equal(
+    (await reportedRatings(payload)).some((e) => e.rating.id === rated.id),
+    true,
+  )
+  await payload.update({
+    collection: 'ratings',
+    id: rated.id,
+    data: { hidden: true, hiddenReason: 'Via la fiche' },
+    overrideAccess: true,
+  })
+  assert.equal(
+    (await reportedRatings(payload)).some((e) => e.rating.id === rated.id),
+    false,
+  )
+  // Showing again does not touch the reports, and a later report is listed again.
+  await payload.update({
+    collection: 'ratings',
+    id: rated.id,
+    data: { hidden: false },
+    overrideAccess: true,
+  })
+  assert.ok(
+    (
+      await payload.find({
+        collection: 'rating-reports',
+        where: { rating: { equals: rated.id }, handledAt: { exists: false } },
+        overrideAccess: true,
+      })
+    ).docs.length === 0,
+  )
 
   console.log('ratings storage ok')
 } finally {
