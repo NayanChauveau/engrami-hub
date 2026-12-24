@@ -80,7 +80,7 @@ export function DeckStatsSection({ locale, stats }: { locale: Locale; stats: Dec
         <WeeklyChart
           locale={locale}
           weeks={stats.weeks}
-          labels={{ follows: t.followers, installs: t.installs, active: t.active }}
+          labels={{ follows: t.chartFollows, installs: t.installs, active: t.active }}
         />
         <div className="min-w-0 overflow-x-auto">
           <table className="w-full text-sm">

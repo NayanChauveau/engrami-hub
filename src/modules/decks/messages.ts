@@ -135,6 +135,7 @@ const fr = {
       unknownHelp:
         'Téléchargements par une ancienne version de l’extension, qui ne dit pas s’il s’agit d’une installation ou d’une mise à jour.',
       chartTitle: '12 dernières semaines',
+      chartFollows: 'Suivis des éditions',
       chartCaption:
         'Par semaine : suivis des éditions en fin de semaine, installations, installations actives par jour (estimation).',
       week: 'Semaine du',
@@ -331,6 +332,7 @@ const en: DeckMessages = {
       unknownHelp:
         'Downloads by an older add-on version, which does not say whether it is an install or an update.',
       chartTitle: 'Last 12 weeks',
+      chartFollows: 'Edition follows',
       chartCaption:
         'Per week: edition follows at the end of the week, installs, active installs per day (estimate).',
       week: 'Week of',

@@ -128,3 +128,30 @@ void test('the author deck page shows no statistics without stats', () => {
   render(<AuthorDeckView {...props} stats={sample} />)
   assert.ok(screen.getByRole('region', { name: 'Statistiques' }))
 })
+
+void test('statistics: the three series differ by dash pattern too, and the legend repeats it', () => {
+  const { container } = render(<DeckStatsSection locale="fr" stats={sample} />)
+  const lines = [...container.querySelectorAll('svg > polyline')]
+  assert.deepEqual(
+    lines.map((line) => line.getAttribute('stroke-dasharray')),
+    [null, '6 4', '2 3'],
+  )
+  const swatches = [...container.querySelectorAll('ul svg line')]
+  assert.deepEqual(
+    swatches.map((line) => line.getAttribute('stroke-dasharray')),
+    [null, '6 4', '2 3'],
+  )
+  assert.deepEqual(
+    swatches.map((line) => line.getAttribute('class')),
+    lines.map((line) => line.getAttribute('class')),
+  )
+})
+
+void test('statistics: the chart’s follows are named apart from the headline followers', () => {
+  render(<DeckStatsSection locale="fr" stats={sample} />)
+  const table = screen.getByRole('table', { name: /12 dernières semaines/ })
+  assert.ok(within(table).getByRole('columnheader', { name: 'Suivis des éditions' }))
+  assert.equal(within(table).queryByRole('columnheader', { name: 'Suivis' }), null)
+  const figures = screen.getByTestId('deck-stats-figures')
+  assert.ok(within(figures).getByText('Suivis'))
+})
