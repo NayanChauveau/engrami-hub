@@ -7,7 +7,7 @@ import { hubDataDir } from '../../composition'
 import { FETCH_HEADER } from '../../domain/stats'
 import { serveDeckFile, type ServeResult } from '../../server'
 import { blobPath } from '../files/blob-store'
-import { contentDisposition, etagMatches, etagOf, mediaType } from './serve-headers'
+import { contentDisposition, etagMatches, etagOf, ifNoneMatchOf, mediaType } from './serve-headers'
 
 /**
  * Nothing served here may run, load or be framed, whatever its type (an SVG with a script). Also
@@ -68,8 +68,8 @@ async function serve(request: Request, head: boolean): Promise<Response> {
   if (handle === undefined || deckId === undefined) return failure(404)
   try {
     const payload = await getPayload({ config })
-    // An empty If-None-Match counts as absent. A HEAD is never counted: no client.
-    const ifNoneMatch = request.headers.get('if-none-match') || null
+    // An empty or whitespace-only If-None-Match counts as absent. A HEAD is never counted: no client.
+    const ifNoneMatch = ifNoneMatchOf(request.headers.get('if-none-match'))
     const client = head
       ? undefined
       : {

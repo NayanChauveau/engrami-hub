@@ -231,21 +231,29 @@ void test('startDeckStatsFlush: onSignal flushes next to an existing handler, an
   }
   // Stands for the server's own handler, which is the one that ends the process.
   const owner = noop
+  let bystander = 0
+  const other = () => bystander++
   process.on('SIGTERM', owner)
   process.on('SIGINT', owner)
+  process.on('SIGTERM', other)
   try {
     const term = process.listenerCount('SIGTERM')
     const int = process.listenerCount('SIGINT')
+    const known = new Set(process.listeners('SIGTERM'))
     const stop = startDeckStatsFlush(counter, { intervalMs: 60_000, onSignal: true })
     assert.equal(process.listenerCount('SIGTERM'), term + 1)
     assert.equal(process.listenerCount('SIGINT'), int + 1)
-    for (const listener of process.listeners('SIGTERM')) if (listener !== owner) listener('SIGTERM')
+    // Only the listener the flush added: the others (a runner's own, say) would end the process.
+    for (const listener of process.listeners('SIGTERM'))
+      if (!known.has(listener)) listener('SIGTERM')
     assert.equal(flushes, 1)
+    assert.equal(bystander, 0)
     stop()
     assert.equal(process.listenerCount('SIGTERM'), term)
     assert.equal(process.listenerCount('SIGINT'), int)
   } finally {
     process.removeListener('SIGTERM', owner)
+    process.removeListener('SIGTERM', other)
     process.removeListener('SIGINT', owner)
   }
 })
