@@ -1,9 +1,4 @@
-import {
-  APIError,
-  type CollectionBeforeChangeHook,
-  type CollectionConfig,
-  type PayloadRequest,
-} from 'payload'
+import { APIError, type CollectionBeforeChangeHook, type CollectionConfig } from 'payload'
 import { isVerifiedAdmin } from '@/core/payload/access'
 import { reviewDeck } from '../../domain/review'
 import { isDeckStatus, type DeckStatus } from '../../domain/status'
@@ -16,28 +11,12 @@ const verifiedAdmin = ({ req }: { req: Parameters<typeof isVerifiedAdmin>[0] }) 
 
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null)
 
-/** Whether the deck's author lost its account (`authors.customer` set to null by the deletion). */
-async function accountDeleted(req: PayloadRequest, author: unknown): Promise<boolean> {
-  const id: unknown =
-    typeof author === 'object' && author !== null ? Reflect.get(author, 'id') : author
-  if (typeof id !== 'number') return true
-  const doc = await req.payload.findByID({
-    collection: 'authors',
-    id,
-    depth: 0,
-    overrideAccess: true,
-    disableErrors: true,
-    req,
-  })
-  return (doc?.customer ?? null) === null
-}
-
 /**
  * Every change of status or reason follows the domain's review (src/modules/decks/domain/review.ts),
  * whoever writes it: the review endpoints, the admin's edit form, the use cases. Hiding needs a
- * reason; a deck of a deleted account is never approved again; an approval records its date.
+ * reason; an approval records its date.
  */
-const reviewRules: CollectionBeforeChangeHook = async ({ data, originalDoc, operation, req }) => {
+const reviewRules: CollectionBeforeChangeHook = ({ data, originalDoc, operation }) => {
   if (operation !== 'update') return data
   if (data['status'] === undefined && data['hiddenReason'] === undefined) return data
   const original: unknown = Object(originalDoc)
@@ -54,9 +33,7 @@ const reviewRules: CollectionBeforeChangeHook = async ({ data, originalDoc, oper
     if (to === 'hidden' && !reason?.trim()) throw new APIError(reviewMessages.reason_required, 400)
     return data
   }
-  const deleted =
-    to === 'approved' && (await accountDeleted(req, Reflect.get(Object(original), 'author')))
-  const decision = reviewDeck({ status: from, accountDeleted: deleted }, to, reason)
+  const decision = reviewDeck({ status: from }, to, reason)
   if (!decision.ok) throw new APIError(reviewMessages[decision.error], 400)
   return {
     ...data,

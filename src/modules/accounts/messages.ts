@@ -64,7 +64,7 @@ export const accountMessages = {
     },
     deleted: {
       title: 'Compte supprimé',
-      body: 'Votre compte et les données qui y sont liées ont bien été supprimés.',
+      body: 'Votre compte a bien été supprimé. Les decks que vous avez publiés restent disponibles sous votre pseudo.',
       back: 'Retour au site',
     },
   },
@@ -128,7 +128,7 @@ export const accountMessages = {
     },
     deleted: {
       title: 'Account deleted',
-      body: 'Your account and the data linked to it have been deleted.',
+      body: 'Your account has been deleted. The decks you published stay available under your handle.',
       back: 'Back to the website',
     },
   },
