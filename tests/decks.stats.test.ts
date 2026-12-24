@@ -274,6 +274,7 @@ const statsDeps = (
     totals?: Totals
     editionFollows?: { edition: string; count: number }[]
     rating?: RatingSummary
+    now?: string
   } = {},
 ): StatsDeps => ({
   store: {
@@ -285,7 +286,7 @@ const statsDeps = (
     followers: () => Promise.resolve(3),
   },
   ratings: () => Promise.resolve(data.rating ?? { average: 0, count: 0 }),
-  clock: () => new Date('2026-12-24T10:00:00Z'), // a Thursday
+  clock: () => new Date(data.now ?? '2026-12-24T10:00:00Z'), // a Thursday by default
 })
 
 const row = (edition: string, day: string, metric: Daily[number]['metric'], count: number) => ({
@@ -362,7 +363,8 @@ void test('deckStats: this week’s active average divides by the full days so f
     row('fr', '2026-12-23', 'check', 9),
     row('fr', '2026-12-24', 'check', 400),
   ]
-  const stats = await deckStats(statsDeps({ daily }), 1)
+  const totals: Totals = [{ edition: 'fr', metric: 'check', count: 427, first: '2026-12-01' }]
+  const stats = await deckStats(statsDeps({ daily, totals }), 1)
   assert.equal(stats.weeks[11]?.active, 9)
 })
 
@@ -382,4 +384,22 @@ void test('deckStats: editions sorted by code, all-time installs and live follow
     { code: 'en', installs: 0, follows: 0 },
     { code: 'fr', installs: 8, follows: 4 },
   ])
+})
+
+void test('deckStats: active installs do not divide by days before the first count', async () => {
+  const daily = ['21', '22', '23'].map((d) => row('fr', `2026-12-${d}`, 'check', 10))
+  const totals: Totals = [{ edition: 'fr', metric: 'check', count: 30, first: '2026-12-21' }]
+  const stats = await deckStats(statsDeps({ daily, totals }), 1)
+  assert.equal(stats.active, 10)
+  assert.equal(stats.weeks[11]?.active, 10) // the 3 counted days of its first week
+  assert.equal(stats.weeks[10]?.active, null) // a week wholly before the first count
+})
+
+void test('deckStats: on a Monday the current week has no full day yet', async () => {
+  const daily = [row('fr', '2026-12-20', 'check', 10), row('fr', '2026-12-21', 'check', 300)]
+  const totals: Totals = [{ edition: 'fr', metric: 'check', count: 310, first: '2026-12-14' }]
+  const stats = await deckStats(statsDeps({ daily, totals, now: '2026-12-21T08:00:00Z' }), 1)
+  assert.equal(stats.weeks[11]?.start, '2026-12-21')
+  assert.equal(stats.weeks[11]?.active, null)
+  assert.equal(stats.weeks[10]?.active, 10 / 7)
 })
