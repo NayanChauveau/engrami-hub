@@ -236,7 +236,9 @@ export async function recentDecks(
 }
 
 type Access =
-  { kind: 'missing' } | { kind: 'gone' } | { kind: 'open'; id: RecordId; status: DeckStatus }
+  | { kind: 'missing' }
+  | { kind: 'gone' }
+  | { kind: 'open'; id: RecordId; status: DeckStatus; authorDeleted: boolean }
 
 /**
  * Who may see a deck by its public address: anyone when approved, only its author and the
@@ -260,7 +262,7 @@ async function access(
     const author = customer !== null && customer === deck.customerId
     if (!author && !(moderator && (await moderator()))) return { kind: 'missing' }
   }
-  return { kind: 'open', id: deck.id, status: deck.status }
+  return { kind: 'open', id: deck.id, status: deck.status, authorDeleted: deck.customerId === null }
 }
 
 export type DeckPageResult =
@@ -272,6 +274,8 @@ export type DeckPageResult =
       handle: string
       deckId: string
       status: DeckStatus
+      /** The author's account is deleted: the deck stays, its handle is marked. */
+      authorDeleted: boolean
       /** The deck's icon: the visitor's edition, otherwise the first by code (not the tab chosen). */
       icon: string | null
       /** Sorted by code. */
@@ -312,6 +316,7 @@ export async function deckPage(
     handle,
     deckId,
     status: deck.status,
+    authorDeleted: deck.authorDeleted,
     icon: defaultEdition(editions, input.locale)?.icon ?? null,
     editions,
     edition,

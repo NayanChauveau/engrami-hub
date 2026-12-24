@@ -372,6 +372,14 @@ try {
     const home = await get('/fr')
     assert.ok(home.text.includes('Deck orphelin'))
     assert.ok(home.text.includes('(compte supprimé)'), 'marked among the recent decks')
+    const page = await get('/fr/d/oscar/orphelin')
+    assert.equal(page.status, 200)
+    assert.ok(page.text.includes('Deck orphelin'))
+    assert.ok(page.text.includes('(compte supprimé)'), 'marked on the French deck page')
+    assert.ok(
+      (await get('/en/d/oscar/orphelin')).text.includes('(account deleted)'),
+      'marked on the English deck page',
+    )
     assert.equal((await get('/d/oscar/orphelin/index.json')).status, 200)
     assert.equal((await get('/d/oscar/orphelin/fr/deck.json')).status, 200)
     const refused = await fetch(`${origin}/api/publish/fr`, {

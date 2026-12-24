@@ -46,6 +46,7 @@ function found(shown: Partial<PublicEdition> = {}, over: Partial<Found> = {}): F
     handle: 'alice',
     deckId: 'verbes',
     status: 'approved',
+    authorDeleted: false,
     icon: '📘',
     editions: [en, fr],
     edition: fr,
@@ -64,12 +65,24 @@ void test('deck header: icon, name, author, licence and relative update', () => 
   const text = header.textContent.replace(/\s/g, ' ')
   for (const part of ['par alice', 'CC-BY-4.0', 'mis à jour il y a 2 j'])
     assert.ok(text.includes(part), `${part} in « ${text} »`)
+  assert.ok(!text.includes('compte supprimé'), 'a live author is not marked')
   // Breadcrumb back to the catalogue.
   const crumbs = screen.getByRole('navigation', { name: t.breadcrumb })
   assert.equal(
     within(crumbs).getByRole('link', { name: t.catalogueCrumb }).getAttribute('href'),
     '/fr/decks',
   )
+})
+
+void test('deck header: a deleted author’s handle is marked « (compte supprimé) », in English too', () => {
+  const { rerender } = render(
+    <DeckView locale="fr" page={found({}, { authorDeleted: true })} now={NOW} />,
+  )
+  const headerText = () =>
+    screen.getByRole('heading', { level: 1 }).closest('header')?.textContent.replace(/\s/g, ' ')
+  assert.ok(headerText()?.includes('par alice (compte supprimé)'), headerText())
+  rerender(<DeckView locale="en" page={found({}, { authorDeleted: true })} now={NOW} />)
+  assert.ok(headerText()?.includes('by alice (account deleted)'), headerText())
 })
 
 void test('follow block: a tab per edition, the address to copy, how to add it, the add-on', () => {

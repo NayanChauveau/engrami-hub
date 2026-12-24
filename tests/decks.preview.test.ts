@@ -542,6 +542,7 @@ void test('deck page: approved for all, pending for its author only, hidden is g
     'alice/verbs': { id: 1, status: 'approved', customerId: 7 },
     'alice/wip': { id: 2, status: 'pending', customerId: 7 },
     'alice/old': { id: 3, status: 'hidden', customerId: 7 },
+    'alice/orphan': { id: 4, status: 'approved', customerId: null },
   })
   const anonymous = async () => null
   const page = await deckPage(deps, {
@@ -559,6 +560,7 @@ void test('deck page: approved for all, pending for its author only, hidden is g
   )
   assert.equal(page.address('en'), 'https://hub.test/d/alice/verbs/en/')
   assert.equal(page.status, 'approved')
+  assert.equal(page.authorDeleted, false)
   // An edition chosen by the address, and an unknown one falls back to the default.
   const fr = await deckPage(deps, {
     handle: 'alice',
@@ -576,6 +578,16 @@ void test('deck page: approved for all, pending for its author only, hidden is g
     viewer: anonymous,
   })
   assert.equal(unknown.kind === 'found' && unknown.edition.code, 'fr')
+
+  const orphan = await deckPage(deps, {
+    handle: 'alice',
+    deckId: 'orphan',
+    edition: undefined,
+    locale: 'fr',
+    viewer: anonymous,
+  })
+  assert.equal(orphan.kind, 'found')
+  assert.equal(orphan.authorDeleted, true)
 
   const pending = { handle: 'alice', deckId: 'wip', edition: undefined, locale: 'fr' as const }
   assert.equal((await deckPage(deps, { ...pending, viewer: anonymous })).kind, 'missing')
