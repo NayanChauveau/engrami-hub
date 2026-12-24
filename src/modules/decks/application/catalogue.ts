@@ -263,6 +263,7 @@ export type DeckPageResult =
   | { kind: 'gone' }
   | {
       kind: 'found'
+      id: RecordId
       handle: string
       deckId: string
       status: DeckStatus
@@ -302,6 +303,7 @@ export async function deckPage(
   const { handle, deckId } = input
   return {
     kind: 'found',
+    id: deck.id,
     handle,
     deckId,
     status: deck.status,

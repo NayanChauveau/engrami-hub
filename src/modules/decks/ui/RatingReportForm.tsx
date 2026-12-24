@@ -1,0 +1,106 @@
+'use client'
+import { useId, useState, useTransition } from 'react'
+import type { Locale } from '@/core/i18n/locales'
+import { Button } from '@/core/ui/button'
+import { Field, FieldLabel } from '@/core/ui/field'
+import { Notice } from '@/core/ui/feedback/Notice'
+import { NativeSelect, NativeSelectOption } from '@/core/ui/native-select'
+import { Textarea } from '@/core/ui/textarea'
+import { MAX_REPORT_NOTE, REPORT_REASONS } from '../application/ratings'
+import { catalogueMessages } from '../catalogue-messages'
+import { ratingErrorText } from './rating-errors'
+import type { RatingResult } from './results'
+
+const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+
+/** « Signaler » on a rating: a reason, an optional note, then « Signalé, merci. ». */
+export function RatingReportForm({
+  locale,
+  rating,
+  handle,
+  report,
+}: {
+  locale: Locale
+  rating: number
+  handle: string
+  report: (rating: number, reason: string, note: string) => Promise<RatingResult>
+}) {
+  const t = catalogueMessages[locale].ratings
+  const id = useId()
+  const [reason, setReason] = useState<string>(REPORT_REASONS[0])
+  const [note, setNote] = useState('')
+  const [done, setDone] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, startTransition] = useTransition()
+
+  if (done) {
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        {t.reported}
+      </p>
+    )
+  }
+  return (
+    <details className="text-sm">
+      <summary
+        aria-label={t.reportLabel(handle)}
+        className={`inline-flex min-h-9 cursor-pointer items-center rounded-lg text-muted-foreground hover:text-brand ${focus}`}
+      >
+        {t.report}
+      </summary>
+      <form
+        className="mt-2 flex flex-col gap-3"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault()
+          startTransition(async () => {
+            setError(null)
+            try {
+              const result = await report(rating, reason, note)
+              if (result.ok) setDone(true)
+              else setError(ratingErrorText(locale, result.error))
+            } catch {
+              setError(ratingErrorText(locale, 'unexpected'))
+            }
+          })
+        }}
+      >
+        <Field>
+          <FieldLabel htmlFor={`${id}-reason`}>{t.reportReason}</FieldLabel>
+          <NativeSelect
+            id={`${id}-reason`}
+            name="reason"
+            value={reason}
+            onChange={(event) => {
+              setReason(event.target.value)
+            }}
+          >
+            {REPORT_REASONS.map((value) => (
+              <NativeSelectOption key={value} value={value}>
+                {t.reasons[value]}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor={`${id}-note`}>{t.reportNote}</FieldLabel>
+          <Textarea
+            id={`${id}-note`}
+            name="note"
+            maxLength={MAX_REPORT_NOTE}
+            value={note}
+            onChange={(event) => {
+              setNote(event.target.value)
+            }}
+          />
+        </Field>
+        {error && <Notice tone="error">{error}</Notice>}
+        <div>
+          <Button type="submit" disabled={busy}>
+            {t.reportSubmit}
+          </Button>
+        </div>
+      </form>
+    </details>
+  )
+}
