@@ -2,7 +2,7 @@ import type { Locale } from '@/core/i18n/locales'
 import type { CatalogueCard } from '../../application/catalogue'
 import { catalogueMessages } from '../../catalogue-messages'
 import { markdownText } from '../../domain/markdown'
-import { relativeTime } from '../format'
+import { formatAverage, relativeTime } from '../format'
 import { DeckCard } from './DeckCard'
 
 /** At most this many characters of a description on a card (it shows two lines). */
@@ -34,7 +34,13 @@ export function CatalogueDeckCard({
       description={summary(deck.description) || null}
       icon={deck.icon}
       languages={deck.languages}
-      pills={[t.notes(deck.notes), relativeTime(locale, deck.updatedAt, now) ?? t.justNow]}
+      pills={[
+        t.notes(deck.notes),
+        ...(deck.rating
+          ? [t.rating(formatAverage(locale, deck.rating.average), deck.rating.count)]
+          : []),
+        relativeTime(locale, deck.updatedAt, now) ?? t.justNow,
+      ]}
       meta={`${t.by} ${deck.handle}`}
     />
   )

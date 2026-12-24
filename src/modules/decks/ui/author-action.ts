@@ -16,7 +16,7 @@ export interface AuthorActionEnv<P> {
  * Runs one author action for the signed-in visitor. Refused during maintenance and without a
  * session; a module rule's refusal comes back as its code, anything else as `unexpected`.
  */
-export async function runAuthorAction<P, T extends { ok: true }>(
+export async function runAuthorAction<P, T extends { ok: boolean }>(
   env: AuthorActionEnv<P>,
   name: string,
   action: (payload: P, customerId: number) => Promise<T>,

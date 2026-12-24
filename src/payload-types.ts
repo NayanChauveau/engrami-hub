@@ -78,6 +78,8 @@ export interface Config {
     'device-authorizations': DeviceAuthorization;
     'device-tokens': DeviceToken;
     follows: Follow;
+    ratings: Rating;
+    'rating-reports': RatingReport;
     'totp-attempts': TotpAttempt;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
@@ -97,6 +99,8 @@ export interface Config {
     'device-authorizations': DeviceAuthorizationsSelect<false> | DeviceAuthorizationsSelect<true>;
     'device-tokens': DeviceTokensSelect<false> | DeviceTokensSelect<true>;
     follows: FollowsSelect<false> | FollowsSelect<true>;
+    ratings: RatingsSelect<false> | RatingsSelect<true>;
+    'rating-reports': RatingReportsSelect<false> | RatingReportsSelect<true>;
     'totp-attempts': TotpAttemptsSelect<false> | TotpAttemptsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
@@ -374,6 +378,41 @@ export interface Follow {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "ratings".
+ */
+export interface Rating {
+  id: number;
+  subject: number | Deck;
+  person?: (number | null) | Customer;
+  name: number | Author;
+  stars: number;
+  body?: string | null;
+  answer?: string | null;
+  answeredAt?: string | null;
+  hidden?: boolean | null;
+  /**
+   * Visible par les administrateurs seulement.
+   */
+  hiddenReason?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "rating-reports".
+ */
+export interface RatingReport {
+  id: number;
+  rating: number | Rating;
+  person: number | Customer;
+  reason: 'spam' | 'offensive' | 'other';
+  note?: string | null;
+  handledAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "totp-attempts".
  */
 export interface TotpAttempt {
@@ -545,6 +584,14 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'follows';
         value: number | Follow;
+      } | null)
+    | ({
+        relationTo: 'ratings';
+        value: number | Rating;
+      } | null)
+    | ({
+        relationTo: 'rating-reports';
+        value: number | RatingReport;
       } | null);
   globalSlug?: string | null;
   user:
@@ -753,6 +800,36 @@ export interface DeviceTokensSelect<T extends boolean = true> {
 export interface FollowsSelect<T extends boolean = true> {
   customer?: T;
   edition?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "ratings_select".
+ */
+export interface RatingsSelect<T extends boolean = true> {
+  subject?: T;
+  person?: T;
+  name?: T;
+  stars?: T;
+  body?: T;
+  answer?: T;
+  answeredAt?: T;
+  hidden?: T;
+  hiddenReason?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "rating-reports_select".
+ */
+export interface RatingReportsSelect<T extends boolean = true> {
+  rating?: T;
+  person?: T;
+  reason?: T;
+  note?: T;
+  handledAt?: T;
   updatedAt?: T;
   createdAt?: T;
 }

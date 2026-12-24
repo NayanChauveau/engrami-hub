@@ -20,7 +20,11 @@ export function Section({
       aria-labelledby={headingId}
       className={`min-w-0 rounded-[var(--radius)] bg-card p-5 text-card-foreground shadow-[var(--shadow-card)] ${className}`}
     >
-      <h2 id={headingId} className="mb-3 text-base font-semibold">
+      <h2
+        id={headingId}
+        tabIndex={id ? -1 : undefined}
+        className="mb-3 text-base font-semibold outline-none"
+      >
         {title}
       </h2>
       {children}

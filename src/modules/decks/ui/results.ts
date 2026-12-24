@@ -1,10 +1,12 @@
+import type { RatingRefusal } from '../application/ratings'
 import type { DecksErrorCode } from '../domain/errors'
 
 /**
  * Why an author-space action failed: a rule of the module, a lost session, the site's maintenance
  * (visitors are kept out), or anything else.
  */
-export type ActionError = DecksErrorCode | 'signed_out' | 'maintenance' | 'unexpected'
+export type ActionError =
+  DecksErrorCode | RatingRefusal | 'signed_out' | 'maintenance' | 'unexpected'
 
 /** A failure the forms show as a whole (not under a field). */
 export type Failure = 'signed_out' | 'maintenance' | 'error'
@@ -20,3 +22,4 @@ export type CreateDeckResult = { ok: true; deckId: string; token: string } | Fai
 export type TokenResult = { ok: true; token: string } | Failed
 export type RevokeResult = { ok: true } | Failed
 export type FollowResult = { ok: true } | Failed
+export type RatingResult = { ok: true } | Failed

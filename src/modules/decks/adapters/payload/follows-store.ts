@@ -2,6 +2,7 @@ import { sql } from '@payloadcms/db-postgres'
 import type { Payload, PayloadRequest } from 'payload'
 import type { FollowedEdition, FollowRow, FollowsStore } from '../../application/follows'
 import { isDeckStatus } from '../../domain/status'
+import { transactionDb } from './transaction-db'
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '')
 const nullableText = (value: unknown): string | null =>
@@ -46,15 +47,7 @@ const EDITION = sql`
  * that request's transaction (the account deletion).
  */
 export function payloadFollowsStore(payload: Payload, req?: Partial<PayloadRequest>): FollowsStore {
-  const database = async () => {
-    const transaction = req?.transactionID === undefined ? undefined : await req.transactionID
-    const session: unknown =
-      transaction === undefined ? undefined : Reflect.get(Object(payload.db.sessions), transaction)
-    return (
-      (Reflect.get(Object(session), 'db') as typeof payload.db.drizzle | undefined) ??
-      payload.db.drizzle
-    )
-  }
+  const database = () => transactionDb(payload, req)
   return {
     async edition(handle, deckId, edition) {
       const result = await (

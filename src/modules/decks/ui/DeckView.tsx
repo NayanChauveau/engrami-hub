@@ -11,6 +11,7 @@ import { Section } from './components/Section'
 import { formatDate, languageAutonym, languageName, relativeTime, versionLabels } from './format'
 import { Markdown } from './Markdown'
 import { PreviewCarousel } from './PreviewCarousel'
+import { RatingsSection, type RatingsProps } from './RatingsSection'
 
 /** The Anki add-on « Engrami » on AnkiWeb (install code 33416300). */
 export const ADDON_URL = 'https://ankiweb.net/shared/info/33416300'
@@ -26,6 +27,9 @@ const inlineLink = `font-medium text-brand underline-offset-2 hover:underline ${
 const prose =
   'flex flex-col gap-3 text-sm leading-relaxed wrap-anywhere [&_a]:inline [&_a]:border-0 [&_a]:p-0 [&_a]:text-sm [&_a]:text-brand [&_a]:underline [&_a]:underline-offset-2 [&_h3]:font-semibold [&_h4]:font-semibold [&_pre]:rounded-lg [&_pre]:bg-muted [&_pre]:p-3'
 
+/** What an outbound link to a deck author's page carries: no ranking credit, no opener. */
+const EXTERNAL_REL = 'nofollow ugc noopener noreferrer'
+
 /** The homepage, as « Source », only when it is an https URL (never http, javascript:…). */
 function sourceURL(homepage: string | null): URL | null {
   if (!homepage) return null
@@ -35,6 +39,18 @@ function sourceURL(homepage: string | null): URL | null {
   } catch {
     return null
   }
+}
+
+/**
+ * The GitHub issues of the homepage, only when it is a plain repository
+ * (`https://github.com/<owner>/<repo>`, optional trailing `/` or `.git`; query and hash dropped).
+ */
+export function issuesURL(homepage: string | null): string | null {
+  const url = sourceURL(homepage)
+  if (url?.hostname !== 'github.com' || url.port) return null
+  const match = /^\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/.exec(url.pathname)
+  // A repository cannot be named exactly `.git`: that is the suffix alone.
+  return match && match[2] !== '.git' ? `https://github.com/${match[1]}/${match[2]}/issues` : null
 }
 
 /**
@@ -50,12 +66,15 @@ export function DeckView({
   page,
   now,
   follow,
+  ratings,
 }: {
   locale: Locale
   page: Found
   now: Date
   /** « Suivre dans Anki » for the edition shown (left out: the address only). */
   follow?: FollowStatus | undefined
+  /** The « Avis » section (left out: none). */
+  ratings?: RatingsProps | undefined
 }) {
   const t = catalogueMessages[locale].deck
   const shown = page.edition
@@ -69,6 +88,7 @@ export function DeckView({
   const description = shown.description ? truncateDescription(shown.description) : null
   const languages = shown.languages.map((code) => languageName(locale, code)).join(', ')
   const source = sourceURL(shown.homepage)
+  const issues = issuesURL(shown.homepage)
   const count = new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB')
   const historyLabels = versionLabels(
     locale,
@@ -199,13 +219,17 @@ export function DeckView({
                 <div className="flex justify-between gap-4 py-2">
                   <dt className="shrink-0">{t.source}</dt>
                   <dd className="min-w-0 text-right wrap-anywhere">
-                    <a
-                      href={source.href}
-                      className={inlineLink}
-                      rel="nofollow ugc noopener noreferrer"
-                    >
+                    <a href={source.href} className={inlineLink} rel={EXTERNAL_REL}>
                       {source.hostname} <span aria-hidden="true">↗</span>
                     </a>
+                    {issues ? (
+                      <>
+                        <br />
+                        <a href={issues} className={inlineLink} rel={EXTERNAL_REL}>
+                          {t.reportError} <span aria-hidden="true">↗</span>
+                        </a>
+                      </>
+                    ) : null}
                   </dd>
                 </div>
               ) : null}
@@ -239,6 +263,8 @@ export function DeckView({
               </div>
             </Section>
           )}
+
+          {ratings && <RatingsSection locale={locale} deckHandle={page.handle} {...ratings} />}
 
           <Section id="deck-history" title={t.historyTitle}>
             <div className="overflow-x-auto">
