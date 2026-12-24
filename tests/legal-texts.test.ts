@@ -87,7 +87,7 @@ void test('legal: a page never written (as in production) gets the texts; an edi
 
 void test('legal: a page still holding the 2026-11-30 texts gets the reviews additions and the new terms version; an edited one is kept', async () => {
   const held = (l: 'fr' | 'en', k: 'legalNotice' | 'terms' | 'privacy') => ({
-    title: 'Ancien',
+    title: previousLegalTexts[l][k].title,
     body: legalRichText(previousLegalTexts[l][k].body),
     ...(k === 'terms' ? { version: '2026-11-30' } : {}),
   })
@@ -126,8 +126,37 @@ void test('legal: a page still holding the 2026-11-30 texts gets the reviews add
   assert.equal(written['fr']?.['terms']?.version, '2026-12-24')
   assert.equal(written['en']?.['terms']?.version, '2026-12-24')
 
+  type Written = { title?: string; body?: unknown } | undefined
+  const wrote = (locale: string, key: string): Written =>
+    (written[locale] as Record<string, Written> | undefined)?.[key]
+  // An upgraded page holds the new heading.
+  assert.match(plainText(wrote('fr', 'terms')?.body), /Avis sur les decks/)
+
+  // A page whose body is the previous text but whose title was edited: body upgraded, title kept.
+  const retitled: Record<string, unknown> = {
+    legalNotice: held('fr', 'legalNotice'),
+    terms: { ...held('fr', 'terms'), title: 'Mes conditions' },
+    privacy: held('fr', 'privacy'),
+  }
+  pages['fr'] = retitled
+  await replacePlaceholderLegalPages(payload)
+  assert.equal(wrote('fr', 'terms')?.title, 'Mes conditions')
+  assert.match(plainText(wrote('fr', 'terms')?.body), /Avis sur les decks/)
+  assert.equal(wrote('fr', 'privacy')?.title, engramiLegalTexts.fr.privacy.title)
+
+  // A hand-edited terms page keeps its old version.
+  const handEdited = JSON.stringify(held('fr', 'terms').body).replace('Objet', 'Objets')
+  pages['fr'] = {
+    legalNotice: held('fr', 'legalNotice'),
+    terms: { title: 'T', body: JSON.parse(handEdited) as unknown, version: '2026-11-30' },
+    privacy: held('fr', 'privacy'),
+  }
+  delete written['fr']
+  await replacePlaceholderLegalPages(payload)
+  assert.equal(wrote('fr', 'terms'), undefined)
+
   // The legal notice is unchanged by the reviews: left as it is. One word changed by hand: the page is left alone.
-  const edited = JSON.stringify(pages['fr']?.['terms']).replace('Objet', 'Objets')
+  const edited = JSON.stringify(pages['fr']['terms']).replace('Objet', 'Objets')
   pages['fr'] = { ...pages['fr'], terms: JSON.parse(edited) as unknown }
   const again = await replacePlaceholderLegalPages(payload)
   assert.equal(again.includes('fr:terms'), false)

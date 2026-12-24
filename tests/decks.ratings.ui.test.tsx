@@ -121,6 +121,7 @@ void test('ratings section: a deleted account is greyed and marked « compte sup
   const article = screen.getByRole('article', { name: 'bob' })
   const handle = within(article).getAllByText('bob')[0]
   assert.ok(handle?.classList.contains('text-muted-foreground'))
+  assert.ok(handle?.classList.contains('wrap-anywhere'))
   assert.ok(within(article).getAllByText(/compte supprimé/).length >= 1)
   const answer = within(article).getByText(/Merci/)
   assert.ok(answer.classList.contains('whitespace-pre-line'))
@@ -322,4 +323,14 @@ void test('ratings section: older and newer links keep the edition', () => {
     />,
   )
   assert.equal(screen.queryByRole('navigation', { name: t.pages }), null)
+})
+
+void test('ratings section: empty stars use the strong border token (3:1 non-text contrast)', () => {
+  section({ page: page({ items: [view({ stars: 2 })] }) })
+  const stars = within(screen.getByRole('article', { name: 'bob' })).getByRole('img', {
+    name: '2 sur 5',
+  })
+  const glyphs = Array.from(stars.children)
+  assert.equal(glyphs.filter((g) => g.classList.contains('text-border-strong')).length, 3)
+  assert.equal(glyphs.filter((g) => g.classList.contains('text-border')).length, 0)
 })

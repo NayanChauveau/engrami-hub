@@ -228,7 +228,7 @@ export function ratingsUseCases(deps: RatingsDeps) {
             ? { text: row.answer, at: row.answeredAt, ownerGone: subject.ownerPerson === null }
             : null,
         canAnswer: viewer !== null && viewer === subject.ownerPerson && !row.hidden,
-        canReport: viewer !== null && viewer !== row.person && !row.hidden,
+        canReport: viewer !== null && viewer !== row.person && !row.hidden && !reported.has(row.id),
         reported: reported.has(row.id),
       })
       return {
