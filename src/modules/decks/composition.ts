@@ -3,6 +3,7 @@ import { followsUseCases } from './application/follows'
 import { payloadFollowsStore } from './adapters/payload/follows-store'
 import { payloadDeckRatingFacts } from './adapters/payload/deck-rating-facts'
 import { payloadRatingsStore } from './adapters/payload/ratings-store'
+import { payloadStatsStore } from './adapters/payload/stats-store'
 import { deckRatingSubjects } from './application/deck-ratings'
 import { ratingsUseCases } from './application/ratings'
 import { payloadDevicesStore } from './adapters/payload/devices-store'
@@ -154,3 +155,7 @@ export const ratings = (payload: Payload, req?: Partial<PayloadRequest>) =>
 
 const codeAttempts = windowRateLimiter({ limit: 30, windowMs: 60_000, clock: Date.now })
 export const deviceCodeAttempt = (identity: string): boolean => codeAttempts(identity) === null
+
+/** The deck statistics' store (the flush, the nightly snapshot, the author's numbers). */
+export const statsStore = (payload: Payload, req?: Partial<PayloadRequest>) =>
+  payloadStatsStore(payload, req)

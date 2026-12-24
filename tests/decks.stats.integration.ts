@@ -1,0 +1,171 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { sql } from '@payloadcms/db-postgres'
+import { getPayload } from 'payload'
+import config from '../src/payload.config'
+import { payloadStatsStore } from '../src/modules/decks/adapters/payload/stats-store'
+import { approveDeck, chooseHandle, createDeck } from '../src/modules/decks/server'
+import { closeAuth } from '../src/modules/accounts/server'
+
+// The stats store on the real database: the flush upsert adds up under concurrency and drops what
+// matches no edition, the follows snapshot replaces, the follower counts are live, and the table
+// holds nothing but ids, day, metric and count.
+if (!new URL(process.env['DATABASE_URL'] || '').pathname.endsWith('_test'))
+  throw new Error('Base isolée _test requise')
+const payload = await getPayload({ config })
+const customer = (email: string) =>
+  payload.create({ collection: 'customers', data: { authUserId: randomUUID(), email } })
+try {
+  const author = await customer('stats-author@example.test')
+  await chooseHandle(payload, author.id, `stats-${randomUUID().slice(0, 8)}`)
+  const { deck } = await createDeck(payload, author.id, 'verbes')
+  await approveDeck(payload, deck.id)
+  const editions: Record<string, number> = {}
+  // `en` has no version yet: it is not shown, but it is still snapshotted.
+  for (const code of ['fr', 'fr-x', 'en']) {
+    const edition = await payload.create({ collection: 'editions', data: { deck: deck.id, code } })
+    editions[code] = edition.id
+    if (code === 'en') continue
+    const version = await payload.create({
+      collection: 'versions',
+      data: {
+        edition: edition.id,
+        version: 'v1',
+        receivedAt: new Date().toISOString(),
+        summary: { name: `Verbes ${code}`, icon: '📚', notes: 1 },
+        files: { 'deck.json': { sha256: 'a'.repeat(64), size: 10 } },
+        deckJsonSha256: 'a'.repeat(64),
+      },
+    })
+    await payload.update({
+      collection: 'editions',
+      id: edition.id,
+      data: { latestVersion: version.id },
+    })
+  }
+  const learnerA = await customer('stats-a@example.test')
+  const learnerB = await customer('stats-b@example.test')
+  const store = payloadStatsStore(payload)
+  const day = '2026-12-24'
+
+  // The flush adds up, under concurrency too.
+  await store.add([{ deck: deck.id, edition: 'fr', day, metric: 'check', count: 2 }])
+  await Promise.all([
+    store.add([{ deck: deck.id, edition: 'fr', day, metric: 'check', count: 3 }]),
+    store.add([{ deck: deck.id, edition: 'fr', day, metric: 'check', count: 4 }]),
+  ])
+  assert.deepEqual(await store.daily(deck.id, '2026-12-01'), [
+    { edition: 'fr', day, metric: 'check', count: 9 },
+  ])
+
+  // Two overlapping flushes of the same keys, in opposite orders, never deadlock.
+  const keys = (codes: string[]) =>
+    codes.map((edition) => ({ deck: deck.id, edition, day, metric: 'update' as const, count: 1 }))
+  await Promise.all(
+    Array.from({ length: 6 }, (_, i) => store.add(keys(i % 2 ? ['fr', 'fr-x'] : ['fr-x', 'fr']))),
+  )
+  const updates = (await store.daily(deck.id, day)).filter((r) => r.metric === 'update')
+  assert.deepEqual(
+    updates.map((r) => [r.edition, r.count]),
+    [
+      ['fr', 6],
+      ['fr-x', 6],
+    ],
+  )
+
+  // The same key twice in one flush is added, not refused.
+  await store.add([
+    { deck: deck.id, edition: 'fr', day, metric: 'unknown', count: 1 },
+    { deck: deck.id, edition: 'fr', day, metric: 'unknown', count: 2 },
+  ])
+  assert.equal((await store.daily(deck.id, day)).find((r) => r.metric === 'unknown')?.count, 3)
+
+  // An unknown edition code is dropped, the rest is written.
+  await store.add([
+    { deck: deck.id, edition: 'nope', day, metric: 'install', count: 1 },
+    { deck: deck.id, edition: 'fr-x', day, metric: 'install', count: 1 },
+  ])
+  const totals = await store.totals(deck.id)
+  assert.equal(
+    totals.find((t) => t.edition === 'nope'),
+    undefined,
+  )
+  assert.deepEqual(
+    totals.find((t) => t.edition === 'fr-x' && t.metric === 'install'),
+    { edition: 'fr-x', metric: 'install', count: 1, first: day },
+  )
+  // Nothing at all to write is not an error.
+  await store.add([])
+
+  // All-time sums, with the first day counted; the follows metric is not among them.
+  await store.add([{ deck: deck.id, edition: 'fr', day: '2026-12-20', metric: 'check', count: 5 }])
+  assert.deepEqual(
+    (await store.totals(deck.id)).find((t) => t.edition === 'fr' && t.metric === 'check'),
+    { edition: 'fr', metric: 'check', count: 14, first: '2026-12-20' },
+  )
+  assert.deepEqual(
+    (await store.daily(deck.id, day)).filter((r) => r.metric === 'check'),
+    [{ edition: 'fr', day, metric: 'check', count: 9 }],
+  )
+
+  // Distinct followers: A follows both editions, B one.
+  const follow = (who: number, edition: string) =>
+    payload.create({
+      collection: 'follows',
+      data: { customer: who, edition: editions[edition] ?? 0 },
+    })
+  await follow(learnerA.id, 'fr')
+  await follow(learnerA.id, 'fr-x')
+  const followB = await follow(learnerB.id, 'fr')
+  assert.equal(await store.followers(deck.id), 2)
+  assert.deepEqual(await store.editionFollows(deck.id), [
+    { edition: 'fr', count: 2 },
+    { edition: 'fr-x', count: 1 },
+  ])
+
+  // The snapshot replaces: run twice the same day, after B unfollows in between.
+  const follows = async () =>
+    (await store.daily(deck.id, day))
+      .filter((r) => r.metric === 'follows')
+      .map((r) => [r.edition, r.count])
+  await store.snapshotFollows(day)
+  assert.deepEqual(await follows(), [
+    ['en', 0],
+    ['fr', 2],
+    ['fr-x', 1],
+  ])
+  await payload.delete({ collection: 'follows', id: followB.id })
+  await store.snapshotFollows(day)
+  // Replaced, not added: fr is 1, not 3; `en`, followed by nobody, holds a zero.
+  assert.deepEqual(await follows(), [
+    ['en', 0],
+    ['fr', 1],
+    ['fr-x', 1],
+  ])
+  // The snapshot leaves the other metrics of the day alone.
+  assert.equal((await store.daily(deck.id, day)).find((r) => r.metric === 'check')?.count, 9)
+
+  // Deleting an account deletes its follows: the count is live.
+  await follow(learnerB.id, 'fr')
+  assert.equal(await store.followers(deck.id), 2)
+  await payload.delete({ collection: 'customers', id: learnerA.id })
+  assert.equal(await store.followers(deck.id), 1)
+  assert.deepEqual(await store.editionFollows(deck.id), [
+    { edition: 'fr', count: 1 },
+    { edition: 'fr-x', count: 0 },
+  ])
+
+  // No row holds anything but ids, day, metric and count.
+  const columns = await payload.db.drizzle.execute(
+    sql`SELECT column_name FROM information_schema.columns WHERE table_name = 'deck_stats' ORDER BY ordinal_position`,
+  )
+  assert.deepEqual(
+    columns.rows.map((row) => row['column_name']),
+    ['id', 'deck_id', 'edition_id', 'day', 'metric', 'count', 'updated_at', 'created_at'],
+  )
+
+  console.log('decks.stats.integration: OK')
+} finally {
+  await closeAuth()
+  await payload.destroy()
+}

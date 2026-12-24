@@ -355,6 +355,7 @@ try {
         ['run', 'tests/decks.ratings.integration.ts'],
         withoutTotp(environment('decks')),
       )
+      await payload(['run', 'tests/decks.stats.integration.ts'], withoutTotp(environment('decks')))
     },
     ['tests/decks.integration.ts'],
   )

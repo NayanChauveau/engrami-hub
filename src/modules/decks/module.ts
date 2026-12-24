@@ -6,7 +6,10 @@ import { Ratings } from './adapters/payload/Ratings'
 import type { SiteModule } from '@/core/modules/types'
 import { accountsExtension } from './adapters/payload/account-deletion'
 import { Authors } from './adapters/payload/Authors'
+import { DeckStats } from './adapters/payload/DeckStats'
 import { Decks } from './adapters/payload/Decks'
+import { statsStore } from './composition'
+import { utcDay } from './domain/stats'
 import { Editions } from './adapters/payload/Editions'
 import { Versions } from './adapters/payload/Versions'
 
@@ -25,6 +28,7 @@ export const decksModule: SiteModule = {
     Follows,
     Ratings,
     RatingReports,
+    DeckStats,
   ],
   // Account deletion hides the decks; the account page links to the author space (account-deletion.ts).
   extensions: { accounts: accountsExtension },
@@ -34,7 +38,21 @@ export const decksModule: SiteModule = {
     '/modules/decks/admin/PendingDecks#PendingDecks',
     '/modules/decks/admin/ReportedRatings#ReportedRatings',
   ],
+  // The nightly follows snapshot (utc day, so the deploy's clock does not matter).
+  tasks: [
+    {
+      slug: 'decks-follows-snapshot',
+      retries: 2,
+      schedule: [{ cron: '30 3 * * *', queue: 'decks' }],
+      handler: async ({ req }) => {
+        await statsStore(req.payload, req).snapshotFollows(utcDay(new Date()))
+        return { output: {} }
+      },
+    },
+  ],
+  queues: ['decks'],
   migrations: [
+    '20261225_000000_deck_stats',
     '20261224_110446_ratings',
     '20261130_092652_follows',
     '20261127_115552_anki_devices',
@@ -69,6 +87,7 @@ export const decksModule: SiteModule = {
     'tests/decks.ratings.test.ts',
     'tests/decks.stats.test.ts',
     'tests/decks.ratings.integration.ts',
+    'tests/decks.stats.integration.ts',
     'tests/decks.ratings.ui.test.tsx',
     'tests/support/payload-api.ts',
     'tests/decks.follows.test.ts',
