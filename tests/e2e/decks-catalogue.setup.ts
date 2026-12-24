@@ -1,5 +1,5 @@
 // Publishes the decks of tests/e2e/decks-catalogue.spec.ts before the browser stage's server starts
-// (tests/run.mjs): an approved deck with a French and an English edition, an approved deck with
+// (tests/run.mjs): an approved deck with a French and an English edition (and three reviews, one hidden), an approved deck with
 // very long texts, and a pending deck.
 // Through the publish use case itself (checker, blobs, versions), not HTTP.
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -10,8 +10,12 @@ import {
   approveDeck,
   chooseHandle,
   createDeck,
+  editionAddress,
+  followEdition,
   publishEdition,
+  saveRating,
 } from '../../src/modules/decks/server'
+import { ratings } from '../../src/modules/decks/composition'
 import { CATALOGUE_SEED, catalogueArchive, catalogueDeck } from '../support/catalogue-seed'
 
 if (!new URL(process.env['DATABASE_URL'] || '').pathname.endsWith('_test'))
@@ -41,12 +45,48 @@ async function publish(token: string, deck: ReturnType<typeof catalogueDeck>) {
   if (result.httpStatus !== 200) throw new Error(JSON.stringify(result.body))
 }
 
+/** A reader who follows the approved deck's French edition, chooses a handle and rates it. */
+async function reader(
+  deck: { handle: string; deckId: string },
+  who: { handle: string; stars: number; body: string },
+  subject: number,
+) {
+  const customer = await payload.create({
+    collection: 'customers',
+    data: {
+      authUserId: randomUUID(),
+      email: `${who.handle}-${randomBytes(3).toString('hex')}@example.test`,
+    },
+    overrideAccess: true,
+  })
+  await chooseHandle(payload, customer.id, who.handle)
+  await followEdition(
+    payload,
+    customer.id,
+    editionAddress(payload.config.serverURL, deck.handle, deck.deckId, 'fr'),
+  )
+  const result = await saveRating(payload, customer.id, subject, who.stars, who.body)
+  if (!result.ok) throw new Error(`Avis refusé : ${result.error}`)
+  return customer
+}
+
 try {
-  const { approved, pending, long } = CATALOGUE_SEED
+  const { approved, pending, long, ratings: reviews } = CATALOGUE_SEED
   const olivia = await author(approved.handle, approved.deckId)
   await publish(olivia.token, catalogueDeck({ id: approved.deckId, edition: 'fr', version: 'v1' }))
   await publish(olivia.token, catalogueDeck({ id: approved.deckId, edition: 'en', version: 'v1' }))
   await approveDeck(payload, olivia.deck.id)
+  await reader(approved, reviews.noe, olivia.deck.id)
+  await reader(approved, reviews.ines, olivia.deck.id)
+  const zoe = await reader(approved, reviews.zoe, olivia.deck.id)
+  const hidden = await payload.find({
+    collection: 'ratings',
+    where: { person: { equals: zoe.id } },
+    overrideAccess: true,
+  })
+  const zoeRating = hidden.docs[0]
+  if (!zoeRating) throw new Error('Avis de zoe-avis introuvable')
+  await ratings(payload).hide(zoeRating.id, 'Test')
   const quentin = await author(long.handle, long.deckId)
   await publish(
     quentin.token,

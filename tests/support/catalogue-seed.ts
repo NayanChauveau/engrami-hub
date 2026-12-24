@@ -105,6 +105,12 @@ export const catalogueArchive = (deck: ReturnType<typeof catalogueDeck>): Promis
 /** The decks the browser tests find (tests/e2e/decks-catalogue.setup.ts publishes them). */
 export const CATALOGUE_SEED = {
   approved: { handle: 'olivia', deckId: 'verbes' },
+  /** Reviews of the approved deck: two shown (3.5 out of 5) and a hidden one. */
+  ratings: {
+    noe: { handle: 'noe-avis', stars: 5, body: 'Très clair.\nMerci !' },
+    ines: { handle: 'ines-avis', stars: 2, body: 'Trop court.' },
+    zoe: { handle: 'zoe-avis', stars: 1, body: 'Hors sujet' },
+  },
   pending: { handle: 'peggy', deckId: 'secret', name: 'Deck confidentiel' },
   /** An approved deck with an 80-character name and a 2,000-character one-line description. */
   long: {

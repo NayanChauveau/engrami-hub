@@ -13,6 +13,11 @@ import {
   revokeDevice,
   followEdition,
   unfollowEdition,
+  saveRating,
+  removeRating,
+  answerRating,
+  removeRatingAnswer,
+  reportRating,
   chooseHandle,
   createDeck,
   regenerateToken,
@@ -24,6 +29,7 @@ import type {
   Failed,
   FollowResult,
   HandleResult,
+  RatingResult,
   RevokeResult,
   TokenResult,
 } from './results'
@@ -43,7 +49,7 @@ const env: AuthorActionEnv<Payload> = {
 }
 
 /** One author action of this request (see runAuthorAction). */
-const asAuthor = <T extends { ok: true }>(
+const asAuthor = <T extends { ok: boolean }>(
   name: string,
   action: (payload: Payload, customerId: number) => Promise<T>,
 ): Promise<T | Failed> => runAuthorAction(env, name, action)
@@ -131,4 +137,63 @@ export async function unfollowEditionAction(address: string): Promise<FollowResu
     refresh()
     return { ok: true }
   })
+}
+
+/** A rating or report id comes from the network: only a positive safe integer can name a row. */
+const isId = (id: unknown): id is number => Number.isSafeInteger(id) && Number(id) > 0
+
+/**
+ * One rating action: a bad id is `not_found`; the use case's outcome comes back as is, and the
+ * page is refreshed once it succeeded.
+ */
+const asRater = (
+  name: string,
+  id: number,
+  action: (payload: Payload, customerId: number) => Promise<RatingResult>,
+): Promise<RatingResult | Failed> =>
+  asAuthor<RatingResult>(name, async (payload, customerId) => {
+    if (!isId(id)) return { ok: false, error: 'not_found' }
+    const outcome = await action(payload, customerId)
+    if (outcome.ok) refresh()
+    return outcome
+  })
+
+/** Saves the signed-in visitor's stars and comment for the deck `subject` (create or edit). */
+export async function saveRatingAction(
+  subject: number,
+  stars: number,
+  body: string,
+): Promise<RatingResult> {
+  return asRater('save-rating', subject, (payload, customerId) =>
+    saveRating(payload, customerId, subject, stars, asText(body)),
+  )
+}
+
+export async function deleteRatingAction(rating: number): Promise<RatingResult> {
+  return asRater('delete-rating', rating, (payload, customerId) =>
+    removeRating(payload, customerId, rating),
+  )
+}
+
+/** The deck's author answers a rating. */
+export async function answerRatingAction(rating: number, text: string): Promise<RatingResult> {
+  return asRater('answer-rating', rating, (payload, customerId) =>
+    answerRating(payload, customerId, rating, asText(text)),
+  )
+}
+
+export async function deleteRatingAnswerAction(rating: number): Promise<RatingResult> {
+  return asRater('delete-rating-answer', rating, (payload, customerId) =>
+    removeRatingAnswer(payload, customerId, rating),
+  )
+}
+
+export async function reportRatingAction(
+  rating: number,
+  reason: string,
+  note: string,
+): Promise<RatingResult> {
+  return asRater('report-rating', rating, (payload, customerId) =>
+    reportRating(payload, customerId, rating, asText(reason), asText(note)),
+  )
 }

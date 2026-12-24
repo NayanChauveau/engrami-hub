@@ -179,7 +179,8 @@
         "src/app/(frontend)/api/anki/follows/route.ts",
         "src/app/(frontend)/[locale]/compte/suivis/page.tsx",
         "tests/decks.follows.ui.test.tsx",
-        "tests/e2e/follows.spec.ts"
+        "tests/e2e/follows.spec.ts",
+        "tests/e2e/ratings.spec.ts"
       ]
     },
     "customer-uploads": {

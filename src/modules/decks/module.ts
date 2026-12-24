@@ -74,6 +74,7 @@ export const decksModule: SiteModule = {
     'tests/decks.follows.http.ts',
     'tests/decks.follows.ui.test.tsx',
     'tests/e2e/follows.spec.ts',
+    'tests/e2e/ratings.spec.ts',
     'tests/decks.devices.ui.test.tsx',
     'tests/e2e/anki-connect.spec.ts',
 
