@@ -96,6 +96,8 @@ acceptés pour cette étape) ; ne rien supprimer sous `blobs/` sans comparer à 
 - Un deck dont le compte a été supprimé reste publié sous le pseudo marqué ; son retrait sur
   demande se fait par **Masquer**, avec une raison. Son jeton est révoqué à la suppression et
   personne ne peut plus le publier de nouveau.
+- Pour un compte actif, l’auteur régénère ou révoque son jeton depuis `/compte/decks`. Le hub ne
+  garde que son empreinte et ne peut pas le relire.
 
 ### Limites et réponses d’erreur
 

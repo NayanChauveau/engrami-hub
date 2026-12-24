@@ -5,8 +5,7 @@ export type ReviewRefusal = 'transition_refused' | 'reason_required'
 
 /**
  * An administrator's review of a deck: approve it (`approved`) or hide it (`hidden`, with a
- * reason). Approving clears the reason of an
- * earlier hiding.
+ * reason). Approving clears the reason of an earlier hiding.
  */
 export function reviewDeck(
   current: { status: DeckStatus },
