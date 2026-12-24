@@ -4,7 +4,18 @@ import { sql } from '@payloadcms/db-postgres'
 import { getPayload } from 'payload'
 import config from '../src/payload.config'
 import { payloadRatingsStore } from '../src/modules/decks/adapters/payload/ratings-store'
-import { chooseHandle, createDeck } from '../src/modules/decks/server'
+import {
+  answerRating,
+  approveDeck,
+  chooseHandle,
+  createDeck,
+  followEdition,
+  ratingsPage,
+  removeRating,
+  reportRating,
+  reportedRatings,
+  saveRating,
+} from '../src/modules/decks/server'
 import { closeAuth } from '../src/modules/accounts/server'
 
 // The ratings storage on the real database: one rating per (subject, person) under concurrency,
@@ -232,6 +243,118 @@ try {
   await assert.rejects(payload.find({ collection: 'rating-reports', overrideAccess: false }), {
     status: 403,
   })
+  // Through server.ts: permissions, the page, the rate limit, the account deletion.
+  const wiredAuthor = await person('wired-author')
+  const wired = await createDeck(payload, wiredAuthor.id, 'cartes')
+  const edition = await payload.create({
+    collection: 'editions',
+    data: { deck: wired.deck.id, code: 'fr' },
+  })
+  const wiredVersion = await payload.create({
+    collection: 'versions',
+    data: {
+      edition: edition.id,
+      version: 'v1',
+      receivedAt: new Date().toISOString(),
+      summary: { name: 'Cartes', icon: '📚', notes: 1 },
+      files: { 'deck.json': { sha256: 'a'.repeat(64), size: 10 } },
+      deckJsonSha256: 'a'.repeat(64),
+    },
+  })
+  await payload.update({
+    collection: 'editions',
+    id: edition.id,
+    data: { latestVersion: wiredVersion.id },
+  })
+  const frAddress = `${payload.config.serverURL.replace(/\/+$/, '')}/d/${wiredAuthor.handle}/cartes/fr/`
+  const deckNumber = wired.deck.id
+  // Pending: nothing shown, nothing accepted.
+  assert.equal(await ratingsPage(payload, deckNumber, null, undefined), null)
+  assert.deepEqual(await saveRating(payload, a.id, deckNumber, 4, ''), {
+    ok: false,
+    error: 'no_subject',
+  })
+  await approveDeck(payload, deckNumber)
+
+  const learner = await payload.create({
+    collection: 'customers',
+    data: { authUserId: randomUUID(), email: `learner-${randomUUID().slice(0, 8)}@example.test` },
+  })
+  const third = await person('third')
+  assert.deepEqual(await saveRating(payload, learner.id, deckNumber, 4, 'Bien'), {
+    ok: false,
+    error: 'not_following',
+  })
+  assert.notEqual(await followEdition(payload, learner.id, frAddress), 'not_found')
+  assert.deepEqual(await saveRating(payload, learner.id, deckNumber, 4, 'Bien'), {
+    ok: false,
+    error: 'no_identity',
+  })
+  const learnerHandle = `eleve-${randomUUID().slice(0, 8)}`
+  await chooseHandle(payload, learner.id, learnerHandle)
+  assert.deepEqual(await saveRating(payload, learner.id, deckNumber, 4, 'Bien'), { ok: true })
+  assert.deepEqual(await saveRating(payload, wiredAuthor.id, deckNumber, 5, ''), {
+    ok: false,
+    error: 'own_subject',
+  })
+
+  const learnerView = await ratingsPage(payload, deckNumber, learner.id, undefined)
+  assert.ok(learnerView)
+  assert.deepEqual(learnerView.summary, { average: 4, count: 1 })
+  assert.equal(learnerView.own?.body, 'Bien')
+  assert.deepEqual(learnerView.items, [])
+  const authorView = await ratingsPage(payload, deckNumber, wiredAuthor.id, undefined)
+  assert.equal(authorView?.items.length, 1)
+  assert.ok(authorView)
+  const shown = authorView.items[0]
+  assert.ok(shown)
+  assert.equal(shown.canAnswer, true)
+  assert.equal(shown.handle, learnerHandle)
+
+  assert.deepEqual(await answerRating(payload, wiredAuthor.id, shown.id, 'Merci'), { ok: true })
+  assert.deepEqual(await reportRating(payload, third.id, shown.id, 'spam', ''), { ok: true })
+  const queued = (await reportedRatings(payload)).find((entry) => entry.rating.id === shown.id)
+  assert.deepEqual(queued?.path, { handle: wiredAuthor.handle, deckId: 'cartes' })
+  // The learner reports someone else's rating too: gone with their account.
+  const thirdOwn = await saveRating(payload, third.id, deckNumber, 2, '')
+  assert.equal(thirdOwn.ok, false) // third does not follow the deck
+  await followEdition(payload, third.id, frAddress)
+  assert.deepEqual(await saveRating(payload, third.id, deckNumber, 2, ''), { ok: true })
+  const thirdRating = (
+    await ratingsPage(payload, deckNumber, wiredAuthor.id, undefined)
+  )?.items.find((item) => item.handle === third.handle)
+  assert.ok(thirdRating)
+  assert.deepEqual(await reportRating(payload, learner.id, thirdRating.id, 'spam', ''), {
+    ok: true,
+  })
+
+  // Account deletion: the rating and its answer stay, the learner's reports go, the third's stay.
+  await payload.delete({ collection: 'customers', id: learner.id, overrideAccess: true })
+  const afterDeletion = await ratingsPage(payload, deckNumber, wiredAuthor.id, undefined)
+  const keptView = afterDeletion?.items.find((item) => item.handle === learnerHandle)
+  assert.ok(keptView)
+  assert.equal(keptView.deleted, true)
+  assert.equal(keptView.answer?.text, 'Merci')
+  assert.equal(await count('rating-reports', 'rating', shown.id), 1)
+  assert.equal(await count('rating-reports', 'rating', thirdRating.id), 0)
+  assert.equal(await removeRating(payload, third.id, shown.id).then((r) => r.ok), false)
+  // The handle is never given to a new account.
+  const newcomer = await payload.create({
+    collection: 'customers',
+    data: { authUserId: randomUUID(), email: `new-${randomUUID().slice(0, 8)}@example.test` },
+  })
+  await assert.rejects(chooseHandle(payload, newcomer.id, learnerHandle))
+
+  // The 21st write in a row by one account is limited.
+  const writer = await person('writer')
+  await followEdition(payload, writer.id, frAddress)
+  for (let n = 0; n < 20; n++)
+    assert.deepEqual(await saveRating(payload, writer.id, deckNumber, 3, ''), { ok: true })
+  assert.deepEqual(await saveRating(payload, writer.id, deckNumber, 3, ''), {
+    ok: false,
+    error: 'rate_limited',
+  })
+
   console.log('ratings storage ok')
 } finally {
   await closeAuth()
