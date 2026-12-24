@@ -84,9 +84,13 @@ test('avis : lire, noter, signaler, modération, supprimer (fr)', async ({ page,
   await expect(reviews().getByText(seeded.ines.handle, { exact: true })).toBeVisible()
   await expect(page.getByText(seeded.zoe.body)).toHaveCount(0)
   await expect(page.getByText(seeded.zoe.handle)).toHaveCount(0)
-  // A page past the last one shows the last, with the section and its way back.
+  // A page past the last one shows the last (here the only one): every shown review is there, and
+  // the list is not empty.
   await page.goto(`${deckPath('fr')}?edition=fr&avis=999`)
+  await expect(reviews().getByRole('article')).toHaveCount(2)
   await expect(reviews().getByText(seeded.noe.handle, { exact: true })).toBeVisible()
+  await expect(reviews().getByText(seeded.ines.handle, { exact: true })).toBeVisible()
+  await expect(reviews().getByText(t.summary('3,5', 2), { exact: true })).toBeVisible()
   await page.goto(`${deckPath('fr')}?edition=fr`)
 
   // Sign in through the section's own link, which comes back to it.
@@ -123,6 +127,7 @@ test('avis : lire, noter, signaler, modération, supprimer (fr)', async ({ page,
   const noe = reviews().getByRole('article', { name: seeded.noe.handle })
   const openReport = async () => {
     await noe.getByText(t.report, { exact: true }).click()
+    await noe.getByLabel(t.reportReason).selectOption({ label: t.reasons.spam })
     await expect(noe.getByLabel(t.reportReason)).toHaveValue('spam')
   }
   // The own review shown and the report form open, in both themes.

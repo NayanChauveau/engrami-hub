@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { sql } from '@payloadcms/db-postgres'
-import { getPayload } from 'payload'
+import { makeSignature } from 'better-auth/crypto'
+import { createLocalReq, getPayload, initTransaction, killTransaction } from 'payload'
 import config from '../src/payload.config'
 import { payloadRatingsStore } from '../src/modules/decks/adapters/payload/ratings-store'
 import {
@@ -13,11 +14,12 @@ import {
   followEdition,
   ratingsPage,
   removeRating,
+  removeRatingAnswer,
   reportRating,
   reportedRatings,
   saveRating,
 } from '../src/modules/decks/server'
-import { closeAuth } from '../src/modules/accounts/server'
+import { closeAuth, getAuth } from '../src/modules/accounts/server'
 import { payloadApi } from './support/payload-api'
 import { present } from './support/present'
 
@@ -66,6 +68,18 @@ const count = async (collection: 'ratings' | 'rating-reports', field: string, va
       overrideAccess: true,
     })
   ).totalDocs
+/** The reports of a rating with their handling date, by id. */
+const handledAts = async (rating: number) =>
+  (
+    await payload.find({
+      collection: 'rating-reports',
+      where: { rating: { equals: rating } },
+      sort: 'id',
+      depth: 0,
+      pagination: false,
+      overrideAccess: true,
+    })
+  ).docs.map((doc) => ({ id: doc.id, handledAt: doc.handledAt }))
 const rate = (subject: number, who: { id: number; nameId: number }, stars: number) =>
   store.save({
     subject,
@@ -205,6 +219,16 @@ try {
   assert.equal(await store.dismiss(0, new Date()), false)
   assert.equal(await store.hide(0, 'x', new Date()), false)
   assert.equal(await store.hide(rc2.id, 'spam', new Date()), true)
+  // Hiding a rating already hidden: still hidden, the reason is replaced, the reports stay as handled.
+  const handledAfterHide = await handledAts(rc2.id)
+  assert.equal(await store.hide(rc2.id, 'raison corrigée', new Date()), true)
+  assert.equal((await store.byId(rc2.id))?.hidden, true)
+  assert.equal(
+    (await payload.findByID({ collection: 'ratings', id: rc2.id, overrideAccess: true }))
+      .hiddenReason,
+    'raison corrigée',
+  )
+  assert.deepEqual(await handledAts(rc2.id), handledAfterHide)
   assert.deepEqual(
     (await store.reported()).filter((e) => e.rating.subject === subject),
     [],
@@ -218,7 +242,7 @@ try {
   assert.ok(handled.docs.every((doc) => doc.handledAt))
   const hidden = await payload.findByID({ collection: 'ratings', id: rc2.id, overrideAccess: true })
   assert.equal(hidden.hidden, true)
-  assert.equal(hidden.hiddenReason, 'spam')
+  assert.equal(hidden.hiddenReason, 'raison corrigée')
 
   // forgetPerson: their reports gone, their rating kept with person null and name kept; again, no change.
   await report(rb.id, a)
@@ -429,6 +453,31 @@ try {
     403,
   )
   assert.equal((await api(`/ratings/${rated.id}/dismiss`, { method: 'POST' })).status, 403)
+  // A signed-in visitor is not an administrator either.
+  const authContext = await getAuth().$context
+  const visitorUser = await authContext.internalAdapter.createUser(
+    {
+      email: `visitor-${randomBytes(4).toString('hex')}@example.test`,
+      name: '',
+      emailVerified: true,
+    },
+    { method: 'magic-link' },
+  )
+  const visitorSession = await authContext.internalAdapter.createSession(visitorUser.id)
+  const visitorCookie = `${authContext.authCookies.sessionToken.name}=${visitorSession.token}.${await makeSignature(visitorSession.token, authContext.secret)}`
+  for (const action of ['hide', 'dismiss'])
+    assert.equal(
+      (
+        await api(`/ratings/${rated.id}/${action}`, {
+          cookie: visitorCookie,
+          method: 'POST',
+          body: { reason: 'x' },
+        })
+      ).status,
+      403,
+      action,
+    )
+  assert.equal((await store.byId(rated.id))?.hidden, false)
   const noReason = await api(`/ratings/${rated.id}/hide`, {
     cookie: adminCookie,
     method: 'POST',
@@ -543,22 +592,78 @@ try {
     (await reportedRatings(payload)).some((e) => e.rating.id === rated.id),
     false,
   )
-  // Showing again does not touch the reports, and a later report is listed again.
+  // Showing again does not touch the reports (their handling dates stay), and a later report is
+  // listed again.
+  const handledBefore = await handledAts(rated.id)
+  assert.ok(handledBefore.length >= 2)
+  assert.ok(handledBefore.every((entry) => entry.handledAt))
   await payload.update({
     collection: 'ratings',
     id: rated.id,
     data: { hidden: false },
     overrideAccess: true,
   })
-  assert.ok(
+  assert.deepEqual(await handledAts(rated.id), handledBefore)
+  assert.equal(
+    (await reportedRatings(payload)).some((e) => e.rating.id === rated.id),
+    false,
+  )
+  assert.deepEqual(await reportRating(payload, c.id, rated.id, 'spam', 'encore'), { ok: true })
+  const requeued = (await reportedRatings(payload)).find((e) => e.rating.id === rated.id)
+  assert.ok(requeued)
+  assert.deepEqual(
+    requeued.reports.map((entry) => entry.note),
+    ['encore'],
+  )
+
+  // The hook runs in the request's transaction: rolled back, the reports stay unhandled.
+  const unhandled = async () =>
     (
-      await payload.find({
+      await payload.count({
         collection: 'rating-reports',
         where: { rating: { equals: rated.id }, handledAt: { exists: false } },
         overrideAccess: true,
       })
-    ).docs.length === 0,
-  )
+    ).totalDocs
+  assert.equal(await unhandled(), 1)
+  const txReq = await createLocalReq({}, payload)
+  assert.equal(await initTransaction(txReq), true)
+  await payload.update({
+    collection: 'ratings',
+    id: rated.id,
+    data: { hidden: true, hiddenReason: 'annulé' },
+    req: txReq,
+    overrideAccess: true,
+  })
+  await killTransaction(txReq)
+  assert.equal((await store.byId(rated.id))?.hidden, false)
+  assert.equal(await unhandled(), 1)
+
+  // Answers and reports count against the same 20 writes as ratings do. The deck's author has
+  // written twice so far (one answer, one report): 18 more, then both are limited.
+  let accepted = 0
+  for (let n = 0; n < 30; n++) {
+    const outcome =
+      n % 2 === 0
+        ? await answerRating(payload, wiredAuthor.id, shown.id, `Merci ${n}`)
+        : await reportRating(payload, wiredAuthor.id, shown.id, 'spam', '')
+    if (!outcome.ok) {
+      assert.equal(outcome.error, 'rate_limited')
+      break
+    }
+    accepted++
+  }
+  assert.equal(accepted, 18)
+  assert.deepEqual(await answerRating(payload, wiredAuthor.id, shown.id, 'encore'), {
+    ok: false,
+    error: 'rate_limited',
+  })
+  assert.deepEqual(await reportRating(payload, wiredAuthor.id, shown.id, 'spam', ''), {
+    ok: false,
+    error: 'rate_limited',
+  })
+  // Removing an answer is not a counted write.
+  assert.deepEqual(await removeRatingAnswer(payload, wiredAuthor.id, shown.id), { ok: true })
 
   console.log('ratings storage ok')
 } finally {

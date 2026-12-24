@@ -9,10 +9,13 @@ const text = (value: unknown): string => (typeof value === 'string' ? value : ''
 const nullableText = (value: unknown): string | null => (typeof value === 'string' ? value : null)
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
-const count = (value: unknown): number => {
+/** A number as node-postgres gives it (`avg` and `count(*)` arrive as text), 0 when it is not one. */
+const num = (value: unknown): number => {
   const number = Number(value)
   return Number.isFinite(number) ? number : 0
 }
+/** A whole number: a count or an id. */
+const count = (value: unknown): number => Math.trunc(num(value))
 /** A timestamp as node-postgres or a JSON aggregate gives it (Date or ISO text). */
 const date = (value: unknown): Date =>
   value instanceof Date ? value : new Date(typeof value === 'string' ? value : 0)
@@ -125,7 +128,7 @@ export function payloadCatalogueStore(payload: Payload): CatalogueStore {
           updatedAt: date(row.updated),
           rating:
             count(row.rating_count) > 0
-              ? { average: count(row.average), count: count(row.rating_count) }
+              ? { average: num(row.average), count: count(row.rating_count) }
               : null,
           editions: (Array.isArray(row.editions) ? row.editions : []).map(editionCard),
         })),

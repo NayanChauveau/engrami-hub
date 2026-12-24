@@ -5,6 +5,11 @@ import { ratingsEndpoints } from './ratings-endpoints'
 
 const locked = { update: never }
 
+/** An integer from 1 to 5: a custom `validate` replaces Payload's own min and max checks. */
+export const starsValidate = (value: number | null | undefined) =>
+  (typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 5) ||
+  'Un nombre entier de 1 à 5.'
+
 /**
  * A visitor's rating of a subject (a deck): stars and a short comment, with the owner's answer.
  * One per (subject, person); the unique index also lets two first saves at once end in one row.
@@ -91,8 +96,7 @@ export const Ratings: CollectionConfig = {
       required: true,
       min: 1,
       max: 5,
-      validate: (value: number | null | undefined) =>
-        Number.isInteger(value) || 'Un nombre entier de 1 à 5.',
+      validate: starsValidate,
       access: locked,
     },
     { name: 'body', label: 'Commentaire', type: 'textarea', maxLength: 1000, access: locked },

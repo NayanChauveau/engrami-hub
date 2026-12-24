@@ -1,5 +1,5 @@
 'use client'
-import { useId, useState, useTransition } from 'react'
+import { useEffect, useId, useRef, useState, useTransition } from 'react'
 import type { Locale } from '@/core/i18n/locales'
 import { Button } from '@/core/ui/button'
 import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from '@/core/ui/field'
@@ -10,6 +10,7 @@ import { Textarea } from '@/core/ui/textarea'
 import { MAX_RATING_TEXT, type RatingView } from '../application/ratings'
 import { catalogueMessages } from '../catalogue-messages'
 import { deckMessages } from '../messages'
+import { focusRatingsHeading } from './rating-focus'
 import { ratingErrorText } from './rating-errors'
 import { RatingStars } from './RatingStars'
 import type { RatingResult } from './results'
@@ -20,7 +21,8 @@ const focusRing =
 
 /**
  * Stars and comment of the visitor's rating (one per deck: saving again replaces it). The action
- * refreshes the page itself; `onDone` closes an edit.
+ * refreshes the page itself. A first rating gives way to the own rating, so the focus moves to the
+ * « Avis » heading; an edit has `onDone` (saved) and `onCancel` (« Annuler ») to close itself.
  */
 export function RatingForm({
   locale,
@@ -28,12 +30,14 @@ export function RatingForm({
   initial,
   save,
   onDone,
+  onCancel,
 }: {
   locale: Locale
   subject: number
   initial?: { stars: number; body: string }
   save: (subject: number, stars: number, body: string) => Promise<RatingResult>
   onDone?: () => void
+  onCancel?: () => void
 }) {
   const t = catalogueMessages[locale].ratings
   const id = useId()
@@ -52,7 +56,8 @@ export function RatingForm({
       try {
         const result = await save(subject, stars, body)
         if (!result.ok) setError(ratingErrorText(locale, result.error))
-        else onDone?.()
+        else if (onDone) onDone()
+        else focusRatingsHeading()
       } catch {
         setError(ratingErrorText(locale, 'unexpected'))
       }
@@ -106,10 +111,15 @@ export function RatingForm({
         <FieldDescription id={`${id}-hint`}>{t.commentHint}</FieldDescription>
       </Field>
       {error && <Notice tone="error">{error}</Notice>}
-      <div>
+      <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={busy}>
           {initial ? t.save : t.publish}
         </Button>
+        {onCancel && (
+          <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
+            {deckMessages[locale].common.cancel}
+          </Button>
+        )}
       </div>
     </form>
   )
@@ -140,6 +150,21 @@ export function OwnRating({
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, startTransition] = useTransition()
+  const editButton = useRef<HTMLButtonElement>(null)
+  const returnFocus = useRef(false)
+
+  // The edit form closes with the focused field in it: the focus goes back to « Modifier mon avis ».
+  useEffect(() => {
+    if (!editing && returnFocus.current) {
+      returnFocus.current = false
+      editButton.current?.focus()
+    }
+  }, [editing])
+
+  const closeEdit = () => {
+    returnFocus.current = true
+    setEditing(false)
+  }
 
   const confirmDelete = () => {
     startTransition(async () => {
@@ -147,6 +172,7 @@ export function OwnRating({
       try {
         const result = await remove(rating.id)
         if (!result.ok) setError(ratingErrorText(locale, result.error))
+        else focusRatingsHeading()
       } catch {
         setError(ratingErrorText(locale, 'unexpected'))
       }
@@ -174,9 +200,8 @@ export function OwnRating({
           subject={subject}
           initial={{ stars: rating.stars, body: rating.body }}
           save={save}
-          onDone={() => {
-            setEditing(false)
-          }}
+          onDone={closeEdit}
+          onCancel={closeEdit}
         />
       )}
       {error && <Notice tone="error">{error}</Notice>}
@@ -201,6 +226,7 @@ export function OwnRating({
         <div className="flex flex-wrap gap-2">
           {canEdit && (
             <Button
+              ref={editButton}
               type="button"
               variant="outline"
               aria-expanded={editing}

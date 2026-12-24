@@ -113,7 +113,7 @@ void test('CatalogueDeckCard (catalogue and home): languages, notes, relative ti
   assert.match(description, /par alice/)
 })
 
-void test('catalogue card: « 4,3/5 · 12 avis » pill only with ratings', () => {
+void test('catalogue card: a rated deck shows the « 4,3/5 · 12 avis » pill', () => {
   render(
     <CatalogueDeckCard
       locale="fr"
@@ -122,7 +122,9 @@ void test('catalogue card: « 4,3/5 · 12 avis » pill only with ratings', () =>
     />,
   )
   assert.ok(screen.getByText('4,3/5 · 12 avis', { exact: false }))
-  cleanup()
+})
+
+void test('catalogue card: a deck without ratings shows no rating pill', () => {
   render(<CatalogueDeckCard locale="fr" deck={card({ rating: null })} now={NOW} />)
   assert.equal(screen.queryByText('/5', { exact: false }), null)
 })

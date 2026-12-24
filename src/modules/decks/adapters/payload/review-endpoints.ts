@@ -56,7 +56,7 @@ async function review(
   }
 }
 
-async function reasonOf(req: PayloadRequest): Promise<string> {
+export async function reasonOf(req: PayloadRequest): Promise<string> {
   try {
     await addDataAndFileToRequest(req)
   } catch {

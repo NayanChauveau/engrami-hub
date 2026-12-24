@@ -14,6 +14,8 @@ const HOST_FR =
 const HOST_EN =
   'Hostinger International Ltd., 61 Lordou Vironos Street, 6023 Larnaca, Cyprus. The server is located in Paris (France).'
 
+type LegalTexts = Record<Locale, Record<LegalPageKey, { title: string; body: LegalBlock[] }>>
+
 /**
  * Engrami's legal texts (spec 2026-11-30-revue-ux-ouverture, points 1 and 2): a free hub with
  * visitor accounts, connected Anki devices and decks published by their authors. Identity given by
@@ -22,8 +24,6 @@ const HOST_EN =
  * These are the texts of 2026-11-30, kept to recognise a page that still holds them (see
  * `replacePlaceholderLegalPages`); `engramiLegalTexts` adds the deck reviews to them.
  */
-type LegalTexts = Record<Locale, Record<LegalPageKey, { title: string; body: LegalBlock[] }>>
-
 export const previousLegalTexts: LegalTexts = {
   fr: {
     legalNotice: {
@@ -174,7 +174,7 @@ export const engramiLegalTexts: LegalTexts = {
         [
           { h: 'Avis sur les decks' },
           'Un utilisateur connecté qui suit un deck peut lui donner une note de 1 à 5 et un court commentaire, publiés aussitôt et signés de son pseudo public. L’auteur du deck peut y répondre. Chacun reste responsable de ce qu’il écrit : un avis porte sur le deck, sans propos illicites, injurieux ou sans rapport, ni données personnelles d’autrui.',
-          'Un avis peut être signalé avec le lien « Signaler » qui l’accompagne. Engrami peut masquer un avis ou une réponse qui ne respecte pas ces conditions. Les erreurs dans les cartes se signalent plutôt sur le dépôt du deck, avec le lien « Signaler une erreur » de sa page.',
+          'Un avis peut être signalé avec le lien « Signaler » qui l’accompagne. Engrami peut masquer un avis, avec sa réponse, qui ne respecte pas ces conditions. Les erreurs dans les cartes se signalent plutôt sur le dépôt du deck, avec le lien « Signaler une erreur » de sa page.',
         ],
       ),
     },
@@ -198,7 +198,7 @@ export const engramiLegalTexts: LegalTexts = {
       body: insertAfter(previousLegalTexts.en.terms.body, 'Publishing content that is illegal', [
         { h: 'Reviews of decks' },
         'A signed-in user who follows a deck can give it a rating from 1 to 5 and a short comment, published at once and signed with their public handle. The deck’s author can answer. Everyone is responsible for what they write: a review is about the deck, with nothing illegal, abusive or off-topic, and no one else’s personal data.',
-        'A review can be reported with the “Report” link next to it. Engrami may hide a review or an answer that does not follow these terms. Errors in the cards are best reported on the deck’s repository, with the “Report an error” link on its page.',
+        'A review can be reported with the “Report” link next to it. Engrami may hide a review that does not follow these terms, along with its answer. Errors in the cards are best reported on the deck’s repository, with the “Report an error” link on its page.',
       ]),
     },
     privacy: {
@@ -260,8 +260,8 @@ export function plainText(body: unknown): string {
 
 /**
  * Puts Engrami's texts in the legal pages that are empty or still hold the starter's placeholder
- * (same text, read as plain text) or the previous texts (same rule); a page edited in the administration is never touched. Returns the pages
- * replaced, as `locale:key`.
+ * (same text, read as plain text) or the previous texts (same rule); a page edited in the
+ * administration is never touched. Returns the pages replaced, as `locale:key`.
  */
 export async function replacePlaceholderLegalPages(
   payload: Payload,

@@ -169,6 +169,7 @@ export async function saveRatingAction(
   )
 }
 
+/** The signed-in visitor deletes their own rating (and the reports on it). */
 export async function deleteRatingAction(rating: number): Promise<RatingResult> {
   return asRater('delete-rating', rating, (payload, customerId) =>
     removeRating(payload, customerId, rating),
@@ -182,12 +183,14 @@ export async function answerRatingAction(rating: number, text: string): Promise<
   )
 }
 
+/** The deck's author deletes their answer to a rating. */
 export async function deleteRatingAnswerAction(rating: number): Promise<RatingResult> {
   return asRater('delete-rating-answer', rating, (payload, customerId) =>
     removeRatingAnswer(payload, customerId, rating),
   )
 }
 
+/** The signed-in visitor reports another visitor's rating (a reason and an optional note). */
 export async function reportRatingAction(
   rating: number,
   reason: string,

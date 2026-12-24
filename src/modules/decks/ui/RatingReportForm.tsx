@@ -1,5 +1,5 @@
 'use client'
-import { useId, useState, useTransition } from 'react'
+import { useEffect, useId, useRef, useState, useTransition } from 'react'
 import type { Locale } from '@/core/i18n/locales'
 import { Button } from '@/core/ui/button'
 import { Field, FieldLabel } from '@/core/ui/field'
@@ -18,11 +18,14 @@ export function RatingReportForm({
   locale,
   rating,
   handle,
+  reported,
   report,
 }: {
   locale: Locale
   rating: number
   handle: string
+  /** Already reported (the refreshed page): same confirmation, in the same element that holds the focus. */
+  reported: boolean
   report: (rating: number, reason: string, note: string) => Promise<RatingResult>
 }) {
   const t = catalogueMessages[locale].ratings
@@ -32,10 +35,21 @@ export function RatingReportForm({
   const [done, setDone] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, startTransition] = useTransition()
+  const status = useRef<HTMLParagraphElement>(null)
 
-  if (done) {
+  // The form is gone once reported: the focus goes to the confirmation line.
+  useEffect(() => {
+    if (done) status.current?.focus()
+  }, [done])
+
+  if (done || reported) {
     return (
-      <p role="status" className="text-sm text-muted-foreground">
+      <p
+        ref={status}
+        tabIndex={-1}
+        role="status"
+        className="text-sm text-muted-foreground outline-none"
+      >
         {t.reported}
       </p>
     )

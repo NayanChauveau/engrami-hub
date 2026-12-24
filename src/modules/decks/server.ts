@@ -17,9 +17,9 @@ import * as publishUseCase from './application/publish'
 import type { PublishResult } from './application/publish'
 import * as serveUseCase from './application/serve'
 import type { ServeRequest, ServeResult } from './application/serve'
-import { payloadDeckRatingFacts } from './adapters/payload/deck-rating-facts'
 import {
   catalogueDeps,
+  deckRatingFacts,
   decksDeps,
   devices,
   follows,
@@ -247,7 +247,7 @@ export const reportRating = (
 /** The reported ratings, each with the public path of its deck (null once the deck is gone). */
 export async function reportedRatings(payload: Payload) {
   const queue = await ratings(payload).reported()
-  const paths = await payloadDeckRatingFacts(payload).paths([
+  const paths = await deckRatingFacts(payload).paths([
     ...new Set(queue.map((entry) => entry.rating.subject)),
   ])
   return queue.map((entry) => ({
