@@ -22,7 +22,7 @@ type LegalTexts = Record<Locale, Record<LegalPageKey, { title: string; body: Leg
  * the owner: a non-professional publisher, Nayan Chauveau; host Hostinger (as for the owner's other
  * sites). The migration `20261130_200000_legal_texts` loads them over untouched placeholders only.
  * These are the texts of 2026-11-30, kept to recognise a page that still holds them (see
- * `replacePlaceholderLegalPages`); `reviewsLegalTexts`, `keptDecksLegalTexts` and `statsLegalTexts` build on them.
+ * `replacePlaceholderLegalPages`); `reviewsLegalTexts`, `keptDecksLegalTexts`, `statsLegalTexts` and `googleLegalTexts` build on them.
  */
 export const previousLegalTexts: LegalTexts = {
   fr: {
@@ -280,15 +280,38 @@ export const statsLegalTexts: LegalTexts = {
   },
 }
 
+/** The statistics texts plus sign-in with Google, in the privacy policy only (the terms, unchanged, stay 2026-12-26). */
+export const googleLegalTexts: LegalTexts = {
+  fr: {
+    ...statsLegalTexts.fr,
+    privacy: {
+      ...statsLegalTexts.fr.privacy,
+      body: insertAfter(statsLegalTexts.fr.privacy.body, 'Compte :', [
+        'Connexion avec Google, si vous la choisissez : Google transmet à Engrami l’adresse e-mail qu’il a vérifiée, votre nom et votre photo de profil. Seule l’adresse e-mail vérifiée par Google est conservée, pour relier la connexion à votre compte ; rien d’autre ne l’est. Google sait que vous vous êtes connecté à Engrami : sa propre politique de confidentialité s’applique à ce qu’il traite.',
+      ]),
+    },
+  },
+  en: {
+    ...statsLegalTexts.en,
+    privacy: {
+      ...statsLegalTexts.en.privacy,
+      body: insertAfter(statsLegalTexts.en.privacy.body, 'Account:', [
+        'Sign-in with Google, if you choose it: Google sends Engrami the email address it verified, your name and your profile picture. Only the email address Google verified is kept, to link the sign-in to your account; nothing else is. Google knows you signed in to Engrami: its own privacy policy applies to what it processes.',
+      ]),
+    },
+  },
+}
+
 /** Every version a page may still hold, oldest first (see `replacePlaceholderLegalPages`). */
 export const earlierLegalTexts: readonly LegalTexts[] = [
   previousLegalTexts,
   reviewsLegalTexts,
   keptDecksLegalTexts,
+  statsLegalTexts,
 ]
 
 /** The texts the site carries: always the newest. */
-export const engramiLegalTexts: LegalTexts = statsLegalTexts
+export const engramiLegalTexts: LegalTexts = googleLegalTexts
 
 const node = { direction: 'ltr' as const, format: '' as const, indent: 0, version: 1 }
 const text = (value: string) => ({
