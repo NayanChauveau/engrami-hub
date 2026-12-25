@@ -1,3 +1,4 @@
+import { textes } from './textes'
 import type { Locale } from './locales'
 
 export const legalPageKeys = ['legalNotice', 'terms', 'privacy'] as const
@@ -7,20 +8,20 @@ export type LegalPageKey = (typeof legalPageKeys)[number]
 export const legalSlugs: Record<Locale, Record<LegalPageKey, string>> = {
   fr: {
     legalNotice: 'mentions-legales',
-    terms: 'conditions-d-utilisation',
+    terms: 'conditions-generales-de-vente',
     privacy: 'confidentialite',
   },
-  en: { legalNotice: 'legal-notice', terms: 'terms-of-use', privacy: 'privacy' },
+  en: { legalNotice: 'legal-notice', terms: 'terms-of-sale', privacy: 'privacy' },
 }
 
-export const legalLabels: Record<Locale, Record<LegalPageKey, string>> = {
+export const legalLabels: Record<Locale, Record<LegalPageKey, string>> = textes({
   fr: {
     legalNotice: 'Mentions légales',
-    terms: 'Conditions d’utilisation',
+    terms: 'Conditions générales de vente',
     privacy: 'Confidentialité',
   },
-  en: { legalNotice: 'Legal notice', terms: 'Terms of use', privacy: 'Privacy' },
-}
+  en: { legalNotice: 'Legal notice', terms: 'Terms of sale', privacy: 'Privacy' },
+})
 
 export function legalPath(locale: Locale, key: LegalPageKey): string {
   return `/${locale}/${legalSlugs[locale][key]}`

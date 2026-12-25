@@ -1,4 +1,6 @@
 import type { Logger } from 'pino'
+import { site } from '../site'
+import { redactPrivatePath } from './analytics'
 
 /**
  * Content Security Policy of the HTML pages (public site and administration), set by the proxy
@@ -9,43 +11,63 @@ import type { Logger } from 'pino'
  * Public pages load nothing from other sites, so 'strict-dynamic' trusts only what the nonced
  * scripts load. The one exception is the audience measurement, when configured
  * (src/core/http/analytics.ts): its origin is added to script-src (for browsers without
- * 'strict-dynamic'; the tag carries the nonce) and to connect-src (the tracker posts the visits). The administration also loads the Monaco editor (Payload's JSON fields, e.g. the
+ * 'strict-dynamic'; the tag carries the nonce) and to connect-src (the tracker posts the visits); the error tracker's origin, when on, is added to connect-src. The administration also loads the Monaco editor (Payload's JSON fields, e.g. the
  * order history) from jsDelivr, pinned to the version Payload ships (checked by tests/csp.test.ts).
+ * The pages a site names open Stripe's embedded components (STRIPE_CONNECT_ORIGINS).
  */
 export const CSP_REPORT_PATH = '/api/csp-report'
 export const MONACO_CDN = 'https://cdn.jsdelivr.net/npm/monaco-editor@0.55.1/min/vs/'
+
+/**
+ * Stripe's embedded components (Connect.js: a seller's payment activation inside the site's own
+ * page), as Stripe lists them: its scripts and frames, its images. Only on the pages a site names
+ * (site.config.json, csp.stripeConnectPages); every other page keeps frames closed.
+ */
+export const STRIPE_CONNECT_ORIGINS = ['https://connect-js.stripe.com', 'https://js.stripe.com']
+export const STRIPE_IMAGES = 'https://*.stripe.com'
+
+/** Whether a page is one where the site opens Stripe's embedded components (any locale prefix). */
+export function opensStripeConnect(pathname: string, pages: readonly string[] = []): boolean {
+  return pages.some((page) => pathname === page || pathname.startsWith(`${page}/`))
+}
 
 export function contentSecurityPolicy({
   nonce,
   admin,
   dev,
   analytics = null,
+  errorTracking = null,
+  stripeConnect = false,
 }: {
   nonce: string
   admin: boolean
   dev: boolean
   /** Origin of the audience measurement; public pages only. */
   analytics?: string | null
+  /** Origin the browser posts errors to (src/core/errors/tracking.ts); public pages only. */
+  errorTracking?: string | null
+  /** Stripe's embedded components open in this page (public pages only). */
+  stripeConnect?: boolean
 }): string {
   const cdn = admin ? [MONACO_CDN] : []
   const measurement = analytics && !admin ? [analytics] : []
+  const reports = errorTracking && !admin ? [errorTracking] : []
+  const stripe = stripeConnect && !admin ? STRIPE_CONNECT_ORIGINS : []
   // React rebuilds server error stacks with eval in development only.
   const evalInDev = dev ? ["'unsafe-eval'"] : []
   const scripts = admin
     ? ["'self'", `'nonce-${nonce}'`, ...cdn]
-    : ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", ...measurement]
+    : ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", ...measurement, ...stripe]
   return [
     "default-src 'self'",
     `script-src ${[...scripts, ...evalInDev].join(' ')}`,
     // Inline style attributes (React, Payload) are not a script vector; style tags stay allowed too.
     `style-src ${["'self'", "'unsafe-inline'", ...cdn].join(' ')}`,
-    "img-src 'self' data: blob:",
+    `img-src ${["'self'", 'data:', 'blob:', ...(stripe.length ? [STRIPE_IMAGES] : [])].join(' ')}`,
     `font-src ${["'self'", 'data:', ...cdn].join(' ')}`,
-    `connect-src ${["'self'", ...measurement].join(' ')}`,
+    `connect-src ${["'self'", ...measurement, ...reports].join(' ')}`,
     "worker-src 'self' blob:",
-    // Public pages may frame the site's own documents (the Engrami card previews, sandboxed);
-    // the administration frames nothing.
-    `frame-src ${admin ? "'none'" : "'self'"}`,
+    `frame-src ${stripe.length ? stripe.join(' ') : "'none'"}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -65,7 +87,7 @@ export interface CspViolation {
   directive: string
   /** Origin of the blocked resource, or the browser's keyword ("inline", "eval", "data"…). */
   blocked: string
-  /** Path of the page, without query; set-password tokens removed. */
+  /** Path of the page, without query; set-password tokens and private pages' secrets removed. */
   page: string
 }
 
@@ -90,10 +112,14 @@ function pagePath(value: string): string {
   } catch {
     path = value.split(/[?#]/)[0] ?? ''
   }
-  // Set-password tokens and order references (private tracking links) never reach the logs.
-  return path
-    .replace(/\/reset\/[0-9a-fA-F]{40}/g, '/reset/REDACTED')
-    .replace(/\/suivi\/[^/]+/g, '/suivi/REDACTED')
+  // Set-password tokens, order references and the secret of every private page of the site
+  // (analytics.privatePaths, audit of a site made from the starter, 23 December 2026, B12) never reach the logs.
+  return redactPrivatePath(
+    path
+      .replace(/\/reset\/[0-9a-fA-F]{40}/g, '/reset/REDACTED')
+      .replace(/\/suivi\/[^/]+/g, '/suivi/REDACTED'),
+    site,
+  )
 }
 
 /** The body as text, or null past `limit` bytes: read as a stream, so a chunked body without a

@@ -15,9 +15,14 @@ export const allowed = [
   /^docker-compose\.yml$/,
   /^\.env\.example$/,
   /\.md$/,
+  // The tools' reports, written by `pnpm audits`: measures of this site (its development base's name).
+  /^docs\/audits\/outils\/[^/]+\.json$/,
   /^public\//,
   /^src\/migrations\//,
   /^src\/site\//,
+  // A site's app and shared packages (pnpm workspaces): they belong to the site like src/site.
+  /^mobile\//,
+  /^packages\//,
   /^src\/payload-types\.ts$/,
   // Fixtures of the starter's init script (other sites' slugs, ports, domains); skipped once initialised.
   /^tests\/init-site\.test\.ts$/,
@@ -49,15 +54,8 @@ export function siteValues(config) {
     // The analytics website id is per site too (site.config.json `analytics`).
     ...(config.analytics ? [config.analytics.websiteId] : []),
   ]
-  return [...new Set(values.filter(Boolean))].filter(
-    (value) => !sharedWords.has(value.toLowerCase()),
-  )
+  return [...new Set(values.filter(Boolean))]
 }
-
-// Engrami hub: the deck checker library, its command and its format (`engrami/1`) are named after
-// the site, so the bare name is not a per-site value here. The slug, domain, directory, host and
-// port still are.
-const sharedWords = new Set(['engrami'])
 
 /**
  * Every line of `entries` ([path, text]) that holds a value of `config`, once per value.
@@ -66,7 +64,18 @@ const sharedWords = new Set(['engrami'])
  * @returns {{ path: string, line: number, value: string }[]}
  */
 export function siteValueOffenders(config, entries) {
-  const patterns = siteValues(config).map((value) => ({
+  return wordOffenders(siteValues(config), entries)
+}
+
+/**
+ * Every line of `entries` ([path, text]) that holds one of `values` as a whole word,
+ * case-insensitively, once per value.
+ * @param {string[]} values
+ * @param {Iterable<[string, string]>} entries
+ * @returns {{ path: string, line: number, value: string }[]}
+ */
+export function wordOffenders(values, entries) {
+  const patterns = values.map((value) => ({
     value,
     pattern: new RegExp(`(?<![\\p{L}\\p{N}])${escape(value)}(?![\\p{L}\\p{N}])`, 'iu'),
   }))

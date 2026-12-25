@@ -8,7 +8,7 @@ import {
   DialogContent,
   DialogFooter,
   DialogTrigger,
-} from '../src/core/ui/dialog'
+} from '../src/site/ui/primitives/dialog'
 
 afterEach(cleanup)
 

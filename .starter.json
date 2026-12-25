@@ -1,10 +1,13 @@
 {
   "repository": "NayanChauveau/site-starter",
-  "version": "bc4ec802d356b58a14a7baf05de82f28a94c87d1",
+  "ignore": [],
+  "version": "800c414ef29b7afa7d7541f172b5222f91755271",
   "pieces": [
     "deploy",
     "core",
     "accounts"
   ],
-  "ignore": []
+  "known": {
+    "next.config.mjs": "Engrami : en-têtes de sécurité des fichiers de decks (/d/, CSP sandbox) et des aperçus de cartes (/preview/, hors de la CSP de base qui remplacerait la leur) ; le kit n'a pas d'en-têtes par site (à porter au kit)."
+  }
 }

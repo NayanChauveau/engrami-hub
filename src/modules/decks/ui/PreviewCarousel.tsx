@@ -2,7 +2,7 @@
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
 import { useState } from 'react'
 import type { Locale } from '@/core/i18n/locales'
-import { Button } from '@/core/ui/button'
+import { Button } from '@ds/primitives/button'
 import { catalogueMessages } from '../catalogue-messages'
 
 const SIDES = ['front', 'back'] as const
@@ -55,7 +55,7 @@ export function PreviewCarousel({
                 title={t.frameTitle(index + 1, label)}
                 loading="lazy"
                 referrerPolicy="no-referrer"
-                className="h-96 w-full rounded-lg bg-white"
+                className="h-96 w-full rounded-lg bg-preview-paper"
               />
             </figure>
           )

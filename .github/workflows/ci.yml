@@ -8,24 +8,41 @@ on:
         type: boolean
         default: false
     outputs:
+      # Built here, or the tested images of this very tree published before (job changes).
       image:
-        value: ${{ jobs.container.outputs.image }}
+        value: ${{ jobs.publish.outputs.image || jobs.changes.outputs.image }}
       ops:
-        value: ${{ jobs.container.outputs.ops }}
+        value: ${{ jobs.publish.outputs.ops || jobs.changes.outputs.ops }}
+      site:
+        # false when the push only touches the app a site added (mobile/): nothing to deploy.
+        value: ${{ jobs.changes.outputs.site }}
   workflow_dispatch:
+    inputs:
+      tout:
+        description: Tout retester, même un arbre déjà vérifié par une CI verte
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   changes:
-    # Which test groups this change needs (scripts/ci-changes.mjs): GitHub Actions minutes count.
+    # Which test groups this change needs (scripts/moteur.mjs): GitHub Actions minutes count.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
       actions: read
+      # Looks up the images already published for this tree (ghcr.io, never writes).
+      packages: read
     outputs:
       groups: ${{ steps.plan.outputs.groups }}
+      jobs: ${{ steps.plan.outputs.jobs }}
       modules: ${{ steps.plan.outputs.modules }}
+      site: ${{ steps.plan.outputs.site }}
+      tree: ${{ steps.plan.outputs.tree }}
+      # Set when this tree's tested images are already published: no build again.
+      image: ${{ steps.images.outputs.image }}
+      ops: ${{ steps.images.outputs.ops }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -35,8 +52,32 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
+          # ci.yml started by hand with « tout »: every test again, whatever ran before.
+          TOUT: ${{ inputs.tout == true }}
         run: |
           set -euo pipefail
+          tree="$(git rev-parse 'HEAD^{tree}')"
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          # The same tree already passed every check, whatever started this run (push, manual run,
+          # pull request): no test job again (GitHub Actions minutes count); the images are reused
+          # or built. The checked runs: a release pull request's CI, and a preprod deploy started
+          # on its branch (push or by hand: their head is the branch; a workflow_run's is main).
+          if [ "$TOUT" != true ]; then
+            checked="$( {
+              gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --event pull_request \
+                --status success --limit 30 --json headSha --jq '.[].headSha'
+              gh run list -R "$GITHUB_REPOSITORY" --workflow deploy-preprod.yml --status success \
+                --limit 10 --json headSha,event \
+                --jq '.[] | select(.event == "push" or .event == "workflow_dispatch") | .headSha'
+            } 2>/dev/null || true)"
+            for sha in $checked; do
+              if [ "$(git rev-parse --verify --quiet "$sha^{tree}" || true)" = "$tree" ]; then
+                echo "Tree already checked by the green run of $sha."
+                node scripts/moteur.mjs ci --tested >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            done
+          fi
           # Push: since the last run of deploy.yml that passed every check. Pull request: its base.
           # Manual run: no base, everything.
           base=''
@@ -46,17 +87,40 @@ jobs:
           elif [ "$EVENT" = pull_request ]; then
             base="$PR_BASE"
           fi
-          node scripts/ci-changes.mjs "$base" >> "$GITHUB_OUTPUT"
+          node scripts/moteur.mjs ci "$base" >> "$GITHUB_OUTPUT"
+      - id: images
+        # A tree already checked: its images, if a release pull request published them (job
+        # container, named by tree), are the ones tested there. Deployed as they are, to preprod
+        # then to production: the exact images the porteur checked, no rebuild after the merge.
+        if: steps.plan.outputs.jobs == '[]' && steps.plan.outputs.site == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TREE: ${{ steps.plan.outputs.tree }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$TREE"
+          if echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >/dev/null 2>&1 \
+            && docker manifest inspect "$image" >/dev/null 2>&1 \
+            && docker manifest inspect "$image-ops" >/dev/null 2>&1; then
+            echo "Images of this tree already tested and published: $image (no build)."
+            echo "image=$image" >> "$GITHUB_OUTPUT"
+            echo "ops=$image-ops" >> "$GITHUB_OUTPUT"
+          else
+            echo "No published image for this tree: the container job builds them."
+          fi
   quality:
     # Independent groups of `pnpm test`, run side by side; each one owns its database and server.
-    name: quality (${{ matrix.group }})
+    name: quality (${{ matrix.job }})
     needs: changes
+    if: needs.changes.outputs.jobs != '[]'
     strategy:
       fail-fast: true
       matrix:
-        # static, database, web, browser; browser only when what a visitor gets may change. The
-        # Lighthouse budget runs in performance.yml (nightly when main changed, or by hand).
-        group: ${{ fromJSON(needs.changes.outputs.groups) }}
+        # static (in STATIC_SHARDS parts: « static 1/2 », its node tests in « static 2/2 »), database,
+        # web, browser (in BROWSER_SHARDS parts: « browser 1/3 »…); browser only
+        # when what a visitor gets may change. The Lighthouse budget runs in performance.yml
+        # (nightly when main changed, or by hand).
+        job: ${{ fromJSON(needs.changes.outputs.jobs) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -69,26 +133,64 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile --prefer-offline
-      # The site's HTTP stages may run a Python helper of the image (Python >= 3.13, as there);
-      # tests/run.mjs finds python3.13, or HUB_PYTHON.
-      - name: Python 3.13 for the web stages
-        if: matrix.group == 'web'
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      # Chromium itself comes from the cache, by Playwright version (about 180 MB, seconds).
+      - id: playwright
+        if: startsWith(matrix.job, 'browser')
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb # v5.0.1
+        if: startsWith(matrix.job, 'browser')
         with:
-          python-version: '3.13'
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - name: Install Chromium for the browser tests
-        if: matrix.group == 'browser'
-        run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test --group=${{ matrix.group }}
+        if: startsWith(matrix.job, 'browser')
+        # Usually 25 s. On 8 December 2026 a slow Ubuntu mirror made it 13 minutes (the system
+        # libraries and fonts, apt): each attempt stops at 3 minutes, and a second one follows.
+        timeout-minutes: 8
+        run: |
+          set -uo pipefail
+          for attempt in 1 2; do
+            if timeout 180 pnpm exec playwright install --with-deps chromium; then exit 0; fi
+            echo "::warning title=Installation de Chromium::tentative $attempt sans succès en 3 minutes (miroir apt lent ?)"
+          done
+          exit 1
+      - name: pnpm test --group=<group> [--shard=<part>]
+        env:
+          JOB: ${{ matrix.job }}
+          # Playwright's traces and screenshots of a failed test (playwright.config.ts), kept below.
+          E2E_REPORT_DIR: ${{ runner.temp }}/playwright
+        run: |
+          set -euo pipefail
+          read -r group shard <<< "$JOB"
+          pnpm test --group="$group" ${shard:+--shard="$shard"}
       - name: Generated types and import map are committed
-        if: matrix.group == 'static'
+        if: matrix.job == 'static 1/2'
         run: git diff --exit-code -- src/payload-types.ts 'src/app/(payload)/admin/importMap.js'
+      # The site's own checks (its package.json script ci:site, none by default), with the static
+      # group: its dependencies are installed, and its job ends well before the browser parts.
+      - name: Site checks (pnpm ci:site)
+        if: matrix.job == 'static 1/2'
+        run: |
+          set -euo pipefail
+          if node -e "process.exit(require('./package.json').scripts?.['ci:site'] ? 0 : 1)"; then
+            pnpm run ci:site
+          else
+            echo 'No ci:site script in package.json: nothing more to check.'
+          fi
+      # A failed browser part: open its traces with `pnpm exec playwright show-trace <trace.zip>`.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() && startsWith(matrix.job, 'browser')
+        with:
+          name: playwright-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/playwright
+          retention-days: 7
+          if-no-files-found: ignore
   modules:
     # A site may drop any optional module (pnpm module:remove): each removal, on a fresh checkout,
     # still passes the static group (unit and architecture tests, generated types, tsc, eslint).
     name: modules (sans ${{ matrix.module }})
     # In the starter only (a site keeps the modules it uses), and only when a module, a page, a test
-    # or a script changes (scripts/ci-changes.mjs).
+    # or a script changes (scripts/moteur.mjs).
     needs: changes
     if: github.repository == 'NayanChauveau/site-starter' && needs.changes.outputs.modules == 'true'
     strategy:
@@ -123,27 +225,67 @@ jobs:
       # Installed first: the removal script reads the TypeScript manifests through tsx.
       - run: pnpm install --frozen-lockfile --prefer-offline
       - run: pnpm module:remove ${{ matrix.remove }}
+      # The removal migration, as module:remove asks the site to write it: the static group checks
+      # that the newest migration snapshot follows the schema. migrate:create opens no database;
+      # the configuration only needs well-formed values.
+      - run: pnpm db:migrate:create retrait --skip-empty --forceAcceptWarning
+        env:
+          PAYLOAD_SECRET: retrait-de-module-sans-base-de-donnees
+          DATABASE_URL: postgres://user:pass@localhost:5432/none
       - run: pnpm test --group=static
+  security:
+    # Trivy (scripts/security-scan.mjs, pnpm securite on the machine): known flaws of every
+    # dependency of the lockfile (dev ones too), secrets, Dockerfile mistakes. Fails on HIGH or
+    # CRITICAL with a fix; exceptions in .trivyignore and .trivyignore.site, each with its reason
+    # and its end date. Every run, whatever changed: a new advisory comes without any change here.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: ./.github/actions/trivy
+      # Node alone, before any install: the runner's Node is enough for this script.
+      - run: node scripts/security-scan.mjs
+      # The check still refuses: a vulnerable dependency and a fake secret, written at run time.
+      - run: node scripts/security-scan.mjs --preuve
   container:
-    # Builds the images once: tested here, then published as is when deploy.yml asks for it.
+    # Builds the images once: tested here, then published as is when deploy.yml asks for it, or
+    # on a release pull request of a site that deploys (deploy-preprod.yml deploys them once this
+    # CI is green, deploy.yml once merged). Named by tree: the same files, the same images.
+    # Not for a change to the app alone (mobile/): the site's images would be the same. Not when
+    # this tree's tested images are already published (job changes). A read token only: the tree's
+    # code runs here (Dockerfile, smoke test); the push is the publish job's (audit B8).
+    needs: changes
+    if: needs.changes.outputs.site == 'true' && needs.changes.outputs.image == ''
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
       contents: read
-      packages: write
+    env:
+      # A release pull request (release/*, this repository's own branch) of a site that deploys:
+      # its tested images are published, for preprod now and production after the merge.
+      RELEASE_PULL_REQUEST: >-
+        ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'release/') &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        (vars.PREPROD_DEPLOY_ENABLED == 'true' || vars.PRODUCTION_DEPLOY_ENABLED == 'true') }}
     outputs:
-      image: ${{ steps.publish.outputs.image }}
-      ops: ${{ steps.publish.outputs.ops }}
+      publish: ${{ steps.handover.outputs.publish }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      # Pinned by its digest (audit of the 8th of December 2026, B8), kept up to date by Renovate.
       - name: Validate GitHub Actions
-        run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.7 -color
+        uses: docker://rhysd/actionlint:1.7.7@sha256:887a259a5a534f3c4f36cb02dca341673c6089431057242cdc931e9f133147e9
+        with:
+          args: -color
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      # Debian's security fixes (Dockerfile, SYSTEM_UPDATES): the cached layer is renewed weekly.
+      - id: week
+        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           target: production
           load: true
+          build-args: SYSTEM_UPDATES=${{ steps.week.outputs.week }}
           tags: app:ci
           # One cache scope per target: a shared scope would keep only the last build's manifest.
           cache-from: type=gha,scope=web
@@ -153,6 +295,7 @@ jobs:
           context: .
           target: ops
           load: true
+          build-args: SYSTEM_UPDATES=${{ steps.week.outputs.week }}
           tags: app:ci-ops
           cache-from: |
             type=gha,scope=ops
@@ -163,18 +306,60 @@ jobs:
           SMOKE_IMAGE: app:ci
           SMOKE_OPS_IMAGE: app:ci-ops
         run: python3 deploy/smoke.py
+      # The images just built, before anything publishes them: flaws of the system packages and of
+      # the dependencies they ship (scripts/security-scan.mjs, same thresholds and exceptions).
+      - uses: ./.github/actions/trivy
+      - name: Trivy on the tested images
+        run: node scripts/security-scan.mjs --image app:ci --image app:ci-ops
+      # The tested images, as they are, for the publish job: saved only when they are to be pushed.
+      - id: handover
+        if: inputs.publish || env.RELEASE_PULL_REQUEST == 'true'
+        run: |
+          set -euo pipefail
+          docker save app:ci app:ci-ops | gzip -1 > "$RUNNER_TEMP/images.tar.gz"
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.handover.outputs.publish == 'true'
+        with:
+          name: images-tested
+          path: ${{ runner.temp }}/images.tar.gz
+          # Already compressed; the publish job reads it a few seconds later, in the same run.
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+  publish:
+    # Audit of the 8th of December 2026, B8: the one job with a token that writes the registry,
+    # and it runs none of the tree's code: no checkout, no install, no script of the repository.
+    # It loads the images the container job built, tested and scanned, and pushes them as they are,
+    # named by tree (40 hex digits, as deploy/release.py expects): deployed only once every job of
+    # this workflow has passed (deploy.yml, deploy-preprod.yml).
+    needs: [changes, container]
+    if: needs.container.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    outputs:
+      image: ${{ steps.publish.outputs.image }}
+      ops: ${{ steps.publish.outputs.ops }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: images-tested
+          path: ${{ runner.temp }}/images
+      - name: The tested images, loaded as they are
+        run: gunzip -c "$RUNNER_TEMP/images/images.tar.gz" | docker load
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
-        if: inputs.publish
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: publish
-        # SHA-tagged: deploy.yml deploys it only once every job of this workflow has passed.
-        if: inputs.publish
+        env:
+          TREE: ${{ needs.changes.outputs.tree }}
         run: |
           set -euo pipefail
-          image="ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA}"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:${TREE}"
           docker tag app:ci "$image"
           docker tag app:ci-ops "$image-ops"
           docker push --quiet "$image"

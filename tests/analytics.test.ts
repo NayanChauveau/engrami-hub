@@ -9,13 +9,14 @@ import {
   activeAnalytics,
   analyticsScripts,
   beforeSendScript,
+  campaignQuery,
   privatePaths,
   purchaseEvent,
   reportPurchase,
 } from '../src/core/http/analytics'
 import { contentSecurityPolicy } from '../src/core/http/csp'
 import { parseSite, site } from '../src/core/site'
-import { proxy } from '../src/proxy'
+import { proxy } from '../src/core/http/proxy'
 
 const raw = () => JSON.parse(readFileSync('site.config.json', 'utf8')) as Record<string, unknown>
 const umami = {
@@ -71,7 +72,7 @@ void test('CSP: the analytics origin in script-src and connect-src of public pag
   )
   assert.equal(directive(policy, 'connect-src'), `connect-src 'self' ${umami.host}`)
   assert.equal(directive(policy, 'img-src'), "img-src 'self' data: blob:")
-  assert.equal(directive(policy, 'frame-src'), "frame-src 'self'")
+  assert.equal(directive(policy, 'frame-src'), "frame-src 'none'")
   const admin = contentSecurityPolicy({
     nonce: 'n',
     admin: true,
@@ -297,4 +298,68 @@ void test('a site without the orders module: no private order pages, its config 
   const config = raw()
   config['modules'] = {}
   assert.equal(parseSite(config).modules.orders, undefined)
+})
+
+void test('analytics.privatePaths: address templates, checked when the config is read', () => {
+  const paths = ['/{locale}/p', '/{locale}/compte/*', '/{locale}/paiements']
+  assert.deepEqual(
+    parseSite({ ...raw(), analytics: { ...umami, privatePaths: paths } }).analytics,
+    {
+      ...umami,
+      privatePaths: paths,
+    },
+  )
+  for (const privatePaths of [['p'], ['/fr/p/'], ['/{lang}/p'], ['/fr p'], ['/**'], 'p', []])
+    if (Array.isArray(privatePaths) && privatePaths.length === 0)
+      assert.ok(parseSite({ ...raw(), analytics: { ...umami, privatePaths } }))
+    else
+      assert.throws(
+        () => parseSite({ ...raw(), analytics: { ...umami, privatePaths } }),
+        /site\.config\.json: analytics/,
+        JSON.stringify(privatePaths),
+      )
+})
+
+void test('private pages of the site: a payment link and its token, account pages, never sent', () => {
+  const config = {
+    ...orders,
+    analytics: { privatePaths: ['/{locale}/p', '/{locale}/compte', '/{locale}/oeuvres/*/achat'] },
+  }
+  const pattern = privatePaths(config)
+  assert.ok(pattern)
+  for (const path of [
+    '/fr/p/Zk3uQ9-secret-token',
+    '/en/p/Zk3uQ9-secret-token/',
+    '/fr/p',
+    '/fr/compte',
+    '/en/compte/connexion',
+    '/fr/oeuvres/42/achat',
+    '/fr/commande/suivi/EX-2026-ABC123',
+  ])
+    assert.ok(pattern.test(path), path)
+  for (const path of ['/fr', '/fr/peintres', '/fr/comptes', '/fr/oeuvres/42', '/de/p/token'])
+    assert.ok(!pattern.test(path), path)
+
+  const send = beforeSend('https://shop.example.test', pattern)
+  assert.equal(send('event', { url: '/fr/p/Zk3uQ9-secret-token', referrer: '' }), null)
+  assert.deepEqual(
+    send('event', { url: '/fr', referrer: 'https://shop.example.test/fr/p/Zk3uQ9-secret-token' }),
+    { url: '/fr', referrer: '' },
+  )
+  // Without the orders module, the site's own private pages are still left out.
+  assert.ok(privatePaths({ ...config, modules: {} })?.test('/fr/p/token'))
+  assert.equal(privatePaths({ ...config, modules: {}, analytics: null }), null)
+})
+
+void test('a redirection keeps the campaign (utm_*) and nothing else of the address', () => {
+  assert.equal(
+    campaignQuery({ utm_source: 'budget', adresse: 'private', UTM_Medium: ['a', 'b'] }),
+    '?utm_source=budget&UTM_Medium=a&UTM_Medium=b',
+  )
+  assert.equal(
+    campaignQuery(new URLSearchParams('utm_campaign=lancement&email=a%40b.fr')),
+    '?utm_campaign=lancement',
+  )
+  assert.equal(campaignQuery({ email: 'a@b.fr', ref: undefined }), '')
+  assert.equal(campaignQuery({}), '')
 })

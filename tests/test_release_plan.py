@@ -11,6 +11,7 @@ placeholders are ambiguous between them but still give back exactly this site's 
 deliberately only (scripts/remove-module.mjs does it when payments are switched off):
 UPDATE_RELEASE_PLAN=1 python3 -m unittest tests.test_release_plan
 """
+import base64
 import contextlib
 import dataclasses
 import datetime
@@ -59,6 +60,10 @@ INPUTS = {
     'EMAIL_REPLY_TO': 'reply@mail.test', 'SENTRY_DSN': 'https://k@sentry.mail.test/1',
     'BOOTSTRAP_ADMIN_EMAIL': 'admin@mail.test', 'BOOTSTRAP_ADMIN_NAME': 'Admin', 'BOOTSTRAP_ADMIN_PASSWORD': 'x' * 16,
     'GHCR_USER': 'ci', 'GHCR_TOKEN': 'token',
+    # deploy.realtime (sent only by a site that sets it): fixed stand-ins, read for their PEM header only.
+    'REALTIME_API_KEY': 'r' * 40,
+    'REALTIME_TOKEN_PRIVATE_KEY': base64.b64encode(b'-----BEGIN PRIVATE KEY-----\nplan\n-----END PRIVATE KEY-----\n').decode(),  # gitleaks:allow (fausse valeur de test)
+    'REALTIME_TOKEN_PUBLIC_KEY': base64.b64encode(b'-----BEGIN PUBLIC KEY-----\nplan\n-----END PUBLIC KEY-----\n').decode(),
 }
 
 
@@ -70,6 +75,9 @@ def neutral(value, extra=()):
         (SITE.database_volume, '<volume-database>'), (SITE.project, '<project>'),
         (SITE.volume_owner_label, '<owner-label>'), (SITE.default_host, '<host>'),
         (SITE.protected_health_url, '<protected-health-url>'),
+        # The realtime stand-ins (deploy.realtime): named in the fixture, never a key-shaped text.
+        (INPUTS['REALTIME_TOKEN_PRIVATE_KEY'], '<realtime-private-key>'),
+        (INPUTS['REALTIME_TOKEN_PUBLIC_KEY'], '<realtime-public-key>'),
     ]
     for name in ('media_volume', 'legacy_database_volume'):
         if getattr(SITE, name):
@@ -86,7 +94,9 @@ def placeholders():
     pairs = [('<directory>', str(SITE.directory)), ('<image>', SITE.image_repository),
              ('<volume-database>', SITE.database_volume), ('<project>', SITE.project),
              ('<owner-label>', SITE.volume_owner_label), ('<host>', SITE.default_host),
-             ('<protected-health-url>', SITE.protected_health_url)]
+             ('<protected-health-url>', SITE.protected_health_url),
+             ('<realtime-private-key>', INPUTS['REALTIME_TOKEN_PRIVATE_KEY']),
+             ('<realtime-public-key>', INPUTS['REALTIME_TOKEN_PUBLIC_KEY'])]
     for name in ('media_volume', 'legacy_database_volume'):
         if getattr(SITE, name):
             pairs.append((f'<{name.replace("_", "-")}>', getattr(SITE, name)))
@@ -179,6 +189,8 @@ def release_steps(first, release=release, inputs=INPUTS):
             mock.patch.object(release, 'run', recorder.run),
             mock.patch.object(release, 'check_health', lambda url: recorder.steps.append(['check_health', url])),
             mock.patch.object(release, 'wait_for_health', lambda url: recorder.steps.append(['wait_for_health', url])),
+            # Its calls are tested apart (tests/test_deploy.py, RouteChecks): no HTTP from a plan.
+            mock.patch.object(release, 'check_routes', lambda *args: None),
             mock.patch.object(release, 'rollout_web', rollout_web),
             mock.patch.object(subprocess, 'run', inspect),
             mock.patch.object(Path, 'read_text', read_text),
@@ -194,7 +206,7 @@ def release_steps(first, release=release, inputs=INPUTS):
         return json.loads(text), recorder.env
 
 
-def dispatch_input(dispatch=dispatch, inputs=INPUTS, sent=None):
+def dispatch_input(dispatch=dispatch, inputs=INPUTS, sent=None, derive_keys=False):
     """Deploy input keys and archive members dispatch.py sends for this site."""
     sent = {} if sent is None else sent
 
@@ -205,7 +217,11 @@ def dispatch_input(dispatch=dispatch, inputs=INPUTS, sent=None):
         yield execute
 
     env = {'GITHUB_REF': 'refs/heads/main', 'GITHUB_ACTIONS': 'true', 'GITHUB_SHA': SHA, **inputs}
-    with mock.patch.object(dispatch, 'connection', connection), mock.patch.dict(os.environ, env, clear=True):
+    # The stand-in keys above are no real keys: the public one is given, not derived by openssl
+    # (tests/test_realtime.py derives real ones with derive_keys=True).
+    keys = mock.patch.object(dispatch.site_config, 'realtime_keys', lambda private: (private, inputs.get('REALTIME_TOKEN_PUBLIC_KEY', '')))
+    with mock.patch.object(dispatch, 'connection', connection), mock.patch.dict(os.environ, env, clear=True), \
+            (contextlib.nullcontext() if derive_keys else keys):
         cwd = os.getcwd()
         os.chdir(ROOT)
         try:
@@ -225,9 +241,13 @@ def rendered_compose(env):
     with tempfile.TemporaryDirectory() as temporary:
         override = Path(temporary) / 'aliases.compose.json'
         override.write_text(release.alias_override(env))
+        # The site's own secrets reach its containers as release.py adds them (secrets_override).
+        secrets = Path(temporary) / 'secrets.compose.json'
+        secrets.write_text(release.secrets_override())
         result = subprocess.run(
             ['docker', 'compose', '--env-file', '/dev/null', '--project-name', SITE.project, '-f', str(ROOT / 'docker-compose.prod.yml'),
-             '-f', str(override), '--profile', 'operations', 'config', '--format', 'json'],
+             '-f', str(override), *(['-f', str(secrets)] if SITE.optional_secrets else []),
+             '--profile', 'operations', 'config', '--format', 'json'],
             env={'PATH': os.environ.get('PATH', ''), **env}, capture_output=True, text=True)
     if result.returncode != 0:
         return None
@@ -281,7 +301,7 @@ def sample_config(**deploy):
     data = json.loads((ROOT / 'site.config.json').read_text())
     data['slug'] = 'sample'
     data['app']['port'] = 3900
-    for key in ('payments', 'email'):
+    for key in ('payments', 'email', 'realtime'):
         data['deploy'].pop(key, None)
     data['deploy'].update({
         'directory': '/srv/sample', 'composeProject': 'sample-prod', 'imageRepository': 'ghcr.io/example/sample',
@@ -397,6 +417,40 @@ class KitOptionsTest(unittest.TestCase):
         this_site_steps = release_steps(first=False)[0]
         self.assertFalse(any(str(word).endswith('www.compose.json') for step in this_site_steps for word in step))
 
+    def test_a_site_secret_reaches_the_web_container_and_the_ops_jobs(self):
+        # docker-compose.prod.yml names only the kit's secrets: release.py adds the site's own.
+        self.assertEqual(json.loads(self.release.secrets_override()), {'services': {
+            'web': {'environment': {'SENTRY_DSN': '${SENTRY_DSN:-}'}},
+            'migrate': {'environment': {'SENTRY_DSN': '${SENTRY_DSN:-}'}},
+        }})
+        steps, env = release_steps(first=False, release=self.release, inputs=SAMPLE_INPUTS)
+        config = steps[next(i for i, step in enumerate(steps) if step[-2:] == ['config', '--quiet'])]
+        self.assertIn('/secrets.compose.json', json.dumps(config))
+        self.assertEqual(env['SENTRY_DSN'], SAMPLE_INPUTS['SENTRY_DSN'])
+        without = kit_for(sample_config(optionalSecrets=[]))['release']
+        steps = release_steps(first=False, release=without, inputs=SAMPLE_INPUTS)[0]
+        self.assertNotIn('secrets.compose.json', json.dumps(steps))
+
+    def test_a_site_secret_is_named_in_the_workflow_never_read_from_the_secrets_context(self):
+        # The workflows name the site's own secrets one by one (scripts/workflow-secrets.mjs); a
+        # SITE_SECRETS left by an older workflow (toJSON(secrets)) is dropped, never read.
+        sample = site_config.load(self.write_config(sample_config()))
+        environ = {'PATH': '/bin', 'SENTRY_DSN': 'named', 'SITE_SECRETS': json.dumps({'SENTRY_DSN': 'from-json', 'OTHER': 'never'})}
+        merged = site_config.deploy_environ(environ, sample)
+        self.assertEqual(merged, {'PATH': '/bin', 'SENTRY_DSN': 'named'})
+        self.assertEqual(site_config.deploy_environ({'SITE_SECRETS': 'not json'}, sample), {})
+        sent = {}
+        inputs = {key: value for key, value in SAMPLE_INPUTS.items() if key != 'SENTRY_DSN'}
+        dispatch_input(self.kit['dispatch'], {**inputs, 'SITE_SECRETS': json.dumps({'SENTRY_DSN': 'from-json'})}, sent)
+        with tarfile.open(fileobj=io.BytesIO(sent['input']), mode='r:gz') as archive:
+            self.assertEqual(json.loads(archive.extractfile('deploy-input.json').read())['SENTRY_DSN'], '')
+
+    def write_config(self, config):
+        path = Path(tempfile.mkdtemp()) / 'site.config.json'
+        path.write_text(json.dumps(config))
+        self.addCleanup(shutil.rmtree, path.parent)
+        return path
+
     def test_secrets_follow_the_configuration(self):
         values = self.release.runtime_config(SAMPLE_INPUTS)
         self.assertEqual(values['SENTRY_DSN'], SAMPLE_INPUTS['SENTRY_DSN'])
@@ -434,6 +488,7 @@ class PreflightTest(unittest.TestCase):
         out = io.StringIO()
         with mock.patch.object(site_config, 'DEFAULT_PATH', path), \
                 mock.patch.dict(os.environ, {'PATH': '', 'GITHUB_REPOSITORY': repository, **self.CI, **env}, clear=True), \
+                mock.patch.object(site_config, 'realtime_keys', lambda private: (private, env.get('REALTIME_TOKEN_PUBLIC_KEY', ''))), \
                 contextlib.redirect_stdout(out):
             module_.main()
         return out.getvalue()

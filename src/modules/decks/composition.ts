@@ -6,11 +6,12 @@ import { payloadRatingsStore } from './adapters/payload/ratings-store'
 import { deckRatingSubjects } from './application/deck-ratings'
 import { ratingsUseCases } from './application/ratings'
 import { payloadDevicesStore } from './adapters/payload/devices-store'
-import { accountsExtension } from './adapters/payload/account-deletion'
 import { createHash, randomBytes } from 'node:crypto'
 import { resolve } from 'node:path'
 import type { Payload, PayloadRequest } from 'payload'
-import { site } from '@/core/site'
+import '@/core/zod'
+import { z } from 'zod'
+import siteConfig from '../../../site.config.json'
 import { editionWorkspace, type Upload } from './adapters/files/workspace'
 import { windowRateLimiter } from './adapters/http/rate-limit'
 import { semaphore } from './adapters/http/semaphore'
@@ -54,8 +55,18 @@ export function maxUploadBytes(env: Record<string, string | undefined> = process
       throw new Error('HUB_MAX_UPLOAD_BYTES must be a positive integer')
     return value
   }
-  return site.modules.decks?.maxUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES
+  return decksSettings.maxUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES
 }
+
+/**
+ * This module's own settings, `modules.decks` of site.config.json: the kit's schema of the file
+ * (src/core/site.ts) knows only its own modules and drops the others' keys, so the module reads and
+ * checks its part of the file itself.
+ */
+const decksSettings = z
+  .object({ maxUploadBytes: z.number().int().positive().optional() })
+  .strict()
+  .parse((siteConfig.modules as Record<string, unknown>)['decks'] ?? {})
 
 /**
  * The hub's files (`/data/hub` in the image): blobs, and the temporary upload directories. Made
@@ -114,7 +125,8 @@ export const devices = (payload: Payload, req?: Partial<PayloadRequest>) =>
     random: randomBytes,
     hash: sha256Hex,
     displayName: async (customerId) =>
-      (await accountsExtension.visitorName?.({ payload, customerId })) ??
+      // The author's handle, once chosen (as the account extension names the visitor).
+      (await payloadDecksStore(payload).authorOfCustomer(customerId))?.handle ??
       (
         await payload.findByID({
           collection: 'customers',

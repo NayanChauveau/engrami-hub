@@ -12,6 +12,7 @@ import { INVITATION_LIFETIME_MS, inviteAdministrator } from '../src/core/admin/i
 import { resetUserTotp } from '../src/core/admin/totp-recovery'
 import { resetAdminPassword } from '../src/core/admin/reset-admin-password'
 import { present } from './support/present'
+import { closedGroupsOf } from '../src/core/admin/nav-groups'
 
 // Local API scenarios: the suite runs this script with PAYLOAD_TOTP_DISABLED=true (NODE_ENV=test).
 // The same rules with the plugin active are proven over HTTP in tests/admin-access.integration.ts.
@@ -371,6 +372,23 @@ try {
   )
   assert.ok(((await userByEmail(invitee.email)).sessions?.length ?? 0) > 0)
 
+  // Signing in closes the groups the site's menu wants closed (src/site/slots/admin-menu.ts),
+  // inside the sign-in's own transaction: on 3 December 2026, written beside it, the preference
+  // waited on the user's row and the sign-in hung until the database gave up. A site whose menu
+  // closes nothing writes nothing.
+  const { docs: navigation } = await payload.find({
+    collection: 'payload-preferences',
+    depth: 0,
+    where: { key: { equals: 'nav' }, 'user.value': { equals: invitee.id } },
+  })
+  const closed = closedGroupsOf(payload.config)
+  assert.deepEqual(
+    (navigation[0]?.value as { groups?: unknown } | undefined)?.groups,
+    closed.length === 0
+      ? undefined
+      : Object.fromEntries(closed.map((group) => [group, { open: false }])),
+  )
+
   // SSH last resort (both devices lost): the CLI password reset also clears the secret.
   await payload.update({
     collection: 'users',
@@ -380,6 +398,28 @@ try {
   })
   await resetAdminPassword(payload, invitee.email, randomBytes(18).toString('hex'))
   assert.equal(await secretOf(invitee.id), null)
+
+  // A deleted administrator's row of code attempts goes with the account (CPT-037).
+  const leaving = await payload.create({
+    collection: 'users',
+    data: {
+      email: `parti-${randomBytes(4).toString('hex')}@example.test`,
+      name: 'Administrateur parti',
+      role: 'admin',
+      password: randomBytes(24).toString('hex'),
+    },
+  })
+  const attempts = {
+    collection: 'totp-attempts' as const,
+    where: { id: { equals: String(leaving.id) } },
+  }
+  await payload.db.create({
+    collection: 'totp-attempts',
+    data: { id: String(leaving.id), attempts: 2 },
+  })
+  assert.ok(await payload.db.findOne(attempts))
+  await payload.delete({ collection: 'users', id: leaving.id, overrideAccess: true })
+  assert.equal(await payload.db.findOne(attempts), null, 'Ses essais de code partent avec lui')
 
   for (const token of tokens)
     assert.ok(

@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { Locale } from '@/core/i18n/locales'
-import { buttonVariants } from '@/core/ui/button'
+import { buttonVariants } from '@ds/primitives/button'
 import type { RatingsPage, RatingView } from '../application/ratings'
 import { catalogueMessages } from '../catalogue-messages'
 import { formatAverage, formatDate } from './format'

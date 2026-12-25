@@ -1,8 +1,15 @@
 import { site as siteConfig } from '@/core/site'
-import { renderDeletionEmail, renderSignInEmail } from './adapters/email/account-emails'
+import {
+  renderDeletionEmail,
+  renderSignInCodeEmail,
+  renderSignInEmail,
+} from './adapters/email/account-emails'
 import { accountPath, deletedPath } from './paths'
 
-/** The sign-in and deletion emails in both languages, with links that open nothing (no such token). */
+/**
+ * The sign-in, sign-in code and deletion emails in both languages, with links that open nothing
+ * (no such token) and a code that matches no request.
+ */
 export function emailPreviews(siteURL: string) {
   const origin = new URL(siteURL).origin
   const preview = (path: string, callbackURL: string) => {
@@ -19,6 +26,7 @@ export function emailPreviews(siteURL: string) {
         { to, locale, url: preview('/api/auth/magic-link/verify', accountPath(locale)) },
         name,
       ),
+      renderSignInCodeEmail({ to, locale, code: '000000' }, name),
       renderDeletionEmail(
         { to, locale, url: preview('/api/auth/delete-user/callback', deletedPath(locale)) },
         name,

@@ -12,14 +12,12 @@ test-results/
 .env*
 deploy-input.json
 
-# Vendored code (scripts/vendor-engrami.mjs): kept byte for byte as its source
-vendor/
-
 # Generated files: preserve their generator's output
 next-env.d.ts
 src/payload-types.ts
 src/app/(payload)/admin/importMap.js
 src/migrations/*.json
+coverage-floor.json
 pnpm-lock.yaml
 
 # This formatting pass targets code and configuration, not editorial documents or assets
@@ -30,3 +28,10 @@ public/
 .superpowers/
 # Written by scripts/starter-update.mjs (no dependency on prettier)
 .starter.json
+
+# A site's app and shared packages: formatted by their own tools
+mobile/
+packages/
+
+# Agent worktrees: full copies of the repository, checked in their own checkout
+.claude/

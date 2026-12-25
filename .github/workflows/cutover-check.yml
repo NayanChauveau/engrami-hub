@@ -50,6 +50,7 @@ jobs:
           SPF_SUBDOMAIN: ${{ inputs.spf_subdomain }}
           EXPECTED_IPV4: ${{ vars.VPS_IPV4 }}
           PUBLIC_INDEXING: ${{ vars.PUBLIC_INDEXING || 'false' }}
+          STRIPE_MODE: ${{ vars.STRIPE_MODE || 'test' }}
         run: |
           command -v dig >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq dnsutils; }
           python3 deploy/cutover_check.py

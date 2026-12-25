@@ -1,8 +1,8 @@
 'use client'
 import { useEffect, useId, useRef } from 'react'
 import type { Locale } from '@/core/i18n/locales'
-import { Button } from '@/core/ui/button'
-import { TextField } from '@/core/ui/forms/TextField'
+import { Button } from '@ds/primitives/button'
+import { TextField } from '@ds/primitives/forms/TextField'
 import { deckMessages } from '../messages'
 import { CopyButton } from './CopyButton'
 

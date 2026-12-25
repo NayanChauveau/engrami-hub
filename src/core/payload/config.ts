@@ -5,6 +5,16 @@ import { postgresAdapter } from '@payloadcms/db-postgres'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { buildConfig, type GlobalConfig, type SanitizedConfig } from 'payload'
 import { fr } from '@payloadcms/translations/languages/fr'
+import {
+  type AdminMenu,
+  DEFAULT_ADMIN_MENU,
+  descriptionInListOnly,
+  placeInMenu,
+  sortByAdminGroup,
+  withFrenchDates,
+  withoutApiTab,
+  withoutLoneEditTab,
+} from '@/core/payload/admin-groups'
 import { isVerifiedAdmin } from '@/core/payload/access'
 import { restrictPayloadInternals } from '@/core/payload/internal-access'
 import { Media } from '@/core/payload/collections/Media'
@@ -15,9 +25,31 @@ import { authEmailAdapter } from '@/core/email/auth-email'
 import { logger } from '@/core/logger'
 import { totpPlugins } from '@/core/admin/totp'
 import { ADMIN_GUARD_PROVIDER, UNAUTHORIZED_VIEW } from '@/core/admin/admin-guard'
+import { adminTranslations } from '@/core/admin/translations'
+import { ADMIN_GRAPHICS, ADMIN_ICON } from '@/core/admin/graphics'
+import { assertAdminLinks } from '@/core/admin/links'
 import { resolveModules } from '../modules/resolve'
+import { schemaComplements } from './schema-complements'
 import type { SiteModule } from '../modules/types'
 import { devOrigin, site } from '../site'
+import { instrumentTask } from './job-logs'
+
+/** « Anglais » for `en`: the name of a content language in the French administration. */
+export function languageName(code: string): string {
+  const name = new Intl.DisplayNames(['fr'], { type: 'language' }).of(code) ?? code
+  return name.charAt(0).toUpperCase() + name.slice(1)
+}
+
+/**
+ * How long a new database connection may take: 5 s, or DATABASE_CONNECT_TIMEOUT_MS (whole
+ * milliseconds). `pnpm test` gives more (tests/run.mjs): its stages share one PostgreSQL side by
+ * side, and a connection took over 5 s there while two seeds ran beside the concurrent payments of
+ * the commerce test (9 December 2026).
+ */
+export function connectTimeout(env: Record<string, string | undefined>): number {
+  const value = Number(env['DATABASE_CONNECT_TIMEOUT_MS'])
+  return Number.isInteger(value) && value > 0 ? value : 5000
+}
 
 /**
  * The Payload configuration of a site: the core (users with two-factor login, media, settings,
@@ -26,8 +58,12 @@ import { devOrigin, site } from '../site'
 export function buildSiteConfig(options: {
   modules: readonly SiteModule[]
   globals?: readonly GlobalConfig[]
+  /** The site's menu (`@slot/admin-menu`); the starter's groups otherwise. */
+  menu?: AdminMenu
   baseDir: string
 }): Promise<SanitizedConfig> {
+  const menu = options.menu ?? DEFAULT_ADMIN_MENU
+  assertAdminLinks(menu.links ?? [])
   if (process.env.NODE_ENV !== 'production') loadEnv({ path: '.env.local', quiet: true })
   const secret = process.env['PAYLOAD_SECRET']
   const connectionString = process.env['DATABASE_URL']
@@ -64,10 +100,29 @@ export function buildSiteConfig(options: {
         // Its button suits the session: Payload's logout cannot end a visitor's (admin-guard.ts).
         views: { unauthorized: { Component: UNAUTHORIZED_VIEW } },
         beforeDashboard: [...resolved.dashboard],
+        // Says when the content language is not the main one (Payload keeps the last chosen).
+        header: ['/core/admin/components/ContentLocaleNotice#ContentLocaleNotice'],
+        // The site's name and icon instead of Payload's (login page, navigation).
+        graphics: ADMIN_GRAPHICS,
+        // The site's own pages (`links` of its menu, @slot/admin-menu), after the groups.
+        afterNavLinks: [
+          {
+            path: '/core/admin/components/AdminLinks#AdminLinks',
+            serverProps: { links: menu.links ?? [] },
+          },
+        ],
+      },
+      // Browser tabs read « Commandes - <site> », not « Commandes - Payload ».
+      meta: {
+        titleSuffix: ` - ${site.identity.displayName}`,
+        icons: [{ rel: 'icon', type: 'image/svg+xml', url: ADMIN_ICON }],
       },
       // Payload's built-in avatar instead of Gravatar: no hash of the admin's email sent to a third
       // party, and nothing loaded from outside under the CSP (src/core/http/csp.ts).
       avatar: 'default',
+      // French dates in fields and list cells, e.g. « 25 nov. 2026, 10:42 » (month names come from
+      // the fr date-fns locale of the French admin language).
+      dateFormat: 'd MMM yyyy, HH:mm',
     },
     collections: [Users, Media, ...resolved.collections],
     globals: [...(options.globals ?? []), ...resolved.globals, SiteSettings, LegalPages],
@@ -87,26 +142,54 @@ export function buildSiteConfig(options: {
       autoRun: autoRun
         ? resolved.queues.map((queue) => ({ cron: '* * * * *', queue, limit: 1 }))
         : [],
-      tasks: resolved.tasks,
+      // Each run logs its queue, duration, wait and outcome for Grafana (job-logs.ts).
+      tasks: resolved.tasks.map((task) => instrumentTask(task)),
     },
     email: authEmailAdapter(),
     editor: lexicalEditor(),
     db: postgresAdapter({
-      pool: { connectionString, connectionTimeoutMillis: 5000 },
+      pool: { connectionString, connectionTimeoutMillis: connectTimeout(process.env) },
       migrationDir: path.resolve(options.baseDir, 'migrations'),
       push: false,
+      // What the modules' tables need beyond their collections (SiteModule.schema); none, no hook.
+      ...(resolved.schema.length ? { afterSchemaInit: [schemaComplements(resolved.schema)] } : {}),
     }),
-    i18n: { supportedLanguages: { fr }, fallbackLanguage: 'fr' },
+    i18n: { supportedLanguages: { fr }, fallbackLanguage: 'fr', translations: adminTranslations },
     localization: {
-      locales: [...site.identity.locales],
+      // Named in French in the content language picker (« Anglais », not « en »).
+      locales: site.identity.locales.map((code) => ({ code, label: languageName(code) })),
       defaultLocale: site.identity.defaultLocale,
       fallback: true,
     },
     typescript: { outputFile: path.resolve(options.baseDir, 'payload-types.ts') },
     // Server-only wiring between modules (extensionsOf in src/core/modules/resolve.ts).
-    custom: { site: { extensions: resolved.extensions } },
+    // The menu's closed groups are read at each administrator's sign-in (core/admin/nav-groups.ts).
+    custom: { site: { extensions: resolved.extensions, closedGroups: menu.closed ?? [] } },
     // Second factor for every administrator (TOTP), last so that it wraps every collection.
-    plugins: totpPlugins(),
+    plugins: [
+      ...totpPlugins(),
+      // Last, so that it also covers what plugins add: no API tab, and the menu follows the site's
+      // (Payload lists groups in order of first appearance; the sort is stable).
+      (config) => ({
+        ...config,
+        collections: sortByAdminGroup(
+          (config.collections ?? []).map((collection) =>
+            withFrenchDates(
+              withoutLoneEditTab(
+                descriptionInListOnly(withoutApiTab(placeInMenu(collection, 'collection', menu))),
+              ),
+            ),
+          ),
+          menu,
+        ),
+        globals: sortByAdminGroup(
+          (config.globals ?? []).map((global) =>
+            withFrenchDates(withoutLoneEditTab(withoutApiTab(placeInMenu(global, 'global', menu)))),
+          ),
+          menu,
+        ),
+      }),
+    ],
   })
   // Payload's own collections, added during sanitization, stay closed to visitor sessions.
   return config.then(restrictPayloadInternals)

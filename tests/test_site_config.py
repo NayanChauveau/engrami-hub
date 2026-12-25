@@ -42,7 +42,7 @@ class SiteConfigTest(unittest.TestCase):
         self.assertEqual(str(site.directory), '/srv/' + site.slug)
         self.assertEqual(set(site_config.compose_env(site)), {
             'SITE_TRAEFIK_NAME', 'SITE_PORT', 'SITE_DB_NAME', 'SITE_DB_USER',
-            'SITE_VOLUME_DATABASE', 'SITE_VOLUME_MEDIA',
+            'SITE_VOLUME_DATABASE', 'SITE_VOLUME_MEDIA', 'SITE_STAGE',
         })
 
     def test_a_configuration_edited_only_in_part_is_refused(self):
@@ -103,7 +103,8 @@ class SiteConfigTest(unittest.TestCase):
         self.assertEqual(site.required_secrets, ('POSTGRES_PASSWORD', 'PAYLOAD_SECRET', *MODULE_SECRETS))
         github = json.loads((ROOT / 'site.config.json').read_text(encoding='utf-8'))['github']['secrets']
         self.assertEqual('BETTER_AUTH_SECRET' in github, ACCOUNTS)
-        self.assertEqual(site.optional_secrets, ('GOOGLE_MAPS_API_KEY',))
+        # The starter's own optional secret; a site may add its own after it (deploy/README.md).
+        self.assertEqual(site.optional_secrets[0], 'GOOGLE_MAPS_API_KEY')
         # Payments follow the modules: off once payments-stripe is removed (scripts/remove-module.mjs).
         payments = json.loads((ROOT / 'site.config.json').read_text(encoding='utf-8'))['deploy'].get('payments', False)
         self.assertEqual((site.payments, site.email, site.quiet_window, site.www_redirect), (payments, True, True, False))
@@ -170,8 +171,12 @@ class SiteConfigTest(unittest.TestCase):
         return path
 
     def test_this_site_smoke_settings(self):
+        # The expected texts are the site's own (its maintenance page title, say): read from its
+        # configuration, never written here, so a site changes them in site.config.json alone.
+        smoke = json.loads((ROOT / 'site.config.json').read_text())['smoke']
         site = site_config.load()
-        self.assertEqual(site.smoke_pages, ({'path': '/fr', 'contains': 'Le site ouvre très bientôt'},))
+        self.assertEqual(site.smoke_pages, tuple(smoke['pages']))
+        self.assertTrue(site.smoke_pages)
         self.assertEqual(site.smoke_extension, 'deploy/smoke_site.py')
         self.assertTrue((ROOT / site.smoke_extension).is_file())
 
@@ -179,6 +184,15 @@ class SiteConfigTest(unittest.TestCase):
         site = site_config.load(self.write_smoke({'pages': [{'path': '/', 'contains': 'Accueil'}]}))
         self.assertEqual(site.smoke_pages, ({'path': '/', 'contains': 'Accueil'},))
         self.assertIsNone(site.smoke_extension)
+
+    def test_smoke_routes_are_optional_paths_of_the_site(self):
+        page = {'path': '/', 'contains': 'Accueil'}
+        self.assertEqual(site_config.load(self.write_smoke({'pages': [page]})).smoke_routes, ())
+        routes = ['/api/x/photo', '/fr/oeuvres/1/cartel/pdf']
+        self.assertEqual(site_config.load(self.write_smoke({'pages': [page], 'routes': routes})).smoke_routes, tuple(routes))
+        for routes in ['/api/x', ['api/x'], ['/'], ['//x.test/a'], ['/a/../b'], ['/a?b=1'], ['/a', '/a'], [1]]:
+            with self.subTest(routes=routes), self.assertRaises(ValueError):
+                site_config.load(self.write_smoke({'pages': [page], 'routes': routes}))
 
     def test_invalid_smoke_settings_are_refused(self):
         page = {'path': '/', 'contains': 'Accueil'}

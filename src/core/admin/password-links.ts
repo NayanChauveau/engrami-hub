@@ -1,6 +1,6 @@
 import { APIError, type PayloadRequest } from 'payload'
 import { formatAdminURL } from 'payload/shared'
-import { emailButton, emailLayout, emailParagraph, emailSeparator } from '@/core/email/layout'
+import { emailFrame, siteEmailTheme } from '@/core/email/layout'
 import { site } from '@/core/site'
 
 /**
@@ -78,43 +78,69 @@ export async function issuePasswordLink(
   }
 }
 
+/** One language of a set-password email: paragraphs (escaped HTML), the button, more paragraphs. */
+interface SetPasswordCopy {
+  before: string[]
+  action: string
+  after: string[]
+}
+
+/** The site's envelope around a set-password email, French then English, one button each. */
+export function setPasswordEmailHtml(input: {
+  title: string
+  preheader: string
+  link: string
+  fr: SetPasswordCopy
+  en: SetPasswordCopy
+}) {
+  const theme = siteEmailTheme
+  const { colors } = theme
+  const p = (html: string) =>
+    `<p style="margin:0 0 16px;font-family:${theme.sans};font-size:15px;line-height:24px;color:${colors.text};">${html}</p>`
+  const button = (label: string) =>
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 20px;"><tr><td align="center" style="border:1px solid ${colors.button};background:${colors.button};border-radius:${theme.radius}px;"><a href="${escapeHTML(input.link)}" style="display:block;padding:16px 24px;font-family:${theme.sans};font-size:15px;line-height:20px;font-weight:bold;color:${colors.buttonText};text-decoration:none;">${escapeHTML(label)}</a></td></tr></table>`
+  const language = (copy: SetPasswordCopy) =>
+    [...copy.before.map(p), button(copy.action), ...copy.after.map(p)].join('\n')
+  const body = `${language(input.fr)}
+<hr style="border:0;border-top:1px solid ${colors.border};margin:8px 0 24px;">
+${language(input.en)}`
+  return emailFrame(
+    { lang: 'fr', title: input.title, preheader: input.preheader, body },
+    { name: site.identity.displayName, domain: site.identity.domain },
+  )
+}
+
 /** Sent to the account whose TOTP was reset, FR then EN. */
 export function totpResetEmail(input: { name: string; link: string }): EmailContent {
-  const siteName = site.identity.displayName
+  const name = escapeHTML(input.name)
   const subject =
     'Votre double authentification a été réinitialisée / Your two-factor authentication was reset'
-  const html = emailLayout({
-    lang: 'fr',
+  const html = setPasswordEmailHtml({
     title: 'Double authentification réinitialisée',
-    siteName,
-    body: [
-      emailParagraph(`Bonjour ${input.name},`),
-      emailParagraph(
-        `Un autre administrateur a réinitialisé votre double authentification sur le site ${siteName}. Votre ancien mot de passe ne fonctionne plus : choisissez-en un nouveau (12 caractères minimum) avec ce lien :`,
-      ),
-      emailButton(input.link, 'Choisir un nouveau mot de passe'),
-      emailParagraph(
+    preheader: 'Choisissez un nouveau mot de passe.',
+    link: input.link,
+    fr: {
+      before: [
+        `Bonjour ${name},`,
+        `Un autre administrateur a réinitialisé votre double authentification sur le site ${escapeHTML(site.identity.displayName)}. Votre ancien mot de passe ne fonctionne plus : choisissez-en un nouveau (12 caractères minimum) avec ce lien.`,
+      ],
+      action: 'Choisir mon mot de passe',
+      after: [
         'Il ne fonctionne qu’une fois et expire dans 24 heures. Vous configurerez ensuite un nouvel appareil : gardez aussi sa clé dans votre gestionnaire de mots de passe.',
-        { small: true },
-      ),
-      emailParagraph(
         'Si vous n’êtes pas à l’origine de cette demande, prévenez immédiatement l’autre administrateur.',
-        { small: true },
-      ),
-      emailSeparator(),
-      emailParagraph(`Hello ${input.name},`),
-      emailParagraph(
-        `Another administrator reset your two-factor authentication on the ${siteName} website. Your old password no longer works: choose a new one (at least 12 characters) with this link:`,
-      ),
-      emailButton(input.link, 'Choose a new password'),
-      emailParagraph(
+      ],
+    },
+    en: {
+      before: [
+        `Hello ${name},`,
+        `Another administrator reset your two-factor authentication on the ${escapeHTML(site.identity.displayName)} website. Your old password no longer works: choose a new one (at least 12 characters) with this link.`,
+      ],
+      action: 'Choose my password',
+      after: [
         'It works once and expires in 24 hours. You will then set up a new device: also keep its key in your password manager.',
-        { small: true },
-      ),
-      emailParagraph('If you did not ask for this, tell the other administrator immediately.', {
-        small: true,
-      }),
-    ].join('\n'),
+        'If you did not ask for this, tell the other administrator immediately.',
+      ],
+    },
   })
   const text = [
     `Bonjour ${input.name},`,

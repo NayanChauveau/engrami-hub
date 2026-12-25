@@ -1,5 +1,6 @@
+import { textes } from '@/core/i18n/textes'
 /** Visible texts of the visitor accounts, FR and EN. */
-export const accountMessages = {
+export const accountMessages = textes({
   fr: {
     signInEmail: {
       subject: (site: string) => `Votre lien de connexion à ${site}`,
@@ -11,6 +12,14 @@ export const accountMessages = {
       ignore:
         'Vous n’avez rien demandé ? Ignorez cet e-mail : personne ne peut se connecter sans ce lien.',
     },
+    signInCode: {
+      subject: (site: string) => `Votre code de connexion à ${site}`,
+      title: 'Votre code de connexion',
+      intro: 'Saisissez ce code pour vous connecter.',
+      validity: 'Il est valable 10 minutes.',
+      ignore:
+        'Vous n’avez rien demandé ? Ignorez cet e-mail : personne ne peut se connecter sans ce code.',
+    },
     deletionEmail: {
       subject: (site: string) => `Confirmez la suppression de votre compte ${site}`,
       title: 'Suppression de votre compte',
@@ -19,6 +28,48 @@ export const accountMessages = {
       action: 'Supprimer mon compte',
       validity: 'Ce lien est valable 24 heures et ne sert qu’une fois.',
       ignore: 'Vous n’avez rien demandé ? Ignorez cet e-mail : votre compte est conservé.',
+    },
+    code: {
+      email: 'Votre email',
+      emailPlaceholder: 'vous@exemple.fr',
+      send: 'Recevoir mon code',
+      sent: (email: string) => `Code envoyé à ${email}.`,
+      code: 'Code',
+      submit: 'Me connecter',
+      changeEmail: 'Changer d’email',
+      resend: 'Renvoyer',
+      resendIn: (seconds: number) => `Renvoyer (${String(seconds)} s)`,
+      askNewCode: 'Recevoir un nouveau code',
+      invalidEmail: 'Indiquez une adresse email valide.',
+      wrongCode: 'Ce code n’est pas bon.',
+      newCode: 'Ce code n’est plus valable. Demandez-en un nouveau.',
+      error: 'Connexion impossible. Réessayez.',
+    },
+    providers: {
+      google: 'Continuer avec Google',
+      apple: 'Continuer avec Apple',
+      or: 'ou',
+      busy: 'Un instant…',
+      failed: (provider: string) => `La connexion avec ${provider} n’a pas abouti.`,
+      failedHint: 'Réessayez, ou recevez un code par email.',
+      methodsEmail: 'Vous vous connectez par un code reçu par email.',
+      methodsGoogle: 'Vous vous connectez par un code reçu par email, ou avec Google.',
+      methodsApple: 'Vous vous connectez par un code reçu par email, ou avec Apple.',
+      methodsBoth: 'Vous vous connectez par un code reçu par email, ou avec Google ou Apple.',
+    },
+    relay: {
+      title: 'Vous avez déjà un compte ?',
+      text: 'Vous êtes entré avec Apple par une adresse masquée. Si vous avez déjà un compte, recevez un code à son adresse : Apple et le code mèneront au même compte, avec votre collection.',
+      email: 'Votre adresse',
+      send: 'Recevoir un code',
+      sent: (email: string) => `Code envoyé à ${email}.`,
+      code: 'Code',
+      link: 'Retrouver mon compte',
+      skip: 'Non, continuer',
+      busy: 'Un instant…',
+      wrongCode: 'Ce code n’est pas bon.',
+      tooMany: 'Trop d’essais. Réessayez dans une heure.',
+      error: 'Impossible pour le moment. Réessayez dans quelques instants.',
     },
     signIn: {
       title: 'Connexion',
@@ -33,28 +84,24 @@ export const accountMessages = {
       error: 'Impossible d’envoyer le lien pour le moment. Réessayez dans quelques instants.',
       linkError:
         'Ce lien de connexion n’est plus valable : il a expiré ou a déjà servi. Demandez-en un nouveau ci-dessous.',
-      firstTime: 'Pas encore de compte ? Il est créé à votre première connexion.',
-      sentTitle: 'Vérifiez votre boîte mail',
-      otherAddress: 'Utiliser une autre adresse',
     },
     account: {
       title: 'Mon compte',
       signedInAs: 'Vous êtes connecté avec l’adresse',
-      linksLabel: 'Pages de votre compte',
-      nav: { account: 'Compte', guide: 'Guide' },
       sessionsTitle: 'Connexion',
       signOut: 'Se déconnecter',
-      signOutEverywhere: 'Fermer toutes mes sessions web',
+      signOutEverywhere: 'Se déconnecter de tous mes appareils',
       signOutEverywhereHint:
-        'Ferme vos sessions sur ce site dans tous vos navigateurs. Les applications connectées à votre compte ne sont pas concernées.',
+        'Ferme aussi les sessions ouvertes dans vos autres navigateurs et sur vos autres appareils.',
       deleteTitle: 'Supprimer mon compte',
-      deleteIntro: (contact: string) =>
-        `La suppression est définitive : votre compte et les données qui y sont liées sont effacés. Les decks que vous avez publiés restent disponibles sous votre pseudo, marqué « compte supprimé », et vous pouvez en demander le retrait à ${contact}.`,
+      deleteIntro:
+        'La suppression est définitive : votre compte et les données qui y sont liées sont effacés.',
       deleteStart: 'Supprimer mon compte',
       deleteConfirmQuestion:
         'Voulez-vous vraiment supprimer votre compte ? Nous vous envoyons un e-mail : la suppression n’a lieu qu’une fois son lien ouvert dans ce navigateur.',
       deleteConfirm: 'Oui, m’envoyer l’e-mail de confirmation',
       deleteCancel: 'Annuler',
+      deleteBlocked: 'Avant de supprimer votre compte, réglez d’abord :',
       deletionSent: (email: string) =>
         `Un e-mail de confirmation a été envoyé à ${email}. Ouvrez son lien dans ce navigateur, dans les 24 heures, pour supprimer votre compte.`,
       deletionLinkError:
@@ -64,8 +111,11 @@ export const accountMessages = {
     },
     deleted: {
       title: 'Compte supprimé',
-      body: 'Votre compte a bien été supprimé. Les decks que vous avez publiés restent disponibles sous votre pseudo.',
-      back: 'Retour au site',
+      // What a deletion takes (CPT-014): personal data; what a site must keep (sales, certificates,
+      // tax records) stays, without the address.
+      heading: 'Votre compte est supprimé.',
+      body: 'Vos données personnelles sont effacées.',
+      back: 'Revenir à l’accueil',
     },
   },
   en: {
@@ -77,6 +127,13 @@ export const accountMessages = {
       validity: 'This link is valid for 15 minutes and works only once.',
       ignore: 'Didn’t ask for it? Ignore this email: nobody can sign in without this link.',
     },
+    signInCode: {
+      subject: (site: string) => `Your sign-in code for ${site}`,
+      title: 'Your sign-in code',
+      intro: 'Enter this code to sign in.',
+      validity: 'It is valid for 10 minutes.',
+      ignore: 'Didn’t ask for it? Ignore this email: nobody can sign in without this code.',
+    },
     deletionEmail: {
       subject: (site: string) => `Confirm the deletion of your ${site} account`,
       title: 'Delete your account',
@@ -85,6 +142,48 @@ export const accountMessages = {
       action: 'Delete my account',
       validity: 'This link is valid for 24 hours and works only once.',
       ignore: 'Didn’t ask for it? Ignore this email: your account stays as it is.',
+    },
+    code: {
+      email: 'Your email',
+      emailPlaceholder: 'you@example.com',
+      send: 'Get my code',
+      sent: (email: string) => `Code sent to ${email}.`,
+      code: 'Code',
+      submit: 'Sign in',
+      changeEmail: 'Change email',
+      resend: 'Send again',
+      resendIn: (seconds: number) => `Send again (${String(seconds)} s)`,
+      askNewCode: 'Get a new code',
+      invalidEmail: 'Enter a valid email address.',
+      wrongCode: 'This code is not right.',
+      newCode: 'This code no longer works. Ask for a new one.',
+      error: 'Sign-in failed. Please try again.',
+    },
+    providers: {
+      google: 'Continue with Google',
+      apple: 'Continue with Apple',
+      or: 'or',
+      busy: 'One moment…',
+      failed: (provider: string) => `Signing in with ${provider} did not work.`,
+      failedHint: 'Try again, or get a code by email.',
+      methodsEmail: 'You sign in with a code sent by email.',
+      methodsGoogle: 'You sign in with a code sent by email, or with Google.',
+      methodsApple: 'You sign in with a code sent by email, or with Apple.',
+      methodsBoth: 'You sign in with a code sent by email, or with Google or Apple.',
+    },
+    relay: {
+      title: 'Already have an account?',
+      text: 'You came in with Apple through a hidden address. If you already have an account, get a code at its address: Apple and the code will lead to the same account, with your collection.',
+      email: 'Your address',
+      send: 'Get a code',
+      sent: (email: string) => `Code sent to ${email}.`,
+      code: 'Code',
+      link: 'Find my account',
+      skip: 'No, continue',
+      busy: 'One moment…',
+      wrongCode: 'This code is not right.',
+      tooMany: 'Too many tries. Try again in an hour.',
+      error: 'Not possible right now. Please try again in a few moments.',
     },
     signIn: {
       title: 'Sign in',
@@ -98,28 +197,23 @@ export const accountMessages = {
       error: 'The link cannot be sent right now. Please try again in a few moments.',
       linkError:
         'This sign-in link no longer works: it has expired or was already used. Ask for a new one below.',
-      firstTime: 'No account yet? It is created the first time you sign in.',
-      sentTitle: 'Check your inbox',
-      otherAddress: 'Use another address',
     },
     account: {
       title: 'My account',
       signedInAs: 'You are signed in with the address',
-      linksLabel: 'Your account pages',
-      nav: { account: 'Account', guide: 'Guide' },
       sessionsTitle: 'Signing out',
       signOut: 'Sign out',
-      signOutEverywhere: 'Sign out of every browser',
+      signOutEverywhere: 'Sign out of all my devices',
       signOutEverywhereHint:
-        'Ends your sessions on this site in every browser. Apps connected to your account are not affected.',
+        'Also ends the sessions open in your other browsers and on your other devices.',
       deleteTitle: 'Delete my account',
-      deleteIntro: (contact: string) =>
-        `Deletion is final: your account and the data linked to it are erased. The decks you published stay available under your handle, marked “account deleted”, and you can ask for their removal at ${contact}.`,
+      deleteIntro: 'Deletion is final: your account and the data linked to it are erased.',
       deleteStart: 'Delete my account',
       deleteConfirmQuestion:
         'Do you really want to delete your account? We send you an email: the deletion only happens once its link is opened in this browser.',
       deleteConfirm: 'Yes, email me the confirmation',
       deleteCancel: 'Cancel',
+      deleteBlocked: 'Before deleting your account, settle these first:',
       deletionSent: (email: string) =>
         `A confirmation email was sent to ${email}. Open its link in this browser, within 24 hours, to delete your account.`,
       deletionLinkError:
@@ -129,11 +223,12 @@ export const accountMessages = {
     },
     deleted: {
       title: 'Account deleted',
-      body: 'Your account has been deleted. The decks you published stay available under your handle.',
-      back: 'Back to the website',
+      heading: 'Your account is deleted.',
+      body: 'Your personal data is erased.',
+      back: 'Back to the home page',
     },
   },
-} as const
+} as const)
 
 export type AccountLocale = keyof typeof accountMessages
 /** The email language: English or French, the two languages of these texts. */

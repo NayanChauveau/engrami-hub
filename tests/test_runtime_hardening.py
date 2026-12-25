@@ -40,6 +40,15 @@ class RuntimeHardeningTest(unittest.TestCase):
         for name in ('ops', 'production'):
             self.assertIn('USER app', stage(name), name)
 
+    def test_workspace_packages_reach_the_build_and_the_jobs(self):
+        # A site's shared packages (packages/*) hold code the site imports: the build and the
+        # one-off jobs get their sources, never the dependency install (its cache stays put).
+        manifests = stage('workspace-manifests')
+        self.assertIn('/workspace-packages', manifests)
+        self.assertNotIn('/workspace-packages', stage('dependencies'))
+        for name in ('builder', 'ops'):
+            self.assertIn('COPY --from=workspace-manifests /workspace-packages/ ./', stage(name), name)
+
     def test_logs_rotate_and_processes_are_bounded(self):
         app = re.search(r'^x-app: &app\n((?:(?:  .*)?\n)*)', COMPOSE, re.M).group(1)
         self.assertIn("  logging: &logging\n", app)
@@ -62,6 +71,14 @@ class RuntimeHardeningTest(unittest.TestCase):
 
     def test_image_has_no_site_port(self):
         self.assertNotRegex(DOCKERFILE, r'EXPOSE|ENV PORT')
+
+    def test_the_site_tells_the_commit_its_deploy_ran(self):
+        # /api/ready gives it: a site's app waits for it before reaching phones (test_workflows.py).
+        self.assertIn('      RELEASE_COMMIT: ${RELEASE_COMMIT:-}\n', service('web'))
+        release = (ROOT / 'deploy/release.py').read_text(encoding='utf-8')
+        self.assertIn("'RELEASE_COMMIT': release.name}", release)
+        readiness = (ROOT / 'src/core/http/readiness.ts').read_text(encoding='utf-8')
+        self.assertIn("process.env['RELEASE_COMMIT']", readiness)
 
     def test_drain_flag_lives_in_the_writable_tmp(self):
         readiness = (ROOT / 'src/core/http/readiness.ts').read_text(encoding='utf-8')

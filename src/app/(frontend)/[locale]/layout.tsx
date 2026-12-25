@@ -1,7 +1,9 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { Analytics } from '@/core/ui/Analytics'
-import { MaintenanceBanner, MaintenancePage } from '@/core/ui/Maintenance'
+import { ErrorTrackingMeta } from '@/core/ui/ErrorTrackingMeta'
+import { MaintenanceBanner } from '@/core/ui/Maintenance'
+import { MaintenancePage } from '@slot/MaintenancePage'
 import { isLocale } from '@/core/i18n/locales'
 import { mediaURL, robots, siteURL } from '@/core/http/seo'
 import { getSiteData } from '@/site/site-data'
@@ -12,7 +14,6 @@ import { SiteIdentityProvider } from '@/core/ui/site-identity'
 import { siteMessages } from '@/site/messages'
 import { ThemeScript } from '@/core/ui/theme/ThemeScript'
 import { ThemeSync } from '@/core/ui/theme/ThemeToggle'
-import { SiteFrame } from '@/site/SiteChrome'
 
 // Pages opt into indexing individually; anything else (tracking, errors) stays noindex.
 export async function generateMetadata({
@@ -39,21 +40,19 @@ export default async function Layout({
 }) {
   const { locale } = await params
   if (!isLocale(locale)) notFound()
-  // Every public page, legal pages and order tracking included, goes through this gate.
+  // Every page goes through this gate; the paths of site.config.json `maintenance.openPaths` stay open.
   const maintenance = await requestMaintenance()
   return (
     // The boot script sets the theme class on <html> before React hydrates it.
     <html lang={locale} suppressHydrationWarning>
       <head>
         <ThemeScript />
+        <ErrorTrackingMeta />
       </head>
       <body>
         <SiteIdentityProvider identity={{ displayName: site.identity.displayName }}>
           {maintenance.visitorBlocked ? (
-            // The site's frame without an account entry: no session is read for a kept-out visitor.
-            <SiteFrame locale={locale} viewer={null} navigation={false}>
-              <MaintenancePage locale={locale} text={siteMessages[locale].maintenanceText} />
-            </SiteFrame>
+            <MaintenancePage locale={locale} text={siteMessages[locale].maintenanceText} />
           ) : (
             <>
               {maintenance.active && <MaintenanceBanner locale={locale} />}

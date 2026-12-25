@@ -10,8 +10,17 @@ export interface AccountLinkMessage {
  * short while (15 minutes to sign in, 24 hours to confirm a deletion), and it must never be stored
  * or logged in clear.
  */
+/** A sign-in code email: who receives it, in which language, and the code (a credential). */
+export interface AccountCodeMessage {
+  to: string
+  locale: string
+  code: string
+}
+
 export interface AccountEmails {
   sendSignInLink(message: AccountLinkMessage): Promise<void>
+  /** The 6-digit sign-in code, valid 10 minutes (an app types it). */
+  sendSignInCode(message: AccountCodeMessage): Promise<void>
   /** The link that confirms the deletion of the account (Better Auth's delete verification). */
   sendDeletionLink(message: AccountLinkMessage): Promise<void>
 }
@@ -37,6 +46,28 @@ export function callbackLocale(callbackURL: string | null, settings: LocaleSetti
   }
   const first = pathname.split('/')[1] ?? ''
   return settings.locales.includes(first) ? first : settings.defaultLocale
+}
+
+/**
+ * The language a request asks for (its `Accept-Language` header, which the site's app sends from
+ * the phone's language or the account's choice): the best weighted one the site speaks, by its
+ * primary tag (`en-GB` is `en`), the site default otherwise.
+ */
+export function requestLocale(acceptLanguage: string | null, settings: LocaleSettings): string {
+  const asked = (acceptLanguage ?? '')
+    .split(',')
+    .map((part, index) => {
+      const [tag = '', ...params] = part.trim().split(';')
+      const weight = params.map((p) => /^\s*q=([\d.]+)\s*$/.exec(p)?.[1]).find(Boolean)
+      return {
+        locale: tag.trim().split('-')[0]?.toLowerCase() ?? '',
+        q: weight === undefined ? 1 : Number(weight),
+        index,
+      }
+    })
+    .filter(({ locale, q }) => q > 0 && settings.locales.includes(locale))
+    .sort((a, b) => b.q - a.q || a.index - b.index)
+  return asked[0]?.locale ?? settings.defaultLocale
 }
 
 /**

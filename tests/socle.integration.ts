@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { access } from 'node:fs/promises'
+import { access, rm } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
 import { createLocalReq, getPayload, registerFirstUserOperation } from 'payload'
 import config from '../src/payload.config'
 import { resetAdminPassword } from '../src/core/admin/reset-admin-password'
+import { regenerateMediaSizes } from '../src/core/media/regenerate'
+import {
+  unreadyOpening,
+  type SiteSettingsExtension,
+} from '../src/core/payload/globals/SiteSettings'
+import { site as siteConfig } from '../src/core/site'
 
 const url = new URL(process.env['DATABASE_URL'] || '')
 if (!url.pathname.endsWith('_test'))
@@ -112,6 +118,53 @@ try {
   })
   assert.ok(image.filename)
   await access(path.resolve(process.env['MEDIA_DIR'] || 'storage/media', image.filename))
+  // A large upload: original capped at 2400 px, three WebP sizes beside it.
+  const mediaDir = path.resolve(process.env['MEDIA_DIR'] || 'storage/media')
+  const large = await sharp({
+    create: { width: 3000, height: 3750, channels: 3, background: '#808080' },
+  })
+    .png()
+    .toBuffer()
+  const drawing = await payload.create({
+    collection: 'media',
+    user: admin,
+    overrideAccess: false,
+    data: { alt: 'Grande image' },
+    file: { data: large, mimetype: 'image/png', name: 'grande.png', size: large.length },
+  })
+  assert.equal(drawing.width, 1920)
+  assert.equal(drawing.height, 2400)
+  for (const [name, width] of [
+    ['small', 640],
+    ['medium', 1024],
+    ['large', 1600],
+  ] as const) {
+    const made = drawing.sizes?.[name]
+    assert.equal(made?.width, width, name)
+    assert.equal(made.mimeType, 'image/webp', name)
+    assert.ok(made.filename)
+    assert.ok((made.filesize ?? Infinity) < large.length, name)
+    await access(path.join(mediaDir, made.filename))
+  }
+  // Regeneration (migration of images imported before the sizes): same records and names;
+  // an image whose file is gone is counted, not failed.
+  const lost = await payload.create({
+    collection: 'media',
+    user: admin,
+    overrideAccess: false,
+    data: { alt: 'Fichier perdu' },
+    file: { data, mimetype: 'image/png', name: 'perdue.png', size: data.length },
+  })
+  assert.ok(lost.filename)
+  await rm(path.join(mediaDir, lost.filename))
+  const { done, missing } = await regenerateMediaSizes(payload)
+  assert.equal(missing, 1)
+  assert.equal(done, (await payload.count({ collection: 'media' })).totalDocs - 1)
+  const again = await payload.findByID({ collection: 'media', id: drawing.id, depth: 0 })
+  assert.equal(again.filename, drawing.filename)
+  assert.equal(again.sizes?.small?.filename, drawing.sizes?.small?.filename)
+  await access(path.join(mediaDir, again.sizes?.large?.filename ?? ''))
+  await payload.delete({ collection: 'media', id: lost.id, user: admin, overrideAccess: false })
   await payload.updateGlobal({
     slug: 'site-content',
     user: admin,
@@ -168,6 +221,128 @@ try {
     ).token,
   )
   assert.ok((await payload.login({ collection: 'users', data: credentials[1] })).token)
+  // Unticking maintenance asks the modules first (extension `site-settings`) when the site wants
+  // it (maintenance.openingChecks): a refusal shows on the field and nothing is saved; ticking it
+  // again, or saving an open site, is never refused. A site that did not ask opens as before.
+  {
+    const site = payload.config.custom['site'] as { extensions: Record<string, unknown[]> }
+    const extensions = (site.extensions['site-settings'] ??= [])
+    const notReady = { openingRefusal: () => 'Pas encore prêt.' }
+    extensions.push(notReady)
+    try {
+      await payload.updateGlobal({ slug: 'site-settings', data: { maintenance: true } })
+      if (siteConfig.maintenance?.openingChecks !== true) {
+        await payload.updateGlobal({ slug: 'site-settings', data: { maintenance: false } })
+        await payload.updateGlobal({ slug: 'site-settings', data: { maintenance: true } })
+      } else {
+        await assert.rejects(
+          payload.updateGlobal({ slug: 'site-settings', data: { maintenance: false } }),
+          (error: unknown) => {
+            assert.equal((error as { name?: string }).name, 'ValidationError')
+            assert.deepEqual((error as { data?: { errors?: unknown } }).data?.errors, [
+              { message: 'Pas encore prêt.', path: 'maintenance' },
+            ])
+            return true
+          },
+        )
+        assert.equal((await payload.findGlobal({ slug: 'site-settings' })).maintenance, true)
+        extensions.splice(extensions.indexOf(notReady), 1)
+        await payload.updateGlobal({ slug: 'site-settings', data: { maintenance: false } })
+        extensions.push(notReady)
+        // Already open: the other settings stay editable, and maintenance can come back.
+        await payload.updateGlobal({ slug: 'site-settings', data: { maintenance: false } })
+        await payload.updateGlobal({ slug: 'site-settings', data: { maintenance: true } })
+      }
+    } finally {
+      extensions.splice(extensions.indexOf(notReady), 1)
+    }
+  }
+  // The two maintenance rules together, with the site's real modules and payments in test mode on a
+  // production site (Stripe: STRIPE_MODE=test): the « Comptes de test » list stays editable while the
+  // site is closed, filling it never opens the site, and a refused opening saves nothing, the list
+  // included. A site whose modules never refuse an opening, or that did not ask them
+  // (maintenance.openingChecks), has nothing to check here.
+  {
+    const paymentsInTestMode = {
+      NODE_ENV: 'production',
+      APP_URL: 'https://exemple.fr',
+      COMMERCE_PAYMENT_MODE: undefined,
+      STRIPE_MODE: 'test',
+      STRIPE_TEST_SECRET_KEY: 'sk_test_socle',
+      STRIPE_TEST_WEBHOOK_SECRET: 'whsec_socle',
+    }
+    const site = payload.config.custom['site'] as { extensions: Record<string, unknown[]> }
+    const expected = unreadyOpening(
+      siteConfig,
+      (site.extensions['site-settings'] ?? []) as SiteSettingsExtension[],
+      { ...process.env, ...paymentsInTestMode } as NodeJS.ProcessEnv,
+    )
+    if (expected.length > 0) {
+      const before = Object.fromEntries(
+        Object.keys(paymentsInTestMode).map((name) => [name, process.env[name]]),
+      )
+      const setEnvironment = (values: Record<string, string | undefined>) => {
+        for (const [name, value] of Object.entries(values))
+          if (value === undefined) Reflect.deleteProperty(process.env, name)
+          else Reflect.set(process.env, name, value)
+      }
+      const testers = 'testeur@exemple.fr\nautre@exemple.fr'
+      await payload.updateGlobal({
+        slug: 'site-settings',
+        data: { maintenance: true, maintenanceTesters: '' },
+      })
+      setEnvironment(paymentsInTestMode)
+      try {
+        // Closed site, payments in test mode: the list is saved, tidied (lower case, each once).
+        await payload.updateGlobal({
+          slug: 'site-settings',
+          data: {
+            maintenanceTesters: '  Testeur@Exemple.fr\n\nautre@exemple.fr\ntesteur@exemple.fr',
+          },
+        })
+        const saved = await payload.findGlobal({ slug: 'site-settings' })
+        assert.equal(saved.maintenance, true)
+        assert.equal(saved.maintenanceTesters, testers)
+        // Opening with a new list in the same save: refused with the modules' reasons, nothing saved.
+        await assert.rejects(
+          payload.updateGlobal({
+            slug: 'site-settings',
+            data: { maintenance: false, maintenanceTesters: 'nouveau@exemple.fr' },
+          }),
+          (error: unknown) => {
+            assert.equal((error as { name?: string }).name, 'ValidationError')
+            assert.deepEqual(
+              (error as { data?: { errors?: unknown } }).data?.errors,
+              expected.map((message) => ({ message, path: 'maintenance' })),
+            )
+            return true
+          },
+        )
+        const kept = await payload.findGlobal({ slug: 'site-settings' })
+        assert.equal(kept.maintenance, true)
+        assert.equal(kept.maintenanceTesters, testers)
+        // The public read of the settings never shows the list.
+        const publicSettings = await payload.findGlobal({
+          slug: 'site-settings',
+          overrideAccess: false,
+        })
+        assert.equal(publicSettings.maintenance, true)
+        assert.equal('maintenanceTesters' in publicSettings, false)
+      } finally {
+        setEnvironment(before)
+      }
+      // Payments ready (here: the suite's own environment): the site opens and the list is kept.
+      await payload.updateGlobal({ slug: 'site-settings', data: { maintenance: false } })
+      assert.equal(
+        (await payload.findGlobal({ slug: 'site-settings' })).maintenanceTesters,
+        testers,
+      )
+      await payload.updateGlobal({
+        slug: 'site-settings',
+        data: { maintenance: true, maintenanceTesters: '' },
+      })
+    }
+  }
   console.log(
     'Vérifications réussies : premier compte autorisé une seule fois, CLI compatible, deux connexions admin, accès anonymes, contenu FR/EN, prix entiers, upload persistant.',
   )

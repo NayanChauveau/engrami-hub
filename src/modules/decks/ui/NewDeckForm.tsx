@@ -1,9 +1,9 @@
 'use client'
 import { useId, useState, type SyntheticEvent } from 'react'
 import type { Locale } from '@/core/i18n/locales'
-import { Button } from '@/core/ui/button'
-import { Notice } from '@/core/ui/feedback/Notice'
-import { TextField } from '@/core/ui/forms/TextField'
+import { Button } from '@ds/primitives/button'
+import { Notice } from '@ds/primitives/feedback/Notice'
+import { TextField } from '@ds/primitives/forms/TextField'
 import { deckMessages, failureText } from '../messages'
 import { failureOf, type ActionError, type CreateDeckResult, type Failure } from './results'
 

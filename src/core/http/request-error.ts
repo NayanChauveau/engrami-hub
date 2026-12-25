@@ -1,4 +1,6 @@
 import type { Logger } from 'pino'
+import { site } from '../site'
+import { redactPrivatePath } from './analytics'
 
 /** Shapes of Next.js `onRequestError` arguments (instrumentation hook). */
 export interface NextRequestInfo {
@@ -14,7 +16,8 @@ export interface NextErrorContext {
 
 /**
  * Logs an error Next.js did not handle (page render, route handler, server action) as one JSON
- * line with its stack. The query string is dropped: it may carry tokens or user input.
+ * line with its stack. The query string is dropped: it may carry tokens or user input; so is
+ * the secret of a private page's address (its token, its key, its order reference).
  */
 export function reportRequestError(
   log: Logger,
@@ -30,7 +33,8 @@ export function reportRequestError(
     {
       err: error,
       method: request.method,
-      path: request.path.split('?')[0],
+      // B12: a private page's token or key never reaches the logs (analytics.privatePaths).
+      path: redactPrivatePath(request.path.split('?')[0] ?? '', site),
       routePath: context.routePath,
       routeType: context.routeType,
       digest,
