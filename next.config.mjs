@@ -1,5 +1,7 @@
 import { withPayload } from '@payloadcms/next/withPayload'
+import { readFileSync } from 'node:fs'
 import { readSiteHeaders } from './src/core/http/site-headers.mjs'
+import { siteRedirects } from './src/core/http/site-redirects.mjs'
 
 const noindex = { key: 'X-Robots-Tag', value: 'noindex, nofollow' }
 const security = [
@@ -23,10 +25,17 @@ const security = [
 // The site's own header rules (src/site/headers.mjs), after the kit's: checked, never the kit's
 // security baseline on every page.
 const siteHeaders = await readSiteHeaders(new URL('./src/site/headers.mjs', import.meta.url))
+// The site's own permanent redirects (site.config.json `redirects`), checked: 308, never elsewhere.
+const redirects = siteRedirects(
+  JSON.parse(readFileSync(new URL('./site.config.json', import.meta.url), 'utf8')).redirects,
+)
 
 const config = withPayload({
   // No "X-Powered-By: Next.js, Payload" (withPayload adds it unless this is false).
   poweredByHeader: false,
+  async redirects() {
+    return redirects
+  },
   // next dev never prints the one-time links (sign-in, set-password): their path holds the token.
   logging: { incomingRequests: { ignore: [/\/api\/auth\//, /\/admin\/reset\//] } },
   experimental: {

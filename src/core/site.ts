@@ -204,6 +204,19 @@ const schema = z.object({
     .object({ openPaths: z.array(z.string().regex(/^\/api\/[a-z0-9-]+\/$/)).max(10) })
     .strict()
     .optional(),
+  // The site's own permanent redirects (308), each an old path of the site to its new one: never
+  // another domain (src/core/http/site-redirects.mjs, read by next.config.mjs).
+  redirects: z
+    .array(
+      z
+        .object({
+          from: z.string().regex(/^\/(?!\/)[^\s\\:?#]*$/),
+          to: z.string().regex(/^\/(?!\/)[^\s\\:?#]*$/),
+        })
+        .strict(),
+    )
+    .max(50)
+    .optional(),
   // The site's terms: of sale (by default), or of use for a site that sells nothing (point 6 of
   // the sites going up to prochaine): the page, its address and its name follow; the other
   // address redirects to it.

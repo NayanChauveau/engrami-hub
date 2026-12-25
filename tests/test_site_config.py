@@ -177,8 +177,11 @@ class SiteConfigTest(unittest.TestCase):
         site = site_config.load()
         self.assertEqual(site.smoke_pages, tuple(smoke['pages']))
         self.assertTrue(site.smoke_pages)
-        self.assertEqual(site.smoke_extension, 'deploy/smoke_site.py')
-        self.assertTrue((ROOT / site.smoke_extension).is_file())
+        # The site's own extension, whatever it is called (deploy/smoke_site.py in the starter, a
+        # site's own file that may hand on to it): read from its configuration, and present.
+        self.assertEqual(site.smoke_extension, smoke.get('extension'))
+        if site.smoke_extension:
+            self.assertTrue((ROOT / site.smoke_extension).is_file())
 
     def test_smoke_extension_is_optional(self):
         site = site_config.load(self.write_smoke({'pages': [{'path': '/', 'contains': 'Accueil'}]}))

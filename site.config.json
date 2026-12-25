@@ -43,13 +43,16 @@
   },
   "analytics": null,
   "legal": { "terms": "use" },
+  "redirects": [
+    { "from": "/fr/conditions-d-utilisation", "to": "/fr/conditions-generales-d-utilisation" }
+  ],
   "siteValues": { "shared": ["engrami"] },
   "robots": { "disallow": ["/d/", "/preview/"] },
   "csp": {
     "stripeConnectPages": [],
     "framePages": [
-      { "path": "/fr/d", "origins": ["'self'"] },
-      { "path": "/en/d", "origins": ["'self'"] }
+      { "path": "/fr", "origins": ["'self'"] },
+      { "path": "/en", "origins": ["'self'"] }
     ]
   },
   "maintenance": { "accountPaths": ["/api/auth/sign-out"] },

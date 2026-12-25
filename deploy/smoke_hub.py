@@ -115,3 +115,23 @@ def after_recreate(stack):
 
 def after_health(stack):
     kit.after_health(stack)
+
+
+def harness_answer(args):
+    """The hub's commands as tests/smoke_harness.py records the smoke plan: what a sound image answers.
+
+    Returns (exit code, stdout, stderr), or None to let the harness answer (a success, no output).
+    """
+    if args[:4] != ['exec', '-T', 'web', 'python3']:
+        return None
+    rest = args[4:]
+    if rest == ['-m', 'engrami', '--version']:
+        return 0, b'engrami 0.0.0\n', b''
+    if rest[:1] == ['-c']:
+        return 0, b'python-runtime-ok\n', b''
+    if rest[:4] == ['-m', 'engrami', 'check', '--non-strict']:
+        if rest[-1].endswith('/smoke-invalid'):
+            report = {'ok': False, 'issues': [{'code': 'smoke', 'message': 'invalid deck'}]}
+            return 1, json.dumps(report).encode(), b''
+        return 0, json.dumps({'ok': True, 'issues': []}).encode(), b''
+    return None
