@@ -4,6 +4,7 @@ import type { Author, Deck, RecordId } from '../domain/model'
 import { isPublishTokenFormat, newPublishToken } from '../domain/token'
 import { MAX_DECKS_PER_AUTHOR } from '../domain/quotas'
 import type { DecksDeps } from './ports'
+import { MAX_SHOWN_TAGS } from '../domain/tags'
 import { resolveAuthorTags } from './tags'
 
 export type { DecksDeps, DecksStore } from './ports'
@@ -58,7 +59,7 @@ export async function createDeck(
   const tags = await resolveAuthorTags(deps.tags, labels)
   const { token, hash } = newPublishToken(deps.random, deps.hash)
   const deck = await deps.store.createDeck(author.id, valid.value, hash)
-  await deps.tags.setAuthorTags(deck.id, tags)
+  await deps.tags.setAuthorTags(deck.id, tags, MAX_SHOWN_TAGS)
   await deps.index.upsertDeck(deck.id)
   return { deck, token }
 }

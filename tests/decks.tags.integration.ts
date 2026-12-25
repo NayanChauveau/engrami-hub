@@ -103,8 +103,15 @@ try {
   )
   assert.equal(outcomes.filter(Boolean).length, 1, 'one place left, taken once')
   assert.equal((await shown()).length, 10)
-  assert.equal(await code(api.accept(author.id, 'verbes', slugOf('p1'))), 'tags_full')
+  for (const n of [3, 4]) assert.equal(await at(fid(n), slugOf('attente')), 'pending')
+  assert.equal(await code(api.accept(author.id, 'verbes', slugOf('attente'))), 'tags_full')
   await api.remove(author.id, 'verbes', slugOf('alpha'), { block: true })
+  assert.ok(
+    (await store.proposers(
+      deck.id,
+      (await store.ensure(slugOf('attente') as never, 'attente')).id,
+    )) <= 2,
+  )
   assert.equal(await code(at(fid(3), slugOf('alpha'))), 'tag_blocked')
 
   // Merge into a tag a deck already shows, with proposals and blocks on both sides.
@@ -162,6 +169,50 @@ try {
     (await store.proposalsOf(other.id)).some((p) => p.tag.slug === slugOf('mine')),
     false,
   )
+  // An author's edit racing a third proposal: the deck never shows more than 10 tags.
+  for (let round = 0; round < 4; round++) {
+    const name = `course-${round}`
+    const { deck: raced } = await createDeck(
+      payload,
+      author.id,
+      name,
+      ['aa', 'bb', 'cc'].map((l) => `${l}-${round}-${unique}`),
+    )
+    await approveDeck(payload, raced.id)
+    const racedEdition = await payload.create({
+      collection: 'editions',
+      data: { deck: raced.id, code: 'fr' },
+    })
+    for (const follower of followers.slice(0, 3))
+      await payload.create({
+        collection: 'follows',
+        data: { customer: follower.id, edition: racedEdition.id },
+        overrideAccess: true,
+      })
+    for (let n = 0; n < 6; n++) {
+      const tag = await store.ensure(`r${round}-${n}-${unique}` as never, `r${round} ${n}`)
+      await store.addCommunityTag(raced.id, tag.id, 10)
+    }
+    const target = `cible-${round}-${unique}`
+    await api.propose(fid(0), handle, name, target)
+    await api.propose(fid(1), handle, name, target)
+    await Promise.all([
+      api.propose(fid(2), handle, name, target),
+      code(
+        api.setAuthorTags(
+          author.id,
+          name,
+          ['aa', 'bb', 'cc', 'dd'].map((l) => `${l}-${round}-${unique}`),
+        ),
+      ),
+    ])
+    const rows = await store.shownTags(raced.id)
+    assert.ok(rows.length <= 10, `round ${round}: ${rows.length} tags`)
+    assert.ok(rows.filter((one) => one.source === 'author').length >= 1)
+  }
+  // A tag the author was never proposed cannot be « accepted » into the community tags.
+  await store.ensure(slugOf('arbitraire') as never, 'arbitraire')
+  assert.equal(await code(api.accept(author.id, 'verbes', slugOf('arbitraire'))), 'not_found')
   console.log('Tags: concurrency, cap, merge, ban and deletion passed.')
 } finally {
   await closeAuth()

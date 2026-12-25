@@ -24,6 +24,7 @@ async function setup() {
   const upserts: number[] = []
   const index: CatalogueIndex = { upsertDeck: async (deck) => void upserts.push(deck) }
   let allowed = true
+  let spent = 0
   const deps = {
     store: decks,
     random: (n: number) => new Uint8Array(n).fill(7),
@@ -40,7 +41,10 @@ async function setup() {
     store: tags,
     decks,
     index,
-    proposalRate: () => (allowed ? null : 60),
+    proposalRate: () => {
+      spent++
+      return allowed ? null : 60
+    },
   })
   return {
     deps,
@@ -48,6 +52,7 @@ async function setup() {
     use,
     deck,
     upserts,
+    spent: () => spent,
     limit: (value: boolean) => void (allowed = !value),
     propose: (customer: number, label: string) => use.propose(customer, 'alice', 'verbs', label),
   }
@@ -178,8 +183,8 @@ void test('a full deck keeps the tag waiting until the author makes room', async
     await code(s.use.setAuthorTags(1, 'verbs', ['aa', 'bb', 'cc', 'dd', 'ee'])),
     'tags_full',
   )
+  // Room made: the tag already has its 3 proposers, so it shows at once.
   await s.use.remove(1, 'verbs', 'fill-0', { block: false })
-  await s.use.accept(1, 'verbs', 'waiting')
   assert.ok(s.tags.dump(s.deck.id).includes('waiting:community'))
   assert.equal(s.tags.proposalCount(s.deck.id), 0)
 })
@@ -273,4 +278,101 @@ void test('suggestions: existing tags by prefix, never merged or banned', async 
     (await s.use.suggest('VER')).map((tag) => tag.slug),
     ['verbs'],
   )
+})
+
+void test('accept needs a pending proposal: the author cannot add tags past the 1 to 5', async () => {
+  const s = await setup()
+  await s.deps.tags.ensure('arbitrary' as never, 'arbitrary')
+  assert.equal(await code(s.use.accept(1, 'verbs', 'arbitrary')), 'not_found')
+  assert.equal(await code(s.use.accept(1, 'verbs', 'ghost')), 'not_found')
+  assert.deepEqual(s.tags.dump(s.deck.id), ['spanish:author', 'verbes:author'])
+  await s.propose(10, 'Real')
+  await s.use.accept(1, 'verbs', 'real')
+  assert.ok(s.tags.dump(s.deck.id).includes('real:community'))
+})
+
+/** An owner-less approved deck showing 10 tags, with a tag waiting for room. */
+async function ownerlessAtCap() {
+  const s = await setup()
+  s.deps.store.detachCustomer(1)
+  s.tags.addDeck({
+    id: s.deck.id,
+    handle: 'alice',
+    deckId: 'verbs',
+    status: 'approved',
+    ownerId: null,
+  })
+  for (let n = 0; n < 8; n++) {
+    const tag = await s.deps.tags.ensure(`fill-${n}` as never, `fill ${n}`)
+    await s.deps.tags.addCommunityTag(s.deck.id, tag.id, 10)
+  }
+  for (const customer of [10, 11, 12]) assert.equal(await s.propose(customer, 'Waiting'), 'pending')
+  assert.equal(s.tags.dump(s.deck.id).length, 10)
+  return s
+}
+
+void test('a waiting tag with 3 proposers shows once an administrator frees a place', async () => {
+  const s = await ownerlessAtCap()
+  const before = s.upserts.length
+  await s.use.removeFromDeck(true, s.deck.id, 'fill-0')
+  assert.ok(s.tags.dump(s.deck.id).includes('waiting:community'))
+  assert.equal(s.tags.dump(s.deck.id).length, 10)
+  assert.equal(s.tags.proposalCount(s.deck.id), 0)
+  assert.ok(s.upserts.length > before)
+})
+
+void test('waiting tags show oldest first, as far as the room goes, and never a blocked or banned one', async () => {
+  const s = await ownerlessAtCap()
+  for (const customer of [10, 11, 12]) await s.propose(customer, 'Second')
+  // 10, 11 and 12 have each used their 3 proposals only on `Waiting` and `Second`.
+  assert.ok(!s.tags.dump(s.deck.id).includes('second:community'))
+  await s.use.removeFromDeck(true, s.deck.id, 'fill-0')
+  await s.use.removeFromDeck(true, s.deck.id, 'fill-1')
+  const shown = s.tags.dump(s.deck.id)
+  assert.ok(shown.includes('waiting:community') && shown.includes('second:community'))
+  assert.equal(shown.length, 10)
+})
+
+void test('a waiting tag shows when the author frees room, edits tags, or an admin merges', async () => {
+  const author = await setup()
+  await author.use.setAuthorTags(1, 'verbs', ['aa', 'bb', 'cc', 'dd', 'ee'])
+  for (let n = 0; n < 5; n++) {
+    const tag = await author.deps.tags.ensure(`fill-${n}` as never, `fill ${n}`)
+    await author.deps.tags.addCommunityTag(author.deck.id, tag.id, 10)
+  }
+  for (const customer of [10, 11, 12]) await author.propose(customer, 'Waiting')
+  assert.ok(!author.tags.dump(author.deck.id).includes('waiting:community'))
+  await author.use.setAuthorTags(1, 'verbs', ['aa', 'bb', 'cc', 'dd'])
+  assert.ok(author.tags.dump(author.deck.id).includes('waiting:community'))
+
+  const merged = await ownerlessAtCap()
+  await merged.use.merge(true, 'fill-1', 'fill-0')
+  assert.ok(merged.tags.dump(merged.deck.id).includes('waiting:community'))
+
+  const removed = await setup()
+  await removed.use.setAuthorTags(1, 'verbs', ['aa', 'bb', 'cc'])
+  for (let n = 0; n < 7; n++) {
+    const tag = await removed.deps.tags.ensure(`fill-${n}` as never, `fill ${n}`)
+    await removed.deps.tags.addCommunityTag(removed.deck.id, tag.id, 10)
+  }
+  for (const customer of [10, 11, 12]) await removed.propose(customer, 'Waiting')
+  await removed.use.remove(1, 'verbs', 'fill-0', { block: false })
+  assert.ok(removed.tags.dump(removed.deck.id).includes('waiting:community'))
+})
+
+void test('a refused proposal spends no rate-limit slot and creates no tag', async () => {
+  const s = await setup()
+  await s.propose(10, 'Idioms')
+  await s.use.remove(1, 'verbs', 'spanish', { block: true })
+  const base = s.spent()
+  assert.equal(await code(s.propose(11, 'Spanish')), 'tag_blocked')
+  await s.use.ban(true, 'verbes')
+  assert.equal(await code(s.propose(11, 'Verbes')), 'tag_banned')
+  assert.equal(s.spent(), base)
+  await s.propose(10, 'two-x')
+  await s.propose(10, 'three-x')
+  const spent = s.spent()
+  assert.equal(await code(s.propose(10, 'Fourth')), 'proposal_limit')
+  assert.equal(s.spent(), spent)
+  assert.equal(await s.deps.tags.resolve('fourth' as never), null)
 })

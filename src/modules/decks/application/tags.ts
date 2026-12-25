@@ -3,6 +3,7 @@ import { validateDeckId } from '../domain/handle'
 import type { Deck, RecordId } from '../domain/model'
 import { foldSearch } from '../domain/search'
 import {
+  AUTO_SHOW_THRESHOLD,
   MAX_PROPOSALS_PER_DECK,
   MAX_SHOWN_TAGS,
   MIN_AUTHOR_TAGS,
@@ -89,8 +90,21 @@ export function tagsUseCases(deps: TagsDeps) {
   const moderated = (moderator: boolean) => {
     if (!moderator) throw new DecksError('forbidden')
   }
+  /**
+   * Shows the deck's waiting tags that already have enough proposers, earliest first, while it
+   * has room (a deck with no author has nobody else to make the room count).
+   */
+  const promote = async (deck: RecordId): Promise<void> => {
+    for (const tag of await store.waitingProposals(deck, AUTO_SHOW_THRESHOLD)) {
+      if (tag.bannedAt || (await store.isBlocked(deck, tag.id))) continue
+      if (!(await store.addCommunityTag(deck, tag.id, MAX_SHOWN_TAGS))) return
+    }
+  }
   const refresh = async (decksChanged: readonly RecordId[]) => {
-    for (const deck of decksChanged) await index.upsertDeck(deck)
+    for (const deck of decksChanged) {
+      await promote(deck)
+      await index.upsertDeck(deck)
+    }
   }
   const authorCount = (shown: readonly ShownTag[]) =>
     shown.filter((one) => one.source === 'author').length
@@ -104,12 +118,9 @@ export function tagsUseCases(deps: TagsDeps) {
     ): Promise<ShownTag[]> {
       const deck = await ownDeck(customerId, deckId)
       const tags = await resolveAuthorTags(store, labels)
-      const community = (await store.shownTags(deck.id)).filter(
-        (one) => one.source === 'community' && !tags.some((tag) => tag.id === one.tag.id),
-      )
-      if (community.length + tags.length > MAX_SHOWN_TAGS) throw new DecksError('tags_full')
-      await store.setAuthorTags(deck.id, tags)
-      await index.upsertDeck(deck.id)
+      if (!(await store.setAuthorTags(deck.id, tags, MAX_SHOWN_TAGS)))
+        throw new DecksError('tags_full')
+      await refresh([deck.id])
       return store.shownTags(deck.id)
     },
 
@@ -129,17 +140,19 @@ export function tagsUseCases(deps: TagsDeps) {
       if (!(await store.isFollower(customerId, deck.id))) throw new DecksError('not_following')
       const slug = typeof label === 'string' ? tagSlug(label) : null
       if (!slug?.ok) throw new DecksError('invalid_tags')
-      if (deps.proposalRate(customerId) !== null) throw new DecksError('rate_limited')
-      const tag = await store.ensure(slug.value, label.trim().replace(/\s+/g, ' '))
+      // Everything that refuses comes before the rate-limit slot is spent and a tag row is made.
+      const existing = await store.resolve(slug.value)
       const shown = await store.shownTags(deck.id)
-      const blocked = await store.isBlocked(deck.id, tag.id)
-      const alreadyShown = shown.some((one) => one.tag.id === tag.id)
-      if (alreadyShown && !tag.bannedAt) return 'shown'
-      if (tag.bannedAt) throw new DecksError('tag_banned')
+      const alreadyShown = existing !== null && shown.some((one) => one.tag.id === existing.id)
+      if (existing?.bannedAt) throw new DecksError('tag_banned')
+      if (alreadyShown) return 'shown'
+      const blocked = existing !== null && (await store.isBlocked(deck.id, existing.id))
       if (blocked) throw new DecksError('tag_blocked')
       const mine = await store.proposedBy(deck.id, customerId)
-      if (!mine.includes(tag.id) && mine.length >= MAX_PROPOSALS_PER_DECK)
-        throw new DecksError('proposal_limit')
+      const repeated = existing !== null && mine.includes(existing.id)
+      if (!repeated && mine.length >= MAX_PROPOSALS_PER_DECK) throw new DecksError('proposal_limit')
+      if (!repeated && deps.proposalRate(customerId) !== null) throw new DecksError('rate_limited')
+      const tag = existing ?? (await store.ensure(slug.value, label.trim().replace(/\s+/g, ' ')))
       await store.propose(deck.id, tag.id, customerId)
       const outcome = proposalOutcome({
         proposers: await store.proposers(deck.id, tag.id),
@@ -177,6 +190,8 @@ export function tagsUseCases(deps: TagsDeps) {
       const deck = await ownDeck(customerId, deckId)
       const tag = await known(slug)
       if (tag.bannedAt) throw new DecksError('tag_banned')
+      // Only what followers proposed: otherwise the author's 1 to 5 would be a loophole.
+      if ((await store.proposers(deck.id, tag.id)) === 0) throw new DecksError('not_found')
       if (!(await store.addCommunityTag(deck.id, tag.id, MAX_SHOWN_TAGS)))
         throw new DecksError('tags_full')
       await index.upsertDeck(deck.id)
@@ -213,14 +228,14 @@ export function tagsUseCases(deps: TagsDeps) {
         throw new DecksError('invalid_tags')
       await store.removeShown(deck.id, tag.id)
       if (options.block) await store.block(deck.id, tag.id)
-      await index.upsertDeck(deck.id)
+      await refresh([deck.id])
     },
 
     /** Moderation: removes a tag from any deck (even an author's last one). */
     async removeFromDeck(moderator: boolean, deck: RecordId, slug: string): Promise<void> {
       moderated(moderator)
       const tag = await known(slug)
-      if (await store.removeShown(deck, tag.id)) await index.upsertDeck(deck)
+      if (await store.removeShown(deck, tag.id)) await refresh([deck])
     },
 
     /** Moderation: `from` becomes a synonym of `into` everywhere. */
