@@ -173,3 +173,90 @@ void test('statistics: dashed series keep open gaps in screen pixels, wider than
   const period = 8 + 5
   assert.ok(Number(swatch?.getAttribute('width')) >= 2 * period)
 })
+
+const sparse = (): DeckStats => ({
+  ...sample,
+  weeks: weeks().map((week, i) => ({
+    ...week,
+    // Follows: a run of two, a gap, a lone week, then nothing. Active: one lone week.
+    follows: i < 2 ? i + 1 : i === 3 ? 4 : null,
+    active: i === 5 ? 3 : null,
+  })),
+})
+
+void test('statistics: a missing week breaks the line, a lone week is a dot with its own shape', () => {
+  const { container } = render(<DeckStatsSection locale="fr" stats={sparse()} />)
+  const lines = [...container.querySelectorAll('svg > polyline')]
+  // Follows: one run of two weeks (the lone week is not bridged to it); installs: one run of 12.
+  assert.deepEqual(
+    lines.map((line) => line.getAttribute('points')?.split(' ').length),
+    [2, 12],
+  )
+  // The lone follows week and the lone active week are dots; each series has its own shape.
+  const dots = [
+    ...(container.querySelector('svg')?.querySelectorAll(':scope > [data-marker]') ?? []),
+  ]
+  assert.deepEqual(
+    dots.map((dot) => [dot.tagName, dot.getAttribute('data-marker')]),
+    [
+      ['circle', 'circle'],
+      ['polygon', 'diamond'],
+    ],
+  )
+  assert.deepEqual(
+    dots.map((dot) => dot.getAttribute('class')),
+    ['fill-chart-1', 'fill-chart-4'],
+  )
+})
+
+void test('statistics: the legend repeats each series’ marker shape', () => {
+  const { container } = render(<DeckStatsSection locale="fr" stats={sample} />)
+  const shapes = [...container.querySelectorAll('ul [data-marker]')]
+  assert.deepEqual(
+    shapes.map((shape) => shape.getAttribute('data-marker')),
+    ['circle', 'square', 'diamond'],
+  )
+  assert.deepEqual(
+    shapes.map((shape) => shape.getAttribute('class')),
+    ['fill-chart-1', 'fill-chart-2', 'fill-chart-4'],
+  )
+})
+
+void test('statistics: the weekly figures are one table, in a « Voir les chiffres » block closed by default', () => {
+  const { container } = render(<DeckStatsSection locale="fr" stats={sample} />)
+  const details = container.querySelector('details')
+  assert.ok(details)
+  assert.equal(details.open, false)
+  assert.equal(details.querySelector('summary')?.textContent, 'Voir les chiffres')
+  const tables = screen.getAllByRole('table', { name: /12 dernières semaines/ })
+  assert.equal(tables.length, 1)
+  assert.ok(details.contains(tables[0] ?? null))
+  assert.equal(container.querySelector('.sr-only table'), null)
+})
+
+void test('statistics: the week is a formatted date, not the ISO day', () => {
+  render(<DeckStatsSection locale="fr" stats={sample} />)
+  const table = screen.getByRole('table', { name: /12 dernières semaines/ })
+  const first = table.querySelector('tbody th')
+  assert.equal(first?.textContent, '5 oct. 2026')
+  cleanup()
+  render(<DeckStatsSection locale="en" stats={sample} />)
+  const en = screen.getByRole('table', { name: /Last 12 weeks/ })
+  assert.equal(en.querySelector('tbody th')?.textContent, '5 Oct 2026')
+  assert.equal(en.textContent.includes('2026-10-05'), false)
+})
+
+void test('statistics: the per-edition table names its first column for screen readers', () => {
+  render(<DeckStatsSection locale="fr" stats={sample} />)
+  const table = screen.getByRole('table', { name: 'Par édition' })
+  const head = table.querySelector('thead th')
+  assert.ok(head)
+  assert.equal(head.textContent, 'Édition')
+  assert.ok(head.querySelector('.sr-only'))
+  cleanup()
+  render(<DeckStatsSection locale="en" stats={sample} />)
+  assert.equal(
+    screen.getByRole('table', { name: 'By edition' }).querySelector('thead th')?.textContent,
+    'Edition',
+  )
+})

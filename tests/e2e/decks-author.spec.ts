@@ -233,7 +233,11 @@ test('espace auteur : pseudo, deck, jeton copié, publication, validation par l�
   await expect(async () => {
     await page.reload()
     const since = statistics.getByRole('group', { name: t.deck.stats.allTime })
-    await expect(since.getByText('1', { exact: true })).toBeVisible({ timeout: 1000 })
+    // The « 1 » is the « Installations » figure itself: its dd, next to its dt.
+    const installs = since.locator('dt', { hasText: t.deck.stats.installs })
+    await expect(installs.locator('xpath=following-sibling::dd')).toHaveText('1', {
+      timeout: 1000,
+    })
   }).toPass({ timeout: 5000 })
   expect(await accessibilityViolations(page)).toEqual([])
   await page.emulateMedia({ colorScheme: 'dark' })
@@ -242,11 +246,18 @@ test('espace auteur : pseudo, deck, jeton copié, publication, validation par l�
   await page.emulateMedia({ colorScheme: 'light' })
   await page.reload()
 
-  // Another account cannot see this deck's statistics: its page is not found.
+  // Another author, with a handle and a deck space of their own, cannot see this deck's
+  // statistics: its page is not found.
   const otherContext = await browser.newContext({ locale: 'fr-FR' })
   try {
     const other = await otherContext.newPage()
     await signIn(other, 'fr', `other-${suffix()}@example.test`)
+    await other.goto('/fr/compte/decks')
+    await other.waitForLoadState('networkidle')
+    const otherHandle = `autre-${suffix()}`
+    await other.getByRole('textbox', { name: t.space.handleLabel }).fill(otherHandle)
+    await other.getByRole('button', { name: t.space.handleSubmit }).click()
+    await expect(other.getByRole('main').getByText(otherHandle, { exact: true })).toBeVisible()
     const answer = await other.goto('/fr/compte/decks/verbs')
     expect(answer?.status()).toBe(404)
     await expect(other.getByRole('region', { name: t.deck.stats.title })).toHaveCount(0)

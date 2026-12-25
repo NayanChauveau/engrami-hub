@@ -139,7 +139,9 @@ const fr = {
       chartCaption:
         'Par semaine : suivis des éditions en fin de semaine, installations, installations actives par jour (estimation).',
       week: 'Semaine du',
+      showFigures: 'Voir les chiffres',
       byEdition: 'Par édition',
+      edition: 'Édition',
       none: '—',
     },
     statusHelp: {
@@ -336,7 +338,9 @@ const en: DeckMessages = {
       chartCaption:
         'Per week: edition follows at the end of the week, installs, active installs per day (estimate).',
       week: 'Week of',
+      showFigures: 'Show the figures',
       byEdition: 'By edition',
+      edition: 'Edition',
       none: '—',
     },
     statusHelp: {
