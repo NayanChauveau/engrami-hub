@@ -51,9 +51,14 @@ export type ServeResult =
   | { kind: 'gone' }
   /** index.json, built from the editions' latest versions; `sha256` is that of `text`. */
   | { kind: 'text'; text: string; sha256: string; noindex: boolean }
-  /** A stored file, served from its blob: `deck.json` or one media file. */
+  /**
+   * A stored file, served from its blob: `deck.json` or one media file. `served` counts the request
+   * (deck.json of the add-on only): the caller calls it once the file is known to be served, so a
+   * blob that cannot be read counts nothing. Best effort, never throws.
+   */
   | {
       kind: 'blob'
+      served: () => void
       file: 'deck' | 'media'
       filename: string
       sha256: string
@@ -91,10 +96,12 @@ export async function serveDeckFile(deps: ServeDeps, request: ServeRequest): Pro
       : [`media/${target.filename}`, target.filename]
   const file = await deps.store.latestFile(deck.id, target.edition, key)
   if (!file) return missing
-  if (target.kind === 'deck' && request.client)
-    countFetch(deps, deck.id, target.edition, request.client)
+  const { client } = request
   return {
     kind: 'blob',
+    served: () => {
+      if (target.kind === 'deck' && client) countFetch(deps, deck.id, target.edition, client)
+    },
     file: target.kind,
     filename,
     sha256: file.sha256,

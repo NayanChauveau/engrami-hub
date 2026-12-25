@@ -1,6 +1,8 @@
 import { addDays, daysBetween, utcDay, weekStart } from '../domain/stats'
 import type { DeckStatMetric, FetchMetric } from '../domain/stats'
 import type { RecordId } from '../domain/model'
+import { authorDeck } from './author-space'
+import type { DecksDeps } from './ports'
 import type { RatingSummary } from './ratings'
 
 /** One deck.json request that counts: the edition is its code, the day a UTC date. */
@@ -151,4 +153,18 @@ export async function deckStats(deps: StatsDeps, deck: RecordId): Promise<DeckSt
     weeks,
     editions,
   }
+}
+
+/**
+ * The statistics of one of the customer's decks: the same ownership check as `authorDeck`
+ * (`not_found` for another author's deck or an unknown one), before anything is read.
+ */
+export async function authorDeckStats(
+  decks: DecksDeps,
+  stats: StatsDeps,
+  customerId: RecordId,
+  deckId: string,
+): Promise<DeckStats> {
+  const { deck } = await authorDeck(decks, customerId, deckId)
+  return deckStats(stats, deck.id)
 }

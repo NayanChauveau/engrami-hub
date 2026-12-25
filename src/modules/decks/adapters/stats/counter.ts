@@ -7,6 +7,8 @@ export interface DeckStatsCounter {
   pending(): number
 }
 
+const WRITE_TIMEOUT_MS = 30_000
+
 const SEPARATOR = '\u0000' // an edition code cannot contain it
 
 const keyOf = (c: FetchCount): string => [c.deck, c.edition, c.day, c.metric].join(SEPARATOR)
@@ -22,13 +24,19 @@ const byKey = (a: CountRow, b: CountRow): number =>
 /**
  * Counts deck.json requests in memory. `add` is synchronous and never throws, so serving never waits
  * on the database. `flush` takes the current counts before writing; if the write fails they are put
- * back, so nothing is lost and nothing is written twice. Rows are handed out sorted, so concurrent
- * multi-row upserts lock in the same order.
+ * back, so nothing is lost and nothing is written twice. Rows are handed out sorted, for a stable
+ * order (the store's statement fixes its own lock order).
+ *
+ * A write that has not settled after `timeoutMs` (30 s) counts as failed: its counts are put back and
+ * the next flush goes on, instead of waiting behind it forever. If that write lands after all, its
+ * counts are written a second time: a slightly high count is preferred to counts that never move.
  */
 export function deckStatsCounter(options: {
   write: (rows: CountRow[]) => Promise<void>
   warn: (error: unknown, pending: number) => void
+  timeoutMs?: number
 }): DeckStatsCounter {
+  const timeoutMs = options.timeoutMs ?? WRITE_TIMEOUT_MS
   let counts = new Map<string, CountRow>()
   // the flush now writing, or the last one queued behind it
   let tail: Promise<void> | null = null
@@ -51,8 +59,16 @@ export function deckStatsCounter(options: {
     const taken = counts
     counts = new Map()
     const rows = [...taken.values()].sort(byKey)
+    let timer: NodeJS.Timeout | undefined
     try {
-      await options.write(rows)
+      await Promise.race([
+        options.write(rows),
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => {
+            reject(new Error(`Write timed out after ${timeoutMs} ms`))
+          }, timeoutMs)
+        }),
+      ])
     } catch (error) {
       for (const row of rows) addTo(counts, row)
       try {
@@ -60,6 +76,8 @@ export function deckStatsCounter(options: {
       } catch {
         // a failing logger must not turn a kept flush into a crash
       }
+    } finally {
+      clearTimeout(timer)
     }
   }
 
@@ -83,6 +101,13 @@ export function deckStatsCounter(options: {
   }
 }
 
+/** What the flush needs of `process` (a fake emitter stands for it in tests). */
+export interface SignalSource {
+  listenerCount(signal: 'SIGTERM' | 'SIGINT'): number
+  on(signal: 'SIGTERM' | 'SIGINT', listener: () => void): unknown
+  removeListener(signal: 'SIGTERM' | 'SIGINT', listener: () => void): unknown
+}
+
 /**
  * Flushes every `intervalMs`, and on SIGTERM / SIGINT with `onSignal`. Returns `stop`.
  *
@@ -94,19 +119,20 @@ export function deckStatsCounter(options: {
  */
 export function startDeckStatsFlush(
   counter: DeckStatsCounter,
-  options: { intervalMs: number; onSignal?: boolean },
+  options: { intervalMs: number; onSignal?: boolean; signals?: SignalSource },
 ): () => void {
+  const source = options.signals ?? process
   const flush = (): void => {
     void counter.flush()
   }
   const timer = setInterval(flush, options.intervalMs)
   timer.unref()
   const signals = (['SIGTERM', 'SIGINT'] as const).filter(
-    (signal) => options.onSignal && process.listenerCount(signal) > 0,
+    (signal) => options.onSignal && source.listenerCount(signal) > 0,
   )
-  for (const signal of signals) process.on(signal, flush)
+  for (const signal of signals) source.on(signal, flush)
   return () => {
     clearInterval(timer)
-    for (const signal of signals) process.removeListener(signal, flush)
+    for (const signal of signals) source.removeListener(signal, flush)
   }
 }

@@ -18,7 +18,7 @@ import {
   startDeckStatsFlush,
   type DeckStatsCounter,
 } from './adapters/stats/counter'
-import type { FetchCount, StatsDeps } from './application/stats'
+import type { FetchCount, StatsDeps, StatsStore } from './application/stats'
 import { editionWorkspace, type Upload } from './adapters/files/workspace'
 import { windowRateLimiter } from './adapters/http/rate-limit'
 import { semaphore } from './adapters/http/semaphore'
@@ -111,36 +111,57 @@ export const serveDeps = (payload: Payload): ServeDeps => ({
 })
 
 const STATS_KEY = Symbol.for('engrami.deckStats')
+const DEFAULT_FLUSH_MS = 60_000
+
+/** `DECK_STATS_FLUSH_MS` when it is a positive integer, otherwise 60 s. */
+export function statsFlushMs(env: Record<string, string | undefined> = process.env): number {
+  const configured = Number(env['DECK_STATS_FLUSH_MS'])
+  return Number.isSafeInteger(configured) && configured > 0 ? configured : DEFAULT_FLUSH_MS
+}
+
+interface SharedStats {
+  counter: DeckStatsCounter
+  /** The latest caller's payload: the flush writes with it, never with a stale first one. */
+  payload: Payload
+}
 
 /**
  * Counts deck.json requests in one counter per process (dev reloads and duplicate bundles share
  * it through `globalThis`). The first call starts its flush every `DECK_STATS_FLUSH_MS` (a positive
- * integer, otherwise 60 s) and on SIGTERM / SIGINT. Nothing is written by a request.
+ * integer, otherwise 60 s) and on SIGTERM / SIGINT. Nothing is written by a request. Every call
+ * hands its payload to the shared counter, whose writes use the latest one.
  */
 export function deckFetchCounter(
   payload: Payload,
   env: Record<string, string | undefined> = process.env,
+  deps: {
+    start?: typeof startDeckStatsFlush
+    store?: (payload: Payload) => Pick<StatsStore, 'add'>
+  } = {},
 ): (hit: FetchCount) => void {
-  const shared = globalThis as unknown as Record<symbol, DeckStatsCounter | undefined>
-  let counter = shared[STATS_KEY]
-  if (!counter) {
-    const store = payloadStatsStore(payload)
-    counter = deckStatsCounter({
-      write: async (rows) => {
-        await store.add(rows)
-      },
-      warn: (err, pending) => {
-        logger.warn({ err, pending }, 'deck_stats_flush_failed')
-      },
-    })
-    shared[STATS_KEY] = counter
-    const configured = Number(env['DECK_STATS_FLUSH_MS'])
-    startDeckStatsFlush(counter, {
-      intervalMs: Number.isSafeInteger(configured) && configured > 0 ? configured : 60_000,
+  const shared = globalThis as unknown as Record<symbol, SharedStats | undefined>
+  let state = shared[STATS_KEY]
+  if (state) state.payload = payload
+  else {
+    const created: SharedStats = {
+      payload,
+      counter: deckStatsCounter({
+        write: async (rows) => {
+          await (deps.store ?? payloadStatsStore)(created.payload).add(rows)
+        },
+        warn: (err, pending) => {
+          logger.warn({ err, pending }, 'deck_stats_flush_failed')
+        },
+      }),
+    }
+    shared[STATS_KEY] = created
+    state = created
+    ;(deps.start ?? startDeckStatsFlush)(created.counter, {
+      intervalMs: statsFlushMs(env),
       onSignal: true,
     })
   }
-  const target = counter
+  const target = state.counter
   return (hit) => {
     target.add(hit)
   }

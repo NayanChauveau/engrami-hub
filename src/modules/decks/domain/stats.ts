@@ -20,9 +20,15 @@ export function fetchMetric(input: {
   return input.ifNoneMatch === null ? 'unknown' : 'check'
 }
 
+/** Days since 1970-01-01 of a `YYYY-MM-DD` day. Throws on anything else: callers pass `utcDay` output. */
 function dayNumber(day: string): number {
-  const [year, month, date] = day.split('-').map(Number)
-  return Date.UTC(year ?? 0, (month ?? 1) - 1, date ?? 1) / MS_PER_DAY
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day)
+  const n = match
+    ? Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])) / MS_PER_DAY
+    : NaN
+  // Date.UTC rolls an impossible date over (02-30 → 03-02): the day must come back unchanged.
+  if (!Number.isFinite(n) || dayFromNumber(n) !== day) throw new Error(`Invalid day: ${day}`)
+  return n
 }
 
 function dayFromNumber(n: number): string {
