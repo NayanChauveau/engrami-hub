@@ -6,6 +6,8 @@ import { SignInForm } from '../src/modules/accounts/ui/SignInForm'
 import { AccountView } from '../src/modules/accounts/ui/AccountView'
 import { accountMessages } from '../src/modules/accounts/messages'
 
+const contact = 'bonjour@example.test'
+
 const originalFetch = globalThis.fetch
 interface Call {
   url: string
@@ -74,12 +76,23 @@ void test('the sign-in form tells a refused or failed request apart from the neu
 void test('my account shows the address and the three actions', () => {
   const t = accountMessages.fr.account
   recordFetch()
-  render(<AccountView locale="fr" email="visitor@example.test" />)
+  render(<AccountView contact={contact} locale="fr" email="visitor@example.test" />)
   assert.ok(screen.getByRole('heading', { level: 1, name: t.title }))
   assert.ok(screen.getByText('visitor@example.test'))
   assert.ok(screen.getByRole('button', { name: t.signOut }))
   assert.ok(screen.getByRole('button', { name: t.signOutEverywhere }))
   assert.ok(screen.getByRole('button', { name: t.deleteStart }))
+})
+
+void test('the deletion notice says published decks stay, in both languages', () => {
+  recordFetch()
+  render(<AccountView contact={contact} locale="fr" email="visitor@example.test" />)
+  assert.ok(
+    screen.getByText(/Les decks que vous avez publiés restent disponibles.*bonjour@example\.test/),
+  )
+  cleanup()
+  render(<AccountView contact={contact} locale="en" email="visitor@example.test" />)
+  assert.ok(screen.getByText(/The decks you published stay available.*bonjour@example\.test/))
 })
 
 void test('signing out, here or everywhere, then goes to the sign-in page', async () => {
@@ -92,6 +105,7 @@ void test('signing out, here or everywhere, then goes to the sign-in page', asyn
     const visited: string[] = []
     render(
       <AccountView
+        contact={contact}
         locale="en"
         email="visitor@example.test"
         navigate={(url) => visited.push(url)}
@@ -112,7 +126,14 @@ void test('signing out, here or everywhere, then goes to the sign-in page', asyn
 void test('deletion asks for a confirmation before the email, and can be cancelled', async () => {
   const t = accountMessages.fr.account
   const calls = recordFetch()
-  render(<AccountView locale="fr" email="visitor@example.test" navigate={() => assert.fail()} />)
+  render(
+    <AccountView
+      contact={contact}
+      locale="fr"
+      email="visitor@example.test"
+      navigate={() => assert.fail()}
+    />,
+  )
   fireEvent.click(screen.getByRole('button', { name: t.deleteStart }))
   assert.ok(screen.getByText(t.deleteConfirmQuestion))
   assert.deepEqual(posts(calls), [], 'nothing is sent before the confirmation')
@@ -132,7 +153,14 @@ void test('deletion asks for a confirmation before the email, and can be cancell
 void test('a failed account action stays on the page with an error', async () => {
   const t = accountMessages.en.account
   recordFetch((url) => (url.endsWith('/get-session') ? 200 : 503))
-  render(<AccountView locale="en" email="visitor@example.test" navigate={() => assert.fail()} />)
+  render(
+    <AccountView
+      contact={contact}
+      locale="en"
+      email="visitor@example.test"
+      navigate={() => assert.fail()}
+    />,
+  )
   fireEvent.click(screen.getByRole('button', { name: t.signOut }))
   assert.equal((await screen.findByRole('alert')).textContent, t.error)
 })
@@ -140,13 +168,22 @@ void test('a failed account action stays on the page with an error', async () =>
 void test('a deletion link that did not work is explained on my account', () => {
   const t = accountMessages.fr.account
   recordFetch()
-  render(<AccountView locale="fr" email="visitor@example.test" linkError="deletion_link" />)
+  render(
+    <AccountView
+      contact={contact}
+      locale="fr"
+      email="visitor@example.test"
+      linkError="deletion_link"
+    />,
+  )
   assert.equal(screen.getByRole('alert').textContent, t.deletionLinkError)
 })
 
 void test('a deletion link refused by the rate limit says so, not that it expired (M13)', () => {
   recordFetch()
-  render(<AccountView locale="en" email="visitor@example.test" linkError="too_many" />)
+  render(
+    <AccountView contact={contact} locale="en" email="visitor@example.test" linkError="too_many" />,
+  )
   assert.equal(screen.getByRole('alert').textContent, accountMessages.en.signIn.tooMany)
 })
 
@@ -154,6 +191,7 @@ void test('my account: the account navigation, the pages other modules add first
   recordFetch()
   render(
     <AccountView
+      contact={contact}
       locale="fr"
       email="visitor@example.test"
       links={[
@@ -176,7 +214,7 @@ void test('my account: the account navigation, the pages other modules add first
 
 void test('my account: « Fermer toutes mes sessions web » is not about connected applications', () => {
   recordFetch()
-  render(<AccountView locale="fr" email="visitor@example.test" />)
+  render(<AccountView contact={contact} locale="fr" email="visitor@example.test" />)
   assert.ok(screen.getByRole('button', { name: 'Fermer toutes mes sessions web' }))
   assert.ok(
     screen.getByText(

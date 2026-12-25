@@ -352,6 +352,46 @@ try {
     }
   }
 
+  // A deleted account keeps its deck: the catalogue and the home mark the handle, the deck is
+  // still served, and its revoked token no longer publishes.
+  {
+    const oscar = await author('oscar', 'orphelin')
+    await publish(
+      'fr',
+      catalogueDeck({ id: 'orphelin', edition: 'fr', version: 'v1', name: 'Deck orphelin' }),
+      oscar.token,
+    )
+    await approveDeck(payload, oscar.deck.id)
+    await payload.delete({ collection: 'customers', id: oscar.customerId, overrideAccess: true })
+    const fr = await get('/fr/decks?q=orphelin')
+    assert.equal(fr.status, 200)
+    assert.ok(fr.text.includes('Deck orphelin'))
+    assert.ok(fr.text.includes('oscar (compte supprimé)'), 'marked on the French catalogue')
+    const en = await get('/en/decks?q=orphelin')
+    assert.ok(en.text.includes('oscar (account deleted)'), 'marked on the English catalogue')
+    const home = await get('/fr')
+    assert.ok(home.text.includes('Deck orphelin'))
+    assert.ok(home.text.includes('(compte supprimé)'), 'marked among the recent decks')
+    const page = await get('/fr/d/oscar/orphelin')
+    assert.equal(page.status, 200)
+    assert.ok(page.text.includes('Deck orphelin'))
+    assert.ok(page.text.includes('(compte supprimé)'), 'marked on the French deck page')
+    assert.ok(
+      (await get('/en/d/oscar/orphelin')).text.includes('(account deleted)'),
+      'marked on the English deck page',
+    )
+    assert.equal((await get('/d/oscar/orphelin/index.json')).status, 200)
+    assert.equal((await get('/d/oscar/orphelin/fr/deck.json')).status, 200)
+    const refused = await fetch(`${origin}/api/publish/fr`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/gzip', Authorization: `Bearer ${oscar.token}` },
+      body: new Uint8Array(
+        await catalogueArchive(catalogueDeck({ id: 'orphelin', edition: 'fr', version: 'v2' })),
+      ),
+    })
+    assert.equal(refused.status, 401, await refused.text())
+  }
+
   console.log('Catalogue, page de deck et aperçu isolé : recherche, langues, statuts, CSP.')
 } finally {
   await payload.destroy()

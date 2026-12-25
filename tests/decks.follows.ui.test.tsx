@@ -102,7 +102,14 @@ void test('the account page shows the followed decks and connected devices links
       { href: followsPath(locale), label: m.follows.listTitle },
       { href: devicesPath(locale), label: m.devices.listTitle },
     ]
-    const view = render(<AccountView locale={locale} email="a@example.test" links={links} />)
+    const view = render(
+      <AccountView
+        locale={locale}
+        email="a@example.test"
+        contact="bonjour@example.test"
+        links={links}
+      />,
+    )
     assert.equal(
       screen.getByRole('link', { name: m.follows.listTitle }).getAttribute('href'),
       `/${locale}/compte/suivis`,

@@ -42,7 +42,9 @@ export function CatalogueDeckCard({
         ...(deck.followers >= 1 ? [t.followers(deck.followers)] : []),
         relativeTime(locale, deck.updatedAt, now) ?? t.justNow,
       ]}
-      meta={`${t.by} ${deck.handle}`}
+      meta={`${t.by} ${deck.handle}${
+        deck.authorDeleted ? ` (${catalogueMessages[locale].ratings.deleted})` : ''
+      }`}
     />
   )
 }

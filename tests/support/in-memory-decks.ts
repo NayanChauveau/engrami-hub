@@ -87,13 +87,9 @@ export function inMemoryDecksStore() {
       if (review.status === 'approved') deck.approvedAt = new Date()
       return view(deck)
     },
-    retireDecksOfAuthor: async (authorId, reason) => {
+    revokeDeckTokensOfAuthor: async (authorId) => {
       const own = decks.filter((deck) => deck.authorId === authorId)
-      for (const deck of own) {
-        deck.status = 'hidden'
-        deck.hiddenReason = reason
-        deck.tokenHash = null
-      }
+      for (const deck of own) deck.tokenHash = null
       return own.length
     },
     pendingDecks: async () =>
