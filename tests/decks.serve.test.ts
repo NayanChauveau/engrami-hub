@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import {
-  serveDeckFile,
+  serveDeckFile as serveUseCase,
   type ServeDeps,
   type ServeStore,
 } from '../src/modules/decks/application/serve'
@@ -19,6 +19,8 @@ import {
   ifNoneMatchOf,
   mediaType,
 } from '../src/modules/decks/adapters/http/serve-headers'
+
+import { serveResponse, type ServeIo } from '../src/modules/decks/adapters/http/serve-response'
 
 const hash = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex')
 const sha = (c: string) => c.repeat(64)
@@ -203,7 +205,8 @@ void test('serving: index.json with its hash, deck.json and media by their store
     deckId: 'verbs',
     path: ['en', 'deck.json'],
   })
-  assert.deepEqual(deck, {
+  assert.ok(deck.kind === 'blob')
+  assert.deepEqual(withoutServed(deck), {
     kind: 'blob',
     file: 'deck',
     filename: 'deck.json',
@@ -216,7 +219,8 @@ void test('serving: index.json with its hash, deck.json and media by their store
     deckId: 'verbs',
     path: ['en', 'media', 'a b.png'],
   })
-  assert.deepEqual(media, {
+  assert.ok(media.kind === 'blob')
+  assert.deepEqual(withoutServed(media), {
     kind: 'blob',
     file: 'media',
     filename: 'a b.png',
@@ -289,6 +293,17 @@ void test('serving: a deck with no published edition has an empty index', async 
   assert.deepEqual((JSON.parse(index.text) as { editions: unknown[] }).editions, [])
 })
 
+/** The use case, then what the route does once the file is open: the count. */
+async function serveDeckFile(
+  ...args: Parameters<typeof serveUseCase>
+): ReturnType<typeof serveUseCase> {
+  const result = await serveUseCase(...args)
+  if (result.kind === 'blob') result.served()
+  return result
+}
+
+const withoutServed = ({ served: _served, ...rest }: { served: () => void }) => rest
+
 const counting = (store: ServeStore, hits: FetchCount[]): ServeDeps => ({
   ...deps(store),
   count: (h) => hits.push(h),
@@ -323,6 +338,63 @@ void test('serving counts deck.json for the add-on only, never media, index, 404
     { deck: 7, edition: 'fr', day: '2026-12-24', metric: 'check' }, // pending is counted
   ])
 })
+void test('serving counts nothing before the route says the file is served', async () => {
+  const hits: FetchCount[] = []
+  const result = await serveUseCase(
+    counting(fakeStore('approved', { fr: { version: 'v1', files } }).store, hits),
+    {
+      handle: 'alice',
+      deckId: 'verbs',
+      path: ['fr', 'deck.json'],
+      client: { userAgent: 'Engrami', fetchHeader: 'install', ifNoneMatch: null },
+    },
+  )
+  assert.ok(result.kind === 'blob')
+  assert.deepEqual(hits, [])
+  result.served()
+  assert.equal(hits.length, 1)
+})
+
+/** The route over fakes: the use case with a counting store, and a blob that opens or fails. */
+function routeIo(hits: FetchCount[], open: ServeIo['open']): ServeIo {
+  const d = counting(fakeStore('approved', { fr: { version: 'v1', files } }).store, hits)
+  return { serve: (request) => serveUseCase(d, request), open }
+}
+const addonGet = (headers: Record<string, string> = {}, method = 'GET') =>
+  new Request('http://hub.test/d/alice/verbs/fr/deck.json', {
+    method,
+    headers: { 'user-agent': 'Engrami', 'x-engrami-fetch': 'check', ...headers },
+  })
+const blob = () => Promise.resolve(new Blob(['{}']).stream())
+
+void test('route: a 200 and a 304 on deck.json are counted once each', async () => {
+  const hits: FetchCount[] = []
+  const io = routeIo(hits, blob)
+  const ok = await serveResponse(addonGet(), false, io)
+  assert.equal(ok.status, 200)
+  await ok.arrayBuffer()
+  assert.equal(hits.length, 1)
+  const etag = ok.headers.get('etag') ?? ''
+  const notModified = await serveResponse(addonGet({ 'if-none-match': etag }), false, io)
+  assert.equal(notModified.status, 304)
+  assert.equal(hits.length, 2)
+})
+
+void test('route: a blob that cannot be read is a 500 and is not counted', async () => {
+  const hits: FetchCount[] = []
+  const io = routeIo(hits, () => Promise.reject(new Error('ENOENT')))
+  const response = await serveResponse(addonGet(), false, io)
+  assert.equal(response.status, 500)
+  assert.deepEqual(hits, [])
+})
+
+void test('route: a HEAD opens nothing and counts nothing', async () => {
+  const hits: FetchCount[] = []
+  const io = routeIo(hits, () => Promise.reject(new Error('never opened')))
+  assert.equal((await serveResponse(addonGet({}, 'HEAD'), true, io)).status, 200)
+  assert.deepEqual(hits, [])
+})
+
 void test('serving answers deck.json even when counting throws', async () => {
   const { store } = fakeStore('approved', { fr: { version: 'v1', files } })
   const result = await serveDeckFile(

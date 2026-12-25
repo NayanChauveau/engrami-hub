@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { EventEmitter } from 'node:events'
+import { mock, test } from 'node:test'
 import {
   addDays,
   daysBetween,
@@ -8,7 +9,12 @@ import {
   weekStart,
 } from '../src/modules/decks/domain/stats'
 import { deckStatsCounter, startDeckStatsFlush } from '../src/modules/decks/adapters/stats/counter'
-import { deckStats } from '../src/modules/decks/application/stats'
+import { decksModule } from '../src/modules/decks/module'
+import { deckFetchCounter, statsFlushMs } from '../src/modules/decks/composition'
+import { authorDeckStats, deckStats } from '../src/modules/decks/application/stats'
+import { chooseHandle, createDeck } from '../src/modules/decks/application/decks'
+import { DecksError } from '../src/modules/decks/domain/errors'
+import { inMemoryDecksStore } from './support/in-memory-decks'
 import type {
   CountRow,
   FetchCount,
@@ -25,6 +31,13 @@ void test('fetchMetric: the spec table, 200 and 304 alike', () => {
   assert.equal(fetchMetric({ userAgent: ua, fetchHeader: 'check', ifNoneMatch: '"a"' }), 'check')
   assert.equal(fetchMetric({ userAgent: ua, fetchHeader: null, ifNoneMatch: '"a"' }), 'check')
   assert.equal(fetchMetric({ userAgent: ua, fetchHeader: null, ifNoneMatch: null }), 'unknown')
+})
+
+void test('fetchMetric: apply is never counted, whatever its spelling or If-None-Match', () => {
+  const ua = 'Engrami'
+  for (const fetchHeader of ['apply', 'APPLY', ' apply '])
+    for (const ifNoneMatch of [null, '"a"'])
+      assert.equal(fetchMetric({ userAgent: ua, fetchHeader, ifNoneMatch }), null, fetchHeader)
 })
 
 void test('fetchMetric: only the add-on is counted', () => {
@@ -55,6 +68,25 @@ void test('utcDay, weekStart, addDays: UTC days, Monday weeks', () => {
   assert.equal(addDays('2026-12-31', 1), '2027-01-01')
   assert.equal(addDays('2026-03-01', -1), '2026-02-28')
   assert.equal(daysBetween('2026-12-21', '2026-12-24'), 3)
+})
+
+void test('day arithmetic refuses a malformed or impossible day instead of guessing', () => {
+  for (const day of [
+    '',
+    'x',
+    '2026-12',
+    '2026-1-5',
+    '2026-12-24T00:00',
+    '2026-02-30',
+    '2026-13-01',
+  ])
+    for (const call of [
+      () => addDays(day, 1),
+      () => weekStart(day),
+      () => daysBetween(day, '2026-12-24'),
+      () => daysBetween('2026-12-24', day),
+    ])
+      assert.throws(call, /day/, day)
 })
 
 const noop = (): undefined => undefined
@@ -174,6 +206,33 @@ void test('counter: counts added during a write are kept for the next flush, nev
   assert.equal(counter.pending(), 0)
 })
 
+void test('counter: a write that never settles times out, keeps its counts and does not stall later flushes', async () => {
+  let hang = true
+  const written: CountRow[] = []
+  const warnings: unknown[] = []
+  const counter = deckStatsCounter({
+    write: (rows) => {
+      if (hang) return new Promise<void>(noop) // never settles
+      written.push(...rows)
+      return Promise.resolve()
+    },
+    warn: (error) => warnings.push(error),
+    timeoutMs: 20,
+  })
+  counter.add(key())
+  await counter.flush()
+  assert.equal(warnings.length, 1)
+  assert.match(String(warnings[0]), /timed out/)
+  assert.equal(counter.pending(), 1)
+  hang = false
+  counter.add(key())
+  await counter.flush()
+  assert.deepEqual(
+    written.map((r) => r.count),
+    [2],
+  )
+})
+
 void test('counter: add never throws while the database is failing', async () => {
   const counter = deckStatsCounter({
     write: () => Promise.reject(new Error('x')),
@@ -229,48 +288,33 @@ void test('startDeckStatsFlush: onSignal flushes next to an existing handler, an
       return Promise.resolve()
     },
   }
+  // A stand-in for `process`: the real one's listeners are never touched.
+  const signals = new EventEmitter()
   // Stands for the server's own handler, which is the one that ends the process.
-  const owner = noop
   let bystander = 0
-  const other = () => bystander++
-  process.on('SIGTERM', owner)
-  process.on('SIGINT', owner)
-  process.on('SIGTERM', other)
-  try {
-    const term = process.listenerCount('SIGTERM')
-    const int = process.listenerCount('SIGINT')
-    const known = new Set(process.listeners('SIGTERM'))
-    const stop = startDeckStatsFlush(counter, { intervalMs: 60_000, onSignal: true })
-    assert.equal(process.listenerCount('SIGTERM'), term + 1)
-    assert.equal(process.listenerCount('SIGINT'), int + 1)
-    // Only the listener the flush added: the others (a runner's own, say) would end the process.
-    for (const listener of process.listeners('SIGTERM'))
-      if (!known.has(listener)) listener('SIGTERM')
-    assert.equal(flushes, 1)
-    assert.equal(bystander, 0)
-    stop()
-    assert.equal(process.listenerCount('SIGTERM'), term)
-    assert.equal(process.listenerCount('SIGINT'), int)
-  } finally {
-    process.removeListener('SIGTERM', owner)
-    process.removeListener('SIGTERM', other)
-    process.removeListener('SIGINT', owner)
-  }
+  signals.on('SIGTERM', () => bystander++)
+  signals.on('SIGINT', () => bystander++)
+  const known = new Set(signals.listeners('SIGTERM'))
+  const stop = startDeckStatsFlush(counter, { intervalMs: 60_000, onSignal: true, signals })
+  assert.equal(signals.listenerCount('SIGTERM'), 2)
+  assert.equal(signals.listenerCount('SIGINT'), 2)
+  // Only the listener the flush added: the others would end the process.
+  for (const listener of signals.listeners('SIGTERM'))
+    if (!known.has(listener)) (listener as (signal: string) => void)('SIGTERM')
+  assert.equal(flushes, 1)
+  assert.equal(bystander, 0)
+  stop()
+  assert.equal(signals.listenerCount('SIGTERM'), 1)
+  assert.equal(signals.listenerCount('SIGINT'), 1)
 })
 
 void test('startDeckStatsFlush: adds no signal listener when nothing else handles the signal (the default exit stays)', () => {
   const counter = { add: noop, pending: () => 0, flush: () => Promise.resolve() }
-  const saved = { SIGTERM: process.rawListeners('SIGTERM'), SIGINT: process.rawListeners('SIGINT') }
-  for (const signal of ['SIGTERM', 'SIGINT'] as const) process.removeAllListeners(signal)
-  try {
-    const stop = startDeckStatsFlush(counter, { intervalMs: 60_000, onSignal: true })
-    assert.equal(process.listenerCount('SIGTERM'), 0)
-    assert.equal(process.listenerCount('SIGINT'), 0)
-    stop()
-  } finally {
-    for (const signal of ['SIGTERM', 'SIGINT'] as const)
-      for (const listener of saved[signal]) process.on(signal, listener as () => void)
-  }
+  const signals = new EventEmitter()
+  const stop = startDeckStatsFlush(counter, { intervalMs: 60_000, onSignal: true, signals })
+  assert.equal(signals.listenerCount('SIGTERM'), 0)
+  assert.equal(signals.listenerCount('SIGINT'), 0)
+  stop()
 })
 
 type Daily = Awaited<ReturnType<StatsStore['daily']>>
@@ -410,4 +454,119 @@ void test('deckStats: on a Monday the current week has no full day yet', async (
   assert.equal(stats.weeks[11]?.start, '2026-12-21')
   assert.equal(stats.weeks[11].active, null)
   assert.equal(stats.weeks[10]?.active, 10 / 7)
+})
+
+/** The bound parameters of a drizzle `sql` query: its chunks that are plain values. */
+const paramsOf = (query: unknown): unknown[] =>
+  ((query as { queryChunks?: unknown[] }).queryChunks ?? []).flatMap((chunk) =>
+    typeof chunk === 'string' || typeof chunk === 'number'
+      ? [chunk]
+      : typeof chunk === 'object' && chunk !== null && 'queryChunks' in chunk
+        ? paramsOf(chunk)
+        : [],
+  )
+
+void test('the nightly job: slug, cron, queue, and it snapshots the follows of the UTC day', async () => {
+  const task = decksModule.tasks?.find((t) => t.slug === 'decks-follows-snapshot')
+  assert.ok(task)
+  assert.deepEqual(task.schedule, [{ cron: '30 3 * * *', queue: 'decks' }])
+  assert.ok(decksModule.queues?.includes('decks'))
+  assert.equal(typeof task.handler, 'function')
+
+  const queries: unknown[] = []
+  const payload = {
+    db: {
+      drizzle: {
+        execute: (query: unknown) => {
+          queries.push(query)
+          return Promise.resolve({ rows: [] })
+        },
+      },
+    },
+  }
+  // 00:30 on the 25th in UTC is still the 24th west of Greenwich: the day is the UTC one.
+  mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-24T23:59:59.000Z') })
+  try {
+    const handler = task.handler as (args: unknown) => Promise<{ output: unknown }>
+    assert.deepEqual(await handler({ req: { payload } }), { output: {} })
+  } finally {
+    mock.timers.reset()
+  }
+  assert.equal(queries.length, 1)
+  assert.ok(paramsOf(queries[0]).includes('2026-12-24T00:00:00Z'), String(paramsOf(queries[0])))
+})
+
+void test('statsFlushMs: a positive integer, otherwise 60 s', () => {
+  const at = (value: string | undefined) => statsFlushMs({ DECK_STATS_FLUSH_MS: value })
+  for (const bad of ['0', 'abc', '1.5', '', '-5', undefined])
+    assert.equal(at(bad), 60_000, String(bad))
+  assert.equal(at('250'), 250)
+})
+
+void test('deckFetchCounter: one shared counter and one timer; writes use the latest payload', async () => {
+  const shared = globalThis as unknown as Record<symbol, unknown>
+  const stateKey = Symbol.for('engrami.deckStats')
+  const before = shared[stateKey]
+  Reflect.deleteProperty(shared, stateKey)
+  try {
+    const starts: number[] = []
+    const written: [string, number][] = []
+    const deps = {
+      start: ((_counter: unknown, options: { intervalMs: number }) => {
+        starts.push(options.intervalMs)
+        return noop
+      }) as never,
+      store: (payload: { name: string }) => ({
+        add: (rows: readonly CountRow[]) => {
+          written.push([payload.name, rows.length])
+          return Promise.resolve()
+        },
+      }),
+    }
+    const first = { name: 'first' }
+    const second = { name: 'second' }
+    const countA = deckFetchCounter(first as never, { DECK_STATS_FLUSH_MS: '250' }, deps as never)
+    const countB = deckFetchCounter(second as never, { DECK_STATS_FLUSH_MS: '999' }, deps as never)
+    assert.deepEqual(starts, [250]) // started once, by the first call
+    countA(key())
+    countB(key())
+    await (shared[stateKey] as { counter: { flush(): Promise<void> } }).counter.flush()
+    assert.deepEqual(written, [['second', 1]]) // one merged row, the second caller's payload
+  } finally {
+    if (before === undefined) Reflect.deleteProperty(shared, stateKey)
+    else shared[stateKey] = before
+  }
+})
+
+void test('authorDeckStats: only the deck’s own author; another author or an unknown deck reads nothing', async () => {
+  const decks = {
+    store: inMemoryDecksStore(),
+    random: (n: number) => new Uint8Array(n).fill(7),
+    hash: (text: string) => text,
+    clock: () => new Date('2026-12-24T10:00:00Z'),
+  }
+  await chooseHandle(decks, 1, 'alice')
+  await chooseHandle(decks, 2, 'bob')
+  const { deck } = await createDeck(decks, 1, 'verbs')
+  const asked: number[] = []
+  const stats = statsDeps()
+  stats.store.followers = (id) => {
+    asked.push(id)
+    return Promise.resolve(3)
+  }
+  assert.equal((await authorDeckStats(decks, stats, 1, 'verbs')).followers, 3)
+  assert.deepEqual(asked, [deck.id])
+  asked.length = 0
+  for (const [customer, deckId] of [
+    [2, 'verbs'], // another author's deck
+    [3, 'verbs'], // no handle
+    [1, 'unknown'],
+    [1, 'Not Valid'],
+  ] as const)
+    await assert.rejects(
+      authorDeckStats(decks, stats, customer, deckId),
+      (error) => error instanceof DecksError && error.code === 'not_found',
+      `${customer} ${deckId}`,
+    )
+  assert.deepEqual(asked, [], 'nothing was read for a refused request')
 })

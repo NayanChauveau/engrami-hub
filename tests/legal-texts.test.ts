@@ -4,10 +4,10 @@ import { legalLabels, legalPageKeys, legalSlugs } from '../src/core/i18n/legal'
 import {
   engramiLegalTexts,
   legalRichText,
-  previousLegalTexts,
-  reviewsLegalTexts,
   plainText,
+  previousLegalTexts,
   replacePlaceholderLegalPages,
+  reviewsLegalTexts,
 } from '../src/site/legal-texts'
 import { legalPlaceholders } from '../src/site/legal-placeholders'
 
@@ -223,12 +223,57 @@ void test('legal: a privacy page still holding the 2026-12-24 texts gets the sta
       return data
     },
   } as unknown as Parameters<typeof replacePlaceholderLegalPages>[0]
+  const wrote = (locale: string, key: string) => written[locale]?.[key]
   assert.deepEqual(await replacePlaceholderLegalPages(payload), ['fr:privacy'])
-  assert.match(plainText(written['fr']?.['privacy']?.body), /Statistiques des decks/)
-  assert.equal(written['fr']?.['terms'], undefined)
-  assert.equal(written['en'], undefined)
+  assert.match(plainText(wrote('fr', 'privacy')?.body), /Statistiques des decks/)
+  assert.equal(wrote('fr', 'terms'), undefined)
+  assert.equal(wrote('en', 'privacy'), undefined)
 
-  // The legal notice is the same in every version, so a hand-edited-free EN page is upgraded too.
+  // The EN privacy page, back to the 2026-12-24 text, is upgraded too.
   pages['en'] = { ...pages['en'], privacy: held('en', 'privacy') }
   assert.deepEqual(await replacePlaceholderLegalPages(payload), ['fr:privacy', 'en:privacy'])
+  // The upgrade adds the statistics and keeps the reviews' paragraphs.
+  const upgraded = plainText(wrote('en', 'privacy')?.body)
+  assert.match(upgraded, /Deck statistics: Engrami counts/)
+  assert.match(upgraded, /account deleted/)
+})
+
+void test('legal: a 2026-12-24 page with a hand-edited title gets the new body and keeps its title', async () => {
+  const pages: Record<string, Record<string, unknown>> = {}
+  for (const locale of ['fr', 'en'] as const) {
+    pages[locale] = {}
+    for (const key of legalPageKeys)
+      pages[locale][key] = {
+        title:
+          key === 'privacy'
+            ? `Ma ${reviewsLegalTexts[locale][key].title}`
+            : reviewsLegalTexts[locale][key].title,
+        body: legalRichText(reviewsLegalTexts[locale][key].body),
+      }
+  }
+  const written: Record<string, Record<string, { title?: string; body?: unknown }>> = {}
+  const payload = {
+    findGlobal: async ({ locale }: { locale: 'fr' | 'en' }) => pages[locale],
+    updateGlobal: async ({
+      locale,
+      data,
+    }: {
+      locale: string
+      data: Record<string, { title?: string; body?: unknown }>
+    }) => {
+      written[locale] = data
+      return data
+    },
+  } as unknown as Parameters<typeof replacePlaceholderLegalPages>[0]
+  await replacePlaceholderLegalPages(payload)
+  for (const locale of ['fr', 'en'] as const) {
+    const privacy = written[locale]?.['privacy']
+    assert.ok(privacy, locale)
+    assert.equal(privacy.title, `Ma ${reviewsLegalTexts[locale].privacy.title}`, locale)
+    assert.match(
+      plainText(privacy.body),
+      locale === 'fr' ? /Statistiques des decks/ : /Deck statistics/,
+    )
+  }
+  assert.match(plainText(written['en']?.['privacy']?.body), /account deleted/)
 })

@@ -81,7 +81,9 @@ try {
   const expected = { install: 2, update: 1, check: 2, unknown: 2 }
   const deadline = Date.now() + 5000
   let sums = await totals()
-  while (JSON.stringify(sums) !== JSON.stringify(expected) && Date.now() < deadline) {
+  // Sorted entries: the keys come in the order the rows are read, not the one of `expected`.
+  const sorted = (counts: Record<string, number>) => JSON.stringify(Object.entries(counts).sort())
+  while (sorted(sums) !== sorted(expected) && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 100))
     sums = await totals()
   }
