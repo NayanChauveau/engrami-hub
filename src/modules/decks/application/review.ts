@@ -14,6 +14,11 @@ async function review(
   if (!deck) throw new DecksError('not_found')
   const decision = reviewDeck({ status: deck.status }, to, reason)
   if (!decision.ok) throw new DecksError(decision.error)
+  // A deck enters the catalogue with at least one tag of its author (the catalogue filters by tag).
+  if (to === 'approved' && !(await deps.tags.shownTags(deck.id)).some((t) => t.source === 'author'))
+    throw new DecksError('missing_tags')
+  // The catalogue's row follows the status change in the `decks` collection's hook, so that the
+  // administration's edit form is covered as well as this path.
   return deps.store.setReview(deck.id, decision.value)
 }
 

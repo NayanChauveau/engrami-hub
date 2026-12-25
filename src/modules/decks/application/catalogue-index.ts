@@ -12,6 +12,28 @@ export interface CatalogueWrites {
   upsertDeck(deck: RecordId): Promise<void>
 }
 
+/**
+ * `writes` whose failures never reach the caller: they go to `onError` with the deck id. A write
+ * path keeps the read model up to date on a best-effort basis; the hourly repair rebuilds a row
+ * that a failure left stale, and the user's action is never undone or refused because of it.
+ */
+export const forgiving = (
+  writes: CatalogueWrites,
+  onError: (error: unknown, deck: RecordId) => void,
+): CatalogueWrites => ({
+  async upsertDeck(deck) {
+    try {
+      await writes.upsertDeck(deck)
+    } catch (error) {
+      try {
+        onError(error, deck)
+      } catch {
+        // A failing report must not fail the action either.
+      }
+    }
+  },
+})
+
 /** Decks by their display edition's note count (thresholds in the adapter). */
 export type SizeBucket = 'small' | 'medium' | 'large'
 

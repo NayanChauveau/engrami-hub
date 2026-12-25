@@ -5,7 +5,8 @@ import { payloadDeckRatingFacts } from './adapters/payload/deck-rating-facts'
 import { payloadRatingsStore } from './adapters/payload/ratings-store'
 import { payloadStatsStore } from './adapters/payload/stats-store'
 import { payloadTagsStore } from './adapters/payload/tags-store'
-import type { CatalogueWrites } from './application/catalogue-index'
+import { forgiving, type CatalogueWrites } from './application/catalogue-index'
+import { payloadCatalogueIndex } from './adapters/payload/catalogue-index'
 import { PROPOSAL_RATE, tagsUseCases } from './application/tags'
 import { deckRatingSubjects } from './application/deck-ratings'
 import { ratingsUseCases } from './application/ratings'
@@ -55,11 +56,17 @@ export const decksDeps = (payload: Payload, req?: Partial<PayloadRequest>): Deck
   index: catalogueIndex(payload, req),
 })
 
-/** The catalogue's read model. Nothing is written yet: wired in Task 6 of the catalogue plan. */
-export const catalogueIndex = (
-  _payload: Payload,
-  _req?: Partial<PayloadRequest>,
-): CatalogueWrites => ({ upsertDeck: () => Promise.resolve() })
+/**
+ * The catalogue's read model, for the write paths. A failure is logged with the deck id (never a
+ * token) and does not reach the caller: the user's action stands and the hourly repair rewrites
+ * the row. With `req`, the row is written in that request's transaction (inside a savepoint, so a
+ * failed write does not abort the transaction): it commits or rolls back with the change that
+ * caused it, and never shows uncommitted data.
+ */
+export const catalogueIndex = (payload: Payload, req?: Partial<PayloadRequest>): CatalogueWrites =>
+  forgiving(payloadCatalogueIndex(payload, req), (error, deck) => {
+    logger.error({ err: error, deck }, 'catalogue: could not update the deck row')
+  })
 
 // Per process, in memory: a restart or a second container starts again from zero.
 const proposalWrites = windowRateLimiter({ ...PROPOSAL_RATE, clock: Date.now })
@@ -240,6 +247,7 @@ export const follows = (payload: Payload, req?: Partial<PayloadRequest>) =>
     origin: payload.config.serverURL,
     hash: sha256Hex,
     now: () => new Date(),
+    index: catalogueIndex(payload, req),
   })
 
 /** Rating writes (a rating, an answer, a report) accepted per account: 20 per 10 minutes. */
@@ -258,6 +266,7 @@ export const ratings = (payload: Payload, req?: Partial<PayloadRequest>) =>
     subjects: deckRatingSubjects(deckRatingFacts(payload, req)),
     allowWrite: (person) => ratingWrites(person) === null,
     now: () => new Date(),
+    changed: (subject) => catalogueIndex(payload, req).upsertDeck(subject),
   })
 
 const codeAttempts = windowRateLimiter({ limit: 30, windowMs: 60_000, clock: Date.now })

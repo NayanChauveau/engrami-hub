@@ -19,6 +19,7 @@ const editionOf = (row: Record<string, unknown>): FollowedEdition => {
   const status = row['deck_status']
   return {
     editionId: id(row['edition_id']) ?? 0,
+    deck: id(row['deck']) ?? 0,
     handle: text(row['handle']),
     deckId: text(row['deck_id']),
     edition: text(row['code']),
@@ -33,7 +34,7 @@ const editionOf = (row: Record<string, unknown>): FollowedEdition => {
 
 // The edition, its deck and author, and its latest version's summary.
 const EDITION = sql`
-  SELECT e.id AS edition_id, a.handle, d.deck_id, e.code, d.status AS deck_status,
+  SELECT e.id AS edition_id, d.id AS deck, a.handle, d.deck_id, e.code, d.status AS deck_status,
     a.customer_id AS owner_id, v.summary->>'name' AS name, v.summary->>'icon' AS icon,
     (v.id IS NOT NULL) AS published
   FROM editions e

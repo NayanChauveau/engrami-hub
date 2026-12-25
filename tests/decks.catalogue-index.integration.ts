@@ -11,7 +11,16 @@ import { payloadRatingsStore } from '../src/modules/decks/adapters/payload/ratin
 import type { CatalogueQuery, CatalogueRow } from '../src/modules/decks/application/catalogue-index'
 import { bayesian, relevance, type CatalogueSortKey } from '../src/modules/decks/domain/ranking'
 import type { TagSlug } from '../src/modules/decks/domain/tags'
-import { approveDeck, chooseHandle, createDeck, hideDeck } from '../src/modules/decks/server'
+import {
+  approveDeck,
+  chooseHandle,
+  createDeck,
+  followEdition,
+  hideDeck,
+  unfollowEdition,
+} from '../src/modules/decks/server'
+import { editionAddress } from '../src/modules/decks/domain/serving'
+import { ratings as ratingsUseCases, tags as tagsUseCases } from '../src/modules/decks/composition'
 import { catalogueDeck } from './support/catalogue-seed'
 
 // The catalogue's read model on the real database: a row mirrors its deck's collections, only
@@ -487,6 +496,94 @@ try {
   const languages = await index.languages()
   for (const language of ['de', 'en', 'fr']) assert.ok(languages.includes(language), language)
   assert.deepEqual(languages, [...languages].sort())
+
+  // --- The write paths keep the row as a rebuild would write it -----------------------------
+  // After each action the row (or its absence) equals what `rebuildAll` produces for that deck.
+  // Time-derived columns are left out: the write paths use the real clock, the rebuild the test's.
+  await index.rebuildAll(50)
+  const live = await seedDeck({ label: 'idx-live', editions: [{ code: 'fr' }], approve: false })
+  seeded.push(live.id)
+  const REBUILT_ALIKE = (row: Record<string, unknown> | null) => {
+    if (!row) return null
+    const { score: _s, rating_bayes: _b, created_at: _c, ...rest } = row
+    return rest
+  }
+  const agrees = async (label: string) => {
+    const written = REBUILT_ALIKE(await entry(live.id))
+    await index.rebuildAll(50)
+    assert.deepEqual(written, REBUILT_ALIKE(await entry(live.id)), label)
+    return written
+  }
+  assert.equal(await agrees('pending'), null)
+  await approveDeck(payload, live.id)
+  assert.ok(await agrees('approved'), 'an approved deck has a row')
+  const address = editionAddress(payload.config.serverURL, live.owner.handle, 'deck', 'fr')
+  const reader = await person('idx-reader')
+  const reviewer = await person('idx-reviewer')
+  await followEdition(payload, reader.id, address)
+  assert.equal((await entry(live.id))?.['followers'], 1, 'follow')
+  await agrees('followed')
+  await followEdition(payload, reviewer.id, address)
+  assert.deepEqual(await ratingsUseCases(payload).save(reviewer.id, live.id, 5, 'ok'), { ok: true })
+  assert.equal((await entry(live.id))?.['rating_count'], 1, 'new review')
+  await agrees('reviewed')
+  const [rated] = (await rows(sql`SELECT id FROM ratings WHERE subject_id = ${live.id}`)).map((r) =>
+    Number(r['id']),
+  )
+  assert.deepEqual(await ratingsUseCases(payload).hide(Number(rated), 'spam'), { ok: true })
+  assert.equal((await entry(live.id))?.['rating_count'], 0, 'hidden review')
+  await agrees('review hidden')
+  // The administration's edit form: showing a review again, through Payload (its hook).
+  await payload.update({
+    collection: 'ratings',
+    id: Number(rated),
+    data: { hidden: false },
+    overrideAccess: true,
+  })
+  assert.equal((await entry(live.id))?.['rating_count'], 1, 'review shown again')
+  await agrees('review shown')
+  assert.deepEqual(await ratingsUseCases(payload).remove(reviewer.id, Number(rated)), { ok: true })
+  assert.equal((await entry(live.id))?.['rating_count'], 0, 'deleted review')
+  await agrees('review deleted')
+  await unfollowEdition(payload, reader.id, address)
+  assert.equal((await entry(live.id))?.['followers'], 1, 'unfollow')
+  await agrees('unfollowed')
+  await tagsUseCases(payload).setAuthorTags(live.owner.id, 'deck', [OTHER])
+  assert.deepEqual((await entry(live.id))?.['tags'], [OTHER], 'tag change')
+  await agrees('retagged')
+  await hideDeck(payload, live.id, 'spam')
+  assert.equal(await agrees('hidden'), null, 'a hidden deck leaves the catalogue')
+  await approveDeck(payload, live.id)
+  assert.ok(await agrees('unhidden'), 'restored')
+  // The administration's form hides as well, in its transaction, and refuses a deck without tags.
+  await payload.update({
+    collection: 'decks',
+    id: live.id,
+    data: { status: 'hidden', hiddenReason: 'form' },
+    overrideAccess: true,
+  })
+  assert.equal(await entry(live.id), null, 'hidden through the edit form')
+  await db.execute(sql`DELETE FROM deck_tags WHERE deck_id = ${live.id} AND source = 'author'`)
+  await assert.rejects(
+    payload.update({
+      collection: 'decks',
+      id: live.id,
+      data: { status: 'approved' },
+      overrideAccess: true,
+    }),
+    /tag/i,
+  )
+  assert.equal(await entry(live.id), null, 'refused, nothing written')
+
+  // A failing upsert never fails the action: the table is out of reach for a moment.
+  await db.execute(sql`ALTER TABLE catalogue_entries RENAME TO catalogue_entries_away`)
+  try {
+    const mainAddress = editionAddress(payload.config.serverURL, main.owner.handle, 'deck', 'fr')
+    const followed = await followEdition(payload, reader.id, mainAddress)
+    assert.notEqual(followed, 'not_found', 'the follow stands')
+  } finally {
+    await db.execute(sql`ALTER TABLE catalogue_entries_away RENAME TO catalogue_entries`)
+  }
 
   // --- The total is capped: 'many' above 10,000 ------------------------------------------------
   const crowd = await person('idx-crowd')

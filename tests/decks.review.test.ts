@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
 import { test } from 'node:test'
+import { forgiving } from '../src/modules/decks/application/catalogue-index'
 import { reviewDeck } from '../src/modules/decks/domain/review'
 import { chooseHandle, createDeck, type DecksDeps } from '../src/modules/decks/application/decks'
 import {
@@ -213,4 +214,27 @@ void test('author actions: refused during maintenance or without a session, rule
   })
   assert.deepEqual(broken, { ok: false, error: 'unexpected' })
   assert.deepEqual(reported, ['create-deck'])
+})
+
+void test('approveDeck refuses a deck without a tag of its author, hiding does not need one', async () => {
+  const d = deps()
+  await chooseHandle(d, 1, 'alice')
+  const { deck } = await createDeck(d, 1, 'verbs', TEST_TAGS)
+  assert.equal(await d.tags.setAuthorTags(deck.id, [], 5), true)
+  assert.equal(await code(approveDeck(d, deck.id)), 'missing_tags')
+  assert.equal(present(await d.store.deckById(deck.id)).status, 'pending', 'nothing written')
+  assert.equal(await code(hideDeck(d, deck.id, 'Spam')), 'resolved')
+})
+
+void test('forgiving: a failing write is reported with the deck and never thrown', async () => {
+  const seen: [string, number][] = []
+  const writes = forgiving({ upsertDeck: () => Promise.reject(new Error('down')) }, (error, deck) =>
+    seen.push([(error as Error).message, deck]),
+  )
+  await writes.upsertDeck(5)
+  assert.deepEqual(seen, [['down', 5]])
+  // A failing report is swallowed too.
+  await forgiving({ upsertDeck: () => Promise.reject(new Error('x')) }, () => {
+    throw new Error('log down')
+  }).upsertDeck(6)
 })
