@@ -1,15 +1,20 @@
 """Engrami hub: what the web image adds to the starter's (README, « Écarts avec l'image du starter »).
 
 The engrami checker (Python 3.13 without pip, the vendored library in /opt/engrami) and the
-hub-files volume, the only disk path the web container writes besides the media. deploy/smoke.py
-(deploy/smoke_site.py) runs the checker in the built image; these checks read the files only.
+hub-files volume, the only disk path the web container writes besides the media. The volume, its
+HUB_DATA_DIR and the publish route's rate limit are the site's compose file (deploy/compose.hub.yml,
+site.config.json deploy.composeFiles), added after the kit's docker-compose.prod.yml; these checks
+read the files only.
 """
+import json
 import re
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-COMPOSE = (ROOT / 'docker-compose.prod.yml').read_text(encoding='utf-8')
+KIT_COMPOSE = (ROOT / 'docker-compose.prod.yml').read_text(encoding='utf-8')
+COMPOSE = (ROOT / 'deploy' / 'compose.hub.yml').read_text(encoding='utf-8')
+SITE_CONFIG = json.loads((ROOT / 'site.config.json').read_text(encoding='utf-8'))
 DOCKERFILE = (ROOT / 'Dockerfile').read_text(encoding='utf-8')
 VENDOR = ROOT / 'vendor' / 'engrami'
 
@@ -20,8 +25,8 @@ def stage(name):
     return match.group(1)
 
 
-def service(name):
-    match = re.search(rf'^  {name}:\n((?:(?:    .*)?\n)*)', COMPOSE, re.M)
+def service(name, compose=None):
+    match = re.search(rf'^  {name}:\n((?:(?:    .*)?\n)*)', compose or COMPOSE, re.M)
     assert match, name
     return match.group(1)
 
@@ -61,12 +66,40 @@ class HubImageTest(unittest.TestCase):
         self.assertFalse(any(entry.strip('/') in ('vendor', 'vendor/engrami') for entry in ignored))
 
     def test_web_writes_only_the_hub_volume_besides_the_media(self):
+        # The kit keeps the web container read-only; the site's file only adds the hub's volume.
+        self.assertIn('    read_only: true\n', service('web', KIT_COMPOSE))
+        self.assertEqual(SITE_CONFIG['deploy']['composeFiles'], ['deploy/compose.hub.yml'])
         web = service('web')
-        self.assertIn('    read_only: true\n', web)
         self.assertIn('      HUB_DATA_DIR: /data/hub\n', web)
         self.assertIn('    volumes:\n      - media:/app/storage/media\n      - hub-files:/data/hub\n', web)
         self.assertRegex(COMPOSE, r'(?m)^  hub-files:\n')
+        self.assertNotIn('read_only', web)
 
+    def label(self, key):
+        match = re.search(re.escape('traefik.http.' + key + '=') + r"(.+)'", COMPOSE)
+        self.assertIsNotNone(match, key)
+        return match.group(1)
+
+    def test_publish_router_has_its_own_rate_limit(self):
+        # Deck publishing has its own router and per-IP bucket, never the auth one.
+        router = 'routers.${SITE_TRAEFIK_NAME}-publish'
+        self.assertIn('PathPrefix(`/api/publish/`)', self.label(f'{router}.rule'))
+        self.assertIn('Host(`${TRAEFIK_HOST', self.label(f'{router}.rule'))
+        self.assertEqual(self.label(f'{router}.priority'), '1000')
+        self.assertEqual(self.label(f'{router}.entrypoints'), 'websecure')
+        self.assertEqual(self.label(f'{router}.tls.certresolver'), 'le')
+        self.assertEqual(
+            self.label(f'{router}.middlewares'),
+            '${SITE_TRAEFIK_NAME}-noindex,${SITE_TRAEFIK_NAME}-publish-ratelimit',
+        )
+        limit = 'middlewares.${SITE_TRAEFIK_NAME}-publish-ratelimit.ratelimit'
+        self.assertEqual(self.label(f'{limit}.average'), '30')
+        self.assertEqual(self.label(f'{limit}.period'), '1m')
+        self.assertEqual(self.label(f'{limit}.burst'), '10')
+
+    def test_publish_is_not_in_the_auth_bucket(self):
+        auth_rule = re.search(r'routers\.\$\{SITE_TRAEFIK_NAME\}-auth\.rule=(.+)', KIT_COMPOSE).group(1)
+        self.assertNotIn('/api/publish', auth_rule)
 
 if __name__ == '__main__':
     unittest.main()

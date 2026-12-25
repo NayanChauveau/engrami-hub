@@ -5,6 +5,7 @@ every other compose call and every HTTP request is recorded and answered with ca
 Random values (project id, passwords, TOTP time) are fixed, so a trace is deterministic.
 Shared by tests/test_smoke_plan.py; identical in every site made from the kit.
 """
+import base64
 import contextlib
 import email.message
 import hashlib
@@ -60,7 +61,7 @@ class Double:
         self.compose_file = None
         # Every page answers with all expected texts and one build asset.
         self.page = ' '.join([*(page['contains'] for page in pages), 'Le site ouvre très bientôt',
-                              'Des decks maintenus comme du code', f'<script src="{ASSET}"></script>']).encode()
+                              f'<script src="{ASSET}"></script>']).encode()
         self.real_run = subprocess.run
 
     def run(self, args, check=False, capture_output=False, input=None, **kwargs):
@@ -84,22 +85,14 @@ class Double:
             stdout = bytes([31, 139]) + b' smoke'
         elif command[-1] == 'email-test':
             code, stderr = 1, 'Destinataire invalide.'.encode()
-        elif command[:5] == ['exec', '-T', 'web', 'python3', '-c']:
-            stdout = b'python-runtime-ok\n'
-        elif command[:6] == ['exec', '-T', 'web', 'python3', '-m', 'engrami']:
-            # Engrami hub (deploy/smoke_site.py): the checker's version and JSON reports.
-            if command[6] == '--version':
-                stdout = b'engrami 0.2.0\n'
-            elif command[-1].endswith('/smoke-invalid'):
-                code, stdout = 1, b'{"ok": false, "issues": [{"path": "smoke-invalid/en/deck.json", "where": "", "message": "missing key \'deck\'", "line": null}]}'
-            else:
-                stdout = b'{"ok": true, "issues": []}'
         if check and code:
             raise subprocess.CalledProcessError(code, args)
         return subprocess.CompletedProcess(args, code, stdout, stderr)
 
     def check_output(self, args, **kwargs):
-        self.trace.append({'render': list(args[args.index('-f'):])})
+        # deploy.realtime: the web's override sits in a fresh temporary folder: named, not located.
+        self.trace.append({'render': ['<realtime-override>' if str(arg).endswith('/realtime.compose.json') else arg
+                                      for arg in args[args.index('-f'):]]})
         # Popen, not check_output: subprocess.run (used by check_output) is the double here.
         with subprocess.Popen(args, cwd=ROOT, stdout=subprocess.PIPE, env=kwargs.get('env')) as process:
             stdout = process.stdout.read()
@@ -121,8 +114,9 @@ class Double:
             '/api/media': Response(json.dumps({'doc': {'id': 1, 'filename': 'smoke.png'}}).encode()),
             '/api/media/file/smoke.png': Response(PNG),
             '/api/health': Response(b'{"status": "ok"}'),
+            '/api/globals/site-content?locale=fr': Response(b'{"title": "Titre persistant CI"}'),
         }
-        if path == '/api/customers':
+        if path == '/api/globals/order-settings':
             raise urllib.error.HTTPError(request.full_url, 403, 'Forbidden', email.message.Message(), None)
         if path in answers:
             return answers[path]
@@ -137,7 +131,14 @@ def load_smoke(path=DEPLOY / 'smoke.py'):
     return module
 
 
-def trace(path=DEPLOY / 'smoke.py', pages=()):
+def fixed_keys(directory):
+    """Stands in for smoke_realtime.generate_keys (openssl): the same key files at every run."""
+    private = Path(directory) / 'realtime-private.pem'
+    private.write_text('-----BEGIN PRIVATE KEY-----\nsmoke\n-----END PRIVATE KEY-----\n')  # gitleaks:allow (fausse valeur de test)
+    return private, base64.b64encode(b'-----BEGIN PUBLIC KEY-----\nsmoke\n-----END PUBLIC KEY-----\n').decode()
+
+
+def trace(path=DEPLOY / 'smoke.py', pages=(), site=None):
     """Runs smoke.main() against the double; returns (trace, compose file, printed text)."""
     double = Double(pages)
     output = io.StringIO()
@@ -154,7 +155,12 @@ def trace(path=DEPLOY / 'smoke.py', pages=()):
                 mock.patch('secrets.token_bytes', lambda size=32: b'\x01' * size), \
                 mock.patch('time.time', lambda: 1_800_000_000.0), \
                 contextlib.redirect_stdout(output):
-            load_smoke(path).main()
+            smoke = load_smoke(path)
+            # deploy.realtime: fixed keys, and the attacks against the server recorded, not played
+            # (tests/test_realtime.py plays them against the real one).
+            with mock.patch.object(smoke.smoke_realtime, 'generate_keys', fixed_keys), \
+                    mock.patch.object(smoke.smoke_realtime, 'check', lambda *args: double.trace.append({'realtime': 'check'})):
+                smoke.main(site) if site is not None else smoke.main()
     finally:
         os.chdir(previous)
     return double.trace, double.compose_file, output.getvalue()

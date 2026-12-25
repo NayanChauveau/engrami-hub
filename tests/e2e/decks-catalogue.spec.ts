@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { catalogueMessages } from '../../src/modules/decks/catalogue-messages'
 import { CATALOGUE_SEED } from '../support/catalogue-seed'
-import { accessibilityViolations, guardEveryPage } from './support'
+import { accessibilityViolations, guardEveryPage } from './site-support'
 
 // The public catalogue, the deck page and the isolated card preview, on the decks published by
 // tests/e2e/decks-catalogue.setup.ts (tests/run.mjs, browser stage).

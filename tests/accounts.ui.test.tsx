@@ -2,9 +2,9 @@ import './support/dom'
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react/pure'
-import { SignInForm } from '../src/modules/accounts/ui/SignInForm'
-import { AccountView } from '../src/modules/accounts/ui/AccountView'
-import { accountMessages } from '../src/modules/accounts/messages'
+import { SignInForm } from '../src/modules/accounts/site/SignInForm'
+import { AccountView } from '../src/modules/accounts/site/AccountView'
+import { siteAccountMessages as accountMessages } from '../src/modules/accounts/site/messages'
 
 const contact = 'bonjour@example.test'
 

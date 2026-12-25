@@ -1,8 +1,9 @@
 import { Button } from '@payloadcms/ui'
 import type { AdminViewServerProps } from 'payload'
 import { unauthorizedExit } from '@/core/admin/admin-guard'
+import { AdminSignInButton } from '@/core/admin/components/AdminSignInButton'
 import { accessMessagesFor } from '@/core/admin/messages'
-import { VisitorSignOutButton } from './VisitorSignOutButton'
+import { site } from '@/core/site'
 
 /**
  * Payload's unauthorized view (same heading, text and classes), whose button suits the session:
@@ -13,10 +14,34 @@ export function UnauthorizedView({ initPageResult }: AdminViewServerProps) {
     permissions,
     req: { i18n, payload, user },
   } = initPageResult
-  const exit = unauthorizedExit(user, {
-    adminRoute: payload.config.routes.admin,
-    logoutRoute: payload.config.admin.routes.logout,
-  })
+  const messages = accessMessagesFor(i18n.language)
+  const exit = unauthorizedExit(
+    user,
+    {
+      adminRoute: payload.config.routes.admin,
+      logoutRoute: payload.config.admin.routes.logout,
+      loginRoute: payload.config.admin.routes.login,
+    },
+    { adminSignIn: site.modules.accounts?.adminSignIn === true },
+  )
+  if (exit.kind === 'admin-sign-in')
+    return (
+      <div className="unauthorized">
+        <div className="form-header">
+          <h1>{messages.visitorTitle}</h1>
+          <p>{messages.visitorText}</p>
+        </div>
+        <AdminSignInButton
+          signOut={exit.signOut}
+          href={exit.href}
+          label={messages.adminSignIn}
+          failed={messages.adminSignInFailed}
+        />
+        <Button buttonStyle="secondary" el="link" size="large" to="/">
+          {messages.backToSite}
+        </Button>
+      </div>
+    )
   return (
     <div className="unauthorized">
       <div className="form-header">
@@ -27,17 +52,9 @@ export function UnauthorizedView({ initPageResult }: AdminViewServerProps) {
         </h1>
         <p>{i18n.t('error:notAllowedToAccessPage')}</p>
       </div>
-      {exit.kind === 'logout' ? (
-        <Button className="unauthorized__button" el="link" size="large" to={exit.href}>
-          {i18n.t('authentication:logOut')}
-        </Button>
-      ) : (
-        <VisitorSignOutButton
-          href={exit.href}
-          label={accessMessagesFor(i18n.language).visitorSignOut}
-          failed={accessMessagesFor(i18n.language).visitorSignOutFailed}
-        />
-      )}
+      <Button className="unauthorized__button" el="link" size="large" to={exit.href}>
+        {exit.kind === 'logout' ? i18n.t('authentication:logOut') : messages.backToSite}
+      </Button>
     </div>
   )
 }

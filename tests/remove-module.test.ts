@@ -1,18 +1,26 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { cp, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { cp, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { modules } from '../src/modules'
+import { tidyMigration } from '../scripts/migration-create.mjs'
 
 // Each test works on a temporary copy of the repository; node_modules is linked, not copied. A site
 // that already removed a module skips the cases written for the starter's registry.
 const registered = new Set(modules.map((entry) => entry.name))
 // The cases are written for the starter's modules: a site with modules of its own (which may
 // depend on these) skips them; the script itself is the same everywhere.
-const starterModules = ['accounts', 'addresses', 'orders', 'payments-stripe', 'customer-uploads']
+const starterModules = [
+  'accounts',
+  'addresses',
+  'orders',
+  'payments-stripe',
+  'customer-uploads',
+  'notifications',
+]
 const own = [...registered].filter((name) => !starterModules.includes(name))
 const unless = (...needed: string[]) => ({
   skip:
@@ -28,6 +36,8 @@ async function copyRepository(): Promise<string> {
   copies.push(copy)
   for (const entry of ['src', 'tests', 'scripts'])
     await cp(entry, join(copy, entry), { recursive: true })
+  // packages/ as a site has it: the core reads the starter's packages under @packages/…
+  await cp('packages', join(copy, 'packages'), { recursive: true })
   // .prettierrc.json: the files the script rewrites keep the repository's formatting.
   for (const file of ['package.json', 'tsconfig.json', 'site.config.json', '.prettierrc.json'])
     await cp(file, join(copy, file))
@@ -52,8 +62,38 @@ function registeredNames(cwd: string): string[] {
 }
 
 void test(
+  'a registry that prettier wrote on one line (after init-site) still loses its module',
+  unless('accounts', 'addresses', 'orders', 'payments-stripe', 'customer-uploads', 'notifications'),
+  async () => {
+    const copy = await copyRepository()
+    const registry = join(copy, 'src/modules/index.ts')
+    // A short list fits on one line: prettier collapses it, as after init-site keeps few modules.
+    const oneLine = (await readFile(registry, 'utf8')).replace(
+      /\[\n([\s\S]*?)\]/,
+      (_, entries: string) =>
+        `[${entries
+          .split(',')
+          .map((entry) => entry.trim())
+          .filter(Boolean)
+          .join(', ')}]`,
+    )
+    await writeFile(registry, oneLine)
+    const result = removeModule(copy, 'addresses')
+    assert.equal(result.status, 0, result.stderr)
+    assert.doesNotMatch(await readFile(registry, 'utf8'), /addresses/i)
+    assert.deepEqual(registeredNames(copy), [
+      'accounts',
+      'customer-uploads',
+      'notifications',
+      'orders',
+      'payments-stripe',
+    ])
+  },
+)
+
+void test(
   'removing addresses deletes its folder, route, tests and registry line',
-  unless('accounts', 'addresses', 'orders', 'payments-stripe', 'customer-uploads'),
+  unless('accounts', 'addresses', 'orders', 'payments-stripe', 'customer-uploads', 'notifications'),
   async () => {
     const copy = await copyRepository()
     const result = removeModule(copy, 'addresses')
@@ -68,6 +108,7 @@ void test(
     assert.deepEqual(registeredNames(copy), [
       'accounts',
       'customer-uploads',
+      'notifications',
       'orders',
       'payments-stripe',
     ])
@@ -77,7 +118,7 @@ void test(
 
 void test(
   'removing orders is refused while payments-stripe declares it',
-  unless('accounts', 'addresses', 'orders', 'payments-stripe', 'customer-uploads'),
+  unless('accounts', 'addresses', 'orders', 'payments-stripe', 'customer-uploads', 'notifications'),
   async () => {
     const copy = await copyRepository()
     const result = removeModule(copy, 'orders')
@@ -88,6 +129,7 @@ void test(
       'accounts',
       'addresses',
       'customer-uploads',
+      'notifications',
       'orders',
       'payments-stripe',
     ])
@@ -96,12 +138,17 @@ void test(
 
 void test(
   'orders and payments-stripe removed together leave a registry that resolves',
-  unless('accounts', 'addresses', 'orders', 'payments-stripe', 'customer-uploads'),
+  unless('accounts', 'addresses', 'orders', 'payments-stripe', 'customer-uploads', 'notifications'),
   async () => {
     const copy = await copyRepository()
     const result = removeModule(copy, 'orders', 'payments-stripe')
     assert.equal(result.status, 0, result.stderr)
-    assert.deepEqual(registeredNames(copy), ['accounts', 'addresses', 'customer-uploads'])
+    assert.deepEqual(registeredNames(copy), [
+      'accounts',
+      'addresses',
+      'customer-uploads',
+      'notifications',
+    ])
     // The job purge is derived from the removed manifests' tasks, for every module.
     assert.match(
       result.stdout,
@@ -125,10 +172,8 @@ void test(
       scripts: Record<string, string>
     }
     assert.equal(scripts['commerce:demo'], undefined)
-    assert.equal(
-      scripts['test:commerce'],
-      'node --import tsx --test tests/customer-uploads.test.ts',
-    )
+    // No command is left pointing at a removed file.
+    for (const command of Object.values(scripts)) assert.doesNotMatch(command, /tests\/orders\./)
   },
 )
 
@@ -257,7 +302,7 @@ void test(
         new RegExp(`DELETE FROM "${table}" WHERE "task_slug" IN \\('accounts-orphan-sweep'\\);`),
       )
     assert.match(result.stdout, /docker-compose\.prod\.yml/)
-    assert.match(result.stdout, /\/api\/auth\/sign-in\/magic-link/)
+    assert.match(result.stdout, /PathPrefix\(`\/api\/auth\/delete-user`\)/)
     for (const name of [
       '20261125_150000_accounts_auth_schema',
       '20261125_151000_accounts_customers',
@@ -272,7 +317,7 @@ void test(
 
 void test(
   '--delete-migrations also deletes the module migrations, for a site that never deployed it',
-  // The last case removes addresses too.
+  // The last case removes addresses too: a site without it skips the test.
   unless('accounts', 'addresses'),
   async () => {
     const copy = await copyRepository()
@@ -323,5 +368,127 @@ void test(
     assert.match(result.stderr, /init-site/)
     assert.ok(existsSync(join(copy, 'src/modules/accounts/module.ts')))
     assert.ok(existsSync(join(copy, 'src/migrations/20261125_150000_accounts_auth_schema.ts')))
+  },
+)
+
+void test(
+  'the frozen breaches of a removed module leave architecture-ecarts.json, the others stay',
+  unless('orders', 'payments-stripe'),
+  async () => {
+    const copy = await copyRepository()
+    // A site's list (the starter's own is empty but for its known debts): entries of the removed
+    // modules, by their own files or by the tables they owned, and entries of the kept code.
+    await writeFile(
+      join(copy, 'architecture-ecarts.json'),
+      JSON.stringify({
+        imports: ['src/modules/orders/a.ts → src/modules/accounts/adapters/b', 'src/core/c.ts → x'],
+        payload: ['src/modules/payments-stripe/ui/Page.tsx'],
+        tables: [
+          'src/modules/accounts/d.ts → orders (orders)',
+          'src/modules/accounts/e.ts → t (x)',
+        ],
+        envois: ['src/modules/orders/adapters/email/mailer.ts', 'src/core/f.ts'],
+        envoisPermis: { 'src/modules/orders/g.ts': 'jeton', 'src/core/h.ts': 'jeton' },
+      }),
+    )
+    const result = removeModule(copy, 'payments-stripe', 'orders')
+    assert.equal(result.status, 0, result.stderr)
+    assert.deepEqual(JSON.parse(await readFile(join(copy, 'architecture-ecarts.json'), 'utf8')), {
+      imports: ['src/core/c.ts → x'],
+      payload: [],
+      tables: ['src/modules/accounts/e.ts → t (x)'],
+      envois: ['src/core/f.ts'],
+      envoisPermis: { 'src/core/h.ts': 'jeton' },
+    })
+    assert.match(result.stdout, /architecture-ecarts\.json/)
+  },
+)
+
+void test(
+  'a site without architecture-ecarts.json gets none from a removal',
+  unless('addresses'),
+  async () => {
+    const copy = await copyRepository()
+    const result = removeModule(copy, 'addresses')
+    assert.equal(result.status, 0, result.stderr)
+    assert.ok(!existsSync(join(copy, 'architecture-ecarts.json')))
+  },
+)
+
+void test('a migration keeps the arguments it reads and imports its types as types', () => {
+  const written = (body: string) =>
+    `import { MigrateUpArgs, MigrateDownArgs, sql } from '@payloadcms/db-postgres'\n\nexport async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {\n${body}\n}\n\nexport async function down({ db, payload, req }: MigrateDownArgs): Promise<void> {\n}\n`
+  const tidy = tidyMigration(written('  await payload.find({ collection: "x", req })'))
+  assert.match(tidy, /^import \{ type MigrateDownArgs, type MigrateUpArgs, sql \} from/)
+  // Each signature keeps what the file reads; the generated SQL reads only db.
+  assert.match(tidy, /up\(\{ db, payload, req \}: MigrateUpArgs/)
+  assert.match(tidyMigration(written('  await db.execute(sql``)')), /up\(\{ db \}: MigrateUpArgs/)
+})
+
+void test(
+  'a site without any module writes its removal migration, and it passes the type check',
+  unless('accounts', 'addresses', 'customer-uploads', 'payments-stripe', 'orders'),
+  async () => {
+    const copy = await copyRepository()
+    const removal = removeModule(
+      copy,
+      'accounts',
+      'addresses',
+      'customer-uploads',
+      'payments-stripe',
+      'orders',
+    )
+    assert.equal(removal.status, 0, removal.stderr)
+    // pnpm db:migrate:create, as module:remove asks, without a database (as in the CI job).
+    const created = spawnSync(
+      process.execPath,
+      ['scripts/migration-create.mjs', 'retrait', '--forceAcceptWarning'],
+      {
+        cwd: copy,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          PAYLOAD_SECRET: 'x'.repeat(32),
+          DATABASE_URL: 'postgres://user:pass@localhost:5432/none',
+        },
+      },
+    )
+    assert.equal(created.status, 0, created.stderr)
+    const migration = (await readdir(join(copy, 'src/migrations'))).find((file) =>
+      file.endsWith('_retrait.ts'),
+    )
+    assert.ok(migration, created.stdout)
+    assert.match(
+      await readFile(join(copy, 'src/migrations', migration), 'utf8'),
+      /DROP TABLE "orders"/,
+    )
+    // The site's compiler options, on that file alone.
+    await writeFile(
+      join(copy, 'tsconfig.migration.json'),
+      JSON.stringify({ extends: './tsconfig.json', include: [`src/migrations/${migration}`] }),
+    )
+    const checked = spawnSync(
+      process.execPath,
+      [
+        join(process.cwd(), 'node_modules/typescript/bin/tsc'),
+        '--noEmit',
+        '-p',
+        'tsconfig.migration.json',
+      ],
+      { cwd: copy, encoding: 'utf8' },
+    )
+    assert.equal(checked.status, 0, checked.stdout + checked.stderr)
+    // And the lint, the migration and the index Payload rewrote: formatted like the repository.
+    await cp('eslint.config.mjs', join(copy, 'eslint.config.mjs'))
+    const linted = spawnSync(
+      process.execPath,
+      [
+        join(process.cwd(), 'node_modules/eslint/bin/eslint.js'),
+        `src/migrations/${migration}`,
+        'src/migrations/index.ts',
+      ],
+      { cwd: copy, encoding: 'utf8' },
+    )
+    assert.equal(linted.status, 0, linted.stdout + linted.stderr)
   },
 )

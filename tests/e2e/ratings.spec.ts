@@ -1,10 +1,10 @@
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { accountMessages } from '../../src/modules/accounts/messages'
+import { siteAccountMessages as accountMessages } from '../../src/modules/accounts/site/messages'
 import { catalogueMessages } from '../../src/modules/decks/catalogue-messages'
 import { deckMessages } from '../../src/modules/decks/messages'
 import { CATALOGUE_SEED } from '../support/catalogue-seed'
-import { accessibilityViolations, guardEveryPage, pageOverflow, signInAdmin } from './support'
+import { accessibilityViolations, guardEveryPage, pageOverflow, signInAdmin } from './site-support'
 
 // « Avis » on the approved deck published by tests/e2e/decks-catalogue.setup.ts (two shown reviews,
 // 3.5 out of 5, and a hidden one): the journey of a new reader, then the administrator hiding a

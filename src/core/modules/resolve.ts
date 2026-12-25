@@ -1,5 +1,5 @@
 import type { CollectionConfig, GlobalConfig, TaskConfig } from 'payload'
-import type { SiteModule } from './types'
+import { CORE_EXTENSION_TARGETS, type SchemaComplement, type SiteModule } from './types'
 
 export interface ResolvedModules {
   /** Module names, each after the modules it depends on. */
@@ -14,6 +14,8 @@ export interface ResolvedModules {
   /** Contributions received by each entry, keyed by the receiving module's name. */
   extensions: Record<string, unknown[]>
   routes: Record<string, readonly string[]>
+  /** What the modules' tables need beyond their collections, in module order. */
+  schema: SchemaComplement[]
 }
 
 /** Checks the registry and gathers what the modules bring; throws on any inconsistency. */
@@ -21,6 +23,8 @@ export function resolveModules(modules: readonly SiteModule[]): ResolvedModules 
   const byName = new Map<string, SiteModule>()
   for (const entry of modules) {
     if (byName.has(entry.name)) throw new Error(`Module enregistré deux fois : ${entry.name}`)
+    if (CORE_EXTENSION_TARGETS.includes(entry.name))
+      throw new Error(`Module ${entry.name} : nom réservé au cœur du site`)
     byName.set(entry.name, entry)
   }
   for (const entry of modules) {
@@ -28,7 +32,7 @@ export function resolveModules(modules: readonly SiteModule[]): ResolvedModules 
       if (!byName.has(dependency))
         throw new Error(`Module ${entry.name} : dépendance non enregistrée ${dependency}`)
     for (const target of Object.keys(entry.extensions ?? {}))
-      if (!entry.dependsOn.includes(target))
+      if (!entry.dependsOn.includes(target) && !CORE_EXTENSION_TARGETS.includes(target))
         throw new Error(`Module ${entry.name} : extension de ${target} sans dépendance déclarée`)
   }
 
@@ -64,6 +68,7 @@ export function resolveModules(modules: readonly SiteModule[]): ResolvedModules 
     dashboard: [],
     extensions,
     routes: Object.fromEntries(ordered.map((entry) => [entry.name, entry.routes ?? []])),
+    schema: [],
   }
   const owners = new Map<string, string>()
   const claim = (kind: string, slug: string, entry: string) => {
@@ -83,6 +88,7 @@ export function resolveModules(modules: readonly SiteModule[]): ResolvedModules 
     }
     resolved.tasks.push(...(entry.tasks ?? []), ...(extra.tasks ?? []))
     resolved.dashboard.push(...(entry.dashboard ?? []))
+    resolved.schema.push(...(entry.schema ?? []))
     for (const queue of entry.queues ?? [])
       if (!resolved.queues.includes(queue)) resolved.queues.push(queue)
   }

@@ -5,7 +5,8 @@ import { site } from '@/core/site'
 import { callbackLocale } from '../../application/sign-in-link'
 import { accountPath } from '../../paths'
 import { failedDeletionLink } from './deletion-link'
-import { getAuth } from '../../server'
+import { refusedDeletion } from './deletion-guard'
+import { accountDeletionBlockers, getAuth, signedInAccount } from '../../server'
 
 /** Sign-in and session calls carry an address and a few return paths: 2 KiB is ample. */
 const MAX_BODY = 2048
@@ -64,8 +65,6 @@ function signInFields(body: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
  */
 const isJSON = (request: Request) =>
   /^application\/json\s*(;|$)/i.test(request.headers.get('content-type') ?? '')
-const isSignOut = (request: Request) =>
-  request.method === 'POST' && new URL(request.url).pathname.endsWith('/sign-out')
 const isSignIn = (request: Request) =>
   request.method === 'POST' && new URL(request.url).pathname.endsWith('/sign-in/magic-link')
 
@@ -85,10 +84,8 @@ async function bounded(request: Request): Promise<Request> {
  * token in the address, and a session answer belongs to one visitor.
  */
 async function handle(request: Request): Promise<Response> {
-  // Before Better Auth runs: a magic link opened now must not be consumed. Administrators pass,
-  // and so does signing out: a visitor session must never be stuck (it would also keep an
-  // administrator who is a visitor of their own site out of the administration's sign-in).
-  if (!isSignOut(request) && (await maintenanceState(request.headers)).visitorBlocked)
+  // Before Better Auth runs: a magic link opened now must not be consumed. Administrators pass.
+  if ((await maintenanceState(request.headers, request.url)).visitorBlocked)
     return maintenanceAnswer(request)
   if (isSignIn(request) && !isJSON(request))
     return Response.json(
@@ -105,6 +102,18 @@ async function handle(request: Request): Promise<Response> {
       { status: error.code === 'too_large' ? 413 : 400, headers: privateHeaders },
     )
   }
+  // Before Better Auth: a deletion that something still stops sends no email, uses no link.
+  const refused = await refusedDeletion(forwarded, {
+    signedIn: signedInAccount,
+    blockers: accountDeletionBlockers,
+    locale: (callbackURL) =>
+      callbackLocale(callbackURL, {
+        locales: site.identity.locales,
+        defaultLocale: site.identity.defaultLocale,
+      }),
+    accountPath,
+  })
+  if (refused) return refused
   const handler = toNextJsHandler(getAuth())
   const response = await (request.method === 'GET' ? handler.GET : handler.POST)(forwarded)
   return (

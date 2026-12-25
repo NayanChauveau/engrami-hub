@@ -3,10 +3,10 @@ import assert from 'node:assert/strict'
 import Link from 'next/link'
 import { afterEach, test } from 'node:test'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react/pure'
-import { Button } from '../src/core/ui/button'
-import { TextField } from '../src/core/ui/forms/TextField'
-import { Notice } from '../src/core/ui/feedback/Notice'
-import { cn } from '../src/core/ui/utils'
+import { Button } from '../src/site/ui/primitives/button'
+import { TextField } from '../src/site/ui/primitives/forms/TextField'
+import { Notice } from '../src/site/ui/primitives/feedback/Notice'
+import { cn } from '../src/site/ui/primitives/utils'
 
 afterEach(cleanup)
 

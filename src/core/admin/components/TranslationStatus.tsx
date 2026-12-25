@@ -1,5 +1,7 @@
 import type { UIFieldServerProps } from 'payload'
 import { locales } from '@/core/i18n/locales'
+import { site } from '@/core/site'
+import { TranslationRefresh } from './TranslationRefresh'
 import { missingTranslations, type TranslationEntity } from '@/core/i18n/translation-status'
 
 type Props = Pick<UIFieldServerProps, 'payload' | 'id'> & {
@@ -8,49 +10,47 @@ type Props = Pick<UIFieldServerProps, 'payload' | 'id'> & {
 }
 export async function TranslationStatus({ payload, user, id, entity }: Props) {
   if (!user || (entity === 'media' && !id)) return null
-  const status = await Promise.all(
-    locales.map(async (locale) => {
-      const options = {
-        locale,
-        fallbackLocale: false as const,
-        overrideAccess: false,
-        user,
-        depth: 0,
-      }
-      const data =
-        entity === 'media'
-          ? id
-            ? await payload.findByID({ ...options, collection: 'media', id })
-            : {}
-          : await payload.findGlobal({ ...options, slug: entity })
-      return { locale, missing: missingTranslations(entity, data) }
-    }),
-  )
+  const english = locales.filter((locale) => locale !== site.identity.defaultLocale)
+  const missing = (
+    await Promise.all(
+      english.map(async (locale) => {
+        const options = {
+          locale,
+          fallbackLocale: false as const,
+          overrideAccess: false,
+          user,
+          depth: 0,
+        }
+        const data =
+          entity === 'media'
+            ? id
+              ? await payload.findByID({ ...options, collection: 'media', id })
+              : {}
+            : await payload.findGlobal({ ...options, slug: entity })
+        return missingTranslations(entity, data)
+      }),
+    )
+  ).flat()
   return (
-    <aside
-      aria-label="État des traductions enregistrées"
-      style={{
-        margin: '0 0 20px',
-        padding: '16px',
-        background: 'var(--theme-elevation-50)',
-        border: '1px solid var(--theme-elevation-200)',
-        borderRadius: 4,
-        fontSize: 13,
-      }}
-    >
-      <strong>Traductions enregistrées</strong>
-      <ul style={{ margin: '10px 0', paddingLeft: 20 }}>
-        {status.map(({ locale, missing }) => (
-          <li key={locale} style={{ marginBottom: 6 }}>
-            <strong>{locale.toUpperCase()}</strong> :{' '}
-            {missing.length ? `à compléter — ${missing.join(', ')}` : 'complètes'}
-          </li>
-        ))}
-      </ul>
-      <p style={{ margin: 0 }}>
-        Un texte manquant utilise le français sur le site. Les champs facultatifs peuvent rester
-        vides. Rechargez la page après enregistrement pour actualiser cet état.
-      </p>
-    </aside>
+    <>
+      <TranslationRefresh />
+      {missing.length ? (
+        <aside
+          role="status"
+          style={{
+            margin: '0 0 20px',
+            padding: '12px 16px',
+            background: 'var(--theme-warning-100)',
+            border: '1px solid var(--theme-warning-500)',
+            borderRadius: 4,
+            color: 'var(--theme-warning-900, var(--theme-text))',
+            fontSize: 13,
+          }}
+        >
+          <strong>Traduction anglaise incomplète : {missing.join(', ')}.</strong> Sans traduction,
+          le site affiche le texte français.
+        </aside>
+      ) : null}
+    </>
   )
 }

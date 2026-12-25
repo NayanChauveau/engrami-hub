@@ -1,6 +1,26 @@
 import type { NextErrorContext, NextRequestInfo } from './core/http/request-error'
 
-/** Next.js instrumentation: every unhandled request error becomes one JSON log line with its stack. */
+/**
+ * Next.js instrumentation. At start, error tracking is switched on when this is the deployed site
+ * (src/core/errors/tracking.ts): Sentry then receives every error line of the log, uncaught
+ * exceptions and unhandled rejections.
+ */
+export async function register() {
+  if (process.env['NEXT_RUNTIME'] !== 'nodejs') return
+  const [{ activeErrorTracking, sentryOptions }, { sentrySink, setErrorSink }, { site }] =
+    await Promise.all([
+      import('./core/errors/tracking'),
+      import('./core/errors/sink'),
+      import('./core/site'),
+    ])
+  const tracking = activeErrorTracking(site, process.env)
+  if (!tracking) return
+  const Sentry = await import('@sentry/nextjs')
+  Sentry.init(sentryOptions(tracking))
+  setErrorSink(sentrySink(Sentry))
+}
+
+/** Every unhandled request error becomes one JSON log line with its stack (and so a report). */
 export async function onRequestError(
   error: unknown,
   request: NextRequestInfo,

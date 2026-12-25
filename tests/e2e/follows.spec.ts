@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { accountMessages } from '../../src/modules/accounts/messages'
+import { siteAccountMessages as accountMessages } from '../../src/modules/accounts/site/messages'
 import { catalogueMessages } from '../../src/modules/decks/catalogue-messages'
 import { deckMessages } from '../../src/modules/decks/messages'
 import { languageName } from '../../src/modules/decks/ui/format'
 import { CATALOGUE_SEED } from '../support/catalogue-seed'
-import { accessibilityViolations, guardEveryPage, pageOverflow } from './support'
+import { accessibilityViolations, guardEveryPage, pageOverflow } from './site-support'
 
 // « Suivre dans Anki » on a deck published by tests/e2e/decks-catalogue.setup.ts: signed out, the
 // button leads to the sign-in page and back to the same edition; signed in, it follows the edition,

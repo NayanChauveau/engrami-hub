@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { accountMessages } from '../../src/modules/accounts/messages'
+import { siteAccountMessages as accountMessages } from '../../src/modules/accounts/site/messages'
 import { deckMessages } from '../../src/modules/decks/messages'
 import { CATALOGUE_SEED } from '../support/catalogue-seed'
 import { deckJson, editionArchive } from '../support/deck-archive'
@@ -11,7 +11,7 @@ import {
   pageErrors,
   pageOverflow,
   signInAdmin,
-} from './support'
+} from './site-support'
 
 guardEveryPage()
 

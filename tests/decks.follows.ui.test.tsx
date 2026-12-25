@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import type { FollowView } from '../src/modules/decks/application/follows'
 import { deckMessages } from '../src/modules/decks/messages'
 import { FollowsView } from '../src/modules/decks/ui/FollowsView'
-import { AccountView } from '../src/modules/accounts/ui/AccountView'
+import { AccountView } from '../src/modules/accounts/site/AccountView'
 import { authorSpacePath, devicesPath, followsPath } from '../src/modules/decks/paths'
 
 afterEach(cleanup)

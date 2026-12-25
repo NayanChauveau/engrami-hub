@@ -1,6 +1,6 @@
 {
   "$schema": "https://ui.shadcn.com/schema.json",
-  "style": "radix-nova",
+  "style": "base-nova",
   "rsc": true,
   "tsx": true,
   "tailwind": {
@@ -13,9 +13,9 @@
   "iconLibrary": "lucide",
   "rtl": false,
   "aliases": {
-    "components": "@/core/ui",
-    "utils": "@/core/ui/utils",
-    "ui": "@/core/ui",
+    "components": "@/site/ui/primitives",
+    "utils": "@/site/ui/primitives/utils",
+    "ui": "@/site/ui/primitives",
     "lib": "@/core",
     "hooks": "@/hooks"
   },

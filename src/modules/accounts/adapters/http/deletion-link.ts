@@ -1,5 +1,5 @@
 import { privateHeaders } from '@/core/http/request-guards'
-import { deletionLinkError, tooManyError } from '../../paths'
+import { deletionBlockedError, deletionLinkError, tooManyError } from '../../paths'
 
 /**
  * A deletion link that deletes nothing (opened without the visitor's session, used or expired):
@@ -20,7 +20,14 @@ export function failedDeletionLink(
     response.status >= 500
   )
     return undefined
-  const error = response.status === 429 ? tooManyError : deletionLinkError
+  // 409: something started to block the deletion after the link was opened (the route's own guard
+  // usually answers first).
+  const error =
+    response.status === 429
+      ? tooManyError
+      : response.status === 409
+        ? deletionBlockedError
+        : deletionLinkError
   const headers = new Headers(privateHeaders)
   headers.set('Location', `${accountURL}?error=${error}`)
   for (const cookie of response.headers.getSetCookie()) headers.append('Set-Cookie', cookie)

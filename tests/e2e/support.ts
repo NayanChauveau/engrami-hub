@@ -1,8 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
 import { totpCode } from '../support/totp'
 
 /** Content Security Policy violations seen by the browser in the current test (src/core/http/csp.ts). */
@@ -12,12 +10,6 @@ function watchCsp(page: Page) {
   const seen: string[] = []
   cspViolations.set(page, seen)
   page.on('console', (message) => {
-    // A card preview's own policy refuses the author's scripts by design (decks module,
-    // preview-route.ts): its document runs in a sandbox, not in the site's pages.
-    if (
-      new URL(message.location().url || 'about:blank', page.url()).pathname.startsWith('/preview/')
-    )
-      return
     if (message.type() === 'error' && /Content Security Policy/i.test(message.text()))
       seen.push(`${page.url()}: ${message.text()}`)
   })
@@ -43,19 +35,12 @@ export function guardEveryPage() {
   })
 }
 
-/**
- * Browser administrator, created by the first test that needs it and reused by the others. Kept in
- * the run's output folder (emptied by Playwright at the start of each run): after a failed test,
- * Playwright starts a new worker process, which signs in again instead of registering twice.
- */
-const adminFile = join(process.env['E2E_OUTPUT_DIR'] || 'test-results', 'browser-admin.json')
-export const admin: { email: string; password: string; secret: string } = existsSync(adminFile)
-  ? (JSON.parse(readFileSync(adminFile, 'utf8')) as {
-      email: string
-      password: string
-      secret: string
-    })
-  : { email: 'browser-admin@example.test', password: randomBytes(24).toString('hex'), secret: '' }
+/** Browser administrator, created by the first test that needs it and reused by the others. */
+export const admin = {
+  email: 'browser-admin@example.test',
+  password: randomBytes(24).toString('hex'),
+  secret: '',
+}
 
 /** Typed into the six boxes of the payload-totp form, which submits itself once filled. */
 export async function typeTotpCode(page: Page, secret: string) {
@@ -90,8 +75,6 @@ export async function signInAdmin(page: Page) {
     // Signed in by the password only: the administration first requires the TOTP enrolment.
     await page.goto('/admin')
     admin.secret = await enrolTotp(page)
-    mkdirSync(dirname(adminFile), { recursive: true })
-    writeFileSync(adminFile, JSON.stringify(admin), { mode: 0o600 })
     return
   }
   await page.goto('/admin/login')
@@ -105,28 +88,6 @@ export async function signInAdmin(page: Page) {
 }
 
 export async function accessibilityViolations(page: Page) {
-  // After a theme switch (emulateMedia) the page follows on the client (ThemeSync, once hydrated),
-  // then its colours animate for a moment. axe must measure the final colours: wait until <html>
-  // shows the theme the preference asks for, then until no transition is running (a false contrast
-  // failure on slower CI runners otherwise).
-  await page.waitForFunction(() => {
-    // The administration keeps Payload's own theme: nothing to wait for there.
-    if (window.location.pathname.startsWith('/admin')) return true
-    let stored: string | null = null
-    try {
-      stored = window.localStorage.getItem('site-theme')
-    } catch {
-      stored = null
-    }
-    const dark =
-      stored === 'dark' ||
-      (stored !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
-    return document.documentElement.classList.contains('dark') === dark
-  })
-  await page.evaluate(
-    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
-  )
-  await page.waitForFunction(() => document.getAnimations().length === 0)
   const { violations } = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze()
@@ -140,19 +101,22 @@ export async function accessibilityViolations(page: Page) {
 }
 
 /**
- * The page's script errors and console errors from now on (a hydration mismatch is one): the array
- * fills as the page runs. A 404 page's own response is not an error of the page.
+ * Payload's form-state answers held back (1.5 s by default), as on a slow CI runner. Payload sends
+ * the form's state 250 ms after the last key, with `submitted` as it is then; an answer to such a
+ * request that comes back after a refused save marks the field valid again and hides its message
+ * (CI of 3 and 4 December 2026, reproduced this way). A test that checks a refused field calls this
+ * first, so it always meets that ordering.
  */
-export function pageErrors(page: Page): string[] {
-  const errors: string[] = []
-  page.on('pageerror', (error) => errors.push(`${page.url()}: ${error.message}`))
-  page.on('console', (message) => {
-    if (message.type() === 'error' && !message.text().includes('status of 404'))
-      errors.push(`${page.url()}: ${message.text()}`)
-  })
-  return errors
+export async function lateFormState(page: Page, ms = 1500) {
+  await page.route(
+    (url) => url.pathname.startsWith('/admin/'),
+    async (route) => {
+      const request = route.request()
+      if (request.method() !== 'POST' || request.headers()['next-action'] === undefined)
+        return route.continue()
+      const response = await route.fetch()
+      await new Promise((done) => setTimeout(done, ms))
+      await route.fulfill({ response })
+    },
+  )
 }
-
-/** Horizontal overflow of the page, in pixels (0 or less: nothing sticks out). */
-export const pageOverflow = (page: Page) =>
-  page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)

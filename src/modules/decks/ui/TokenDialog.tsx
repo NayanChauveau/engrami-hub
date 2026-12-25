@@ -1,7 +1,7 @@
 'use client'
 import type { ReactNode, RefObject } from 'react'
 import type { Locale } from '@/core/i18n/locales'
-import { Dialog, DialogContent } from '@/core/ui/dialog'
+import { Dialog, DialogContent } from '@ds/primitives/dialog'
 import { deckMessages } from '../messages'
 import { TokenReveal } from './TokenReveal'
 

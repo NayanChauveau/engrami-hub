@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Executed on the VPS exclusively by the repository's GitHub Actions workflow."""
+import base64
 import datetime
 import json
 import os
@@ -10,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 
 # site_config.py and site.config.json travel with this file in the release bundle (dispatch.py).
@@ -54,8 +56,11 @@ def volume_plan(existing, previous):
         else:
             create.append(name)
     return {'create': create, 'check_data': PGDATA in existing}
-# Another site on the same VPS, checked before and after the deploy.
+# Another site on the same VPS, checked before and after the deploy; for a stage, this site's own
+# production too (deploy.stages): a stage deploy never touches it and proves it.
 PROTECTED_URL = SITE.protected_health_url
+PROTECTED_URLS = [PROTECTED_URL, *([SITE.production_health_url] if SITE.production_health_url else [])]
+SYSTEMD_DIR = Path('/etc/systemd/system')
 
 
 HOST_PATTERN = r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}'
@@ -118,7 +123,11 @@ def runtime_config(inputs, previous=None):
         email_settings(values, inputs)
     if SITE.payments:
         payment_settings(values, inputs)
+    if SITE.realtime:
+        realtime_settings(values, inputs)
     values['TRAEFIK_ALIASES'] = ','.join(aliases(inputs.get('TRAEFIK_ALIASES'), host))
+    if SITE.stage != site_config.PRODUCTION:
+        stage_settings(values, inputs)
     if SITE.www_redirect and 'www.' + host in values['TRAEFIK_ALIASES'].split(','):
         raise ValueError('Alias de domaine invalides : www est déjà redirigé.')
     if (inputs.get('PUBLIC_INDEXING') or 'false') not in ['true', 'false']:
@@ -133,6 +142,33 @@ def runtime_config(inputs, previous=None):
     return values
 
 
+def stage_settings(values, inputs):
+    """A stage (deploy.stages) is never indexed and never takes real money; it sends no email
+    outside its allowed recipients. It never holds a production-only secret either: every *_LIVE_*
+    one and deploy.productionOnlySecrets are emptied (site_config.production_only), whatever came in."""
+    for key in values:
+        if site_config.production_only(key, SITE):
+            values[key] = ''
+    if (inputs.get('PUBLIC_INDEXING') or 'false') != 'false':
+        raise ValueError('PUBLIC_INDEXING=true refusé hors production.')
+    if values['TRAEFIK_ALIASES']:
+        raise ValueError('Alias de domaine refusés hors production.')
+    # With or without the payment module: a stage never goes live (values when payments are on, the
+    # raw input otherwise).
+    if 'live' in (values.get('STRIPE_MODE'), (inputs.get('STRIPE_MODE') or '').strip()):
+        raise ValueError('STRIPE_MODE=live refusé hors production.')
+    if SITE.email and values.get('EMAIL_MODE') == 'smtp' and not values.get('EMAIL_ALLOWED_RECIPIENTS'):
+        raise ValueError('EMAIL_ALLOWED_RECIPIENTS requis hors production avec EMAIL_MODE=smtp.')
+    # Named, never printed: the code opens the stage (src/core/http/stage-access.ts).
+    code = (inputs.get('STAGE_ACCESS_CODE') or '').strip()
+    if not re.fullmatch(r'\d{4,8}', code):
+        raise ValueError('STAGE_ACCESS_CODE requis hors production : 4 à 8 chiffres.')
+    values['STAGE_ACCESS_CODE'] = code
+
+
+ALLOWED_RECIPIENT = re.compile(r'(?:[^\s@,<>]+)?@[^\s@,<>]+\.[^\s@,<>]+')
+
+
 def email_settings(values, inputs):
     values['EMAIL_MODE'] = inputs.get('EMAIL_MODE') or 'simulated'
     if values['EMAIL_MODE'] not in ['simulated', 'smtp']:
@@ -144,6 +180,10 @@ def email_settings(values, inputs):
         raise ValueError('EMAIL_FROM invalide : « Nom <adresse@domaine> » ou adresse seule attendu.')
     if values['EMAIL_REPLY_TO'] and not re.fullmatch(r'[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+', values['EMAIL_REPLY_TO']):
         raise ValueError('EMAIL_REPLY_TO invalide : adresse seule attendue.')
+    allowed = [item.strip() for item in values['EMAIL_ALLOWED_RECIPIENTS'].split(',') if item.strip()]
+    if any(not ALLOWED_RECIPIENT.fullmatch(item) for item in allowed):
+        raise ValueError('EMAIL_ALLOWED_RECIPIENTS invalide : adresses ou @domaine, séparés par des virgules.')
+    values['EMAIL_ALLOWED_RECIPIENTS'] = ','.join(allowed)
     if values['EMAIL_MODE'] == 'smtp' and not (values['SMTP_URL'] and values['EMAIL_FROM']):
         raise ValueError('EMAIL_MODE=smtp exige SMTP_URL et EMAIL_FROM.')
 
@@ -160,6 +200,37 @@ def payment_settings(values, inputs):
             raise ValueError(f'STRIPE_{mode.upper()}_SECRET_KEY absente ou incompatible avec STRIPE_MODE.')
         if not webhook.startswith('whsec_'):
             raise ValueError(f'STRIPE_{mode.upper()}_WEBHOOK_SECRET absent ou invalide.')
+    # Optional: only a site whose own app shows Stripe's payment sheet needs it. Named, never printed.
+    publishable = values.get(f'STRIPE_{mode.upper()}_PUBLISHABLE_KEY', '')
+    if publishable and not publishable.startswith(f'pk_{mode}_'):
+        raise ValueError(f'STRIPE_{mode.upper()}_PUBLISHABLE_KEY incompatible avec STRIPE_MODE.')
+
+
+REALTIME_API_KEY = re.compile(r'[A-Za-z0-9_-]{32,256}')
+# Where the web reaches the realtime server's publish API: the internal network, never Traefik.
+REALTIME_API_URL = 'http://realtime:9000'
+
+
+def pem(value, kind):
+    """The PEM a realtime key input holds (base64 of the PEM, dispatch.py), or '' when unreadable."""
+    try:
+        text = base64.b64decode(value, validate=True).decode()
+    except ValueError:
+        return ''
+    first = text.split('\n', 1)[0]
+    return text if first.startswith('-----BEGIN ') and first.endswith(kind + '-----') else ''
+
+
+def realtime_settings(values, inputs):
+    """deploy.realtime: the publish API key and the token keys, each refused by name only."""
+    for key in site_config.REALTIME_INPUTS:
+        values[key] = (inputs.get(key) or '').strip()
+    if not REALTIME_API_KEY.fullmatch(values['REALTIME_API_KEY']):
+        raise ValueError('REALTIME_API_KEY absente ou invalide : 32 caractères au moins, lettres, chiffres, - et _.')
+    if not pem(values['REALTIME_TOKEN_PRIVATE_KEY'], 'PRIVATE KEY'):
+        raise ValueError('REALTIME_TOKEN_PRIVATE_KEY absente ou illisible.')
+    if not pem(values['REALTIME_TOKEN_PUBLIC_KEY'], 'PUBLIC KEY'):
+        raise ValueError('REALTIME_TOKEN_PUBLIC_KEY absente ou illisible.')
 
 
 def save_private(path, values):
@@ -173,6 +244,15 @@ def save_private(path, values):
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
+
+
+def secrets_override():
+    """Compose override giving the site's own secrets (deploy.optionalSecrets) to the web container
+    and the ops jobs: docker-compose.prod.yml names only the kit's. Names are validated
+    (site_config.SECRET_NAME); the values stay in the compose environment, never in this file."""
+    environment = {name: '${' + name + ':-}' for name in SITE.optional_secrets}
+    services = {service: {'environment': environment} for service in ('web', *SITE.ops_jobs)}
+    return json.dumps({'services': services}, indent=2) + '\n'
 
 
 def alias_override(values):
@@ -192,6 +272,19 @@ def alias_override(values):
     return json.dumps({'services': {'web': {'labels': labels}}}, indent=2) + '\n'
 
 
+def realtime_override(values):
+    """Compose override giving the web what it needs to reach the realtime server (deploy.realtime):
+    the publish API on the internal network, the public WebSocket address it hands to the apps, and
+    the two secrets, interpolated (their values stay in the compose environment, never in this file)."""
+    environment = {
+        'REALTIME_API_URL': REALTIME_API_URL,
+        'REALTIME_PUBLIC_URL': 'wss://' + values['TRAEFIK_HOST'] + '/connection/websocket',
+        'REALTIME_API_KEY': '${REALTIME_API_KEY:?REALTIME_API_KEY requis}',
+        'REALTIME_TOKEN_PRIVATE_KEY': '${REALTIME_TOKEN_PRIVATE_KEY:?REALTIME_TOKEN_PRIVATE_KEY requis}',
+    }
+    return json.dumps({'services': {'web': {'environment': environment}}}, indent=2) + '\n'
+
+
 def www_override(values):
     """Compose override redirecting www.<host> permanently to <host> (deploy.wwwRedirect)."""
     name = SITE.traefik_name
@@ -206,6 +299,80 @@ def www_override(values):
     return json.dumps({'services': {'web': {'labels': labels}}}, indent=2) + '\n'
 
 
+def compose_command(release, values):
+    """docker compose for this release: the kit's file, the generated overrides, then the stage's own files."""
+    compose_args = ['docker', 'compose', '--env-file', '/dev/null', '--project-name', PROJECT, '-f', str(release / 'docker-compose.prod.yml')]
+    if values['TRAEFIK_ALIASES']:
+        override = release / 'aliases.compose.json'
+        override.write_text(alias_override(values))
+        compose_args += ['-f', str(override)]
+    if SITE.optional_secrets:
+        override = release / 'secrets.compose.json'
+        override.write_text(secrets_override())
+        compose_args += ['-f', str(override)]
+    if SITE.www_redirect:
+        override = release / 'www.compose.json'
+        override.write_text(www_override(values))
+        compose_args += ['-f', str(override)]
+    if SITE.realtime:
+        override = release / 'realtime.compose.json'
+        override.write_text(realtime_override(values))
+        compose_args += ['-f', str(override)]
+    for name in SITE.compose_files:
+        compose_args += ['-f', str(release / name)]
+    return compose_args
+
+
+SCHEDULE_MARKER = '# site-starter schedule: '
+
+
+def schedule_units(site, release):
+    """systemd units of a stage's schedules (deploy.stages.<stage>.schedules): {file name: text}.
+
+    Production never has any. Each timer runs deploy/scheduled.py of this release, which runs the
+    one ops service of the current release; values are validated names only (site_config).
+    """
+    if site.stage == site_config.PRODUCTION:
+        return {}
+    units = {}
+    for schedule in site.schedules:
+        name = f'{site.project}-{schedule["service"]}'
+        marker = SCHEDULE_MARKER + site.project + '\n'
+        units[name + '.service'] = marker + '\n'.join([
+            '[Unit]', f'Description={name} (deploy.stages.{site.stage}.schedules)',
+            'After=docker.service', 'Requires=docker.service', '',
+            '[Service]', 'Type=oneshot', f'Environment=DEPLOY_STAGE={site.stage}',
+            f'ExecStart=/usr/bin/python3 {release}/deploy/scheduled.py {schedule["service"]}',
+            'TimeoutStartSec=1800', '']) + '\n'
+        units[name + '.timer'] = marker + '\n'.join([
+            '[Unit]', f'Description={name} timer', '',
+            '[Timer]', f'OnCalendar=*-*-* {schedule["at"]}', 'Persistent=false', '',
+            '[Install]', 'WantedBy=timers.target', '']) + '\n'
+    return units
+
+
+def install_schedules(site, units, directory=SYSTEMD_DIR, systemctl=lambda *args: run('systemctl', *args)):
+    """Writes this stage's timers, removes the ones it no longer declares (only files carrying this
+    project's marker), then reloads systemd. Never called for production."""
+    if site.stage == site_config.PRODUCTION:
+        raise RuntimeError('Aucune tâche planifiée en production.')
+    marker = SCHEDULE_MARKER + site.project + '\n'
+    stale = [path for path in directory.glob(f'{site.project}-*') if path.name not in units
+             and path.is_file() and path.read_text(errors='replace').startswith(marker)]
+    if not units and not stale:
+        return
+    for path in stale:
+        if path.suffix == '.timer':
+            systemctl('disable', '--now', path.name)
+        path.unlink()
+    for name, text in units.items():
+        (directory / name).write_text(text)
+    systemctl('daemon-reload')
+    for name in units:
+        if name.endswith('.timer'):
+            systemctl('enable', '--now', name)
+
+
 def run(*args, **kwargs):
     return subprocess.run(args, check=True, **kwargs)
 
@@ -214,6 +381,24 @@ def check_health(url):
     with urllib.request.urlopen(url, timeout=10) as response:
         if response.status != 200:
             raise RuntimeError('Healthcheck HTTP en échec.')
+
+
+def check_routes(origin, paths, access_code='', open_url=None):
+    """smoke.routes after the swap: none may answer 500 (an API file that fails to load in the image
+    answers 500 for all its routes, while /api/health and the pages are fine). A stage's access code
+    goes in the header its app sends; 4xx and 503 (maintenance) are answers, not failures."""
+    open_url = open_url or urllib.request.urlopen
+    headers = {'x-stage-access': access_code} if access_code else {}
+    for path in paths:
+        try:
+            with open_url(urllib.request.Request(origin + path, headers=headers), timeout=10) as response:
+                status = response.status
+        except urllib.error.HTTPError as error:
+            status = error.code
+        if status == 500:
+            # main() prints only the error's type: the path (never a secret) is said here.
+            print(f'Route en échec après le déploiement : {path} répond 500.', file=sys.stderr)
+            raise RuntimeError('Route en 500 après le déploiement.')
 
 
 def wait_for_health(url):
@@ -390,25 +575,23 @@ def main():
     disk = os.statvfs(BASE)
     if available_kib < 2 * 1024 * 1024 or disk.f_bavail * disk.f_frsize < 5 * 1024**3:
         raise RuntimeError('Ressources insuffisantes : 2 Go RAM et 5 Go disque disponibles requis.')
-    check_health(PROTECTED_URL)
+    for url in PROTECTED_URLS:
+        check_health(url)
     existing = {}
     for name in [*VOLUMES, *([LEGACY_PGDATA] if LEGACY_PGDATA else [])]:
         result = subprocess.run(['docker', 'volume', 'inspect', name], capture_output=True, text=True)
         if result.returncode == 0:
             existing[name] = json.loads(result.stdout)[0].get('Labels') or {}
     plan = volume_plan(existing, previous)
-    env = {**os.environ, **values, **site_config.compose_env(SITE)}
+    # The commit of this release, given by the new web container's /api/ready (never saved in
+    # runtime.json: it changes at every deploy).
+    env = {**os.environ, **values, **site_config.compose_env(SITE), 'RELEASE_COMMIT': release.name}
     if site_config.BOOTSTRAP_JOB in SITE.ops_jobs:
         env.update({key: inputs.get(key, '') for key in site_config.BOOTSTRAP_INPUTS})
-    compose_args = ['docker', 'compose', '--env-file', '/dev/null', '--project-name', PROJECT, '-f', str(release / 'docker-compose.prod.yml')]
-    if values['TRAEFIK_ALIASES']:
-        override = release / 'aliases.compose.json'
-        override.write_text(alias_override(values))
-        compose_args += ['-f', str(override)]
-    if SITE.www_redirect:
-        override = release / 'www.compose.json'
-        override.write_text(www_override(values))
-        compose_args += ['-f', str(override)]
+    if SITE.realtime:
+        # Centrifugo reads the public key as a PEM (docker-compose.prod.yml, service realtime).
+        env['REALTIME_TOKEN_PUBLIC_KEY_PEM'] = pem(values['REALTIME_TOKEN_PUBLIC_KEY'], 'PUBLIC KEY')
+    compose_args = compose_command(release, values)
 
     def compose(*args, **kwargs):
         return run(*compose_args, *args, env=env, **kwargs)
@@ -419,7 +602,7 @@ def main():
         env['DOCKER_CONFIG'] = credentials
         run('docker', 'login', 'ghcr.io', '-u', inputs['GHCR_USER'], '--password-stdin', env=env, input=inputs['GHCR_TOKEN'], text=True, stdout=subprocess.DEVNULL)
         # Web and ops images: every ops job shares the ops image, so the first one pulls it.
-        compose('pull', 'web', *SITE.ops_jobs[:1], 'postgres')
+        compose('pull', 'web', *SITE.ops_jobs[:1], 'postgres', *(['realtime'] if SITE.realtime else []))
     env.pop('DOCKER_CONFIG')
     for name in plan['create']:
         run('docker', 'volume', 'create', '--label', f'{SITE.volume_owner_label}={PROJECT}', name, stdout=subprocess.DEVNULL)
@@ -430,6 +613,10 @@ def main():
     if plan['check_data']:
         compose('run', '--rm', '-T', '--no-deps', 'data-check')
     compose('up', '-d', '--wait', '--wait-timeout', '120', 'postgres')
+    # Like postgres: replaced only when its image or settings change. Its connections drop for a few
+    # seconds then; the apps reconnect and read again. Sending a message never depends on it.
+    if SITE.realtime:
+        compose('up', '-d', '--wait', '--wait-timeout', '120', 'realtime')
     if MEDIA:
         compose('run', '--rm', '--no-deps', 'media-init')
     # The site keeps serving during the backup. The database is dumped first, then the media: every
@@ -453,9 +640,19 @@ def main():
     # migrated schema, so a column is dropped or renamed only one release after the code stops using it.
     rollout_web(compose, lambda *args, **kwargs: run('docker', *args, **kwargs))
     wait_for_health(values['APP_URL'] + '/api/health')
-    check_health(PROTECTED_URL)
+    for url in PROTECTED_URLS:
+        check_health(url)
+    check_routes(values['APP_URL'], SITE.smoke_routes, values.get('STAGE_ACCESS_CODE', ''))
     save_private(previous_path, values)
     save_private(BASE / 'current.json', {'sha': release.name, 'image': values['WEB_IMAGE'], 'ops_image': values['OPS_IMAGE'], 'backup': str(backup)})
+    if SITE.stage != site_config.PRODUCTION:
+        install_schedules(SITE, schedule_units(SITE, release))
+        # A stage's first deploy (its database just created) runs at once what it would run at
+        # night (firstDeploy): its demo data, say, instead of an empty site until then.
+        if PGDATA in plan['create']:
+            for schedule in SITE.schedules:
+                if schedule.get('firstDeploy'):
+                    compose('run', '--rm', '-T', '--no-deps', schedule['service'])
     prune_old(BASE, release.name, backup.name)
     prune_images(values['WEB_IMAGE'])
     print('Release saine en HTTPS ; site voisin sain. Volumes conservés.')

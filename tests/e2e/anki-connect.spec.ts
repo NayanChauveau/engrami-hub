@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { accessibilityViolations, guardEveryPage, pageOverflow } from './support'
-import { accountMessages } from '../../src/modules/accounts/messages'
+import { accessibilityViolations, guardEveryPage, pageOverflow } from './site-support'
+import { siteAccountMessages as accountMessages } from '../../src/modules/accounts/site/messages'
 import { deckMessages } from '../../src/modules/decks/messages'
 
 guardEveryPage()

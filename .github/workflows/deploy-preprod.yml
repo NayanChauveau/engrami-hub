@@ -1,0 +1,158 @@
+name: Deploy preprod
+# The preprod stage (site.config.json, deploy.stages.preprod): a copy of the site next to production,
+# its own directory, database, volumes and host, deployed from a release branch before production.
+# Opt-in: nothing runs without the repository variable PREPROD_DEPLOY_ENABLED=true.
+#
+# One CI per release (GitHub Actions minutes count). The deploy waits for the release pull
+# request's CI: once it is green, job start (workflow_run, which always runs on the default
+# branch) starts this workflow on the release branch, where the environment preprod accepts it
+# (its branch policy: release/*). There, and when started by hand, ci.yml finds that green CI of the
+# same tree: no test job, and the images it tested and published (named by tree) are deployed as
+# they are. With no green CI of the tree, ci.yml runs in full first.
+#
+# Started by hand with the input tache, it deploys nothing: job task runs that scheduled task of the
+# stage (deploy.stages.preprod.schedules) at once, on the release already deployed.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: ['release/**']
+  workflow_dispatch:
+    inputs:
+      tache:
+        description: "Vide : déployer. Sinon, nom exact d'une tâche planifiée de l'étage, à lancer maintenant sans déployer (le saisir vaut confirmation : une remise à zéro efface ses données)"
+        type: string
+        default: ''
+concurrency:
+  # One VPS write at a time, production and preprod together (tests/test_workflows.py).
+  group: ${{ github.repository }}-production
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  start:
+    # The release pull request's CI passed: deploy its branch. Only this repository's own release
+    # branches (never a fork's pull request). Starts a run and ends (seconds); no secret here.
+    if: >-
+      github.event_name == 'workflow_run' && vars.PREPROD_DEPLOY_ENABLED == 'true' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      startsWith(github.event.workflow_run.head_branch, 'release/') &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # workflow_dispatch is the one event GITHUB_TOKEN may start a run with.
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          gh workflow run deploy-preprod.yml -R "$GITHUB_REPOSITORY" --ref "$BRANCH"
+          echo "CI verte sur $BRANCH : déploiement de la pré-prod lancé sur la branche." >> "$GITHUB_STEP_SUMMARY"
+  ci:
+    # On the release branch: a green CI of this tree is reused (ci.yml, job changes).
+    if: >-
+      github.event_name == 'workflow_dispatch' && vars.PREPROD_DEPLOY_ENABLED == 'true' &&
+      startsWith(github.ref, 'refs/heads/release/') && inputs.tache == ''
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    with:
+      # The images tested by ci.yml are the ones published, then deployed.
+      publish: true
+  deploy:
+    # Explicit opt-in repository variable; adding these files cannot deploy by itself. A change
+    # that only touches the app a site added (mobile/) is checked by ci.yml but deploys nothing.
+    if: >-
+      startsWith(github.ref, 'refs/heads/release/') && vars.PREPROD_DEPLOY_ENABLED == 'true' &&
+      needs.ci.outputs.site == 'true'
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: preprod
+    permissions:
+      contents: read
+      packages: read
+    env:
+      DEPLOY_STAGE: preprod
+      # The 4-digit code that opens the stage (src/core/http/stage-access.ts).
+      STAGE_ACCESS_CODE: ${{ secrets.PREPROD_ACCESS_CODE }}
+      WEB_IMAGE: ${{ needs.ci.outputs.image }}
+      OPS_IMAGE: ${{ needs.ci.outputs.ops }}
+      TRAEFIK_HOST: ${{ vars.PREPROD_HOST }}
+      # Never aliases, never indexed (deploy/release.py refuses both outside production).
+      TRAEFIK_ALIASES: ''
+      PUBLIC_INDEXING: 'false'
+      # Never the whole secrets context: a job gets only the secrets it names (scripts/starter/workflow-secrets.mjs).
+      # Secrets du site, un par un (site.config.json : deploy.requiredSecrets, optionalSecrets).
+      # Écrit par node scripts/workflow-secrets.mjs --ecrire : ne pas modifier à la main.
+      POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+      PAYLOAD_SECRET: ${{ secrets.PAYLOAD_SECRET }}
+      BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+      GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      # Fin des secrets du site.
+      STRIPE_MODE: ${{ vars.STRIPE_MODE || 'test' }}
+      STRIPE_TEST_SECRET_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY }}
+      STRIPE_TEST_WEBHOOK_SECRET: ${{ secrets.STRIPE_TEST_WEBHOOK_SECRET }}
+      # Never the live keys outside production (deploy/release.py also refuses STRIPE_MODE=live).
+      STRIPE_LIVE_SECRET_KEY: ''
+      STRIPE_LIVE_WEBHOOK_SECRET: ''
+      STRIPE_TEST_PUBLISHABLE_KEY: ${{ vars.STRIPE_TEST_PUBLISHABLE_KEY }}
+      STRIPE_LIVE_PUBLISHABLE_KEY: ''
+      EMAIL_MODE: ${{ vars.EMAIL_MODE || 'simulated' }}
+      SMTP_URL: ${{ secrets.SMTP_URL }}
+      EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+      EMAIL_REPLY_TO: ${{ vars.EMAIL_REPLY_TO }}
+      # Required with EMAIL_MODE=smtp outside production: nobody else receives an email.
+      EMAIL_ALLOWED_RECIPIENTS: ${{ vars.EMAIL_ALLOWED_RECIPIENTS }}
+      BOOTSTRAP_ADMIN_EMAIL: ${{ secrets.BOOTSTRAP_ADMIN_EMAIL }}
+      BOOTSTRAP_ADMIN_NAME: ${{ secrets.BOOTSTRAP_ADMIN_NAME }}
+      BOOTSTRAP_ADMIN_PASSWORD: ${{ secrets.BOOTSTRAP_ADMIN_PASSWORD }}
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      SSH_PORT: ${{ secrets.SSH_PORT }}
+      SSH_KEY: ${{ secrets.SSH_KEY }}
+      SSH_PASSPHRASE: ${{ secrets.SSH_PASSPHRASE }}
+      SSH_PASSWORD: ${{ secrets.SSH_PASSWORD }}
+      SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+      GHCR_USER: ${{ github.actor }}
+      GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Validate settings before any production write
+        run: python3 deploy/preflight.py
+      - name: Deploy exact release through SSH
+        run: python3 deploy/dispatch.py
+  task:
+    # The input tache: the same systemd unit as the task's nightly timer (deploy/dispatch.py).
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.tache != '' &&
+      vars.PREPROD_DEPLOY_ENABLED == 'true' && startsWith(github.ref, 'refs/heads/release/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment: preprod
+    permissions:
+      contents: read
+    env:
+      DEPLOY_STAGE: preprod
+      TASK: ${{ inputs.tache }}
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      SSH_PORT: ${{ secrets.SSH_PORT }}
+      SSH_KEY: ${{ secrets.SSH_KEY }}
+      SSH_PASSPHRASE: ${{ secrets.SSH_PASSPHRASE }}
+      SSH_PASSWORD: ${{ secrets.SSH_PASSWORD }}
+      SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Run the scheduled task now
+        run: |
+          set -euo pipefail
+          python3 deploy/dispatch.py "$TASK" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"

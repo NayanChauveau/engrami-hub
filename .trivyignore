@@ -1,0 +1,11 @@
+# Exceptions de Trivy partagées par tous les sites (scripts/security-scan.mjs, pnpm securite).
+# Les exceptions propres à un site vont dans .trivyignore.site, au même format.
+#
+# Une exception = la raison en commentaire juste au-dessus (pourquoi ce n’est pas corrigeable
+# maintenant, ce qu’on attend), puis l’identifiant et sa date limite, au plus tard dans trois mois :
+#
+#   # Faille de <paquet> sans version corrigée compatible ; attendre <dépendance> x.y.
+#   CVE-2026-12345 exp:2027-03-01
+#
+# Passé la date, l’exception ne vaut plus et la vérification la refuse : la retirer si la faille
+# est corrigée, sinon la prolonger en redisant pourquoi.

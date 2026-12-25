@@ -54,6 +54,54 @@ export function canSeeThroughMaintenance(user: unknown, totpIsDisabled: boolean)
   return isTotpVerifiedUser(user) || (hasAdminRole(user) && totpIsDisabled)
 }
 
+/** The addresses of a « Comptes de test » list: one per line, any case, blanks and spaces ignored. */
+export function testerEmails(list: string | null | undefined): Set<string> {
+  return new Set(
+    (list ?? '')
+      .split(/[\s,;]+/)
+      .map((line) => line.trim().toLowerCase())
+      .filter((line) => line.includes('@')),
+  )
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+/**
+ * Why a « Comptes de test » list cannot be saved: the first line that is not an email address,
+ * by its number. Only checked on save: while someone types, every line is a draft.
+ */
+export function testerListProblem(list: string | null | undefined): string | true {
+  const lines = (list ?? '').split('\n')
+  for (const [index, raw] of lines.entries()) {
+    const line = raw.trim()
+    if (line && !EMAIL.test(line))
+      return `Ligne ${String(index + 1)} : « ${line} » n’est pas une adresse email. Une adresse par ligne.`
+  }
+  return true
+}
+
+/**
+ * The list as it is saved: one address per line, in lower case, each once, no blank line. A list
+ * with a wrong line is left as typed: Payload runs this hook before the check, which must still see
+ * the line, at its number.
+ */
+export function tidyTesterList(list: string | null | undefined): string {
+  if (testerListProblem(list) !== true) return list ?? ''
+  return [...testerEmails(list)].join('\n')
+}
+
+/**
+ * A visitor's session that uses the site during maintenance, to test it before it opens: its account
+ * is in the « Comptes de test » list. The email is the account's, read from the session a strategy
+ * verified (never a header or a field the client sends); an administrator is not a visitor.
+ */
+export function canTestDuringMaintenance(user: unknown, testers: ReadonlySet<string>): boolean {
+  if (typeof user !== 'object' || user === null || isAdminCollectionUser(user)) return false
+  if (!('collection' in user) || typeof user.collection !== 'string') return false
+  const email = 'email' in user && typeof user.email === 'string' ? user.email : ''
+  return email !== '' && testers.has(email.trim().toLowerCase())
+}
+
 const pluginDisabled = (req: PayloadRequest): boolean => {
   const custom: unknown = req.payload.config.custom
   if (typeof custom !== 'object' || custom === null || !('totp' in custom)) return false

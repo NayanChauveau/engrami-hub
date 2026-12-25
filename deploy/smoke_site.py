@@ -2,9 +2,6 @@
 
 Payload: purge and email-test scripts, admin login with the second factor (payload-totp), media
 upload, edited content that survives a recreation, and the administrator password reset.
-Engrami hub: the engrami checker runs in the web image (python3 -m engrami, without pip), on a
-deck written to the hub-files volume (/data/hub, the only writable disk path besides the media),
-and that deck survives a recreation.
 """
 import base64
 import hashlib
@@ -17,41 +14,7 @@ import urllib.error
 import uuid
 
 PAYLOAD_RUN = ['node', '--import', 'tsx', 'node_modules/payload/bin.js', '--disable-transpile', 'run']
-SUMMARY = 'Images web et ops vérifiées : UID non root, runtime minimal, vérificateur engrami (Python sans pip, volume hub-files), migrations, bootstrap idempotent, purge, email de test, cookies Secure, double authentification, upload, sauvegardes, persistance après recréation et réinitialisation administrateur.'
-HUB_DATA_DIR = '/data/hub'
-# A sentence of the homepage (src/site/home-content.ts): shown on /fr once the site is open.
-HOME_TEXT = 'Des decks maintenus comme du code'
-# engrami/1 example (engrami spec/examples/valid/minimal.json): one edition, one note.
-DECK = {
-    'format': 'engrami/1',
-    'deck': {'id': 'hello-deck', 'edition': 'en', 'name': 'My first deck', 'language': ['en'], 'version': 'dev'},
-    'notetypes': [{'id': 'basic', 'name': 'Engrami Basic', 'kind': 'standard', 'fields': ['Front', 'Back'],
-                   'templates': [{'name': 'Card 1', 'front': '{{Front}}', 'back': '{{FrontSide}}<hr id="answer">{{Back}}'}],
-                   'css': '.card { font-family: sans-serif; }'}],
-    'notes': [{'guid': 'a1B2c3D4e5', 'notetype': 'basic', 'deck': '', 'fields': {'Front': '<p>Hello</p>', 'Back': '<p>World</p>'}, 'tags': []}],
-    'media': [],
-}
-# The interpreter the hub relies on: every module the vendored library imports (sha256 through
-# hashlib's built-in code, OpenSSL being absent), and the extensions removed for lack of their
-# shared library, which must fail plainly (Dockerfile, python stage).
-PYTHON_RUNTIME_CHECK = '''
-import argparse, collections.abc, dataclasses, hashlib, html, json, pathlib, re, string, sys, typing
-import unicodedata, urllib.parse
-import engrami.cli, engrami.compat, engrami.format, engrami.guid, engrami.issues
-assert sys.version_info[:2] == (3, 13), sys.version
-assert hashlib.sha256(b"engrami").hexdigest() == "a221588ffb230283f7dfc04ff25e9d4ed183a215fe33d6ba5f5fee4be17ade73", "sha256"
-assert unicodedata.normalize("NFC", "e\u0301") == "\u00e9"
-for name in ("_ssl", "_hashlib", "_sqlite3", "_curses", "readline", "_gdbm", "_testcapi"):
-    try:
-        __import__(name)
-    except ModuleNotFoundError:
-        continue
-    raise AssertionError(name + " should be absent")
-print("python-runtime-ok")
-'''
-# What a deploy must never bring into the web image with Python.
-ABSENT_PYTHON_TOOLS = ['/usr/local/bin/pip', '/usr/local/bin/pip3', '/usr/local/lib/python3.13/site-packages/pip',
-                       '/usr/local/lib/python3.13/ensurepip']
+SUMMARY = 'Images web et ops vérifiées : UID non root, runtime minimal, migrations, bootstrap idempotent, purge, email de test, cookies Secure, double authentification, upload, sauvegardes, persistance après recréation et réinitialisation administrateur.'
 
 
 def totp_code(secret, at=None):
@@ -77,12 +40,6 @@ def check_config(config, image, ops_image):
     # email-test joins the traefik network for SMTP egress only: never routed, no media volume.
     assert services['email-test']['labels'] == {'traefik.enable': 'false'}
     assert not services['email-test'].get('volumes')
-    # Engrami hub: read-only web container, writable only on the hub-files volume (and the media).
-    web = services['web']
-    assert web['read_only'] is True
-    assert web['environment']['HUB_DATA_DIR'] == HUB_DATA_DIR
-    assert {(mount['source'], mount['target']) for mount in web['volumes']} == {
-        ('media', '/app/storage/media'), ('hub-files', HUB_DATA_DIR)}
 
 
 def before_web(stack):
@@ -93,42 +50,7 @@ def before_web(stack):
     assert refused.returncode != 0 and 'Destinataire invalide.' in refused.stderr.decode() + refused.stdout.decode(), refused.stderr[-2000:]
 
 
-def write_deck(stack, folder, deck):
-    """`deck` as <folder>/en/deck.json under the hub's data directory, written by the web user."""
-    target = f'{HUB_DATA_DIR}/{folder}/en'
-    subprocess.run([*stack.args, 'exec', '-T', 'web', 'sh', '-c', f'mkdir -p {target} && cat > {target}/deck.json'],
-                   input=json.dumps(deck).encode(), check=True)
-
-
-def engrami_check(stack, folder):
-    """Runs the checker the way the hub does; returns (exit code, JSON report)."""
-    result = subprocess.run([*stack.args, 'exec', '-T', 'web', 'python3', '-m', 'engrami', 'check', '--non-strict',
-                             '--json', f'{HUB_DATA_DIR}/{folder}'], capture_output=True)
-    try:
-        return result.returncode, json.loads(result.stdout)
-    except ValueError:
-        raise AssertionError(f'engrami check {folder}: exit {result.returncode}, no JSON report\n'
-                             f'stdout: {result.stdout[-2000:]!r}\nstderr: {result.stderr[-2000:]!r}') from None
-
-
-def check_engrami(stack):
-    version = stack.compose('exec', '-T', 'web', 'python3', '-m', 'engrami', '--version', capture=True).stdout
-    assert version.startswith(b'engrami '), version
-    runtime = subprocess.run([*stack.args, 'exec', '-T', 'web', 'python3', '-c', PYTHON_RUNTIME_CHECK], capture_output=True)
-    assert runtime.returncode == 0 and runtime.stdout == b'python-runtime-ok\n', (runtime.returncode, runtime.stderr[-2000:])
-    for path in ABSENT_PYTHON_TOOLS:
-        stack.compose('exec', '-T', 'web', 'test', '!', '-e', path)
-    # The library belongs to root: the web user can read it, never change it.
-    stack.compose('exec', '-T', 'web', 'test', '!', '-w', '/opt/engrami/engrami')
-    write_deck(stack, 'smoke-valid', DECK)
-    assert engrami_check(stack, 'smoke-valid') == (0, {'ok': True, 'issues': []})
-    write_deck(stack, 'smoke-invalid', {'format': 'engrami/1'})
-    code, report = engrami_check(stack, 'smoke-invalid')
-    assert code == 1 and report['ok'] is False and report['issues'], report
-
-
 def after_pages(stack):
-    check_engrami(stack)
     request, password = stack.request, stack.password
     # Standalone server: public files and the Payload admin are served.
     assert request('/site-icon.svg')[0].lstrip().startswith(b'<svg')
@@ -138,7 +60,7 @@ def after_pages(stack):
     password_session = 'payload-token=' + cookie(headers, 'payload-token')
     # Second factor (payload-totp): a password session is refused until a code is entered.
     try:
-        request('/api/customers', session=password_session)
+        request('/api/globals/order-settings', session=password_session)
         raise AssertionError('Session sans TOTP acceptée')
     except urllib.error.HTTPError as error:
         assert error.code == 403
@@ -153,18 +75,19 @@ def after_pages(stack):
     media = json.loads(request('/api/media', body, 'multipart/form-data; boundary=' + boundary, session)[0])['doc']
     request('/api/globals/site-settings', json.dumps({'siteName': 'Smoke', 'maintenance': False}).encode(), session=session)
     request('/api/globals/site-content?locale=fr', json.dumps({'title': 'Titre persistant CI', 'description': 'Contenu persistant', 'seoImage': media['id']}).encode(), session=session)
-    # The homepage is written in code (the global site-content is no longer shown on it): the site
-    # opened by the setting above shows it.
-    assert HOME_TEXT.encode() in request('/fr')[0]
+    # Read back through the public API, not a page: a site's home may show other fields, or redirect.
+    assert site_title(stack) == 'Titre persistant CI'
     assert request('/api/media/file/' + media['filename'])[0] == png
     stack.state.update(png=png, media=media)
 
 
+def site_title(stack):
+    """The French title of the site-content global, as its public read serves it."""
+    return json.loads(stack.request('/api/globals/site-content?locale=fr')[0]).get('title')
+
+
 def after_recreate(stack):
-    # The hub-files volume keeps the decks.
-    stack.compose('exec', '-T', 'web', 'test', '-s', f'{HUB_DATA_DIR}/smoke-valid/en/deck.json')
-    # The edited settings survive: the site is still open, its homepage shown.
-    assert HOME_TEXT.encode() in stack.request('/fr')[0]
+    assert site_title(stack) == 'Titre persistant CI'
     assert stack.request('/api/media/file/' + stack.state['media']['filename'])[0] == stack.state['png']
 
 

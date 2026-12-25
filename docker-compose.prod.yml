@@ -7,6 +7,18 @@ x-app: &app
     DATABASE_URL: ${DATABASE_URL:?DATABASE_URL requis}
     PAYLOAD_SECRET: ${PAYLOAD_SECRET:?PAYLOAD_SECRET requis}
     BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
+    # Sign-in with Google (accounts module): off while either is empty.
+    GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    # Sign-in with Apple (accounts module): off while any of the four is empty.
+    APPLE_CLIENT_ID: ${APPLE_CLIENT_ID:-}
+    APPLE_TEAM_ID: ${APPLE_TEAM_ID:-}
+    APPLE_KEY_ID: ${APPLE_KEY_ID:-}
+    APPLE_PRIVATE_KEY: ${APPLE_PRIVATE_KEY:-}
+    # The app's native sheets (accounts module): closed while empty.
+    GOOGLE_IOS_CLIENT_ID: ${GOOGLE_IOS_CLIENT_ID:-}
+    GOOGLE_ANDROID_CLIENT_ID: ${GOOGLE_ANDROID_CLIENT_ID:-}
+    APPLE_APP_BUNDLE_ID: ${APPLE_APP_BUNDLE_ID:-}
     APP_URL: ${APP_URL:?APP_URL requis}
     MEDIA_DIR: /app/storage/media
     COMMERCE_PAYMENT_MODE: stripe
@@ -15,11 +27,18 @@ x-app: &app
     STRIPE_TEST_WEBHOOK_SECRET: ${STRIPE_TEST_WEBHOOK_SECRET:-}
     STRIPE_LIVE_SECRET_KEY: ${STRIPE_LIVE_SECRET_KEY:-}
     STRIPE_LIVE_WEBHOOK_SECRET: ${STRIPE_LIVE_WEBHOOK_SECRET:-}
+    STRIPE_TEST_PUBLISHABLE_KEY: ${STRIPE_TEST_PUBLISHABLE_KEY:-}
+    STRIPE_LIVE_PUBLISHABLE_KEY: ${STRIPE_LIVE_PUBLISHABLE_KEY:-}
     EMAIL_MODE: ${EMAIL_MODE:-simulated}
     SMTP_URL: ${SMTP_URL:-}
     GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
     EMAIL_FROM: ${EMAIL_FROM:-}
     EMAIL_REPLY_TO: ${EMAIL_REPLY_TO:-}
+    EMAIL_ALLOWED_RECIPIENTS: ${EMAIL_ALLOWED_RECIPIENTS:-}
+    # production, or a stage of site.config.json (deploy.stages): what the app may allow only outside production.
+    DEPLOY_STAGE: ${SITE_STAGE:-production}
+    # A stage's access code only (deploy.stages); empty in production, where it means nothing.
+    STAGE_ACCESS_CODE: ${STAGE_ACCESS_CODE:-}
     PUBLIC_INDEXING: ${PUBLIC_INDEXING:-false}
   networks: [internal]
   volumes:
@@ -38,15 +57,15 @@ services:
       <<: *app-env
       JOBS_AUTORUN: 'true'
       PORT: ${SITE_PORT:?SITE_PORT requis}
-      # Engrami hub: uploaded decks and their checked editions (hub-files volume below).
-      HUB_DATA_DIR: /data/hub
+      # The commit this deploy runs (deploy/release.py), given by /api/ready: what is delivered after
+      # the site (a site's app) waits for it.
+      RELEASE_COMMIT: ${RELEASE_COMMIT:-}
     restart: unless-stopped
-    mem_limit: 1536m
+    mem_limit: ${SITE_MEMORY_WEB:-1536m}
     pids_limit: 256
     # Hardening: no privilege gain, no capability, read-only filesystem (the code also belongs to
-    # root, see Dockerfile). Writable: the media volume, the hub's files (/data/hub, Engrami), and
-    # in memory the deploy's drain flag (/tmp/draining, deploy/release.py) and the Next.js caches,
-    # rebuilt after a restart.
+    # root, see Dockerfile). Writable: the media volume, and in memory the deploy's drain flag
+    # (/tmp/draining, deploy/release.py) and the Next.js caches, rebuilt after a restart.
     security_opt: ['no-new-privileges:true']
     cap_drop: [ALL]
     read_only: true
@@ -54,9 +73,6 @@ services:
       - /tmp:size=64m,mode=1777
       - /app/.next/cache:size=64m,uid=1001,gid=1001,mode=0700
       - /app/.next/server/route-cache:size=64m,uid=1001,gid=1001,mode=0700
-    volumes:
-      - media:/app/storage/media
-      - hub-files:/data/hub
     networks: [internal, traefik]
     depends_on:
       postgres:
@@ -99,10 +115,14 @@ services:
       # 5 failures (src/core/payload/collections/Users.ts); this also caps attempts per IP across all accounts
       # and makes deliberately locking out an administrator much slower. Same bucket for the TOTP
       # code endpoints of payload-totp (verify, setup, remove), which also lock after 5 wrong codes.
-      # Visitor accounts (module accounts): the magic link request and its link, and account deletion
-      # (request and emailed link), which send an email or spend a token. Never get-session or sign-out,
-      # read by every account page. scripts/remove-module.mjs names these paths when accounts goes.
-      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-auth.rule=Host(`${TRAEFIK_HOST:?TRAEFIK_HOST requis}`) && (Path(`/api/users/login`) || Path(`/api/users/forgot-password`) || Path(`/api/users/reset-password`) || Path(`/api/verify-totp`) || Path(`/api/setup-totp`) || Path(`/api/remove-totp`) || Path(`/api/auth/sign-in/magic-link`) || Path(`/api/auth/magic-link/verify`) || PathPrefix(`/api/auth/delete-user`))'
+      # Visitor accounts (module accounts): account deletion (request and emailed link). Never
+      # get-session or sign-out, read by every account page. The sign-in codes and links are left
+      # out: the module counts them per network address and per email (email-limits.ts), so a whole
+      # venue behind one wifi signs in (CPT-031), where five a minute per address would stop it.
+      # Sign-in with Google and Apple is left out too (a venue again): the module limits its start
+      # (authRateLimit, /sign-in/social), and Google's return needs Better Auth's state cookie.
+      # scripts/remove-module.mjs names this path when accounts goes.
+      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-auth.rule=Host(`${TRAEFIK_HOST:?TRAEFIK_HOST requis}`) && (Path(`/api/users/login`) || Path(`/api/users/forgot-password`) || Path(`/api/users/reset-password`) || Path(`/api/verify-totp`) || Path(`/api/setup-totp`) || Path(`/api/remove-totp`) || PathPrefix(`/api/auth/delete-user`))'
       - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-auth.priority=1000'
       - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-auth.entrypoints=websecure'
       - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-auth.tls.certresolver=le'
@@ -111,23 +131,11 @@ services:
       - 'traefik.http.middlewares.${SITE_TRAEFIK_NAME}-auth-ratelimit.ratelimit.average=5'
       - 'traefik.http.middlewares.${SITE_TRAEFIK_NAME}-auth-ratelimit.ratelimit.period=1m'
       - 'traefik.http.middlewares.${SITE_TRAEFIK_NAME}-auth-ratelimit.ratelimit.burst=5'
-      # Engrami hub: deck publishing from authors' CI (POST /api/publish/<edition>), the costliest
-      # call (archive, checker). Its own per-IP bucket, not the auth one: a CI run publishes several
-      # editions in a row from one runner. The app also limits per deck token.
-      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-publish.rule=Host(`${TRAEFIK_HOST:?TRAEFIK_HOST requis}`) && PathPrefix(`/api/publish/`)'
-      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-publish.priority=1000'
-      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-publish.entrypoints=websecure'
-      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-publish.tls.certresolver=le'
-      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-publish.service=${SITE_TRAEFIK_NAME}'
-      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-publish.middlewares=${SITE_TRAEFIK_NAME}-noindex,${SITE_TRAEFIK_NAME}-publish-ratelimit'
-      - 'traefik.http.middlewares.${SITE_TRAEFIK_NAME}-publish-ratelimit.ratelimit.average=30'
-      - 'traefik.http.middlewares.${SITE_TRAEFIK_NAME}-publish-ratelimit.ratelimit.period=1m'
-      - 'traefik.http.middlewares.${SITE_TRAEFIK_NAME}-publish-ratelimit.ratelimit.burst=10'
 
   postgres:
     image: postgres:18.7-alpine@sha256:b6972e1115a4ff8eba5d7f7d19184926d1e16d7d1136ae1e1a7ebf286da0f015
     restart: unless-stopped
-    mem_limit: 512m
+    mem_limit: ${SITE_MEMORY_POSTGRES:-512m}
     pids_limit: 256
     logging: *logging
     environment:
@@ -144,6 +152,59 @@ services:
       retries: 20
     labels:
       traefik.enable: 'false'
+
+  # The realtime server (deploy.realtime, off by default: profile `realtime`, started by
+  # deploy/release.py only for a site that sets it). Centrifugo, stateless: no database, no volume.
+  # It holds the WebSocket connections and forwards what the web publishes to an account's personal
+  # channel (src/core/realtime). Public port 8000, WebSocket only, routed by Traefik under the site's
+  # own host (no DNS). Internal port 9000 (publish API, health), never routed, keyed anyway: the
+  # traefik network is shared with the other sites of the VPS. Every value has a default here, so the
+  # file renders for a site without it; deploy/release.py refuses to start it with an empty one.
+  realtime:
+    image: centrifugo/centrifugo:v6.10.6@sha256:dd6be8f36884d40c4e71196881b53afd0c10022133facb0d81acff585c4bc0fc
+    profiles: [realtime]
+    restart: unless-stopped
+    mem_limit: 128m
+    pids_limit: 128
+    logging: *logging
+    security_opt: ['no-new-privileges:true']
+    cap_drop: [ALL]
+    read_only: true
+    environment:
+      CENTRIFUGO_HTTP_SERVER_PORT: '8000'
+      CENTRIFUGO_HTTP_SERVER_INTERNAL_PORT: '9000'
+      # The site's public key (PEM): Centrifugo verifies the tokens the web signs, never signs one.
+      CENTRIFUGO_CLIENT_TOKEN_ECDSA_PUBLIC_KEY: ${REALTIME_TOKEN_PUBLIC_KEY_PEM:-}
+      CENTRIFUGO_HTTP_API_KEY: ${REALTIME_API_KEY:-}
+      CENTRIFUGO_CLIENT_ALLOWED_ORIGINS: ${APP_URL:-}
+      CENTRIFUGO_CLIENT_USER_CONNECTION_LIMIT: '10'
+      # One namespace, the personal channels (`personal:#<account>`): user-limited, no client
+      # subscription, no publication, no history, no presence (all off by default, said for the reader).
+      CENTRIFUGO_CHANNEL_NAMESPACES: '[{"name":"personal","allow_user_limited_channels":true,"allow_subscribe_for_client":false,"allow_publish_for_client":false,"allow_history_for_client":false,"allow_presence_for_client":false}]'
+      # The server subscribes each connection to its account's personal channel itself, from the
+      # token's `sub`: the token names no channel, the client asks for none.
+      CENTRIFUGO_CLIENT_SUBSCRIBE_TO_USER_PERSONAL_CHANNEL_ENABLED: 'true'
+      CENTRIFUGO_CLIENT_SUBSCRIBE_TO_USER_PERSONAL_CHANNEL_PERSONAL_CHANNEL_NAMESPACE: personal
+      CENTRIFUGO_HEALTH_ENABLED: 'true'
+      CENTRIFUGO_ADMIN_ENABLED: 'false'
+      CENTRIFUGO_USAGE_STATS_DISABLED: 'true'
+    networks: [internal, traefik]
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:9000/health']
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+      start_interval: 2s
+    labels:
+      - 'traefik.enable=true'
+      - 'traefik.docker.network=traefik'
+      - 'traefik.http.routers.${SITE_TRAEFIK_NAME:-site}-realtime.rule=Host(`${TRAEFIK_HOST:-localhost}`) && PathPrefix(`/connection/websocket`)'
+      - 'traefik.http.routers.${SITE_TRAEFIK_NAME:-site}-realtime.priority=2000'
+      - 'traefik.http.routers.${SITE_TRAEFIK_NAME:-site}-realtime.entrypoints=websecure'
+      - 'traefik.http.routers.${SITE_TRAEFIK_NAME:-site}-realtime.tls.certresolver=le'
+      - 'traefik.http.routers.${SITE_TRAEFIK_NAME:-site}-realtime.service=${SITE_TRAEFIK_NAME:-site}-realtime'
+      - 'traefik.http.services.${SITE_TRAEFIK_NAME:-site}-realtime.loadbalancer.server.port=8000'
 
   # One-off jobs run from the ops image (same release SHA, tag suffix -ops): Payload CLI, tsx and
   # the TypeScript sources live there, never in the web image.
@@ -225,6 +286,3 @@ volumes:
   media:
     external: true
     name: ${SITE_VOLUME_MEDIA:?SITE_VOLUME_MEDIA requis}
-  # Engrami hub: uploaded decks (HUB_DATA_DIR). Managed by compose (<project>_hub-files), outside
-  # the deploy kit's volume list: see README, « Écarts avec l’image du starter ».
-  hub-files:

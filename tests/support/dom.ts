@@ -31,7 +31,7 @@ for (const key of [
 }
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
-// jsdom has no layout engine; Radix still needs the scrolling API when moving focus.
+// jsdom has no layout engine; Base UI still needs the scrolling API when moving focus.
 Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
   configurable: true,
   value() {
@@ -50,7 +50,7 @@ Object.defineProperty(globalThis, 'cancelAnimationFrame', {
   configurable: true,
   value: dom.window.cancelAnimationFrame.bind(dom.window),
 })
-// Radix measures controls such as Checkbox; jsdom has no ResizeObserver and no geometry to report.
+// Base UI measures controls such as Select; jsdom has no ResizeObserver and no geometry to report.
 class NoLayoutResizeObserver {
   observe() {
     /* No layout in jsdom. */
