@@ -5,6 +5,7 @@ import config from '../src/payload.config'
 import { previewCSP, previewMetaCSP } from '../src/modules/decks/adapters/preview/card-document'
 import { PREVIEW_POLICY } from '../src/site/headers.mjs'
 import { PREVIEW_HEIGHT_SCRIPT } from '../src/modules/decks/application/preview-height'
+import { catalogueMaintenance } from '../src/modules/decks/composition'
 import { approveDeck, chooseHandle, createDeck, hideDeck } from '../src/modules/decks/server'
 import { catalogueArchive, catalogueDeck } from './support/catalogue-seed'
 import { present } from './support/present'
@@ -109,6 +110,9 @@ try {
   )
   await approveDeck(payload, zoe.deck.id)
 
+  // The languages list and the tag counts come from the hourly refresh, run here once.
+  await catalogueMaintenance(payload).refreshCounters()
+
   // Maintenance on: visitors get the maintenance page, no deck.
   {
     const page = await get('/fr/decks')
@@ -163,19 +167,26 @@ try {
     assert.ok(!(await get('/fr/decks?q=confidentiel')).text.includes('Deck confidentiel'))
     // Odd parameters are ignored, never an error.
     for (const query of [
-      '?page=-1',
-      '?page=99999',
+      '?after=-1',
+      '?before=%22%3E',
+      '?after=eyJzb3J0IjoibmFtZSJ9',
+      '?tag=%22%3E&tag=a&tag=b&tag=c&tag=d&tag=e&tag=f',
+      '?size=huge',
+      '?license=%25_%5C',
       '?lang=%22%3E',
       '?q=%25_%5C',
       '?q=a&q=b',
       '?sort=%22%3E',
-      '?sort=name&sort=notes',
+      '?sort=name&sort=size',
+      '?sort=newest',
+      '?sort=followers',
+      '?sort=rating',
     ])
       assert.equal((await get(`/fr/decks${query}`)).status, 200, query)
   }
 
-  // The sort: newest first by default (and for an unknown value), by the shown edition's name, by
-  // the largest edition's notes.
+  // The sort: by update (`updated`), by the first edition's name; the default and an unknown value
+  // are the same order (relevance, which ranks decks without a text search).
   {
     const order = (html: string) =>
       ['/d/zoe/zoologie', '/d/xavier/ebenisterie', '/d/ivan/verbes']
@@ -183,28 +194,20 @@ try {
         .sort((a, b) => a.at - b.at)
         .map(({ path, at }) => (at < 0 ? `missing ${path}` : path.split('/')[3]))
     const updated = ['zoologie', 'ebenisterie', 'verbes']
-    assert.deepEqual(order((await get('/fr/decks')).text), updated)
     assert.deepEqual(order((await get('/fr/decks?sort=updated')).text), updated)
     assert.deepEqual(
       order((await get('/fr/decks?sort=popular')).text),
-      updated,
-      'unknown → updated',
+      order((await get('/fr/decks')).text),
+      'unknown → relevant',
     )
-    assert.deepEqual(order((await get('/fr/decks?sort=name')).text), [
-      'ebenisterie',
-      'verbes',
-      'zoologie',
-    ])
-    assert.deepEqual(order((await get('/en/decks?sort=name')).text), [
-      'verbes',
-      'ebenisterie',
-      'zoologie',
-    ])
-    assert.deepEqual(order((await get('/fr/decks?sort=notes')).text), [
-      'ebenisterie',
-      'zoologie',
-      'verbes',
-    ])
+    // By the name of the deck's first edition by code (the index's), whatever the visitor's
+    // language: « Irregular verbs », « Woodwork », « Zoologie » (the `en` editions come first).
+    for (const locale of ['fr', 'en'])
+      assert.deepEqual(order((await get(`/${locale}/decks?sort=name`)).text), [
+        'verbes',
+        'ebenisterie',
+        'zoologie',
+      ])
     // The card counts the notes of the edition it shows.
     const fr = (await get('/fr/decks?q=ebenisterie')).text
     assert.ok(fr.includes('3 notes'), 'French edition: 3 notes')
@@ -216,11 +219,10 @@ try {
     assert.ok(
       pills.indexOf('Toutes les langues') < pills.indexOf('href="/fr/decks?q=verbes&amp;lang=en'),
     )
-    // A page past the last one: an empty page with a way back, never an error.
-    const beyond = await get('/fr/decks?page=99&sort=name')
-    assert.equal(beyond.status, 200)
-    assert.ok(beyond.text.includes('href="/fr/decks?sort=name"'), 'back to the first page')
-    assert.ok(!beyond.text.includes('href="/fr/d/ivan/verbes"'))
+    // A cursor that leads nowhere (or is not one): the first page, never an error.
+    const stray = await get('/fr/decks?sort=name&after=eyJzb3J0IjoibmFtZSJ9')
+    assert.equal(stray.status, 200)
+    assert.ok(stray.text.includes('href="/fr/d/ivan/verbes"'), 'first page')
   }
 
   // The homepage's « Decks récents »: approved decks only, each card leading to its page, in the

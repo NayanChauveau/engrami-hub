@@ -124,11 +124,9 @@ test('catalogue : recherche sans accents, pastilles de langue et tri', async ({ 
   await expect(page).toHaveURL(/sort=name/)
   await expect(page.getByRole('combobox', { name: t.sortLabel })).toHaveValue('name')
 
-  // Past the last page: an empty page with a way back, not an error.
-  const response = await page.goto('/fr/decks?page=99')
+  // A cursor that is not one: the first page, not an error.
+  const response = await page.goto('/fr/decks?after=nope')
   expect(response?.status()).toBe(200)
-  await page.getByRole('link', { name: t.firstPage }).click()
-  await expect(page).toHaveURL(/\/fr\/decks$/)
   await expect(deck).toBeVisible()
 })
 

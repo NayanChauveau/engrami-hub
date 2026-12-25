@@ -3,7 +3,7 @@ import type { Payload, PayloadRequest } from 'payload'
 import type { EditionCard } from '../../application/catalogue'
 import type {
   CatalogueIndex,
-  CataloguePage,
+  IndexPage,
   CatalogueQuery,
   CatalogueRow,
   SizeBucket,
@@ -671,7 +671,7 @@ export function payloadCatalogueIndex(
     limit: number,
     from: SQL,
     total: number | 'many',
-  ): Promise<CataloguePage> => {
+  ): Promise<IndexPage> => {
     const spec = SORTS[input.sort]
     const cursor = input.after
       ? { key: input.after, forward: true }
@@ -720,7 +720,7 @@ export function payloadCatalogueIndex(
     input: CatalogueQuery,
     q: string,
     limit: number,
-  ): Promise<CataloguePage> => {
+  ): Promise<IndexPage> => {
     const tsquery = sql`websearch_to_tsquery('simple', ${q})`
     const filters = filtersOf(input)
     let match = sql`c.search @@ ${tsquery}`

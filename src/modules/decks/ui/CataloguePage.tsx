@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: Pick<Props, 'params'>) {
 
 /**
  * The public catalogue: approved decks, searched in their name and description (no case, no
- * accents), filtered by language and sorted, 20 per page (drawn by CatalogueView).
+ * accents), filtered by tag, language, license and size, sorted, 20 per page, by cursors (drawn by CatalogueView).
  */
 export default async function CataloguePage({ params, searchParams }: Props) {
   const { locale } = await params
@@ -33,9 +33,13 @@ export default async function CataloguePage({ params, searchParams }: Props) {
     const query = await searchParams
     const result = await catalogue(await sitePayload(), {
       q: param(query['q']),
+      tags: query['tag'],
       lang: param(query['lang']),
-      page: param(query['page']),
+      license: param(query['license']),
+      size: param(query['size']),
       sort: param(query['sort']),
+      after: param(query['after']),
+      before: param(query['before']),
       locale,
     })
     return <CatalogueView locale={locale} result={result} now={new Date()} />
