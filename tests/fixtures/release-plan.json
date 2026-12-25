@@ -3,41 +3,121 @@
     "SITE_TRAEFIK_NAME": "<slug>",
     "SITE_PORT": "<port>",
     "SITE_DB_NAME": "<db-name>",
-    "SITE_DB_USER": "<db-name>",
+    "SITE_DB_USER": "<db-user>",
     "SITE_VOLUME_DATABASE": "<volume-database>",
     "SITE_STAGE": "production",
+    "API_BODY_EXCEPT": " && !PathPrefix(`/api/envois/`) && !(Path(`/api/media`) || PathPrefix(`/api/media/`)) && !(Path(`/api/publish`) || PathPrefix(`/api/publish/`))",
+    "STREAM_RULE": "(Path(`/api/publish`) || PathPrefix(`/api/publish/`)) || (Path(`/api/envois/publish`) || PathPrefix(`/api/envois/publish/`))",
+    "STREAM_PUBLIC_REGEX": "^/api/(publish)(/.*)?$",
+    "STREAM_MIDDLEWARES": ",<slug>-publish-ratelimit",
     "SITE_VOLUME_MEDIA": "<media-volume>"
   },
   "runtime_config": [
-    ["WEB_IMAGE", "<image>:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
-    ["OPS_IMAGE", "<image>:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-ops"],
-    ["POSTGRES_PASSWORD", "pppppppppppppppppppppppppppppppp"],
-    ["PAYLOAD_SECRET", "ssssssssssssssssssssssssssssssssssssssssssssssss"],
-    ["BETTER_AUTH_SECRET", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"],
-    ["TRAEFIK_HOST", "<host>"],
-    ["SMTP_URL", "smtps://u:p@smtp.mail.test:465"],
-    ["EMAIL_FROM", "Shop <shop@mail.test>"],
-    ["EMAIL_REPLY_TO", "reply@mail.test"],
-    ["EMAIL_ALLOWED_RECIPIENTS", ""],
-    ["GOOGLE_MAPS_API_KEY", ""],
-    ["GOOGLE_CLIENT_ID", ""],
-    ["GOOGLE_CLIENT_SECRET", ""],
-    ["EMAIL_MODE", "smtp"],
-    ["TRAEFIK_ALIASES", "alias.mail.test"],
-    ["PUBLIC_INDEXING", "false"],
-    ["X_ROBOTS_TAG", "noindex, nofollow"],
-    ["APP_URL", "https://<host>"],
+    [
+      "WEB_IMAGE",
+      "<image>:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ],
+    [
+      "OPS_IMAGE",
+      "<image>:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-ops"
+    ],
+    [
+      "POSTGRES_PASSWORD",
+      "pppppppppppppppppppppppppppppppp"
+    ],
+    [
+      "PAYLOAD_SECRET",
+      "ssssssssssssssssssssssssssssssssssssssssssssssss"
+    ],
+    [
+      "BETTER_AUTH_SECRET",
+      "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    [
+      "TRAEFIK_HOST",
+      "<host>"
+    ],
+    [
+      "SMTP_URL",
+      "smtps://u:p@smtp.mail.test:465"
+    ],
+    [
+      "EMAIL_FROM",
+      "Shop <shop@mail.test>"
+    ],
+    [
+      "EMAIL_REPLY_TO",
+      "reply@mail.test"
+    ],
+    [
+      "EMAIL_ALLOWED_RECIPIENTS",
+      ""
+    ],
+    [
+      "GOOGLE_MAPS_API_KEY",
+      ""
+    ],
+    [
+      "GOOGLE_CLIENT_ID",
+      ""
+    ],
+    [
+      "GOOGLE_CLIENT_SECRET",
+      ""
+    ],
+    [
+      "EMAIL_MODE",
+      "smtp"
+    ],
+    [
+      "TRAEFIK_ALIASES",
+      "alias.mail.test"
+    ],
+    [
+      "PUBLIC_INDEXING",
+      "false"
+    ],
+    [
+      "X_ROBOTS_TAG",
+      "noindex, nofollow"
+    ],
+    [
+      "APP_URL",
+      "https://<host>"
+    ],
     [
       "DATABASE_URL",
-      "postgresql://<db-name>:pppppppppppppppppppppppppppppppp@postgres:5432/<db-name>"
+      "postgresql://<db-user>:pppppppppppppppppppppppppppppppp@postgres:5432/<db-name>"
     ]
   ],
   "release_steps": [
-    ["docker", "compose", "version"],
-    ["docker", "network", "inspect", "traefik"],
-    ["check_health", "<protected-health-url>"],
-    ["docker", "volume", "inspect", "<volume-database>"],
-    ["docker", "volume", "inspect", "<media-volume>"],
+    [
+      "docker",
+      "compose",
+      "version"
+    ],
+    [
+      "docker",
+      "network",
+      "inspect",
+      "traefik"
+    ],
+    [
+      "check_health",
+      "<protected-health-url>"
+    ],
+    [
+      "docker",
+      "volume",
+      "inspect",
+      "<volume-database>"
+    ],
+    [
+      "docker",
+      "volume",
+      "inspect",
+      "<media-volume>"
+    ],
     [
       "docker",
       "compose",
@@ -56,7 +136,14 @@
       "config",
       "--quiet"
     ],
-    ["docker", "login", "ghcr.io", "-u", "ci", "--password-stdin"],
+    [
+      "docker",
+      "login",
+      "ghcr.io",
+      "-u",
+      "ci",
+      "--password-stdin"
+    ],
     [
       "docker",
       "compose",
@@ -160,7 +247,7 @@
       "postgres",
       "pg_dump",
       "-U",
-      "<db-name>",
+      "<db-user>",
       "-d",
       "<db-name>",
       "-Fc"
@@ -268,7 +355,10 @@
       "-aq",
       "web"
     ],
-    ["sleep", 23],
+    [
+      "sleep",
+      23
+    ],
     [
       "docker",
       "compose",
@@ -295,23 +385,89 @@
       "web=2",
       "web"
     ],
-    ["sleep", 5],
-    ["docker", "exec", "old1", "touch", "/tmp/draining"],
-    ["sleep", 4],
-    ["docker", "stop", "-t", "30", "old1"],
-    ["docker", "rm", "old1"],
-    ["wait_for_health", "https://<host>/api/health"],
-    ["check_health", "<protected-health-url>"],
-    ["docker", "ps", "-a", "--format", "{{.Image}}"],
-    ["docker", "images", "--format", "{{.CreatedAt}}|{{.Repository}}|{{.Tag}}"],
-    ["docker", "image", "prune", "-f"]
+    [
+      "sleep",
+      5
+    ],
+    [
+      "docker",
+      "exec",
+      "old1",
+      "touch",
+      "/tmp/draining"
+    ],
+    [
+      "sleep",
+      4
+    ],
+    [
+      "docker",
+      "stop",
+      "-t",
+      "30",
+      "old1"
+    ],
+    [
+      "docker",
+      "rm",
+      "old1"
+    ],
+    [
+      "wait_for_health",
+      "https://<host>/api/health"
+    ],
+    [
+      "check_health",
+      "<protected-health-url>"
+    ],
+    [
+      "docker",
+      "ps",
+      "-a",
+      "--format",
+      "{{.Image}}"
+    ],
+    [
+      "docker",
+      "images",
+      "--format",
+      "{{.CreatedAt}}|{{.Repository}}|{{.Tag}}"
+    ],
+    [
+      "docker",
+      "image",
+      "prune",
+      "-f"
+    ]
   ],
   "first_release_steps": [
-    ["docker", "compose", "version"],
-    ["docker", "network", "inspect", "traefik"],
-    ["check_health", "<protected-health-url>"],
-    ["docker", "volume", "inspect", "<volume-database>"],
-    ["docker", "volume", "inspect", "<media-volume>"],
+    [
+      "docker",
+      "compose",
+      "version"
+    ],
+    [
+      "docker",
+      "network",
+      "inspect",
+      "traefik"
+    ],
+    [
+      "check_health",
+      "<protected-health-url>"
+    ],
+    [
+      "docker",
+      "volume",
+      "inspect",
+      "<volume-database>"
+    ],
+    [
+      "docker",
+      "volume",
+      "inspect",
+      "<media-volume>"
+    ],
     [
       "docker",
       "compose",
@@ -330,7 +486,14 @@
       "config",
       "--quiet"
     ],
-    ["docker", "login", "ghcr.io", "-u", "ci", "--password-stdin"],
+    [
+      "docker",
+      "login",
+      "ghcr.io",
+      "-u",
+      "ci",
+      "--password-stdin"
+    ],
     [
       "docker",
       "compose",
@@ -351,8 +514,22 @@
       "migrate",
       "postgres"
     ],
-    ["docker", "volume", "create", "--label", "<owner-label>=<project>", "<volume-database>"],
-    ["docker", "volume", "create", "--label", "<owner-label>=<project>", "<media-volume>"],
+    [
+      "docker",
+      "volume",
+      "create",
+      "--label",
+      "<owner-label>=<project>",
+      "<volume-database>"
+    ],
+    [
+      "docker",
+      "volume",
+      "create",
+      "--label",
+      "<owner-label>=<project>",
+      "<media-volume>"
+    ],
     [
       "docker",
       "compose",
@@ -415,7 +592,7 @@
       "postgres",
       "pg_dump",
       "-U",
-      "<db-name>",
+      "<db-user>",
       "-d",
       "<db-name>",
       "-Fc"
@@ -546,19 +723,42 @@
       "150",
       "web"
     ],
-    ["wait_for_health", "https://<host>/api/health"],
-    ["check_health", "<protected-health-url>"],
-    ["docker", "ps", "-a", "--format", "{{.Image}}"],
-    ["docker", "images", "--format", "{{.CreatedAt}}|{{.Repository}}|{{.Tag}}"],
-    ["docker", "image", "prune", "-f"]
+    [
+      "wait_for_health",
+      "https://<host>/api/health"
+    ],
+    [
+      "check_health",
+      "<protected-health-url>"
+    ],
+    [
+      "docker",
+      "ps",
+      "-a",
+      "--format",
+      "{{.Image}}"
+    ],
+    [
+      "docker",
+      "images",
+      "--format",
+      "{{.CreatedAt}}|{{.Repository}}|{{.Tag}}"
+    ],
+    [
+      "docker",
+      "image",
+      "prune",
+      "-f"
+    ]
   ],
   "release_env": {
+    "API_BODY_EXCEPT": " && !PathPrefix(`/api/envois/`) && !(Path(`/api/media`) || PathPrefix(`/api/media/`)) && !(Path(`/api/publish`) || PathPrefix(`/api/publish/`))",
     "APP_URL": "https://<host>",
     "BETTER_AUTH_SECRET": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     "BOOTSTRAP_ADMIN_EMAIL": "admin@mail.test",
     "BOOTSTRAP_ADMIN_NAME": "Admin",
     "BOOTSTRAP_ADMIN_PASSWORD": "xxxxxxxxxxxxxxxx",
-    "DATABASE_URL": "postgresql://<db-name>:pppppppppppppppppppppppppppppppp@postgres:5432/<db-name>",
+    "DATABASE_URL": "postgresql://<db-user>:pppppppppppppppppppppppppppppppp@postgres:5432/<db-name>",
     "EMAIL_ALLOWED_RECIPIENTS": "",
     "EMAIL_FROM": "Shop <shop@mail.test>",
     "EMAIL_MODE": "smtp",
@@ -572,13 +772,16 @@
     "PUBLIC_INDEXING": "false",
     "RELEASE_COMMIT": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "SITE_DB_NAME": "<db-name>",
-    "SITE_DB_USER": "<db-name>",
+    "SITE_DB_USER": "<db-user>",
     "SITE_PORT": "<port>",
     "SITE_STAGE": "production",
     "SITE_TRAEFIK_NAME": "<slug>",
     "SITE_VOLUME_DATABASE": "<volume-database>",
     "SITE_VOLUME_MEDIA": "<media-volume>",
     "SMTP_URL": "smtps://u:p@smtp.mail.test:465",
+    "STREAM_MIDDLEWARES": ",<slug>-publish-ratelimit",
+    "STREAM_PUBLIC_REGEX": "^/api/(publish)(/.*)?$",
+    "STREAM_RULE": "(Path(`/api/publish`) || PathPrefix(`/api/publish/`)) || (Path(`/api/envois/publish`) || PathPrefix(`/api/envois/publish/`))",
     "TRAEFIK_ALIASES": "alias.mail.test",
     "TRAEFIK_HOST": "<host>",
     "WEB_IMAGE": "<image>:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -633,7 +836,7 @@
         "BOOTSTRAP_ADMIN_NAME": "Admin",
         "BOOTSTRAP_ADMIN_PASSWORD": "xxxxxxxxxxxxxxxx",
         "COMMERCE_PAYMENT_MODE": "stripe",
-        "DATABASE_URL": "postgresql://<db-name>:pppppppppppppppppppppppppppppppp@postgres:5432/<db-name>",
+        "DATABASE_URL": "postgresql://<db-user>:pppppppppppppppppppppppppppppppp@postgres:5432/<db-name>",
         "DEPLOY_STAGE": "production",
         "EMAIL_ALLOWED_RECIPIENTS": "",
         "EMAIL_FROM": "Shop <shop@mail.test>",
@@ -669,15 +872,23 @@
       ],
       "entrypoint": null,
       "labels": null,
-      "profiles": ["operations"]
+      "profiles": [
+        "operations"
+      ]
     },
     "data-check": {
       "image": "postgres:18.7-alpine@sha256:b6972e1115a4ff8eba5d7f7d19184926d1e16d7d1136ae1e1a7ebf286da0f015",
       "environment": null,
       "command": null,
-      "entrypoint": ["test", "-s", "/var/lib/postgresql/18/docker/PG_VERSION"],
+      "entrypoint": [
+        "test",
+        "-s",
+        "/var/lib/postgresql/18/docker/PG_VERSION"
+      ],
       "labels": null,
-      "profiles": ["operations"]
+      "profiles": [
+        "operations"
+      ]
     },
     "email-test": {
       "image": "<image>:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-ops",
@@ -690,7 +901,7 @@
         "APP_URL": "https://<host>",
         "BETTER_AUTH_SECRET": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "COMMERCE_PAYMENT_MODE": "stripe",
-        "DATABASE_URL": "postgresql://<db-name>:pppppppppppppppppppppppppppppppp@postgres:5432/<db-name>",
+        "DATABASE_URL": "postgresql://<db-user>:pppppppppppppppppppppppppppppppp@postgres:5432/<db-name>",
         "DEPLOY_STAGE": "production",
         "EMAIL_ALLOWED_RECIPIENTS": "",
         "EMAIL_FROM": "Shop <shop@mail.test>",
@@ -715,28 +926,50 @@
         "STRIPE_TEST_SECRET_KEY": "",
         "STRIPE_TEST_WEBHOOK_SECRET": ""
       },
-      "command": ["node", "--import", "tsx", "src/scripts/send-test-email-ci.ts"],
+      "command": [
+        "node",
+        "--import",
+        "tsx",
+        "src/scripts/send-test-email-ci.ts"
+      ],
       "entrypoint": null,
       "labels": {
         "traefik.enable": "false"
       },
-      "profiles": ["operations"]
+      "profiles": [
+        "operations"
+      ]
     },
     "media-backup": {
       "image": "<image>:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "environment": null,
-      "command": ["tar", "-czf", "-", "-C", "/app/storage/media", "."],
+      "command": [
+        "tar",
+        "-czf",
+        "-",
+        "-C",
+        "/app/storage/media",
+        "."
+      ],
       "entrypoint": null,
       "labels": null,
-      "profiles": ["operations"]
+      "profiles": [
+        "operations"
+      ]
     },
     "media-init": {
       "image": "<image>:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "environment": null,
-      "command": ["chown", "1001:1001", "/app/storage/media"],
+      "command": [
+        "chown",
+        "1001:1001",
+        "/app/storage/media"
+      ],
       "entrypoint": null,
       "labels": null,
-      "profiles": ["operations"]
+      "profiles": [
+        "operations"
+      ]
     },
     "migrate": {
       "image": "<image>:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-ops",
@@ -749,7 +982,7 @@
         "APP_URL": "https://<host>",
         "BETTER_AUTH_SECRET": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "COMMERCE_PAYMENT_MODE": "stripe",
-        "DATABASE_URL": "postgresql://<db-name>:pppppppppppppppppppppppppppppppp@postgres:5432/<db-name>",
+        "DATABASE_URL": "postgresql://<db-user>:pppppppppppppppppppppppppppppppp@postgres:5432/<db-name>",
         "DEPLOY_STAGE": "production",
         "EMAIL_ALLOWED_RECIPIENTS": "",
         "EMAIL_FROM": "Shop <shop@mail.test>",
@@ -784,14 +1017,16 @@
       ],
       "entrypoint": null,
       "labels": null,
-      "profiles": ["operations"]
+      "profiles": [
+        "operations"
+      ]
     },
     "postgres": {
       "image": "postgres:18.7-alpine@sha256:b6972e1115a4ff8eba5d7f7d19184926d1e16d7d1136ae1e1a7ebf286da0f015",
       "environment": {
         "POSTGRES_DB": "<db-name>",
         "POSTGRES_PASSWORD": "pppppppppppppppppppppppppppppppp",
-        "POSTGRES_USER": "<db-name>"
+        "POSTGRES_USER": "<db-user>"
       },
       "command": null,
       "entrypoint": null,
@@ -811,7 +1046,7 @@
         "APP_URL": "https://<host>",
         "BETTER_AUTH_SECRET": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "COMMERCE_PAYMENT_MODE": "stripe",
-        "DATABASE_URL": "postgresql://<db-name>:pppppppppppppppppppppppppppppppp@postgres:5432/<db-name>",
+        "DATABASE_URL": "postgresql://<db-user>:pppppppppppppppppppppppppppppppp@postgres:5432/<db-name>",
         "DEPLOY_STAGE": "production",
         "EMAIL_ALLOWED_RECIPIENTS": "",
         "EMAIL_FROM": "Shop <shop@mail.test>",
@@ -844,12 +1079,15 @@
       "labels": {
         "traefik.docker.network": "traefik",
         "traefik.enable": "true",
+        "traefik.http.middlewares.<slug>-api-body.buffering.maxRequestBodyBytes": "1048576",
         "traefik.http.middlewares.<slug>-auth-ratelimit.ratelimit.average": "5",
         "traefik.http.middlewares.<slug>-auth-ratelimit.ratelimit.burst": "5",
         "traefik.http.middlewares.<slug>-auth-ratelimit.ratelimit.period": "1m",
         "traefik.http.middlewares.<slug>-noindex.headers.customresponseheaders.X-Robots-Tag": "noindex, nofollow",
         "traefik.http.middlewares.<slug>-retry.retry.attempts": "3",
         "traefik.http.middlewares.<slug>-retry.retry.initialinterval": "100ms",
+        "traefik.http.middlewares.<slug>-stream-path.replacepathregex.regex": "^/api/(publish)(/.*)?$$",
+        "traefik.http.middlewares.<slug>-stream-path.replacepathregex.replacement": "/api/envois/$${1}$${2}",
         "traefik.http.middlewares.<slug>-to-primary.redirectregex.permanent": "true",
         "traefik.http.middlewares.<slug>-to-primary.redirectregex.regex": "^https?://[^/]+/(.*)",
         "traefik.http.middlewares.<slug>-to-primary.redirectregex.replacement": "https://<host>/$${1}",
@@ -858,12 +1096,24 @@
         "traefik.http.routers.<slug>-alias.rule": "Host(`alias.mail.test`)",
         "traefik.http.routers.<slug>-alias.service": "<slug>",
         "traefik.http.routers.<slug>-alias.tls.certresolver": "le",
+        "traefik.http.routers.<slug>-api.entrypoints": "websecure",
+        "traefik.http.routers.<slug>-api.middlewares": "<slug>-noindex,<slug>-api-body,<slug>-retry",
+        "traefik.http.routers.<slug>-api.priority": "500",
+        "traefik.http.routers.<slug>-api.rule": "Host(`<host>`) && PathPrefix(`/api/`) && !PathPrefix(`/api/envois/`) && !(Path(`/api/media`) || PathPrefix(`/api/media/`)) && !(Path(`/api/publish`) || PathPrefix(`/api/publish/`))",
+        "traefik.http.routers.<slug>-api.service": "<slug>",
+        "traefik.http.routers.<slug>-api.tls.certresolver": "le",
         "traefik.http.routers.<slug>-auth.entrypoints": "websecure",
-        "traefik.http.routers.<slug>-auth.middlewares": "<slug>-noindex,<slug>-auth-ratelimit,<slug>-retry",
+        "traefik.http.routers.<slug>-auth.middlewares": "<slug>-noindex,<slug>-api-body,<slug>-auth-ratelimit,<slug>-retry",
         "traefik.http.routers.<slug>-auth.priority": "1000",
         "traefik.http.routers.<slug>-auth.rule": "Host(`<host>`) && (Path(`/api/users/login`) || Path(`/api/users/forgot-password`) || Path(`/api/users/reset-password`) || Path(`/api/verify-totp`) || Path(`/api/setup-totp`) || Path(`/api/remove-totp`) || PathPrefix(`/api/auth/delete-user`))",
         "traefik.http.routers.<slug>-auth.service": "<slug>",
         "traefik.http.routers.<slug>-auth.tls.certresolver": "le",
+        "traefik.http.routers.<slug>-stream.entrypoints": "websecure",
+        "traefik.http.routers.<slug>-stream.middlewares": "<slug>-noindex,<slug>-publish-ratelimit,<slug>-stream-path",
+        "traefik.http.routers.<slug>-stream.priority": "600",
+        "traefik.http.routers.<slug>-stream.rule": "Host(`<host>`) && ((Path(`/api/publish`) || PathPrefix(`/api/publish/`)) || (Path(`/api/envois/publish`) || PathPrefix(`/api/envois/publish/`)))",
+        "traefik.http.routers.<slug>-stream.service": "<slug>",
+        "traefik.http.routers.<slug>-stream.tls.certresolver": "le",
         "traefik.http.routers.<slug>.entrypoints": "websecure",
         "traefik.http.routers.<slug>.middlewares": "<slug>-noindex,<slug>-retry",
         "traefik.http.routers.<slug>.rule": "Host(`<host>`)",
