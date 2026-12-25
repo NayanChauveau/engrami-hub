@@ -138,6 +138,7 @@
       "requires": ["accounts"],
       "module": "decks",
       "migrations": [
+        "20261228_000000_tags",
         "20261227_000000_deck_stats",
         "20261224_110446_ratings",
         "20261130_092652_follows",
@@ -156,6 +157,7 @@
         "src/app/(frontend)/[locale]/d/[handle]/[deck]/page.tsx",
         "src/app/(frontend)/[locale]/d/[handle]/[deck]/not-found.tsx",
         "src/app/(frontend)/preview/[handle]/[deck]/[edition]/[note]/[side]/route.ts",
+        "tests/decks.tags.config.test.ts",
         "tests/decks.addon.test.py",
         "tests/decks.components.ui.test.tsx",
         "tests/decks.domain.test.ts",

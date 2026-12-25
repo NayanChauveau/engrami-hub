@@ -1,8 +1,12 @@
 import { DeviceAuthorizations } from './adapters/payload/DeviceAuthorizations'
 import { DeviceTokens } from './adapters/payload/DeviceTokens'
+import { DeckTagBlocks } from './adapters/payload/DeckTagBlocks'
+import { DeckTags } from './adapters/payload/DeckTags'
 import { Follows } from './adapters/payload/Follows'
 import { RatingReports } from './adapters/payload/RatingReports'
 import { Ratings } from './adapters/payload/Ratings'
+import { TagProposals } from './adapters/payload/TagProposals'
+import { Tags } from './adapters/payload/Tags'
 import type { SiteModule } from '@/core/modules/types'
 import { accountsExtension } from './adapters/payload/account-deletion'
 import { Authors } from './adapters/payload/Authors'
@@ -29,6 +33,35 @@ export const decksModule: SiteModule = {
     Ratings,
     RatingReports,
     DeckStats,
+    Tags,
+    DeckTags,
+    TagProposals,
+    DeckTagBlocks,
+  ],
+  // The tags' rows go with their deck (and the proposals with their account): the foreign keys cascade.
+  schema: [
+    {
+      table: 'deck_tags',
+      onDelete: [
+        { column: 'deck_id', action: 'cascade' },
+        { column: 'tag_id', action: 'cascade' },
+      ],
+    },
+    {
+      table: 'tag_proposals',
+      onDelete: [
+        { column: 'deck_id', action: 'cascade' },
+        { column: 'tag_id', action: 'cascade' },
+        { column: 'customer_id', action: 'cascade' },
+      ],
+    },
+    {
+      table: 'deck_tag_blocks',
+      onDelete: [
+        { column: 'deck_id', action: 'cascade' },
+        { column: 'tag_id', action: 'cascade' },
+      ],
+    },
   ],
   // Account deletion hides the decks; the account page links to the author space (account-deletion.ts).
   extensions: { accounts: accountsExtension },
@@ -52,6 +85,7 @@ export const decksModule: SiteModule = {
   ],
   queues: ['decks'],
   migrations: [
+    '20261228_000000_tags',
     '20261227_000000_deck_stats',
     '20261224_110446_ratings',
     '20261130_092652_follows',
@@ -84,6 +118,7 @@ export const decksModule: SiteModule = {
   ],
   files: [
     'tests/decks.ratings.config.test.ts',
+    'tests/decks.tags.config.test.ts',
     'tests/decks.ratings.test.ts',
     'tests/decks.stats.test.ts',
     'tests/decks.ratings.integration.ts',
