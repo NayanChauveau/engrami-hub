@@ -114,14 +114,12 @@ export const authorDeck = (
  * The statistics of one of the customer's decks: the same ownership check as `authorDeck`
  * (`not_found` for another author's deck or an unknown one).
  */
-export const authorDeckStats = async (
+export const authorDeckStats = (
   payload: Payload,
   customerId: RecordId,
   deckId: string,
-): Promise<DeckStats> => {
-  const { deck } = await authorSpaceUseCases.authorDeck(decksDeps(payload), customerId, deckId)
-  return statsUseCase.deckStats(statsDeps(payload), deck.id)
-}
+): Promise<DeckStats> =>
+  statsUseCase.authorDeckStats(decksDeps(payload), statsDeps(payload), customerId, deckId)
 export type { DeckStats } from './application/stats'
 
 /** The admin review (the admin endpoints run them in their request's transaction). */

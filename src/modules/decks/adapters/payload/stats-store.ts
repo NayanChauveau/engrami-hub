@@ -23,22 +23,19 @@ export const FOLLOWERS_BY_DECK = sql`
   JOIN editions e ON e.id = f.edition_id
   GROUP BY e.deck_id`
 
-/** Rows in a stable order (deck, edition, day, metric), keys merged: no two statements wait on each other. */
-function ordered(rows: readonly CountRow[]): CountRow[] {
-  const merged = new Map<string, CountRow>()
+/**
+ * The rows with equal keys merged: one `INSERT … ON CONFLICT DO UPDATE` cannot touch a row twice.
+ * The order of the rows does not matter here: the statement's own `ORDER BY e.deck_id, e.id, …`
+ * fixes the order in which it locks the rows, so concurrent flushes never wait on each other.
+ */
+function merged(rows: readonly CountRow[]): CountRow[] {
+  const byKey = new Map<string, CountRow>()
   for (const row of rows) {
     const key = JSON.stringify([row.deck, row.edition, row.day, row.metric])
-    const known = merged.get(key)
-    merged.set(key, known ? { ...known, count: known.count + row.count } : { ...row })
+    const known = byKey.get(key)
+    byKey.set(key, known ? { ...known, count: known.count + row.count } : { ...row })
   }
-  const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
-  return [...merged.values()].sort(
-    (a, b) =>
-      a.deck - b.deck ||
-      byText(a.edition, b.edition) ||
-      byText(a.day, b.day) ||
-      byText(a.metric, b.metric),
-  )
+  return [...byKey.values()]
 }
 
 /**
@@ -54,7 +51,7 @@ export function payloadStatsStore(payload: Payload, req?: Partial<PayloadRequest
     async add(rows) {
       if (rows.length === 0) return
       const values = sql.join(
-        ordered(rows).map(
+        merged(rows).map(
           (row) => sql`(${row.deck}, ${row.edition}, ${row.day}, ${row.metric}, ${row.count})`,
         ),
         sql`, `,
@@ -62,7 +59,7 @@ export function payloadStatsStore(payload: Payload, req?: Partial<PayloadRequest
       await rowsOf(sql`
         INSERT INTO deck_stats (deck_id, edition_id, day, metric, count, created_at, updated_at)
         SELECT e.deck_id, e.id, (v.day || 'T00:00:00Z')::timestamptz,
-          v.metric::enum_deck_stats_metric, v.count::integer, now(), now()
+          v.metric::enum_deck_stats_metric, v.count::bigint, now(), now()
         FROM (VALUES ${values}) AS v(deck, code, day, metric, count)
         JOIN editions e ON e.deck_id = v.deck::integer AND e.code = v.code
         ORDER BY e.deck_id, e.id, v.day, v.metric
