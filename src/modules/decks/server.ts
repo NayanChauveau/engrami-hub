@@ -15,6 +15,8 @@ import * as useCases from './application/decks'
 import * as reviewUseCases from './application/review'
 import * as publishUseCase from './application/publish'
 import type { PublishResult } from './application/publish'
+import * as statsUseCase from './application/stats'
+import type { DeckStats } from './application/stats'
 import * as serveUseCase from './application/serve'
 import type { ServeRequest, ServeResult } from './application/serve'
 import {
@@ -26,6 +28,7 @@ import {
   publishDeps,
   ratings,
   serveDeps,
+  statsDeps,
 } from './composition'
 import type { Author, Deck, EditionHistory, PendingDeck, RecordId } from './domain/model'
 
@@ -106,6 +109,17 @@ export const authorDeck = (
   deckId: string,
 ): Promise<{ author: Author; deck: Deck; editions: EditionHistory[] }> =>
   authorSpaceUseCases.authorDeck(decksDeps(payload), customerId, deckId)
+/**
+ * The statistics of one of the customer's decks: the same ownership check as `authorDeck`
+ * (`not_found` for another author's deck or an unknown one).
+ */
+export const authorDeckStats = (
+  payload: Payload,
+  customerId: RecordId,
+  deckId: string,
+): Promise<DeckStats> =>
+  statsUseCase.authorDeckStats(decksDeps(payload), statsDeps(payload), customerId, deckId)
+export type { DeckStats } from './application/stats'
 
 /** The admin review (the admin endpoints run them in their request's transaction). */
 export const approveDeck = (payload: Payload, id: RecordId): Promise<Deck> =>

@@ -1,11 +1,14 @@
 import type { Locale } from '@/core/i18n/locales'
 import type { DeckStatus } from '../domain/status'
 
-/** A date and time as the author reads it (the hub's time zone, Paris). */
-export const formatDate = (locale: Locale, date: Date): string =>
+/**
+ * A date and time as the author reads it (the hub's time zone, Paris); without the time for a day
+ * given as midnight UTC (« 5 oct. 2026 »).
+ */
+export const formatDate = (locale: Locale, date: Date, withTime = true): string =>
   new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', {
     dateStyle: 'medium',
-    timeStyle: 'short',
+    ...(withTime ? { timeStyle: 'short' } : {}),
     timeZone: 'Europe/Paris',
   }).format(date)
 
