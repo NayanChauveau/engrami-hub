@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next'
-import { publicIndexing, siteURL } from '@/core/http/seo'
+import { publicIndexing, sitemapURLs } from '@/core/http/seo'
 import { site } from '@/core/site'
 import { modules } from '@/modules'
 
@@ -21,6 +21,6 @@ export default function robots(): MetadataRoute.Robots {
         ...(site.robots?.disallow ?? []),
       ],
     },
-    sitemap: new URL('/sitemap.xml', siteURL()).toString(),
+    sitemap: sitemapURLs(site.robots?.sitemaps),
   }
 }
