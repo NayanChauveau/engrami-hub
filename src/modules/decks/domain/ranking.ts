@@ -27,12 +27,12 @@ export type CatalogueSortKey =
   'relevant' | 'followers' | 'rating' | 'newest' | 'updated' | 'name' | 'size'
 
 /**
- * Where a page ended: the sort's value (a number, or the folded name for `name`; null when the
- * sort has no value to compare) and the deck id, the tie-break that makes the order total.
+ * Where a page ended: the sort's value (a number, or the folded name for `name`; every sort has
+ * one) and the deck id, the tie-break that makes the order total.
  */
 export interface CursorKey {
   deck: number
-  value: number | string | null
+  value: number | string
 }
 
 const toBase64Url = (text: string): string =>
@@ -61,7 +61,7 @@ export function decodeCursor(sort: CatalogueSortKey, raw: string): CursorKey | n
     if (typeof parsed !== 'object' || parsed === null) return null
     const { sort: cursorSort, value, deck } = parsed as Record<string, unknown>
     if (cursorSort !== sort) return null
-    if (typeof deck !== 'number' || !Number.isSafeInteger(deck)) return null
+    if (typeof deck !== 'number' || !Number.isSafeInteger(deck) || deck <= 0) return null
     if (
       sort === 'name'
         ? typeof value !== 'string'
