@@ -18,6 +18,7 @@ import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server'
 import { config as proxyConfig } from '../src/proxy'
 import { site } from '../src/core/site'
 import { streamRouteFor, uploadRoute, type StreamRoute } from '../src/core/http/upload-route'
+import { PROBE_ROUTE } from '../src/core/http/upload-probe'
 
 const routes: StreamRoute[] = [{ path: '/api/envois/publish', maxBytes: 10 }]
 const open = () => Promise.resolve(null)
@@ -139,7 +140,8 @@ function uploadRouteFiles(): { address: string; source: string }[] {
 }
 
 void test('every route of /api/envois/ is declared and wraps its handlers with uploadRoute', () => {
-  const declared = site.requests?.streamRoutes ?? []
+  // The site's, and the kit's own probe (404 outside the kit's tests).
+  const declared = [...(site.requests?.streamRoutes ?? []), PROBE_ROUTE]
   for (const { address, source } of uploadRouteFiles()) {
     // A dynamic segment ([id]) is covered by its declared prefix.
     const prefix = address.split('/[')[0] ?? address
@@ -180,4 +182,33 @@ void test('a route file that re-exports its module is checked in the module’s 
   writeFileSync(join(root, 'module', 'http', 'plain.ts'), 'export const POST = publish\n')
   assert.match(routeSources(join(root, 'route', 'route.ts')).join('\n'), /\buploadRoute\(/)
   assert.doesNotMatch(routeSources(join(root, 'route', 'bare.ts')).join('\n'), /\buploadRoute\(/)
+})
+
+void test('a request that is not this runtime’s Request (next start) is rebuilt from its parts', async () => {
+  const handler = uploadRoute(
+    async (request: Request) =>
+      new Response(`${request.method} ${request.headers.get('x-edition')} ${await request.text()}`),
+    { routes, gate: open },
+  )
+  const foreign = (body: string) => {
+    const values = new Map([
+      ['x-edition', 'fr'],
+      ['content-type', 'application/gzip'],
+    ])
+    return {
+      url: 'https://site.test/api/envois/publish/fr',
+      method: 'POST',
+      headers: {
+        get: (name: string) => values.get(name.toLowerCase()) ?? null,
+        forEach: (fn: (value: string, name: string) => void) => {
+          values.forEach(fn)
+        },
+      },
+      body: new Response(body).body,
+    }
+  }
+  const fine = await handler(foreign('abc'), undefined)
+  assert.equal(fine.status, 200)
+  assert.equal(await fine.text(), 'POST fr abc')
+  assert.equal((await handler(foreign('x'.repeat(11)), undefined)).status, 413)
 })
