@@ -52,7 +52,7 @@ export const decksModule: SiteModule = {
   ],
   queues: ['decks'],
   migrations: [
-    '20261225_000000_deck_stats',
+    '20261227_000000_deck_stats',
     '20261224_110446_ratings',
     '20261130_092652_follows',
     '20261127_115552_anki_devices',

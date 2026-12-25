@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
 import { test } from 'node:test'
-import { ACCOUNT_DELETED_REASON, reviewDeck } from '../src/modules/decks/domain/review'
+import { reviewDeck } from '../src/modules/decks/domain/review'
 import { chooseHandle, createDeck, type DecksDeps } from '../src/modules/decks/application/decks'
 import {
   approveDeck,
   hideDeck,
   pendingDecks,
-  retireAccountDecks,
+  revokeAccountDeckTokens,
 } from '../src/modules/decks/application/review'
 import { authorDeck, authorSpace } from '../src/modules/decks/application/author-space'
 import { DecksError } from '../src/modules/decks/domain/errors'
@@ -33,43 +33,40 @@ const code = async (promise: Promise<unknown>) => {
 }
 
 void test('reviewDeck: approval, hiding with a reason, refused transitions', () => {
-  const live = { accountDeleted: false }
-  assert.deepEqual(reviewDeck({ status: 'pending', ...live }, 'approved', null), {
+  assert.deepEqual(reviewDeck({ status: 'pending' }, 'approved', null), {
     ok: true,
     value: { status: 'approved', hiddenReason: null },
   })
-  assert.deepEqual(reviewDeck({ status: 'approved', ...live }, 'hidden', '  Spam  '), {
+  assert.deepEqual(reviewDeck({ status: 'approved' }, 'hidden', '  Spam  '), {
     ok: true,
     value: { status: 'hidden', hiddenReason: 'Spam' },
   })
   for (const reason of [null, '', '   \n'])
-    assert.deepEqual(reviewDeck({ status: 'pending', ...live }, 'hidden', reason), {
+    assert.deepEqual(reviewDeck({ status: 'pending' }, 'hidden', reason), {
       ok: false,
       error: 'reason_required',
     })
-  assert.deepEqual(reviewDeck({ status: 'approved', ...live }, 'pending', null), {
+  assert.deepEqual(reviewDeck({ status: 'approved' }, 'pending', null), {
     ok: false,
     error: 'transition_refused',
   })
-  assert.deepEqual(reviewDeck({ status: 'approved', ...live }, 'approved', null), {
+  assert.deepEqual(reviewDeck({ status: 'approved' }, 'approved', null), {
     ok: false,
     error: 'transition_refused',
   })
   // Restoring a deck hidden by mistake clears its reason.
-  assert.deepEqual(reviewDeck({ status: 'hidden', ...live }, 'approved', 'old reason'), {
+  assert.deepEqual(reviewDeck({ status: 'hidden' }, 'approved', 'old reason'), {
     ok: true,
     value: { status: 'approved', hiddenReason: null },
   })
 })
 
-void test('reviewDeck: a deck whose account was deleted is never approved again', () => {
-  for (const status of ['pending', 'hidden'] as const)
-    assert.deepEqual(reviewDeck({ status, accountDeleted: true }, 'approved', null), {
-      ok: false,
-      error: 'account_deleted',
-    })
-  assert.ok(reviewDeck({ status: 'approved', accountDeleted: true }, 'hidden', 'x').ok)
-  assert.ok(ACCOUNT_DELETED_REASON.trim().length > 0)
+void test('approveDeck: a pending deck of a deleted account can be approved', async () => {
+  const d = deps()
+  await chooseHandle(d, 1, 'alice')
+  const { deck } = await createDeck(d, 1, 'verbs')
+  d.store.detachCustomer(1)
+  assert.equal((await approveDeck(d, deck.id)).status, 'approved')
 })
 
 void test('approveDeck and hideDeck follow the review rules', async () => {
@@ -109,30 +106,36 @@ void test('pendingDecks lists the decks awaiting review, once they received a ve
   )
 })
 
-void test('retireAccountDecks hides every deck of the account and revokes their tokens', async () => {
+void test('revokeAccountDeckTokens revokes the tokens of the account’s decks and changes no status', async () => {
   const d = deps()
   await chooseHandle(d, 1, 'alice')
   await chooseHandle(d, 2, 'bob')
   const { deck: a } = await createDeck(d, 1, 'a')
   const { deck: b } = await createDeck(d, 1, 'b')
-  const { deck: c, token: bobToken } = await createDeck(d, 1, 'c')
+  const { deck: c, token: cToken } = await createDeck(d, 1, 'c')
   const { deck: bobs } = await createDeck(d, 2, 'kanji')
   await approveDeck(d, a.id)
   await hideDeck(d, c.id, 'Doublon')
-  assert.equal(await retireAccountDecks(d, 1), 3)
-  for (const id of [a.id, b.id, c.id]) {
-    const deck = present(await d.store.deckById(id))
-    assert.equal(deck.status, 'hidden')
-    assert.equal(deck.hiddenReason, ACCOUNT_DELETED_REASON)
+  assert.equal(await revokeAccountDeckTokens(d, 1), 3)
+  const expected = [
+    [a.id, 'approved'],
+    [b.id, 'pending'],
+    [c.id, 'hidden'],
+  ] as const
+  for (const [id, status] of expected) {
+    assert.equal(present(await d.store.deckById(id)).status, status)
     assert.equal(d.store.tokenHashOf(id), null, 'token revoked')
   }
-  assert.equal(await d.store.deckByTokenHash(hash(bobToken)), null)
+  assert.equal(present(await d.store.deckById(c.id)).hiddenReason, 'Doublon')
+  assert.equal(await d.store.deckByTokenHash(hash(cToken)), null)
   assert.equal(present(await d.store.deckById(bobs.id)).status, 'pending', 'other authors kept')
   assert.notEqual(d.store.tokenHashOf(bobs.id), null)
-  assert.equal(await retireAccountDecks(d, 3), 0, 'an account without a handle: nothing to do')
-  // The handle stays: once the account is detached, its decks can't be approved again.
+  assert.equal(await revokeAccountDeckTokens(d, 3), 0, 'an account without a handle: nothing to do')
+  // Once the account is detached, the review still works and the handle stays reserved.
   d.store.detachCustomer(1)
-  assert.equal(await code(approveDeck(d, a.id)), 'account_deleted')
+  assert.equal((await approveDeck(d, b.id)).status, 'approved')
+  assert.equal((await hideDeck(d, a.id, 'Retrait demandé')).status, 'hidden')
+  assert.equal((await approveDeck(d, c.id)).status, 'approved')
   assert.equal(await code(chooseHandle(d, 4, 'alice')), 'handle_taken')
 })
 

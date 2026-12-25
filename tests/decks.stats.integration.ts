@@ -13,7 +13,7 @@ import {
   recentDecks,
 } from '../src/modules/decks/server'
 import { closeAuth } from '../src/modules/accounts/server'
-import * as statsMigration from '../src/migrations/20261225_000000_deck_stats'
+import * as statsMigration from '../src/migrations/20261227_000000_deck_stats'
 import { present } from './support/present'
 
 // The stats store on the real database: the flush upsert adds up under concurrency and drops what

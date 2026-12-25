@@ -43,7 +43,6 @@ export type {
   RecordId,
 } from './domain/model'
 export type { DeckStatus } from './domain/status'
-export { ACCOUNT_DELETED_REASON } from './domain/review'
 export type { PublishBody, PublishResult } from './application/publish'
 export type { ServeRequest, ServeResult } from './application/serve'
 export { deckPagePath, editionAddress, previewPath, servePath } from './domain/serving'

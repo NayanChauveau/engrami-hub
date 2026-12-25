@@ -31,6 +31,7 @@ const card = (over: Partial<CatalogueCard> = {}): CatalogueCard => ({
   editions: ['en', 'fr'],
   notes: 80,
   rating: null,
+  authorDeleted: false,
   followers: 0,
   updatedAt: new Date('2026-11-24T11:00:00Z'),
   ...over,
@@ -112,6 +113,27 @@ void test('CatalogueDeckCard (catalogue and home): languages, notes, relative ti
   assert.match(description, /80 notes/)
   assert.match(description, /il y a 2 j/)
   assert.match(description, /par alice/)
+  assert.doesNotMatch(description, /compte supprimé/)
+})
+
+void test('CatalogueDeckCard: a deleted author’s handle is marked « (compte supprimé) », in English too', () => {
+  const describe = (locale: 'fr' | 'en') => {
+    const { unmount } = render(
+      <CatalogueDeckCard locale={locale} deck={card({ authorDeleted: true })} now={NOW} />,
+    )
+    const text = (
+      screen.getByRole('link', { name: 'Verbes irréguliers' }).getAttribute('aria-describedby') ??
+      ''
+    )
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent ?? '')
+      .join(' ')
+      .replace(/\s/g, ' ')
+    unmount()
+    return text
+  }
+  assert.match(describe('fr'), /par alice \(compte supprimé\)/)
+  assert.match(describe('en'), /by alice \(account deleted\)/)
 })
 
 void test('catalogue card: a rated deck shows the « 4,3/5 · 12 avis » pill', () => {

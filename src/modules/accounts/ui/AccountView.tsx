@@ -11,12 +11,15 @@ import { AccountShell } from './AccountShell'
 export function AccountView({
   locale,
   email,
+  contact,
   linkError,
   links = [],
   navigate,
 }: {
   locale: Locale
   email: string
+  /** Where to ask for the removal of published decks. */
+  contact: string
   /** Back from a deletion link that deleted nothing (`?error=deletion_link`, or `too_many`). */
   linkError?: DeletionLinkError | undefined
   /** Pages other modules add to the account (for example the author space). */
@@ -39,7 +42,12 @@ export function AccountView({
           {t.signedInAs} <strong className="font-semibold break-all">{email}</strong>
         </p>
       </div>
-      <AccountActions locale={locale} email={email} {...(navigate ? { navigate } : {})} />
+      <AccountActions
+        locale={locale}
+        email={email}
+        contact={contact}
+        {...(navigate ? { navigate } : {})}
+      />
     </AccountShell>
   )
 }

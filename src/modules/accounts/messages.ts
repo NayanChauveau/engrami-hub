@@ -48,8 +48,8 @@ export const accountMessages = {
       signOutEverywhereHint:
         'Ferme vos sessions sur ce site dans tous vos navigateurs. Les applications connectées à votre compte ne sont pas concernées.',
       deleteTitle: 'Supprimer mon compte',
-      deleteIntro:
-        'La suppression est définitive : votre compte et les données qui y sont liées sont effacés.',
+      deleteIntro: (contact: string) =>
+        `La suppression est définitive : votre compte et les données qui y sont liées sont effacés. Les decks que vous avez publiés restent disponibles sous votre pseudo, marqué « compte supprimé », et vous pouvez en demander le retrait à ${contact}.`,
       deleteStart: 'Supprimer mon compte',
       deleteConfirmQuestion:
         'Voulez-vous vraiment supprimer votre compte ? Nous vous envoyons un e-mail : la suppression n’a lieu qu’une fois son lien ouvert dans ce navigateur.',
@@ -64,7 +64,7 @@ export const accountMessages = {
     },
     deleted: {
       title: 'Compte supprimé',
-      body: 'Votre compte et les données qui y sont liées ont bien été supprimés.',
+      body: 'Votre compte a bien été supprimé. Les decks que vous avez publiés restent disponibles sous votre pseudo.',
       back: 'Retour au site',
     },
   },
@@ -113,7 +113,8 @@ export const accountMessages = {
       signOutEverywhereHint:
         'Ends your sessions on this site in every browser. Apps connected to your account are not affected.',
       deleteTitle: 'Delete my account',
-      deleteIntro: 'Deletion is final: your account and the data linked to it are erased.',
+      deleteIntro: (contact: string) =>
+        `Deletion is final: your account and the data linked to it are erased. The decks you published stay available under your handle, marked “account deleted”, and you can ask for their removal at ${contact}.`,
       deleteStart: 'Delete my account',
       deleteConfirmQuestion:
         'Do you really want to delete your account? We send you an email: the deletion only happens once its link is opened in this browser.',
@@ -128,7 +129,7 @@ export const accountMessages = {
     },
     deleted: {
       title: 'Account deleted',
-      body: 'Your account and the data linked to it have been deleted.',
+      body: 'Your account has been deleted. The decks you published stay available under your handle.',
       back: 'Back to the website',
     },
   },
