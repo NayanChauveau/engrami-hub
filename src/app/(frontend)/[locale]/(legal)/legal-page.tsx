@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
-import { RichText } from '@payloadcms/richtext-lexical/react'
 import { isLocale, type Locale } from '@/core/i18n/locales'
 import { messages } from '@/site/messages'
 import { legalLabels, legalPath, legalSlugs, type LegalPageKey } from '@/core/i18n/legal'
@@ -8,6 +7,7 @@ import { getLegalPages } from '@/site/site-data'
 import { alternates, robots } from '@/core/http/seo'
 import { maintenanceMetadata } from '@/core/http/maintenance'
 import { PublicShell } from '@/site/PublicShell'
+import { LegalRichText } from '@/site/LegalRichText'
 import { site } from '@/core/site'
 import { siteMessages } from '@/site/messages'
 
@@ -64,7 +64,11 @@ async function LegalPage({ locale, pageKey: key }: { locale: Locale; pageKey: Le
       <p className="eyebrow">{t.legalNavigation}</p>
       <h1>{page.title || legalLabels[locale][key]}</h1>
       <div className="legal-body">
-        {page.body ? <RichText data={page.body} disableContainer /> : <p>{t.legalPending}</p>}
+        {page.body ? (
+          <LegalRichText data={page.body} atLabel={t.emailAt} />
+        ) : (
+          <p>{t.legalPending}</p>
+        )}
       </div>
       {key === 'terms' && (
         <p className="legal-meta">
