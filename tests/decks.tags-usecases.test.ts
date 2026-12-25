@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createDeck, chooseHandle } from '../src/modules/decks/application/decks'
-import type { CatalogueIndex } from '../src/modules/decks/application/catalogue-index'
+import type { CatalogueWrites } from '../src/modules/decks/application/catalogue-index'
 import { tagsUseCases } from '../src/modules/decks/application/tags'
 import { DecksError } from '../src/modules/decks/domain/errors'
 import { inMemoryDecksStore } from './support/in-memory-decks'
@@ -22,7 +22,7 @@ async function setup() {
   const decks = inMemoryDecksStore()
   const tags = inMemoryTagsStore()
   const upserts: number[] = []
-  const index: CatalogueIndex = { upsertDeck: async (deck) => void upserts.push(deck) }
+  const index: CatalogueWrites = { upsertDeck: async (deck) => void upserts.push(deck) }
   let allowed = true
   let spent = 0
   const deps = {

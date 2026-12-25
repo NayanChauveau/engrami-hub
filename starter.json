@@ -165,6 +165,7 @@
         "tests/support/in-memory-tags.ts",
         "tests/decks.ranking.test.ts",
         "tests/decks.catalogue-schema.integration.ts",
+        "tests/decks.catalogue-index.integration.ts",
         "tests/decks.addon.test.py",
         "tests/decks.components.ui.test.tsx",
         "tests/decks.domain.test.ts",

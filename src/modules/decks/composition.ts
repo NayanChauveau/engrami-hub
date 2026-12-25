@@ -5,7 +5,7 @@ import { payloadDeckRatingFacts } from './adapters/payload/deck-rating-facts'
 import { payloadRatingsStore } from './adapters/payload/ratings-store'
 import { payloadStatsStore } from './adapters/payload/stats-store'
 import { payloadTagsStore } from './adapters/payload/tags-store'
-import type { CatalogueIndex } from './application/catalogue-index'
+import type { CatalogueWrites } from './application/catalogue-index'
 import { PROPOSAL_RATE, tagsUseCases } from './application/tags'
 import { deckRatingSubjects } from './application/deck-ratings'
 import { ratingsUseCases } from './application/ratings'
@@ -59,7 +59,7 @@ export const decksDeps = (payload: Payload, req?: Partial<PayloadRequest>): Deck
 export const catalogueIndex = (
   _payload: Payload,
   _req?: Partial<PayloadRequest>,
-): CatalogueIndex => ({ upsertDeck: () => Promise.resolve() })
+): CatalogueWrites => ({ upsertDeck: () => Promise.resolve() })
 
 // Per process, in memory: a restart or a second container starts again from zero.
 const proposalWrites = windowRateLimiter({ ...PROPOSAL_RATE, clock: Date.now })

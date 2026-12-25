@@ -43,6 +43,7 @@ export async function databaseStages({ stage, payload, database, withoutTotp }) 
         'tests/decks.stats.integration.ts',
         'tests/decks.tags.integration.ts',
         'tests/decks.catalogue-schema.integration.ts',
+        'tests/decks.catalogue-index.integration.ts',
       ])
         await payload(['run', file], env)
     },
