@@ -19,6 +19,7 @@ import * as migration_20261226_000000_legal_texts_kept_decks from './20261226_00
 import * as migration_20261227_000000_deck_stats from './20261227_000000_deck_stats'
 import * as migration_20261227_000100_legal_texts_deck_stats from './20261227_000100_legal_texts_deck_stats'
 import * as migration_20261228_000000_legal_texts_google from './20261228_000000_legal_texts_google'
+import * as migration_20261228_000000_tags from './20261228_000000_tags'
 
 export const migrations = [
   {
@@ -125,5 +126,10 @@ export const migrations = [
     up: migration_20261228_000000_legal_texts_google.up,
     down: migration_20261228_000000_legal_texts_google.down,
     name: '20261228_000000_legal_texts_google',
+  },
+  {
+    up: migration_20261228_000000_tags.up,
+    down: migration_20261228_000000_tags.down,
+    name: '20261228_000000_tags',
   },
 ]

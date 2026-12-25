@@ -13,6 +13,8 @@ import { deckAccountLinks } from '../../ui/account-links'
  * - deleting an account keeps its ratings and answers, under the handle (their person becomes
  *   null, before the customer row goes: the foreign keys would set it null anyway on NOT NULL
  *   columns), and deletes the account's reports, in one statement;
+ * - deleting an account also deletes its tag proposals (the foreign key cascades, see `schema` in
+ *   module.ts);
  * - the account navigation links to the followed decks, the connected devices and the author
  *   space, in that order (`deckAccountLinks`);
  * - the header names the visitor's menu after their handle, once chosen.
