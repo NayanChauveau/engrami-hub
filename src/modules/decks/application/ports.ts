@@ -90,9 +90,10 @@ export interface TagsStore {
   shownTags(deck: RecordId): Promise<ShownTag[]>
   /**
    * Makes `tags` the deck's author tags: the others of the author go (a tag already shown by the
-   * community becomes the author's), and an author's tag stops being blocked.
+   * community becomes the author's), and an author's tag stops being blocked. Refused (false,
+   * nothing changed) if the deck would then show more than `max` tags.
    */
-  setAuthorTags(deck: RecordId, tags: readonly Tag[]): Promise<void>
+  setAuthorTags(deck: RecordId, tags: readonly Tag[], max: number): Promise<boolean>
   /**
    * Shows a community tag unless the deck already shows `max` tags (false then). Showing a tag
    * that is already shown changes nothing and returns true. Deletes the tag's proposals.
@@ -111,6 +112,8 @@ export interface TagsStore {
   /** The tags the customer proposes on the deck. */
   proposedBy(deck: RecordId, customerId: RecordId): Promise<RecordId[]>
   clearProposals(deck: RecordId, tag: RecordId): Promise<void>
+  /** The tags with at least `min` proposers on the deck, the earliest proposed first. */
+  waitingProposals(deck: RecordId, min: number): Promise<Tag[]>
   /** The pending proposals of the deck, most proposed first. */
   proposalsOf(deck: RecordId): Promise<{ tag: Tag; proposers: number }[]>
   /**

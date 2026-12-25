@@ -85,7 +85,12 @@ export function inMemoryTagsStore() {
             Number(b.source === 'author') - Number(a.source === 'author') ||
             a.tag.label.localeCompare(b.tag.label),
         ),
-    setAuthorTags: async (deck, wanted) => {
+    setAuthorTags: async (deck, wanted, max) => {
+      const kept = shown.filter(
+        (row) =>
+          row.deck === deck && !wanted.some((tag) => tag.id === row.tag) && row.source !== 'author',
+      )
+      if (kept.length + wanted.length > max) return false
       shown = shown.filter(
         (row) =>
           row.deck !== deck || row.source !== 'author' || wanted.some((tag) => tag.id === row.tag),
@@ -97,6 +102,13 @@ export function inMemoryTagsStore() {
         blocks = blocks.filter((block) => !(block.deck === deck && block.tag === tag.id))
         proposals = proposals.filter((one) => !(one.deck === deck && one.tag === tag.id))
       }
+      return true
+    },
+    waitingProposals: async (deck, min) => {
+      const order = [...new Set(proposals.filter((p) => p.deck === deck).map((p) => p.tag))]
+      return order
+        .filter((tag) => proposals.filter((p) => p.deck === deck && p.tag === tag).length >= min)
+        .map((tag) => view(byId(tag)))
     },
     addCommunityTag: async (deck, tag, max) => {
       if (!shown.some((row) => row.deck === deck && row.tag === tag)) {

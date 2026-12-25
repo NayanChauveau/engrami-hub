@@ -107,14 +107,19 @@ export function payloadTagsStore(payload: Payload, req?: Partial<PayloadRequest>
         source: row['source'] === 'author' ? 'author' : 'community',
       }))
     },
-    async setAuthorTags(deck, tags) {
+    async setAuthorTags(deck, tags, max) {
       const ids = tags.map((tag) => tag.id)
       const list = sql.join(
         ids.map((one) => sql`${one}`),
         sql`, `,
       )
-      await inTransaction(async (db) => {
+      return inTransaction(async (db) => {
         await lockDeck(db, deck)
+        // Under the deck's lock, like `addCommunityTag`: the community tags that stay count too.
+        const community = await db.execute(
+          sql`SELECT count(*)::int AS n FROM deck_tags WHERE deck_id = ${deck} AND source = 'community' AND tag_id NOT IN (${list})`,
+        )
+        if (Number(community.rows[0]?.['n'] ?? 0) + ids.length > max) return false
         await db.execute(
           sql`DELETE FROM deck_tags WHERE deck_id = ${deck} AND source = 'author' AND tag_id NOT IN (${list})`,
         )
@@ -129,7 +134,16 @@ export function payloadTagsStore(payload: Payload, req?: Partial<PayloadRequest>
         await db.execute(
           sql`DELETE FROM tag_proposals WHERE deck_id = ${deck} AND tag_id IN (${list})`,
         )
+        return true
       })
+    },
+    async waitingProposals(deck, min) {
+      const result = await (
+        await database()
+      ).execute(
+        sql`SELECT t.id, t.slug, t.label, t.banned_at FROM tag_proposals p JOIN tags t ON t.id = p.tag_id WHERE p.deck_id = ${deck} GROUP BY t.id HAVING count(*) >= ${min} ORDER BY min(p.created_at), t.id`,
+      )
+      return result.rows.map(tagOf)
     },
     async addCommunityTag(deck, tag, max) {
       return inTransaction(async (db) => {
