@@ -10,6 +10,15 @@ export type DecksErrorCode =
   | 'not_found'
   | 'transition_refused'
   | 'reason_required'
+  | 'invalid_tags'
+  | 'tags_full'
+  | 'tag_banned'
+  | 'tag_blocked'
+  | 'proposal_limit'
+  | 'not_following'
+  | 'own_deck'
+  | 'rate_limited'
+  | 'forbidden'
 
 /** Business failures of the decks module carry a semantic code, never a transport status. */
 export class DecksError extends Error {

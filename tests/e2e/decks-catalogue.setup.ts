@@ -17,6 +17,7 @@ import {
 } from '../../src/modules/decks/server'
 import { ratings } from '../../src/modules/decks/composition'
 import { CATALOGUE_SEED, catalogueArchive, catalogueDeck } from '../support/catalogue-seed'
+import { TEST_TAGS } from '../support/in-memory-tags'
 
 if (!new URL(process.env['DATABASE_URL'] || '').pathname.endsWith('_test'))
   throw new Error('Une base isolée finissant par _test est requise.')
@@ -32,7 +33,7 @@ async function author(handle: string, deckId: string) {
     overrideAccess: true,
   })
   await chooseHandle(payload, customer.id, handle)
-  return createDeck(payload, customer.id, deckId)
+  return createDeck(payload, customer.id, deckId, TEST_TAGS)
 }
 
 async function publish(token: string, deck: ReturnType<typeof catalogueDeck>) {

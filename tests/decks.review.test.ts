@@ -14,13 +14,20 @@ import { DecksError } from '../src/modules/decks/domain/errors'
 import { runAuthorAction, type AuthorActionEnv } from '../src/modules/decks/ui/author-action'
 import { inMemoryDecksStore } from './support/in-memory-decks'
 import { present } from './support/present'
+import { TEST_TAGS, taggingDeps } from './support/in-memory-tags'
 
 const random = (n: number) => new Uint8Array(randomBytes(n))
 const hash = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex')
 
 function deps(): DecksDeps & { store: ReturnType<typeof inMemoryDecksStore> } {
   let now = Date.parse('2026-11-26T10:00:00Z')
-  return { store: inMemoryDecksStore(), random, hash, clock: () => new Date((now += 1000)) }
+  return {
+    store: inMemoryDecksStore(),
+    ...taggingDeps(),
+    random,
+    hash,
+    clock: () => new Date((now += 1000)),
+  }
 }
 const code = async (promise: Promise<unknown>) => {
   try {
@@ -64,7 +71,7 @@ void test('reviewDeck: approval, hiding with a reason, refused transitions', () 
 void test('approveDeck: a pending deck of a deleted account can be approved', async () => {
   const d = deps()
   await chooseHandle(d, 1, 'alice')
-  const { deck } = await createDeck(d, 1, 'verbs')
+  const { deck } = await createDeck(d, 1, 'verbs', TEST_TAGS)
   d.store.detachCustomer(1)
   assert.equal((await approveDeck(d, deck.id)).status, 'approved')
 })
@@ -72,7 +79,7 @@ void test('approveDeck: a pending deck of a deleted account can be approved', as
 void test('approveDeck and hideDeck follow the review rules', async () => {
   const d = deps()
   await chooseHandle(d, 1, 'alice')
-  const { deck } = await createDeck(d, 1, 'verbs')
+  const { deck } = await createDeck(d, 1, 'verbs', TEST_TAGS)
   assert.equal(await code(hideDeck(d, deck.id, ' ')), 'reason_required')
   assert.equal(present(await d.store.deckById(deck.id)).status, 'pending', 'nothing written')
   const approved = await approveDeck(d, deck.id)
@@ -89,9 +96,9 @@ void test('pendingDecks lists the decks awaiting review, once they received a ve
   const d = deps()
   await chooseHandle(d, 1, 'alice')
   await chooseHandle(d, 2, 'bob')
-  const { deck: verbs } = await createDeck(d, 1, 'verbs')
-  const { deck: kanji } = await createDeck(d, 2, 'kanji')
-  await createDeck(d, 2, 'empty') // created, nothing received: nothing to review yet
+  const { deck: verbs } = await createDeck(d, 1, 'verbs', TEST_TAGS)
+  const { deck: kanji } = await createDeck(d, 2, 'kanji', TEST_TAGS)
+  await createDeck(d, 2, 'empty', TEST_TAGS) // created, nothing received: nothing to review yet
   for (const deck of [verbs, kanji])
     d.store.addVersion(deck.id, 'fr', { version: 'v1', receivedAt: new Date(), notes: 12 })
   await approveDeck(d, verbs.id)
@@ -110,10 +117,10 @@ void test('revokeAccountDeckTokens revokes the tokens of the account’s decks a
   const d = deps()
   await chooseHandle(d, 1, 'alice')
   await chooseHandle(d, 2, 'bob')
-  const { deck: a } = await createDeck(d, 1, 'a')
-  const { deck: b } = await createDeck(d, 1, 'b')
-  const { deck: c, token: cToken } = await createDeck(d, 1, 'c')
-  const { deck: bobs } = await createDeck(d, 2, 'kanji')
+  const { deck: a } = await createDeck(d, 1, 'a', TEST_TAGS)
+  const { deck: b } = await createDeck(d, 1, 'b', TEST_TAGS)
+  const { deck: c, token: cToken } = await createDeck(d, 1, 'c', TEST_TAGS)
+  const { deck: bobs } = await createDeck(d, 2, 'kanji', TEST_TAGS)
   await approveDeck(d, a.id)
   await hideDeck(d, c.id, 'Doublon')
   assert.equal(await revokeAccountDeckTokens(d, 1), 3)
@@ -144,9 +151,9 @@ void test('authorSpace and authorDeck show only the customer’s own decks', asy
   assert.deepEqual(await authorSpace(d, 1), { author: null, decks: [] })
   await chooseHandle(d, 1, 'alice')
   await chooseHandle(d, 2, 'bob')
-  await createDeck(d, 1, 'verbs')
-  const { deck: kanji } = await createDeck(d, 1, 'kanji')
-  await createDeck(d, 2, 'other')
+  await createDeck(d, 1, 'verbs', TEST_TAGS)
+  const { deck: kanji } = await createDeck(d, 1, 'kanji', TEST_TAGS)
+  await createDeck(d, 2, 'other', TEST_TAGS)
   const space = await authorSpace(d, 1)
   assert.equal(space.author?.handle, 'alice')
   assert.deepEqual(

@@ -29,6 +29,7 @@ import {
   ratings,
   serveDeps,
   statsDeps,
+  tags,
 } from './composition'
 import type { PreviewLabels } from './application/catalogue'
 import type { Author, Deck, EditionHistory, PendingDeck, RecordId } from './domain/model'
@@ -69,8 +70,9 @@ export const createDeck = (
   payload: Payload,
   customerId: RecordId,
   deckId: string,
+  tags: readonly string[],
 ): Promise<{ deck: Deck; token: string }> =>
-  useCases.createDeck(decksDeps(payload), customerId, deckId)
+  useCases.createDeck(decksDeps(payload), customerId, deckId, tags)
 export const regenerateToken = (
   payload: Payload,
   customerId: RecordId,
@@ -281,3 +283,7 @@ export { MAX_RATING_TEXT, MAX_REPORT_NOTE, REPORT_REASONS } from './application/
 
 export { deviceCodeAttempt } from './composition'
 export { parseUserCode, formatUserCode } from './domain/device'
+
+/** Tags on decks (author's, proposals, moderation), bound to the site's adapters. */
+export const deckTags = (payload: Payload) => tags(payload)
+export type { ProposalResult } from './application/tags'

@@ -6,6 +6,7 @@ import config from '../src/payload.config'
 import { follows } from '../src/modules/decks/composition'
 import { approveDeck, chooseHandle, createDeck, hideDeck } from '../src/modules/decks/server'
 import { closeAuth } from '../src/modules/accounts/server'
+import { TEST_TAGS } from './support/in-memory-tags'
 
 // Follows on the real store: one follow per (customer, edition) under concurrency, a hidden deck
 // listed withdrawn, the account deletion, and no access through Payload's API.
@@ -18,7 +19,7 @@ try {
   const author = await customer('follow-author@example.test')
   const handle = `suivi-${randomUUID().slice(0, 8)}`
   await chooseHandle(payload, author.id, handle)
-  const { deck } = await createDeck(payload, author.id, 'verbes')
+  const { deck } = await createDeck(payload, author.id, 'verbes', TEST_TAGS)
   for (const code of ['fr', 'fr-x']) {
     const edition = await payload.create({
       collection: 'editions',

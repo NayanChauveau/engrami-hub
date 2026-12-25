@@ -64,9 +64,12 @@ export async function chooseHandleAction(handle: string): Promise<HandleResult> 
 }
 
 /** Creates a deck; its first token comes back once, to this page only. */
-export async function createDeckAction(deckId: string): Promise<CreateDeckResult> {
+export async function createDeckAction(
+  deckId: string,
+  tags: readonly string[] = [],
+): Promise<CreateDeckResult> {
   return asAuthor('create-deck', async (payload, customerId) => {
-    const { deck, token } = await createDeck(payload, customerId, asText(deckId))
+    const { deck, token } = await createDeck(payload, customerId, asText(deckId), tags)
     refresh()
     return { ok: true, deckId: deck.deckId, token }
   })

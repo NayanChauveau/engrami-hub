@@ -8,6 +8,7 @@ import { blobPath } from '../src/modules/decks/adapters/files/blob-store'
 import { chooseHandle, createDeck, revokeToken } from '../src/modules/decks/server'
 import { archive, deckJson, editionArchive, MEDIA, sha256 } from './support/deck-archive'
 import { present } from './support/present'
+import { TEST_TAGS } from './support/in-memory-tags'
 
 // The publish API on the production build (tests/run.mjs: HUB_MAX_UPLOAD_BYTES = 1 MiB, the
 // checker from vendor/engrami). Tokens and archives are made here; the admin's approval goes
@@ -30,7 +31,7 @@ async function author(handle: string, deckId: string) {
     overrideAccess: true,
   })
   await chooseHandle(payload, customer.id, handle)
-  const { deck, token } = await createDeck(payload, customer.id, deckId)
+  const { deck, token } = await createDeck(payload, customer.id, deckId, TEST_TAGS)
   return { customerId: customer.id, deck, token }
 }
 
@@ -428,7 +429,7 @@ try {
       data: { status: 'approved' },
       overrideAccess: true,
     })
-    const other = await createDeck(payload, quinn.customerId, 'heavy')
+    const other = await createDeck(payload, quinn.customerId, 'heavy', TEST_TAGS)
     const edition = await payload.create({
       collection: 'editions',
       data: { deck: other.deck.id, code: 'en' },

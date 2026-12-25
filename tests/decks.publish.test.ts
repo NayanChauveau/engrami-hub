@@ -20,6 +20,7 @@ import { windowRateLimiter } from '../src/modules/decks/adapters/http/rate-limit
 import { semaphore } from '../src/modules/decks/adapters/http/semaphore'
 import { inMemoryDecksStore } from './support/in-memory-decks'
 import { present } from './support/present'
+import { TEST_TAGS, taggingDeps } from './support/in-memory-tags'
 
 const random = (n: number) => new Uint8Array(randomBytes(n))
 const hash = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex')
@@ -195,9 +196,9 @@ function inMemoryPublishStore() {
 async function setup() {
   const decksStore = inMemoryDecksStore()
   let now = new Date('2026-11-26T10:00:00Z')
-  const decks: DecksDeps = { store: decksStore, random, hash, clock: () => now }
+  const decks: DecksDeps = { store: decksStore, ...taggingDeps(), random, hash, clock: () => now }
   await chooseHandle(decks, 1, 'alice')
-  const { deck, token } = await createDeck(decks, 1, 'verbs')
+  const { deck, token } = await createDeck(decks, 1, 'verbs', TEST_TAGS)
   const publish = inMemoryPublishStore()
   let limited: number | null = null
   let slotFree = true

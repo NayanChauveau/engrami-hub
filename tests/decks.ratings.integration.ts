@@ -22,6 +22,7 @@ import {
 import { closeAuth, getAuth } from '../src/modules/accounts/server'
 import { payloadApi } from './support/payload-api'
 import { present } from './support/present'
+import { TEST_TAGS } from './support/in-memory-tags'
 
 // The ratings storage on the real database: one rating per (subject, person) under concurrency,
 // reports removed with their rating, hide and dismiss marking reports handled, the account
@@ -95,7 +96,7 @@ const report = (rating: number, who: { id: number }) =>
 try {
   const owner = await person('owner')
   const [a, b, c, d] = await Promise.all([person('a'), person('b'), person('c'), person('d')])
-  const { deck } = await createDeck(payload, owner.id, 'avis')
+  const { deck } = await createDeck(payload, owner.id, 'avis', TEST_TAGS)
   const subject = deck.id
 
   // Concurrent first saves: one row, stars from one of them.
@@ -272,7 +273,7 @@ try {
   })
   // Through server.ts: permissions, the page, the rate limit, the account deletion.
   const wiredAuthor = await person('wired-author')
-  const wired = await createDeck(payload, wiredAuthor.id, 'cartes')
+  const wired = await createDeck(payload, wiredAuthor.id, 'cartes', TEST_TAGS)
   const edition = await payload.create({
     collection: 'editions',
     data: { deck: wired.deck.id, code: 'fr' },
@@ -333,7 +334,7 @@ try {
     average: 4,
     count: 1,
   })
-  const bare = await createDeck(payload, wiredAuthor.id, 'sans-avis')
+  const bare = await createDeck(payload, wiredAuthor.id, 'sans-avis', TEST_TAGS)
   const bareEdition = await payload.create({
     collection: 'editions',
     data: { deck: bare.deck.id, code: 'fr' },
