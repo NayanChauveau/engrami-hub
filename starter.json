@@ -17,9 +17,7 @@
       ]
     },
     "core": {
-      "requires": [
-        "deploy"
-      ],
+      "requires": ["deploy"],
       "dependencies": [
         "@sentry/nextjs",
         "knip",
@@ -59,9 +57,7 @@
       ]
     },
     "orders": {
-      "requires": [
-        "core"
-      ],
+      "requires": ["core"],
       "module": "orders",
       "files": [
         "src/modules/orders/**",
@@ -85,13 +81,9 @@
       ]
     },
     "payments-stripe": {
-      "requires": [
-        "orders"
-      ],
+      "requires": ["orders"],
       "module": "payments-stripe",
-      "dependencies": [
-        "stripe"
-      ],
+      "dependencies": ["stripe"],
       "files": [
         "src/modules/payments-stripe/**",
         "src/app/(frontend)/api/commerce/webhook/route.ts",
@@ -102,9 +94,7 @@
       ]
     },
     "addresses": {
-      "requires": [
-        "core"
-      ],
+      "requires": ["core"],
       "module": "addresses",
       "files": [
         "src/modules/addresses/**",
@@ -115,22 +105,11 @@
       ]
     },
     "accounts": {
-      "requires": [
-        "core"
-      ],
+      "requires": ["core"],
       "module": "accounts",
-      "dependencies": [
-        "better-auth",
-        "kysely",
-        "pg",
-        "@better-auth/expo"
-      ],
-      "secrets": [
-        "BETTER_AUTH_SECRET"
-      ],
-      "rateLimitedPaths": [
-        "PathPrefix(`/api/auth/delete-user`)"
-      ],
+      "dependencies": ["better-auth", "kysely", "pg", "@better-auth/expo"],
+      "secrets": ["BETTER_AUTH_SECRET"],
+      "rateLimitedPaths": ["PathPrefix(`/api/auth/delete-user`)"],
       "migrations": [
         "20261125_150000_accounts_auth_schema",
         "20261125_151000_accounts_customers",
@@ -153,9 +132,7 @@
       ]
     },
     "decks": {
-      "requires": [
-        "accounts"
-      ],
+      "requires": ["accounts"],
       "module": "decks",
       "migrations": [
         "20261224_110446_ratings",
@@ -227,14 +204,9 @@
       ]
     },
     "customer-uploads": {
-      "requires": [
-        "core"
-      ],
+      "requires": ["core"],
       "module": "customer-uploads",
-      "files": [
-        "src/modules/customer-uploads/**",
-        "tests/customer-uploads.test.ts"
-      ]
+      "files": ["src/modules/customer-uploads/**", "tests/customer-uploads.test.ts"]
     }
   },
   "perSite": [

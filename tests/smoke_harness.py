@@ -63,15 +63,35 @@ class Double:
         self.page = ' '.join([*(page['contains'] for page in pages), 'Le site ouvre très bientôt',
                               f'<script src="{ASSET}"></script>']).encode()
         self.real_run = subprocess.run
+        # The site's own answers (its smoke extension's harness_answer(args) -> (code, stdout,
+        # stderr) or None): the commands its checks run (a tool of its own, a compose exec).
+        self.extra = None
+
+    def answered(self, args, check):
+        """The site's answer to a command, if its extension gives one; None otherwise."""
+        answer = self.extra(args) if self.extra else None
+        if answer is None:
+            return None
+        code, stdout, stderr = answer
+        if check and code:
+            raise subprocess.CalledProcessError(code, args)
+        return subprocess.CompletedProcess(args, code, stdout, stderr)
 
     def run(self, args, check=False, capture_output=False, input=None, **kwargs):
         args = list(args)
-        assert args[:2] == ['docker', 'compose'], args
+        if args[:2] != ['docker', 'compose']:
+            # A command of the site's extension outside Compose (python3 -m <its tool>): recorded,
+            # answered by the extension or as a success without output.
+            self.trace.append({'command': args, 'input': digest(input)})
+            return self.answered(args, check) or subprocess.CompletedProcess(args, 0, b'', b'')
         file = args[args.index('-f') + 1]
         command = args[args.index('-f') + 2:]
         if self.compose_file is None:
             self.compose_file = json.loads(Path(file).read_text())
         self.trace.append({'compose': command, 'input': digest(input)})
+        own = self.answered(command, check)
+        if own is not None:
+            return own
         code, stdout, stderr = 0, b'', b''
         if command[0] == 'port':
             stdout = b'127.0.0.1:49999\n'
@@ -156,6 +176,8 @@ def trace(path=DEPLOY / 'smoke.py', pages=(), site=None):
                 mock.patch('time.time', lambda: 1_800_000_000.0), \
                 contextlib.redirect_stdout(output):
             smoke = load_smoke(path)
+            extension = smoke.load_extension(site if site is not None else smoke.SITE)
+            double.extra = getattr(extension, 'harness_answer', None)
             # deploy.realtime: fixed keys, and the attacks against the server recorded, not played
             # (tests/test_realtime.py plays them against the real one).
             with mock.patch.object(smoke.smoke_realtime, 'generate_keys', fixed_keys), \

@@ -2,7 +2,11 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { registered, run } from '../scripts/starter/steps/2026-12-30-realtime-en-module.mjs'
+import {
+  registered,
+  run,
+  unregistered,
+} from '../scripts/starter/steps/2026-12-30-realtime-en-module.mjs'
 
 /** A site in memory, as the update gives it to a step. */
 function siteOf(files: Record<string, string>) {
@@ -95,4 +99,29 @@ void test('K8: a site that does not use them loses the files and their tests, an
 void test('K8: the registry gets the module once', () => {
   const once: string = registered(registry) as string
   assert.equal(registered(once), once)
+})
+
+void test('K8: deploy.realtime on but nothing of the site imports it: the files and the registry line go', () => {
+  const withLine = registered(registry) as string
+  const site = siteOf({
+    ...moved,
+    'site.config.json': JSON.stringify({ deploy: { realtime: true } }),
+    '.starter.json': JSON.stringify({ version: 'x', pieces: ['core'] }, null, 2),
+    'src/modules/index.ts': withLine,
+    'src/modules/realtime/module.ts': 'export const realtimeModule = {}\n',
+  })
+  run(site)
+  for (const path of [...Object.keys(moved), 'src/modules/realtime/module.ts'])
+    assert.equal(site.exists(path), false, path)
+  assert.equal(site.read('src/modules/index.ts'), registry)
+  assert.deepEqual(
+    (JSON.parse(site.read('.starter.json') ?? '{}') as { pieces: string[] }).pieces,
+    ['core'],
+  )
+})
+
+void test('K8: the registry loses the module once, and keeps the rest', () => {
+  const once = unregistered(registered(registry) as string) as string
+  assert.equal(once, registry)
+  assert.equal(unregistered(registry) as string, registry)
 })

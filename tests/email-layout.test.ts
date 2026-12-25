@@ -2,7 +2,12 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import type { EmailDocument } from '../src/core/domain/email-document'
-import { emailFrame, renderEmailHtml, renderEmailText } from '../src/core/email/layout'
+import {
+  emailFrame,
+  renderEmailHtml,
+  renderEmailText,
+  siteEmailTheme,
+} from '../src/core/email/layout'
 import { defaultEmailTheme, resolveEmailTheme } from '../src/core/email/theme'
 import { parseSite } from '../src/core/site'
 
@@ -202,8 +207,9 @@ void test('K8b: a second action, for an email with two answers, is a quiet butto
   const second = html.indexOf('Ce n’est pas moi')
   assert.ok(first > 0 && second > first, 'the second under the first')
   assert.match(html, /href="https:\/\/shop\.example\.test\/non\?t=1&amp;u=2"/)
-  // Outlined, as a secondary action: the card's background, a border of the text colour.
-  const theme = defaultEmailTheme
+  // Outlined, as a secondary action: the card's background, a border of the text colour, in the
+  // site's own email theme (site.config.json `email`), which renderEmailHtml draws with.
+  const theme = siteEmailTheme
   const secondCell = html.slice(html.lastIndexOf('<td', second), second)
   assert.match(
     secondCell,
