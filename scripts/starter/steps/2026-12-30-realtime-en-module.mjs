@@ -1,11 +1,11 @@
 // Refonte du kit, morceau K8 (spec 2026-12-23-refonte-du-kit du cadrage) : le direct quitte le cœur
 // et devient le module realtime (src/modules/realtime, brique « realtime »). L'update a déjà rangé
 // les quatre fichiers du cœur à leur nouvelle place (handedOver de starter.json). Ici : les imports
-// du site suivent ; un site qui se sert du direct (deploy.realtime, ou un import) coche la brique,
-// reçoit le manifeste du module et l'inscrit dans son registre ; un autre perd les fichiers qu'il
-// n'importe pas, et leurs tests. Rejouable : ce qui est déjà fait est laissé.
+// du site suivent ; un site qui se sert du direct (un fichier à lui l'importe) coche la brique,
+// reçoit le manifeste du module et l'inscrit dans son registre ; un site dont rien n'importe le
+// direct (deploy.realtime ou non) perd ses fichiers, ses tests et sa ligne du registre. Rejouable.
 
-import { moveAndFollow, pruneUnused } from '../step-helpers.mjs'
+import { moveAndFollow } from '../step-helpers.mjs'
 
 export const why =
   'le direct devient le module realtime : les imports suivent, et un site qui s’en sert coche la brique et inscrit le module'
@@ -64,23 +64,51 @@ export function registered(text) {
   return `${joined.slice(0, end)}\n  realtimeModule,${joined.slice(end)}`
 }
 
+/** The module out of the site's registry: its import and its line, when they are there. */
+export function unregistered(text) {
+  return text
+    .split('\n')
+    .filter(
+      (line) =>
+        line !== "import { realtimeModule } from './realtime/module'" &&
+        line.trim() !== 'realtimeModule,',
+    )
+    .join('\n')
+}
+
+/** Whether a file of the site, outside the module and its tests, imports the live updates. */
+function importedBySite(site) {
+  const own = new Set([...MOVES.map(({ to }) => to), ...TESTS, MODULE, REGISTRY])
+  const realtime = /['"][^'"\n]*(?:modules|core)\/realtime(?:\/[^'"\n]*)?['"]/
+  return site
+    .files()
+    .filter((path) => /\.(?:[cm]?[jt]sx?)$/.test(path) && !own.has(path))
+    .some((path) => realtime.test(site.read(path) ?? ''))
+}
+
 export function run(site) {
   if (site.exists('src/core/realtime/README.md') && !site.exists('src/modules/realtime/README.md'))
     site.move('src/core/realtime/README.md', 'src/modules/realtime/README.md')
   moveAndFollow(site, MOVES)
-  const files = MOVES.map(({ to }) => to)
-  const config = readJson(site, 'site.config.json')
-  const turnedOn = config?.deploy?.realtime === true
-  if (!turnedOn) {
-    pruneUnused(site, files)
-    if (files.every((path) => !site.exists(path))) {
-      for (const path of [...TESTS, 'src/modules/realtime/README.md']) site.remove(path)
-      return
+  const registry = site.read(REGISTRY)
+  // Nothing of the site imports it (deploy.realtime on or not): the files, the tests and the
+  // registry line go, no brick ticked (seen at a site going up to prochaine, 25 December 2026).
+  if (!importedBySite(site)) {
+    for (const path of [
+      ...MOVES.map(({ to }) => to),
+      ...TESTS,
+      MODULE,
+      'src/modules/realtime/README.md',
+    ])
+      site.remove(path)
+    if (registry !== null) {
+      const next = unregistered(registry)
+      if (next !== registry) site.write(REGISTRY, next)
     }
+    return
   }
   tickPiece(site)
   if (!site.exists(MODULE)) site.write(MODULE, MANIFEST)
-  const registry = site.read(REGISTRY)
   if (registry !== null) {
     const next = registered(registry)
     if (next !== registry) site.write(REGISTRY, next)
