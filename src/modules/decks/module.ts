@@ -12,7 +12,7 @@ import { accountsExtension } from './adapters/payload/account-deletion'
 import { Authors } from './adapters/payload/Authors'
 import { DeckStats } from './adapters/payload/DeckStats'
 import { Decks } from './adapters/payload/Decks'
-import { statsStore } from './composition'
+import { catalogueMaintenance, statsStore } from './composition'
 import { utcDay } from './domain/stats'
 import { Editions } from './adapters/payload/Editions'
 import { Versions } from './adapters/payload/Versions'
@@ -82,6 +82,27 @@ export const decksModule: SiteModule = {
         return { output: {} }
       },
     },
+    // The hourly repair of the catalogue's time-derived columns (counters, scores): a failure
+    // reaches Payload's job retry.
+    {
+      slug: 'decks-catalogue-refresh',
+      retries: 2,
+      schedule: [{ cron: '15 * * * *', queue: 'decks' }],
+      handler: async ({ req }) => {
+        await catalogueMaintenance(req.payload).refreshCounters()
+        return { output: {} }
+      },
+    },
+    // Rewrites every row from the collections. Not scheduled: queued by the catalogue migration
+    // and by an admin.
+    {
+      slug: 'decks-catalogue-rebuild',
+      retries: 2,
+      handler: async ({ req }) => {
+        await catalogueMaintenance(req.payload).rebuildAll()
+        return { output: {} }
+      },
+    },
   ],
   queues: ['decks'],
   // The catalogue's read models (migration 20261228_000100_catalogue_read_model): plain tables
@@ -91,6 +112,7 @@ export const decksModule: SiteModule = {
     extensions: ['pg_trgm'],
   },
   migrations: [
+    '20261228_000150_catalogue_tasks',
     '20261228_000100_catalogue_read_model',
     '20261228_000000_tags',
     '20261227_000000_deck_stats',
@@ -124,6 +146,8 @@ export const decksModule: SiteModule = {
     'src/app/(frontend)/preview/[handle]/[deck]/[edition]/[note]/[side]/route.ts',
   ],
   files: [
+    'tests/decks.catalogue-fence.test.ts',
+    'tests/decks.catalogue-tasks.test.ts',
     'tests/decks.ratings.config.test.ts',
     'tests/decks.tags.config.test.ts',
     'tests/decks.tags.test.ts',

@@ -13,7 +13,7 @@ import type { RecordId } from '../../domain/model'
 import { bayesian, relevance, type CatalogueSortKey, type CursorKey } from '../../domain/ranking'
 import { foldSearch, MAX_QUERY_LENGTH, searchText } from '../../domain/search'
 import type { TagSlug } from '../../domain/tags'
-import { transactionDb } from './transaction-db'
+import { transactionDb, transactionHandle } from './transaction-db'
 
 /*
  * The catalogue's read model on PostgreSQL (tables of migration 20261228_000100).
@@ -783,11 +783,11 @@ export function payloadCatalogueIndex(
 
   return {
     async upsertDeck(deck) {
-      const db = await database()
+      const { db, inTransaction: fenced } = await transactionHandle(payload, req)
       const now = clock()
       // In a request's transaction, a failed statement would abort it: the work is fenced by a
-      // savepoint, so that the caller can go on (the row is repaired later) and commit.
-      const fenced = req?.transactionID !== undefined
+      // savepoint, so that the caller can go on (the row is repaired later) and commit. The fence
+      // depends on the transaction having been found, not on the request naming one.
       if (fenced) await db.execute(sql`SAVEPOINT catalogue_upsert`)
       try {
         const [facts] = await factsOf(db, [deck], now)

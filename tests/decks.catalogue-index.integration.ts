@@ -499,13 +499,13 @@ try {
 
   // --- The write paths keep the row as a rebuild would write it -----------------------------
   // After each action the row (or its absence) equals what `rebuildAll` produces for that deck.
-  // Time-derived columns are left out: the write paths use the real clock, the rebuild the test's.
+  // The time-derived columns (`score`, `rating_bayes`) are left out: the write paths use the real clock, the rebuild the test's.
   await index.rebuildAll(50)
   const live = await seedDeck({ label: 'idx-live', editions: [{ code: 'fr' }], approve: false })
   seeded.push(live.id)
   const REBUILT_ALIKE = (row: Record<string, unknown> | null) => {
     if (!row) return null
-    const { score: _s, rating_bayes: _b, created_at: _c, ...rest } = row
+    const { score: _s, rating_bayes: _b, ...rest } = row
     return rest
   }
   const agrees = async (label: string) => {
@@ -548,6 +548,14 @@ try {
   await unfollowEdition(payload, reader.id, address)
   assert.equal((await entry(live.id))?.['followers'], 1, 'unfollow')
   await agrees('unfollowed')
+  // Deleting an account deletes its follows: the public count goes down at once, not at the
+  // hourly refresh.
+  const leaver = await person('idx-leaver')
+  await followEdition(payload, leaver.id, address)
+  assert.equal((await entry(live.id))?.['followers'], 2, 'a second follower')
+  await payload.delete({ collection: 'customers', id: leaver.id, overrideAccess: true })
+  assert.equal((await entry(live.id))?.['followers'], 1, 'account deleted')
+  await agrees('account deleted')
   await tagsUseCases(payload).setAuthorTags(live.owner.id, 'deck', [OTHER])
   assert.deepEqual((await entry(live.id))?.['tags'], [OTHER], 'tag change')
   await agrees('retagged')

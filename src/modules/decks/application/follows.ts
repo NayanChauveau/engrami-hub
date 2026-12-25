@@ -38,7 +38,8 @@ export interface FollowsStore {
   has(customerId: number, editionId: number): Promise<boolean>
   /** The customer's follows, any order. */
   list(customerId: number): Promise<FollowRow[]>
-  removeAll(customerId: number): Promise<void>
+  /** Deletes the customer's follows; the ids of the decks they were on. */
+  removeAll(customerId: number): Promise<RecordId[]>
 }
 
 export type FollowState = 'available' | 'withdrawn'

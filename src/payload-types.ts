@@ -143,6 +143,8 @@ export interface Config {
     tasks: {
       'accounts-orphan-sweep': TaskAccountsOrphanSweep;
       'decks-follows-snapshot': TaskDecksFollowsSnapshot;
+      'decks-catalogue-refresh': TaskDecksCatalogueRefresh;
+      'decks-catalogue-rebuild': TaskDecksCatalogueRebuild;
       inline: {
         input: unknown;
         output: unknown;
@@ -592,7 +594,12 @@ export interface PayloadJob {
     | {
         executedAt: string;
         completedAt: string;
-        taskSlug: 'inline' | 'accounts-orphan-sweep' | 'decks-follows-snapshot';
+        taskSlug:
+          | 'inline'
+          | 'accounts-orphan-sweep'
+          | 'decks-follows-snapshot'
+          | 'decks-catalogue-refresh'
+          | 'decks-catalogue-rebuild';
         taskID: string;
         input?:
           | {
@@ -625,7 +632,15 @@ export interface PayloadJob {
         id?: string | null;
       }[]
     | null;
-  taskSlug?: ('inline' | 'accounts-orphan-sweep' | 'decks-follows-snapshot') | null;
+  taskSlug?:
+    | (
+        | 'inline'
+        | 'accounts-orphan-sweep'
+        | 'decks-follows-snapshot'
+        | 'decks-catalogue-refresh'
+        | 'decks-catalogue-rebuild'
+      )
+    | null;
   queue?: string | null;
   waitUntil?: string | null;
   processing?: boolean | null;
@@ -1356,6 +1371,22 @@ export interface TaskAccountsOrphanSweep {
  * via the `definition` "TaskDecks-follows-snapshot".
  */
 export interface TaskDecksFollowsSnapshot {
+  input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskDecks-catalogue-refresh".
+ */
+export interface TaskDecksCatalogueRefresh {
+  input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskDecks-catalogue-rebuild".
+ */
+export interface TaskDecksCatalogueRebuild {
   input?: unknown;
   output?: unknown;
 }

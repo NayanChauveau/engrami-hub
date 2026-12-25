@@ -97,7 +97,16 @@ export function payloadFollowsStore(payload: Payload, req?: Partial<PayloadReque
       }))
     },
     async removeAll(customerId) {
-      await (await database()).execute(sql`DELETE FROM follows WHERE customer_id = ${customerId}`)
+      const result = await (
+        await database()
+      ).execute(
+        sql`WITH gone AS (DELETE FROM follows WHERE customer_id = ${customerId} RETURNING edition_id)
+          SELECT DISTINCT e.deck_id AS deck FROM gone JOIN editions e ON e.id = gone.edition_id`,
+      )
+      return result.rows.flatMap((row) => {
+        const deck = id(row['deck'])
+        return deck === null ? [] : [deck]
+      })
     },
   }
 }
