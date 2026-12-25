@@ -93,11 +93,11 @@ acceptés pour cette étape) ; ne rien supprimer sous `blobs/` sans comparer à 
   **raison obligatoire**. Double authentification requise.
 - Un deck masqué : adresses `/d/…` en 410, publication refusée en 410, absent du catalogue, page
   « Deck retiré ». Pour le rétablir, le valider de nouveau.
-- Un deck dont le compte a été supprimé (raison « Compte supprimé ») ne peut pas être rétabli : il
-  faut que l’auteur recrée un compte et un nouveau deck.
-- Le jeton d’un deck est révoqué à son masquage par suppression de compte. Autrement, l’auteur le
-  régénère ou le révoque depuis `/compte/decks`. Le hub ne garde que son empreinte et ne peut pas le
-  relire.
+- Un deck dont le compte a été supprimé reste publié sous le pseudo marqué ; son retrait sur
+  demande se fait par **Masquer**, avec une raison. Son jeton est révoqué à la suppression et
+  personne ne peut plus le publier de nouveau.
+- Pour un compte actif, l’auteur régénère ou révoque son jeton depuis `/compte/decks`. Le hub ne
+  garde que son empreinte et ne peut pas le relire.
 
 ### Limites et réponses d’erreur
 

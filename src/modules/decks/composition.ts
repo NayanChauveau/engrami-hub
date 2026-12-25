@@ -3,6 +3,7 @@ import { followsUseCases } from './application/follows'
 import { payloadFollowsStore } from './adapters/payload/follows-store'
 import { payloadDeckRatingFacts } from './adapters/payload/deck-rating-facts'
 import { payloadRatingsStore } from './adapters/payload/ratings-store'
+import { payloadStatsStore } from './adapters/payload/stats-store'
 import { deckRatingSubjects } from './application/deck-ratings'
 import { ratingsUseCases } from './application/ratings'
 import { payloadDevicesStore } from './adapters/payload/devices-store'
@@ -10,7 +11,14 @@ import { accountsExtension } from './adapters/payload/account-deletion'
 import { createHash, randomBytes } from 'node:crypto'
 import { resolve } from 'node:path'
 import type { Payload, PayloadRequest } from 'payload'
+import { logger } from '@/core/logger'
 import { site } from '@/core/site'
+import {
+  deckStatsCounter,
+  startDeckStatsFlush,
+  type DeckStatsCounter,
+} from './adapters/stats/counter'
+import type { FetchCount, StatsDeps, StatsStore } from './application/stats'
 import { editionWorkspace, type Upload } from './adapters/files/workspace'
 import { windowRateLimiter } from './adapters/http/rate-limit'
 import { semaphore } from './adapters/http/semaphore'
@@ -99,10 +107,69 @@ export const publishDeps = (payload: Payload): PublishDeps<Upload> => {
 export const serveDeps = (payload: Payload): ServeDeps => ({
   store: payloadServeStore(payload),
   hash: sha256Hex,
+  count: deckFetchCounter(payload),
+  clock: () => new Date(),
 })
 
 /** The CSP source of the preview document's height script, computed once. */
 export const PREVIEW_SCRIPT_HASH = `sha256-${createHash('sha256').update(PREVIEW_HEIGHT_SCRIPT, 'utf8').digest('base64')}`
+
+const STATS_KEY = Symbol.for('engrami.deckStats')
+const DEFAULT_FLUSH_MS = 60_000
+
+/** `DECK_STATS_FLUSH_MS` when it is a positive integer, otherwise 60 s. */
+export function statsFlushMs(env: Record<string, string | undefined> = process.env): number {
+  const configured = Number(env['DECK_STATS_FLUSH_MS'])
+  return Number.isSafeInteger(configured) && configured > 0 ? configured : DEFAULT_FLUSH_MS
+}
+
+interface SharedStats {
+  counter: DeckStatsCounter
+  /** The latest caller's payload: the flush writes with it, never with a stale first one. */
+  payload: Payload
+}
+
+/**
+ * Counts deck.json requests in one counter per process (dev reloads and duplicate bundles share
+ * it through `globalThis`). The first call starts its flush every `DECK_STATS_FLUSH_MS` (a positive
+ * integer, otherwise 60 s) and on SIGTERM / SIGINT. Nothing is written by a request. Every call
+ * hands its payload to the shared counter, whose writes use the latest one.
+ */
+export function deckFetchCounter(
+  payload: Payload,
+  env: Record<string, string | undefined> = process.env,
+  deps: {
+    start?: typeof startDeckStatsFlush
+    store?: (payload: Payload) => Pick<StatsStore, 'add'>
+  } = {},
+): (hit: FetchCount) => void {
+  const shared = globalThis as unknown as Record<symbol, SharedStats | undefined>
+  let state = shared[STATS_KEY]
+  if (state) state.payload = payload
+  else {
+    const created: SharedStats = {
+      payload,
+      counter: deckStatsCounter({
+        write: async (rows) => {
+          await (deps.store ?? payloadStatsStore)(created.payload).add(rows)
+        },
+        warn: (err, pending) => {
+          logger.warn({ err, pending }, 'deck_stats_flush_failed')
+        },
+      }),
+    }
+    shared[STATS_KEY] = created
+    state = created
+    ;(deps.start ?? startDeckStatsFlush)(created.counter, {
+      intervalMs: statsFlushMs(env),
+      onSignal: true,
+    })
+  }
+  const target = state.counter
+  return (hit) => {
+    target.add(hit)
+  }
+}
 
 /** The public catalogue, deck pages and card previews: absolute addresses on `serverURL`. */
 export const catalogueDeps = (payload: Payload): CatalogueDeps => ({
@@ -159,3 +226,14 @@ export const ratings = (payload: Payload, req?: Partial<PayloadRequest>) =>
 
 const codeAttempts = windowRateLimiter({ limit: 30, windowMs: 60_000, clock: Date.now })
 export const deviceCodeAttempt = (identity: string): boolean => codeAttempts(identity) === null
+
+/** The deck statistics' store (the flush, the nightly snapshot, the author's numbers). */
+export const statsStore = (payload: Payload, req?: Partial<PayloadRequest>) =>
+  payloadStatsStore(payload, req)
+
+/** The author's statistics of a deck: its store, its visible ratings' summary and the clock. */
+export const statsDeps = (payload: Payload): StatsDeps => ({
+  store: statsStore(payload),
+  ratings: (deck) => payloadRatingsStore(payload).summary(deck),
+  clock: () => new Date(),
+})

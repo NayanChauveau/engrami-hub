@@ -120,6 +120,30 @@ const fr = {
     },
     guideLink: 'Lire le guide complet',
     viewPage: 'Voir la page du deck',
+    stats: {
+      title: 'Statistiques',
+      last30: '30 derniers jours',
+      allTime: 'Depuis le début',
+      followers: 'Suivis',
+      followersHelp: 'Comptes qui suivent au moins une édition, aujourd’hui.',
+      reviews: 'Avis',
+      installs: 'Installations',
+      updates: 'Mises à jour',
+      active: 'Installations actives (estimation)',
+      activeHelp: 'Moyenne des vérifications quotidiennes de l’extension sur les 7 derniers jours.',
+      unknown: 'Version inconnue de l’extension',
+      unknownHelp:
+        'Téléchargements par une ancienne version de l’extension, qui ne dit pas s’il s’agit d’une installation ou d’une mise à jour.',
+      chartTitle: '12 dernières semaines',
+      chartFollows: 'Suivis des éditions',
+      chartCaption:
+        'Par semaine : suivis des éditions en fin de semaine, installations, installations actives par jour (estimation).',
+      week: 'Semaine du',
+      showFigures: 'Voir les chiffres',
+      byEdition: 'Par édition',
+      edition: 'Édition',
+      none: '—',
+    },
     statusHelp: {
       pending:
         'Un administrateur doit valider ce deck avant qu’il apparaisse dans le catalogue. En attendant, sa page n’est visible que par vous et les administrateurs : vous pouvez y voir l’aperçu des cartes et le suivre dans Anki.',
@@ -295,6 +319,30 @@ const en: DeckMessages = {
     },
     guideLink: 'Read the full guide',
     viewPage: 'View the deck page',
+    stats: {
+      title: 'Statistics',
+      last30: 'Last 30 days',
+      allTime: 'Since the start',
+      followers: 'Followers',
+      followersHelp: 'Accounts following at least one edition, today.',
+      reviews: 'Reviews',
+      installs: 'Installs',
+      updates: 'Updates',
+      active: 'Active installs (estimate)',
+      activeHelp: 'Average of the add-on’s daily checks over the last 7 days.',
+      unknown: 'Unknown add-on version',
+      unknownHelp:
+        'Downloads by an older add-on version, which does not say whether it is an install or an update.',
+      chartTitle: 'Last 12 weeks',
+      chartFollows: 'Edition follows',
+      chartCaption:
+        'Per week: edition follows at the end of the week, installs, active installs per day (estimate).',
+      week: 'Week of',
+      showFigures: 'Show the figures',
+      byEdition: 'By edition',
+      edition: 'Edition',
+      none: '—',
+    },
     statusHelp: {
       pending:
         'An administrator must approve this deck before it appears in the catalogue. Meanwhile, only you and the administrators see its page: you can preview its cards there and follow it in Anki.',

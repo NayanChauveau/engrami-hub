@@ -40,6 +40,10 @@ export interface CatalogueEntry {
   updatedAt: Date
   /** Average and count of the ratings not hidden; `null` without any. */
   rating: RatingSummary | null
+  /** The author's account was deleted (`authors.customer` null); the deck stays. */
+  authorDeleted: boolean
+  /** Distinct accounts following at least one edition. */
+  followers: number
   editions: EditionCard[]
 }
 
@@ -79,6 +83,8 @@ export interface CatalogueStore {
   ): Promise<{ id: RecordId; status: DeckStatus; customerId: RecordId | null } | null>
   /** The deck's editions that have a latest version (any order). */
   editions(deck: RecordId): Promise<PublicEdition[]>
+  /** Distinct accounts following at least one edition of the deck, live (0 without any). */
+  followers(deck: RecordId): Promise<number>
   /** The stored preview of the edition's latest version (unparsed), or `null`. */
   preview(deck: RecordId, edition: string): Promise<unknown>
 }
@@ -131,6 +137,10 @@ export interface CatalogueCard {
   notes: number
   /** Average and count of the visible ratings; `null` without any. */
   rating: RatingSummary | null
+  /** The author's account was deleted: the handle is marked on the card. */
+  authorDeleted: boolean
+  /** Distinct accounts following the deck; the card shows it from 1. */
+  followers: number
   updatedAt: Date
 }
 
@@ -163,6 +173,8 @@ function cards(entries: readonly CatalogueEntry[], locale: string): CatalogueCar
         editions: byCode(entry.editions).map((edition) => edition.code),
         notes: shown.notes,
         rating: entry.rating,
+        authorDeleted: entry.authorDeleted,
+        followers: entry.followers,
         updatedAt: entry.updatedAt,
       },
     ]
@@ -233,7 +245,9 @@ export async function recentDecks(
 }
 
 type Access =
-  { kind: 'missing' } | { kind: 'gone' } | { kind: 'open'; id: RecordId; status: DeckStatus }
+  | { kind: 'missing' }
+  | { kind: 'gone' }
+  | { kind: 'open'; id: RecordId; status: DeckStatus; authorDeleted: boolean }
 
 /**
  * Who may see a deck by its public address: anyone when approved, only its author and the
@@ -257,7 +271,7 @@ async function access(
     const author = customer !== null && customer === deck.customerId
     if (!author && !(moderator && (await moderator()))) return { kind: 'missing' }
   }
-  return { kind: 'open', id: deck.id, status: deck.status }
+  return { kind: 'open', id: deck.id, status: deck.status, authorDeleted: deck.customerId === null }
 }
 
 export type DeckPageResult =
@@ -269,8 +283,12 @@ export type DeckPageResult =
       handle: string
       deckId: string
       status: DeckStatus
+      /** The author's account is deleted: the deck stays, its handle is marked. */
+      authorDeleted: boolean
       /** The deck's icon: the visitor's edition, otherwise the first by code (not the tab chosen). */
       icon: string | null
+      /** Distinct accounts following at least one edition. */
+      followers: number
       /** Sorted by code. */
       editions: PublicEdition[]
       edition: PublicEdition
@@ -299,7 +317,11 @@ export async function deckPage(
 ): Promise<DeckPageResult> {
   const deck = await access(deps, input.handle, input.deckId, input.viewer, input.moderator)
   if (deck.kind !== 'open') return deck
-  const editions = byCode(await deps.store.editions(deck.id))
+  const [storedEditions, followers] = await Promise.all([
+    deps.store.editions(deck.id),
+    deps.store.followers(deck.id),
+  ])
+  const editions = byCode(storedEditions)
   const edition =
     editions.find((candidate) => candidate.code === input.edition) ??
     defaultEdition(editions, input.locale)
@@ -316,7 +338,9 @@ export async function deckPage(
     handle,
     deckId,
     status: deck.status,
+    authorDeleted: deck.authorDeleted,
     icon: defaultEdition(editions, input.locale)?.icon ?? null,
+    followers,
     editions,
     edition,
     address: (code) => editionAddress(deps.origin, handle, deckId, code),
