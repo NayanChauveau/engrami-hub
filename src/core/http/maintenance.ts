@@ -6,9 +6,16 @@ import config from '@payload-config'
 import type { Locale } from '@/core/i18n/locales'
 import { messages } from '@/core/i18n/messages'
 import { robots } from './seo'
-import { canSeeThroughMaintenance } from '@/core/payload/access'
+import {
+  canSeeThroughMaintenance,
+  canTestDuringMaintenance,
+  testerEmails,
+} from '@/core/payload/access'
 import { totpDisabled } from '@/core/admin/totp'
+import { currentOpeningRefusals, openToPublic } from '@/core/payload/globals/SiteSettings'
 import { site } from '@/core/site'
+import { openPath, openToAccount } from './maintenance-paths'
+import { PATHNAME_HEADER } from './proxy'
 
 export interface MaintenanceState {
   /** The "Site en maintenance" box is ticked in the administration. */
@@ -18,14 +25,28 @@ export interface MaintenanceState {
 }
 
 /**
- * Maintenance is on until an administrator unticks it; signed-in administrators (password and TOTP
- * code) always see the real site so that they can test it. Any failure fails closed: an unreadable state never opens the shop.
+ * Maintenance is on until an administrator unticks it. It closes the pages that are not open
+ * (`maintenance.openPaths` of site.config.json): signed-in administrators (password and TOTP code) still see them
+ * so that they can test them, and so do the visitors' accounts of the « Comptes de test » list.
+ * The paths of `maintenance.accountPaths` (an app's API) open to any signed-in account, never to a
+ * visitor without one.
+ * An unticked box does not open the site while a module refuses the opening (`openToPublic`).
+ * `url` is the request's own address, for a route handler (the proxy does not run on /api); a page
+ * passes nothing and its path comes from the proxy's header, set from the real address. Any
+ * failure fails closed: an unreadable state never opens the shop.
  */
-export async function maintenanceState(requestHeaders: Headers): Promise<MaintenanceState> {
+export async function maintenanceState(
+  requestHeaders: Headers,
+  url?: string,
+): Promise<MaintenanceState> {
   try {
     const payload = await getPayload({ config })
     const settings = await payload.findGlobal({ slug: 'site-settings', depth: 0 })
-    if (settings.maintenance === false) return { active: false, visitorBlocked: false }
+    // Unticked, but a module refuses the opening now (Stripe back in test mode): closed again.
+    if (openToPublic(settings.maintenance, currentOpeningRefusals(payload)))
+      return { active: false, visitorBlocked: false }
+    const pathname = url ? new URL(url).pathname : requestHeaders.get(PATHNAME_HEADER)
+    if (openPath(pathname)) return { active: true, visitorBlocked: false }
     const cookie = requestHeaders.get('cookie')
     if (!cookie) return { active: true, visitorBlocked: true }
     // Read as same-origin to decide visibility: an administrator following an email link (cross-site
@@ -36,7 +57,11 @@ export async function maintenanceState(requestHeaders: Headers): Promise<Mainten
     const { user } = await payload.auth({
       headers: new Headers({ cookie, 'sec-fetch-site': 'same-origin' }),
     })
-    return { active: true, visitorBlocked: !canSeeThroughMaintenance(user, totpDisabled()) }
+    const through =
+      openToAccount(pathname, user !== null) ||
+      canSeeThroughMaintenance(user, totpDisabled()) ||
+      canTestDuringMaintenance(user, testerEmails(settings.maintenanceTesters))
+    return { active: true, visitorBlocked: !through }
   } catch {
     return { active: true, visitorBlocked: true }
   }

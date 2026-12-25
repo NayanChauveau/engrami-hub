@@ -1,13 +1,36 @@
+# The site, and the workspaces a site may add next to it: an app (mobile/) and shared packages.
+packages:
+  - '.'
+  - 'mobile'
+  - 'packages/*'
+# The site is the root package: `pnpm add <package>` there, as the starter's instructions say.
+ignoreWorkspaceRootCheck: true
 allowBuilds:
   sharp: true
   esbuild: true
   unrs-resolver: true
+  # Jest's file watcher (tests of a site's mobile/): its prebuilt binary is enough.
+  '@parcel/watcher': false
+  # Sentry's app SDK (a site's mobile/): the platform binary comes as an optional dependency;
+  # the package's own script only checks it.
+  '@sentry/cli': false
+  # The realtime client of a site's app (centrifuge, deploy.realtime): its protobuf dependency's
+  # script only warns about version schemes.
+  protobufjs: false
 # Security fixes for transitive pins (same major only). Remove once Payload ships them.
 overrides:
-  dompurify@3: ^3.4.18
+  dompurify@3: ^3.5.0
   undici@7: ^7.30.2
   happy-dom@20: 21.0.4
   hono@4: 4.13.16
   '@hono/node-server@2': 2.1.6
-  minimatch@10: 11.0.1
-  esbuild@0.18: 0.25.0
+  minimatch@10: 11.0.9
+  # esbuild below 0.28 ships a Go standard library with known flaws (Trivy, image ops): drizzle-kit's
+  # 0.25 and @esbuild-kit's 0.18 take the one tsx uses. drizzle-kit only bundles a config with it.
+  esbuild@0.18: 0.28.2
+  esbuild@0.25: 0.28.2
+  # 7.1.1: GHSA-w3gc-668g-rf8f (8.1, Windows), seen by osv-scanner on 5 December 2026, not by Trivy.
+  cross-spawn@7: 7.1.1
+  ws@8: 8.23.0
+  # 8.1.1: CVE-2026-133245 (HIGH, Trivy on a site's CI, 25 December 2026), via jsdom and @types/jsdom.
+  parse5@8: ^8.1.1

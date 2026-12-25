@@ -12,6 +12,10 @@ permissions:
   contents: read
 jobs:
   ci:
+    # A repository that does not deploy (the kit itself, a site not yet opened) has had its pull
+    # request checked already: a push to main reruns nothing (GitHub Actions minutes count). By
+    # hand, ci.yml still runs, so a site can check main before switching deployment on.
+    if: vars.PRODUCTION_DEPLOY_ENABLED == 'true' || github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
@@ -21,8 +25,11 @@ jobs:
       # The images tested by ci.yml are the ones published, then deployed.
       publish: ${{ github.ref == 'refs/heads/main' && vars.PRODUCTION_DEPLOY_ENABLED == 'true' }}
   deploy:
-    # Explicit opt-in repository variable; adding these files cannot deploy by itself.
-    if: github.ref == 'refs/heads/main' && vars.PRODUCTION_DEPLOY_ENABLED == 'true'
+    # Explicit opt-in repository variable; adding these files cannot deploy by itself. A push that
+    # only touches the app a site added (mobile/) is checked by ci.yml but deploys nothing.
+    if: >-
+      github.ref == 'refs/heads/main' && vars.PRODUCTION_DEPLOY_ENABLED == 'true' &&
+      needs.ci.outputs.site == 'true'
     needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -36,19 +43,30 @@ jobs:
       TRAEFIK_HOST: ${{ vars.PRODUCTION_HOST }}
       TRAEFIK_ALIASES: ${{ vars.PRODUCTION_ALIASES }}
       PUBLIC_INDEXING: ${{ vars.PUBLIC_INDEXING || 'false' }}
+      # Never the whole secrets context: a job gets only the secrets it names (scripts/starter/workflow-secrets.mjs).
+      # Secrets du site, un par un (site.config.json : deploy.requiredSecrets, optionalSecrets).
+      # Écrit par node scripts/workflow-secrets.mjs --ecrire : ne pas modifier à la main.
       POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
       PAYLOAD_SECRET: ${{ secrets.PAYLOAD_SECRET }}
       BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
       GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      # Fin des secrets du site.
       STRIPE_MODE: ${{ vars.STRIPE_MODE || 'test' }}
       STRIPE_TEST_SECRET_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY }}
       STRIPE_TEST_WEBHOOK_SECRET: ${{ secrets.STRIPE_TEST_WEBHOOK_SECRET }}
       STRIPE_LIVE_SECRET_KEY: ${{ secrets.STRIPE_LIVE_SECRET_KEY }}
       STRIPE_LIVE_WEBHOOK_SECRET: ${{ secrets.STRIPE_LIVE_WEBHOOK_SECRET }}
+      # Public keys (pk_…), for a payment sheet in the site's own app: variables, not secrets.
+      STRIPE_TEST_PUBLISHABLE_KEY: ${{ vars.STRIPE_TEST_PUBLISHABLE_KEY }}
+      STRIPE_LIVE_PUBLISHABLE_KEY: ${{ vars.STRIPE_LIVE_PUBLISHABLE_KEY }}
       EMAIL_MODE: ${{ vars.EMAIL_MODE || 'simulated' }}
       SMTP_URL: ${{ secrets.SMTP_URL }}
       EMAIL_FROM: ${{ vars.EMAIL_FROM }}
       EMAIL_REPLY_TO: ${{ vars.EMAIL_REPLY_TO }}
+      # Empty in production unless set: every recipient (src/core/email/smtp.ts).
+      EMAIL_ALLOWED_RECIPIENTS: ${{ vars.EMAIL_ALLOWED_RECIPIENTS }}
       BOOTSTRAP_ADMIN_EMAIL: ${{ secrets.BOOTSTRAP_ADMIN_EMAIL }}
       BOOTSTRAP_ADMIN_NAME: ${{ secrets.BOOTSTRAP_ADMIN_NAME }}
       BOOTSTRAP_ADMIN_PASSWORD: ${{ secrets.BOOTSTRAP_ADMIN_PASSWORD }}
@@ -67,3 +85,6 @@ jobs:
         run: python3 deploy/preflight.py
       - name: Deploy exact release through SSH
         run: python3 deploy/dispatch.py
+      # Choix 74, VER-097: Apple Pay and Google Pay show only on a domain Stripe knows.
+      - name: Register the domains for the express payment at Stripe
+        run: python3 deploy/stripe_domains.py

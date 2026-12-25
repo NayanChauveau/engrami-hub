@@ -8,6 +8,7 @@ import { after, test } from 'node:test'
 import { blobPath } from '../src/modules/decks/adapters/files/blob-store'
 import { declaredEdition } from '../src/modules/decks/adapters/files/declared-edition'
 import {
+  discardBound,
   editionWorkspace,
   MAX_DECK_JSON_BYTES,
   UPLOAD_DEADLINE_MS,
@@ -105,6 +106,52 @@ void test('a valid edition is unpacked under dist/<edition>, hashed, kept, then 
   assert.equal(present(seen.compat)[0], blobPath(dir, sha256('previous')))
   assert.match(present(seen.compat)[1], /\/dist\/en\/deck\.json$/)
   await ws.dispose()
+  assert.deepEqual(await readdir(join(dir, 'tmp')), [])
+})
+
+void test('a body a little over the limit is read to its end before the 413, never kept', async () => {
+  // The client then reads the answer instead of a closed connection (min(2 × max, max + 16 MiB)).
+  assert.equal(discardBound(1000), 2000)
+  assert.equal(discardBound(100 * 1024 * 1024), 116 * 1024 * 1024)
+  const dir = await dataDir()
+  const data = Buffer.alloc(1500, 1)
+  for (const declared of [data.length, null]) {
+    const fake = fakeChecker()
+    const body = Readable.from([data.subarray(0, 700), data.subarray(700)])
+    const ws = editionWorkspace({
+      dataDir: dir,
+      maxUploadBytes: 1000,
+      upload: { body, declaredLength: declared },
+      checker: fake.checker,
+    })
+    assert.equal(await ws.receive(), 'too_large')
+    assert.ok(body.readableEnded, `read to its end (declared ${String(declared)})`)
+    assert.ok(!body.destroyed || body.readableEnded)
+    await ws.dispose()
+  }
+  assert.deepEqual(await readdir(join(dir, 'tmp')), [])
+})
+
+void test('a body far over the limit is cut, not read', async () => {
+  const dir = await dataDir()
+  for (const declared of [4096, null]) {
+    const fake = fakeChecker()
+    // A body with no end: only cutting it stops the upload.
+    const body = Readable.from(
+      (function* () {
+        for (;;) yield Buffer.alloc(1024, 1)
+      })(),
+    )
+    const ws = editionWorkspace({
+      dataDir: dir,
+      maxUploadBytes: 1000,
+      upload: { body, declaredLength: declared },
+      checker: fake.checker,
+    })
+    assert.equal(await ws.receive(), 'too_large')
+    assert.ok(body.destroyed && !body.readableEnded, `cut (declared ${String(declared)})`)
+    await ws.dispose()
+  }
   assert.deepEqual(await readdir(join(dir, 'tmp')), [])
 })
 

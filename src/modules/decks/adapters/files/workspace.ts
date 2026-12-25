@@ -10,6 +10,7 @@ import { CheckerOutOfMemory, type EngramiChecker } from '../python/checker'
 import { blobPath, putBlob } from './blob-store'
 import { declaredEdition } from './declared-edition'
 import { EDITION_LIMITS, ExtractError, extractEdition, type ExtractLimits } from './extract'
+import { drainBound } from '@/core/http/upload-route'
 
 /** The request body as received: its stream and its declared `Content-Length`, if any. */
 export interface Upload {
@@ -36,6 +37,13 @@ export const UPLOAD_DEADLINE_MS = 120_000
 class TooLarge extends Error {}
 
 /** The client stopped sending the body (closed or reset the connection): nobody reads an answer. */
+/**
+ * How much of a body over the limit is still read, and thrown away, before the 413: the client then
+ * reads the answer instead of a connection closed while it writes. The kit's bound (drainBound of
+ * src/core/http/upload-route.ts, STARTER.md); past it the body is cut.
+ */
+export const discardBound = drainBound
+
 export class UploadAborted extends Error {
   /** The error code of the abort (no message: it could hold a path). */
   readonly code: string
@@ -112,7 +120,8 @@ export function editionWorkspace(options: {
 
   return {
     async receive() {
-      if (upload.declaredLength !== null && upload.declaredLength > options.maxUploadBytes) {
+      const bound = discardBound(options.maxUploadBytes)
+      if (upload.declaredLength !== null && upload.declaredLength > bound) {
         upload.body?.destroy()
         return 'too_large'
       }
@@ -122,11 +131,14 @@ export function editionWorkspace(options: {
         await writeFile(archive, '', { flag: 'wx', mode: 0o600 })
         return 'ok'
       }
+      // Over the limit, the rest is read and dropped (nothing more is written) up to the bound;
+      // past the bound the pipeline fails, which cuts the body.
       let received = 0
       const meter = new Transform({
         transform(chunk: Buffer, _encoding, done) {
           received += chunk.length
-          if (received > options.maxUploadBytes) done(new TooLarge())
+          if (received > bound) done(new TooLarge())
+          else if (received > options.maxUploadBytes) done()
           else done(null, chunk)
         },
       })
@@ -146,7 +158,7 @@ export function editionWorkspace(options: {
       } finally {
         clearTimeout(timer)
       }
-      return 'ok'
+      return received > options.maxUploadBytes ? 'too_large' : 'ok'
     },
 
     async unpack(urlEdition) {

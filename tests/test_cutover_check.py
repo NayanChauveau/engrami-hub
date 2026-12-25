@@ -40,7 +40,8 @@ class Settings(unittest.TestCase):
     def test_rejects_unsafe_or_reserved_inputs(self):
         for key, value in [('CHECK_HOST', 'fontus.fr'), ('CHECK_HOST', 'a.com; id'), ('CHECK_ALIASES', 'example.org'),
                            ('CHECK_ALIASES', 'x .com'), ('EXPECTED_IPV4', ''), ('EXPECTED_IPV4', '300.1.1.1'),
-                           ('CHECK_PHASE', 'deploy'), ('DKIM_SELECTOR', 'a b'), ('SPF_SUBDOMAIN', '-x')]:
+                           ('CHECK_PHASE', 'deploy'), ('DKIM_SELECTOR', 'a b'), ('SPF_SUBDOMAIN', '-x'),
+                           ('STRIPE_MODE', 'prod')]:
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 cutover.settings({**BASE, key: value})
 
@@ -103,6 +104,27 @@ class Http(unittest.TestCase):
         text, ok = cutover.report(cutover.settings(BASE), [cutover.Check('A', True, 'x'), cutover.Check('B', False, 'a|b')])
         self.assertFalse(ok)
         self.assertIn('| ❌ | B | a\\|b |', text)
+
+
+class Payments(unittest.TestCase):
+    def test_stripe_in_test_mode_blocks_the_opening(self):
+        for env in [BASE, {**BASE, 'STRIPE_MODE': 'test'}]:
+            with self.subTest(env=env.get('STRIPE_MODE')):
+                checks = cutover.payment_checks(cutover.settings(env), payments_kept=True)
+                self.assertEqual(failed(checks), ['Stripe en mode réel'])
+                self.assertIn('live', checks[0].detail)
+
+    def test_stripe_live_passes(self):
+        checks = cutover.payment_checks(cutover.settings({**BASE, 'STRIPE_MODE': 'Live'}), payments_kept=True)
+        self.assertEqual([check.name for check in checks], ['Stripe en mode réel'])
+        self.assertEqual(failed(checks), [])
+
+    def test_a_site_without_payments_has_no_stripe_check(self):
+        self.assertEqual(cutover.payment_checks(cutover.settings(BASE), payments_kept=False), [])
+
+    def test_the_workflow_gives_the_repository_stripe_mode(self):
+        workflow = (Path(__file__).parents[1] / '.github' / 'workflows' / 'cutover-check.yml').read_text(encoding='utf-8')
+        self.assertIn("STRIPE_MODE: ${{ vars.STRIPE_MODE || 'test' }}", workflow)
 
 
 if __name__ == '__main__':

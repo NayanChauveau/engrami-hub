@@ -53,7 +53,7 @@ async function publish(
   body: Buffer | ReadableStream<Uint8Array> | null,
   token: string | null,
 ): Promise<Answer> {
-  const response = await fetch(`${origin}/api/publish/${encodeURIComponent(edition)}`, {
+  const response = await fetch(`${origin}/api/envois/publish/${encodeURIComponent(edition)}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/gzip',

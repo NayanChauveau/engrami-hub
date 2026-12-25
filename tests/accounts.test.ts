@@ -1,23 +1,46 @@
-import { emailTheme } from '../src/core/email/theme'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { test } from 'node:test'
+import { reviewAccountOn } from '../src/modules/accounts/review-account-switch'
 import type { AuthStrategy } from 'payload'
 import { present } from './support/present'
 import { resolveAuthSecret } from '../src/modules/accounts/adapters/better-auth/secret'
 import {
   authRateLimit,
+  getAuthOptions,
+  isWebLinkTarget,
+  placeholderSenders,
+  primeReviewCode,
   sendMagicLinkPlaceholder,
+  signInCodeSender,
+  storedCodeHash,
 } from '../src/modules/accounts/adapters/better-auth/auth'
+import {
+  REAL_MONEY_REFUSAL,
+  isLivePaymentsExtension,
+  isReviewAddress,
+  realMoneyTaken,
+  reviewCodeAccepted,
+  reviewCodeExpiry,
+  type ReviewAccountSettings,
+} from '../src/modules/accounts/application/review-account'
+import {
+  drawReviewCode,
+  reviewCodeDigest,
+  reviewCodeMatches,
+} from '../src/modules/accounts/review-account'
 import {
   accountEmails,
   renderDeletionEmail,
+  renderSignInCodeEmail,
   renderSignInEmail,
   testMailboxFile,
 } from '../src/modules/accounts/adapters/email/account-emails'
 import {
   callbackLocale,
+  requestLocale,
   requestSignInLink,
   type AccountEmails,
   type AccountLinkMessage,
@@ -33,6 +56,17 @@ import {
 } from '../src/modules/accounts/application/delete-account'
 import { betterAuthStrategy } from '../src/modules/accounts/adapters/payload/strategy'
 import { authBaseURL } from '../src/modules/accounts/server'
+import {
+  ACCOUNT_NAME_MAX_LENGTH,
+  EMAIL_LIMITED_PATHS,
+  EMAIL_LIMITS,
+  NETWORK_LIMITS,
+  bodyEmail,
+  emailLimitKeys,
+  emailLimitedPath,
+  invalidAccountName,
+  networkLimitKeys,
+} from '../src/modules/accounts/adapters/better-auth/email-limits'
 import { failedDeletionLink } from '../src/modules/accounts/adapters/http/deletion-link'
 import { devOrigin } from '../src/core/site'
 
@@ -75,12 +109,41 @@ void test('the placeholder magic link sender refuses and never writes the link',
 })
 
 void test('the rate limiter is on in production only, stored in the database', () => {
-  assert.deepEqual(authRateLimit({ NODE_ENV: 'production' }), {
-    enabled: true,
-    storage: 'database',
+  const { customRules, ...production } = authRateLimit({ NODE_ENV: 'production' })
+  assert.deepEqual(production, { enabled: true, storage: 'database' })
+  for (const NODE_ENV of ['development', 'test', undefined] as const) {
+    const { enabled, storage } = authRateLimit({ NODE_ENV })
+    assert.deepEqual({ enabled, storage }, { enabled: false, storage: 'database' })
+  }
+  assert.ok(Object.keys(customRules).length > 0)
+})
+
+void test('CPT-031: the code and link paths are counted per network address and per email, not by Better Auth', () => {
+  const { customRules } = authRateLimit({ NODE_ENV: 'production' })
+  // Besides these, only the start of a sign-in with a provider has its own rule (tests/accounts.google.test.ts).
+  assert.deepEqual(
+    Object.keys(customRules).sort(),
+    [...EMAIL_LIMITED_PATHS, '/sign-in/social'].sort(),
+  )
+  for (const path of EMAIL_LIMITED_PATHS) {
+    assert.equal(customRules[path], false, path)
+    assert.ok(emailLimitedPath(path), path)
+  }
+  // A hundred people behind one wifi who each ask again twice; an email keeps its own limits.
+  assert.deepEqual(NETWORK_LIMITS, {
+    sendsPerWindow: 300,
+    checksPerWindow: 600,
+    windowMs: 60 * 60 * 1000,
   })
-  for (const NODE_ENV of ['development', 'test', undefined] as const)
-    assert.deepEqual(authRateLimit({ NODE_ENV }), { enabled: false, storage: 'database' })
+  assert.deepEqual(EMAIL_LIMITS, {
+    sendsPerWindow: 5,
+    failuresBeforeBlock: 10,
+    windowMs: 60 * 60 * 1000,
+  })
+  // Hashed like an email: the limit table holds no network address.
+  const keys = networkLimitKeys('203.0.113.7')
+  assert.ok(!JSON.stringify(keys).includes('203.0.113.7'))
+  assert.notEqual(keys.send, keys.verify)
 })
 
 const signInSettings = {
@@ -106,6 +169,7 @@ void test('a sign-in link sends one email whose used or expired link lands on si
   const sent: AccountLinkMessage[] = []
   const emails: AccountEmails = {
     sendSignInLink: async (message) => void sent.push(message),
+    sendSignInCode: () => Promise.reject(new Error('not this email')),
     sendDeletionLink: () => Promise.reject(new Error('not this email')),
   }
   await requestSignInLink(
@@ -160,6 +224,7 @@ void test('a deletion request sends one email whose link ends on compte/supprime
   const sent: AccountLinkMessage[] = []
   const emails: AccountEmails = {
     sendSignInLink: () => Promise.reject(new Error('not this email')),
+    sendSignInCode: () => Promise.reject(new Error('not this email')),
     sendDeletionLink: async (message) => void sent.push(message),
   }
   for (const [callback, locale] of [
@@ -255,8 +320,9 @@ void test('a failed visitor deletion names the Better Auth id, never the address
   const reports: Parameters<DeletionReport>[0][] = []
   const { records } = memoryRecords(new Set(['u1']), new Map([['u1', hoursAgo(1)]]))
   const deletion = visitorDeletion(failingOn(records, 'u1'), (event) => void reports.push(event))
-  await assert.rejects(deletion.beforeUserDeleted('u1'), /database unavailable/)
-  await assert.rejects(deletion.afterUserDeleted('u1'), /database unavailable/)
+  const account = { authUserId: 'u1', email: 'camille@exemple.fr' }
+  await assert.rejects(deletion.beforeUserDeleted(account), /database unavailable/)
+  await assert.rejects(deletion.afterUserDeleted(account), /database unavailable/)
   assert.deepEqual(
     reports.map((event) => [event.step, event.authUserId]),
     [
@@ -335,7 +401,7 @@ void test('simulated mode logs no link and sends nothing', async (t) => {
 })
 
 void test('the Better Auth bridge imports nothing from the rest of the starter', async () => {
-  const allowed = /^(\.{1,2}\/|payload$|better-auth(\/|$)|kysely$|pg$|node:)/
+  const allowed = /^(\.{1,2}\/|payload$|better-auth(\/|$)|@better-auth\/[a-z-]+$|kysely$|pg$|node:)/
   for (const folder of ['better-auth', 'payload']) {
     const directory = `src/modules/accounts/adapters/${folder}`
     for (const file of await readdir(directory)) {
@@ -424,6 +490,8 @@ void test('a deletion link that deleted nothing lands on the account page with i
   assert.deepEqual(used.headers.getSetCookie(), ['customer.session_token=; Max-Age=0; Path=/'])
   // The rate limit is not a used or expired link: its own message.
   assert.equal(present(link(429)).headers.get('location'), '/fr/compte?error=too_many')
+  // Blocked after the link was opened (CPT-015): the account page lists what to settle.
+  assert.equal(present(link(409)).headers.get('location'), '/fr/compte?error=deletion_blocked')
   assert.equal(link(200), undefined)
   assert.equal(
     failedDeletionLink(
@@ -435,12 +503,331 @@ void test('a deletion link that deleted nothing lands on the account page with i
   )
 })
 
-void test('the visitor emails use the site theme, not the old serif and green', () => {
-  const { html } = renderSignInEmail(
-    { to: 'a@example.test', locale: 'fr', url: 'https://engrami.test/v?token=t' },
-    'Engrami',
+void test('the sign-in code email shows the 6-digit code, no link, valid 10 minutes', () => {
+  const fr = renderSignInCodeEmail({ to: 'a@b.test', locale: 'fr', code: '482913' }, 'Mon site')
+  assert.match(fr.subject, /Mon site/)
+  assert.ok(fr.text.includes('482913') && fr.html.includes('482913'))
+  assert.match(fr.text, /10 minutes/)
+  assert.doesNotMatch(fr.text + fr.html, /https?:\/\//)
+  assert.match(fr.html, /<html lang="fr">/)
+  const en = renderSignInCodeEmail({ to: 'a@b.test', locale: 'en', code: '482913' }, 'Mon site')
+  assert.notEqual(en.subject, fr.subject)
+  assert.match(en.text, /10 minutes/)
+})
+
+void test('only sign-in codes are emailed, with the language the request asked for', async () => {
+  const sent: { email: string; otp: string; acceptLanguage: string | null }[] = []
+  const send = signInCodeSender({
+    ...placeholderSenders,
+    sendSignInCode: async (data) => void sent.push(data),
+  })
+  const app = { headers: new Headers({ 'accept-language': 'en-GB' }) }
+  await send({ email: 'a@b.test', otp: '482913', type: 'sign-in' }, app)
+  await send({ email: 'a@b.test', otp: '333333', type: 'sign-in' })
+  await send({ email: 'a@b.test', otp: '111111', type: 'email-verification' }, app)
+  await send({ email: 'a@b.test', otp: '222222', type: 'forget-password' })
+  assert.deepEqual(sent, [
+    { email: 'a@b.test', otp: '482913', acceptLanguage: 'en-GB' },
+    { email: 'a@b.test', otp: '333333', acceptLanguage: null },
+  ])
+})
+
+void test('CPT-019: the sign-in code is in the request’s language, the site default otherwise', () => {
+  assert.equal(requestLocale('en-US,en;q=0.9', signInSettings), 'en')
+  assert.equal(requestLocale('fr-FR', signInSettings), 'fr')
+  // The best weighted language the site speaks, not merely the first one listed.
+  assert.equal(requestLocale('de-DE,fr;q=0.5,en;q=0.8', signInSettings), 'en')
+  assert.equal(requestLocale('EN', signInSettings), 'en')
+  for (const header of [null, '', '*', 'de-DE', 'en;q=0', 'nonsense;;;'])
+    assert.equal(requestLocale(header, signInSettings), 'fr', String(header))
+  const email = (header: string | null) =>
+    renderSignInCodeEmail(
+      { to: 'a@b.test', locale: requestLocale(header, signInSettings), code: '482913' },
+      'Mon site',
+    )
+  assert.equal(email('en-GB,en;q=0.9').subject, 'Your sign-in code for Mon site')
+  assert.match(email('en-GB').html, /<html lang="en">/)
+  assert.equal(email(null).subject, 'Votre code de connexion à Mon site')
+})
+
+void test('a mobile scheme trusts the app origin and adds the Expo plugin; none, neither', () => {
+  process.env['DATABASE_URL'] ??= 'postgresql://unused:unused@127.0.0.1:1/unused'
+  const ids = (options: { plugins: readonly { id: string }[] }) => options.plugins.map((p) => p.id)
+  const web = getAuthOptions(placeholderSenders, 'http://127.0.0.1:3201')
+  assert.deepEqual(web.trustedOrigins, ['http://127.0.0.1:3201'])
+  assert.ok(ids(web).includes('email-otp') && !ids(web).includes('expo'))
+  const app = getAuthOptions(placeholderSenders, 'http://127.0.0.1:3201', {
+    mobileScheme: 'monapp',
+  })
+  assert.deepEqual(app.trustedOrigins, ['http://127.0.0.1:3201', 'monapp://'])
+  assert.ok(ids(app).includes('expo'))
+})
+
+void test('links sent by email lead to the site only: relative paths or its own origin', () => {
+  const site = 'http://127.0.0.1:3201'
+  for (const target of [undefined, '/fr/compte', '/', 'http://127.0.0.1:3201/fr/compte'])
+    assert.ok(isWebLinkTarget(target, site), String(target))
+  for (const target of [
+    'monapp://x',
+    'monapp:',
+    'https://example.com/',
+    '//example.com',
+    '/\\example.com',
+    'javascript:alert(1)',
+    42,
+  ])
+    assert.ok(!isWebLinkTarget(target, site), String(target))
+})
+
+void test('the account emails use the site envelope: a button for a link, the code in large type', () => {
+  const url = 'https://shop.example.test/api/auth/magic-link/verify?token=t&x=1'
+  for (const email of [
+    renderSignInEmail({ to: 'a@b.test', locale: 'fr', url }, 'Mon site'),
+    renderDeletionEmail({ to: 'a@b.test', locale: 'en', url }, 'Mon site'),
+  ]) {
+    assert.match(email.html, /<meta name="color-scheme" content="light">/)
+    assert.match(
+      email.html,
+      /<a href="https:\/\/shop\.example\.test\/[^"]+" style="display:block;padding:16px/,
+    )
+  }
+  const code = renderSignInCodeEmail({ to: 'a@b.test', locale: 'fr', code: '482913' }, 'Mon site')
+  assert.match(code.html, /<meta name="color-scheme" content="light">/)
+  assert.match(code.html, /letter-spacing:8px[^>]*>482913</)
+})
+
+void test('codes and links are limited per address: 5 an hour, blocked an hour after 10 wrong codes (M2)', () => {
+  assert.deepEqual(EMAIL_LIMITS, {
+    sendsPerWindow: 5,
+    failuresBeforeBlock: 10,
+    windowMs: 3_600_000,
+  })
+  for (const path of [
+    '/email-otp/send-verification-otp',
+    '/sign-in/magic-link',
+    '/email-otp/request-password-reset',
+    '/forget-password/email-otp',
+  ])
+    assert.equal(emailLimitedPath(path), 'send', path)
+  for (const path of [
+    '/sign-in/email-otp',
+    '/email-otp/check-verification-otp',
+    '/email-otp/verify-email',
+    '/email-otp/reset-password',
+  ])
+    assert.equal(emailLimitedPath(path), 'verify', path)
+  for (const path of ['/magic-link/verify', '/get-session', '/update-user', '/sign-in/email-otp/x'])
+    assert.equal(emailLimitedPath(path), undefined, path)
+  // The address is counted as Better Auth stores it.
+  assert.equal(bodyEmail({ email: '  Ada@Example.TEST ' }), 'ada@example.test')
+  for (const body of [undefined, null, 'ada@example.test', {}, { email: 42 }, { email: '  ' }])
+    assert.equal(bodyEmail(body), undefined)
+  // Only a hash of the address reaches the limit table, apart from Better Auth's own keys.
+  const keys = emailLimitKeys('ada@example.test')
+  assert.match(keys.send, /^email-send:[0-9a-f]{64}$/)
+  assert.match(keys.failure, /^email-fail:[0-9a-f]{64}$/)
+  assert.ok(!JSON.stringify(keys).includes('ada'))
+  assert.notEqual(emailLimitKeys('bob@example.test').send, keys.send)
+})
+
+void test('an account name is 80 characters at most, without control characters (M2)', () => {
+  assert.equal(ACCOUNT_NAME_MAX_LENGTH, 80)
+  for (const body of [
+    undefined,
+    {},
+    { email: 'ada@example.test' },
+    { name: '' },
+    { name: null },
+    { name: 'x'.repeat(80) },
+    { name: 'é'.repeat(80) },
+    { name: 'Ada Lovelace' },
+  ])
+    assert.equal(invalidAccountName(body), false, JSON.stringify(body))
+  for (const body of [
+    { name: 'x'.repeat(81) },
+    { name: 'Ada\nLovelace' },
+    { name: 'Ada\u0000' },
+    { name: 'Ada\u007f' },
+    { name: 42 },
+    { name: ['Ada'] },
+  ])
+    assert.equal(invalidAccountName(body), true, JSON.stringify(body))
+})
+
+// --- Review account (compte de démonstration pour la relecture d'un store) ---
+
+const reviewSecretKey = 'r'.repeat(40)
+const reviewNow = new Date('2026-12-10T10:00:00Z')
+const reviewSettings = (code: string, overrides: Partial<ReviewAccountSettings> = {}) => ({
+  email: 'relecture-x1@example.test',
+  codeDigest: reviewCodeDigest(reviewSecretKey, 'relecture-x1@example.test', code),
+  expiresAt: new Date(reviewNow.getTime() + 14 * 86_400_000).toISOString(),
+  ...overrides,
+})
+const accepted = (
+  settings: ReviewAccountSettings,
+  email: string,
+  code: string,
+  extra: { now?: Date; refused?: boolean } = {},
+) =>
+  reviewCodeAccepted({
+    settings,
+    matches: reviewCodeMatches(reviewSecretKey),
+    email,
+    code,
+    now: extra.now ?? reviewNow,
+    refused: extra.refused ?? false,
+  })
+
+void test('a review code is 6 digits drawn by the server, leading zeros kept', () => {
+  assert.equal(
+    drawReviewCode(() => 42),
+    '000042',
   )
-  assert.ok(html.includes(`background:${emailTheme.primary}`))
-  assert.ok(!html.includes('Georgia'))
-  assert.ok(!html.includes('#34492f'))
+  assert.equal(
+    drawReviewCode(() => 999_999),
+    '999999',
+  )
+  const drawn = new Set(Array.from({ length: 50 }, () => drawReviewCode()))
+  for (const code of drawn) assert.match(code, /^\d{6}$/)
+  assert.ok(drawn.size > 40, 'drawn at random')
+})
+
+void test('a review code lasts 1 to 30 whole days', () => {
+  for (const days of [0, 31, 1.5, -3, '7', null, undefined])
+    assert.equal(typeof reviewCodeExpiry(days, reviewNow), 'string', String(days))
+  assert.deepEqual(reviewCodeExpiry(30, reviewNow), new Date('2027-01-09T10:00:00Z'))
+  assert.deepEqual(reviewCodeExpiry(1, reviewNow), new Date('2026-12-11T10:00:00Z'))
+})
+
+void test('the review code opens the review address only, while active, never with real money', () => {
+  const settings = reviewSettings('482913')
+  assert.equal(accepted(settings, 'relecture-x1@example.test', '482913'), true)
+  // Same address, any case (Better Auth lowercases it).
+  assert.equal(accepted(settings, 'Relecture-X1@Example.test', '482913'), true)
+  // Wrong digits, or not six digits.
+  assert.equal(accepted(settings, 'relecture-x1@example.test', '482914'), false)
+  assert.equal(accepted(settings, 'relecture-x1@example.test', '48291'), false)
+  assert.equal(accepted(settings, 'relecture-x1@example.test', ' 482913'), false)
+  // Another address, with the right code: refused.
+  assert.equal(accepted(settings, 'someone@example.test', '482913'), false)
+  // Expired (end date reached), or an end date beyond 30 days (written by hand): refused.
+  assert.equal(
+    accepted(settings, 'relecture-x1@example.test', '482913', {
+      now: new Date(reviewNow.getTime() + 14 * 86_400_000),
+    }),
+    false,
+  )
+  const tooLong = reviewSettings('482913', {
+    expiresAt: new Date(reviewNow.getTime() + 31 * 86_400_000).toISOString(),
+  })
+  assert.equal(accepted(tooLong, 'relecture-x1@example.test', '482913'), false)
+  // Revoked (no digest, no date), or nothing configured.
+  assert.equal(
+    accepted({ ...settings, codeDigest: null }, 'relecture-x1@example.test', '482913'),
+    false,
+  )
+  assert.equal(
+    accepted({ ...settings, expiresAt: null }, 'relecture-x1@example.test', '482913'),
+    false,
+  )
+  assert.equal(accepted({}, 'relecture-x1@example.test', '482913'), false)
+  // Real money: refused, whatever the code.
+  assert.equal(accepted(settings, 'relecture-x1@example.test', '482913', { refused: true }), false)
+  // Another secret (another site, a rotated secret): refused.
+  assert.equal(
+    reviewCodeAccepted({
+      settings,
+      matches: reviewCodeMatches('s'.repeat(40)),
+      email: 'relecture-x1@example.test',
+      code: '482913',
+      now: reviewNow,
+      refused: false,
+    }),
+    false,
+  )
+})
+
+void test('only an HMAC of the review code is kept, bound to its address', () => {
+  const digest = reviewCodeDigest(reviewSecretKey, 'relecture-x1@example.test', '482913')
+  assert.match(digest, /^[0-9a-f]{64}$/)
+  assert.ok(!digest.includes('482913'))
+  assert.notEqual(digest, reviewCodeDigest(reviewSecretKey, 'other@example.test', '482913'))
+  assert.equal(digest, reviewCodeDigest(reviewSecretKey, ' RELECTURE-x1@example.test ', '482913'))
+  assert.equal(
+    isReviewAddress({ email: 'relecture-x1@example.test' }, 'Relecture-X1@example.test'),
+    true,
+  )
+  assert.equal(isReviewAddress({ email: null }, ''), false)
+})
+
+void test('a payment module that takes real money, or cannot say, closes the review account', () => {
+  const env = { NODE_ENV: 'test' } as NodeJS.ProcessEnv
+  assert.equal(realMoneyTaken([], env), false)
+  assert.equal(realMoneyTaken([{ takesRealMoney: () => false }], env), false)
+  assert.equal(realMoneyTaken([{ takesRealMoney: () => true }], env), true)
+  assert.equal(
+    realMoneyTaken(
+      [
+        {
+          takesRealMoney: () => {
+            throw new Error('configuration')
+          },
+        },
+      ],
+      env,
+    ),
+    true,
+  )
+  assert.equal(isLivePaymentsExtension({ takesRealMoney: () => false }), true)
+  assert.equal(isLivePaymentsExtension({ openingRefusal: () => null }), false)
+  assert.match(REAL_MONEY_REFUSAL, /argent réel/)
+})
+
+void test('the review address gets no email: its code is the one drawn in the administration', async () => {
+  const sent: unknown[] = []
+  const send = signInCodeSender({
+    ...placeholderSenders,
+    sendSignInCode: async (data) => void sent.push(data),
+    reviewAccount: {
+      isReviewAddress: (email) => Promise.resolve(email === 'relecture-x1@example.test'),
+      acceptsCode: () => Promise.resolve(false),
+    },
+  })
+  await send({ email: 'relecture-x1@example.test', otp: '123456', type: 'sign-in' })
+  await send({ email: 'a@b.test', otp: '654321', type: 'sign-in' })
+  assert.deepEqual(sent, [{ email: 'a@b.test', otp: '654321', acceptLanguage: null }])
+})
+
+void test('an accepted review code replaces the pending code as Better Auth stores it', async () => {
+  const calls: unknown[] = []
+  await primeReviewCode(
+    {
+      deleteVerificationByIdentifier: (identifier) => {
+        calls.push(['delete', identifier])
+        return Promise.resolve()
+      },
+      createVerificationValue: (data) => {
+        calls.push(['create', data.identifier, data.value])
+        assert.ok(data.expiresAt.getTime() <= Date.now() + 60_000)
+        return Promise.resolve()
+      },
+    },
+    'relecture-x1@example.test',
+    '482913',
+  )
+  // Better Auth's own hash (storeOTP: 'hashed'): SHA-256 in base64url, no padding.
+  const expected = createHash('sha256').update('482913').digest('base64url')
+  assert.equal(storedCodeHash('482913'), expected)
+  assert.deepEqual(calls, [
+    ['delete', 'sign-in-otp-relecture-x1@example.test'],
+    ['create', 'sign-in-otp-relecture-x1@example.test', `${expected}:0`],
+  ])
+})
+
+// Not for every site of the starter (tests/kit-defaults.test.ts): a store review account is asked for.
+void test('review account: only for a site that asks for it (modules.accounts.reviewAccount)', () => {
+  assert.equal(reviewAccountOn({ modules: {} }), false)
+  assert.equal(reviewAccountOn({ modules: { accounts: {} } }), false)
+  assert.equal(reviewAccountOn({ modules: { accounts: { reviewAccount: true } } }), true)
 })

@@ -68,18 +68,18 @@ export interface Config {
   };
   blocks: {};
   collections: {
-    users: User;
     media: Media;
+    users: User;
     customers: Customer;
     authors: Author;
     decks: Deck;
     editions: Edition;
     versions: Version;
+    ratings: Rating;
+    'rating-reports': RatingReport;
     'device-authorizations': DeviceAuthorization;
     'device-tokens': DeviceToken;
     follows: Follow;
-    ratings: Rating;
-    'rating-reports': RatingReport;
     'deck-stats': DeckStat;
     'totp-attempts': TotpAttempt;
     'payload-kv': PayloadKv;
@@ -90,18 +90,18 @@ export interface Config {
   };
   collectionsJoins: {};
   collectionsSelect: {
-    users: UsersSelect<false> | UsersSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
+    users: UsersSelect<false> | UsersSelect<true>;
     customers: CustomersSelect<false> | CustomersSelect<true>;
     authors: AuthorsSelect<false> | AuthorsSelect<true>;
     decks: DecksSelect<false> | DecksSelect<true>;
     editions: EditionsSelect<false> | EditionsSelect<true>;
     versions: VersionsSelect<false> | VersionsSelect<true>;
+    ratings: RatingsSelect<false> | RatingsSelect<true>;
+    'rating-reports': RatingReportsSelect<false> | RatingReportsSelect<true>;
     'device-authorizations': DeviceAuthorizationsSelect<false> | DeviceAuthorizationsSelect<true>;
     'device-tokens': DeviceTokensSelect<false> | DeviceTokensSelect<true>;
     follows: FollowsSelect<false> | FollowsSelect<true>;
-    ratings: RatingsSelect<false> | RatingsSelect<true>;
-    'rating-reports': RatingReportsSelect<false> | RatingReportsSelect<true>;
     'deck-stats': DeckStatsSelect<false> | DeckStatsSelect<true>;
     'totp-attempts': TotpAttemptsSelect<false> | TotpAttemptsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
@@ -180,36 +180,6 @@ export interface CustomerAuthOperations {
   };
 }
 /**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "users".
- */
-export interface User {
-  id: number;
-  name: string;
-  role: 'admin';
-  totpSecret?: string | null;
-  hasTotp?: boolean | null;
-  updatedAt: string;
-  createdAt: string;
-  email: string;
-  resetPasswordToken?: string | null;
-  resetPasswordExpiration?: string | null;
-  salt?: string | null;
-  hash?: string | null;
-  resetPasswordRequestedAt?: string | null;
-  loginAttempts?: number | null;
-  lockUntil?: string | null;
-  sessions?:
-    | {
-        id: string;
-        createdAt?: string | null;
-        expiresAt: string;
-      }[]
-    | null;
-  password?: string | null;
-  collection: 'users';
-}
-/**
  * Uniquement les images publiques du site. Ne pas importer de photos clients.
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -238,7 +208,61 @@ export interface Media {
       filesize?: number | null;
       filename?: string | null;
     };
+    small?: {
+      url?: string | null;
+      width?: number | null;
+      height?: number | null;
+      mimeType?: string | null;
+      filesize?: number | null;
+      filename?: string | null;
+    };
+    medium?: {
+      url?: string | null;
+      width?: number | null;
+      height?: number | null;
+      mimeType?: string | null;
+      filesize?: number | null;
+      filename?: string | null;
+    };
+    large?: {
+      url?: string | null;
+      width?: number | null;
+      height?: number | null;
+      mimeType?: string | null;
+      filesize?: number | null;
+      filename?: string | null;
+    };
   };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "users".
+ */
+export interface User {
+  id: number;
+  name: string;
+  role: 'admin';
+  totpSecret?: string | null;
+  hasTotp?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+  email: string;
+  resetPasswordToken?: string | null;
+  resetPasswordExpiration?: string | null;
+  salt?: string | null;
+  hash?: string | null;
+  resetPasswordRequestedAt?: string | null;
+  loginAttempts?: number | null;
+  lockUntil?: string | null;
+  sessions?:
+    | {
+        id: string;
+        createdAt?: string | null;
+        expiresAt: string;
+      }[]
+    | null;
+  password?: string | null;
+  collection: 'users';
 }
 /**
  * Comptes visiteurs, créés à leur première connexion. Lecture et suppression.
@@ -340,6 +364,41 @@ export interface Version {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "ratings".
+ */
+export interface Rating {
+  id: number;
+  subject: number | Deck;
+  person?: (number | null) | Customer;
+  name: number | Author;
+  stars: number;
+  body?: string | null;
+  answer?: string | null;
+  answeredAt?: string | null;
+  hidden?: boolean | null;
+  /**
+   * Visible par les administrateurs seulement.
+   */
+  hiddenReason?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "rating-reports".
+ */
+export interface RatingReport {
+  id: number;
+  rating: number | Rating;
+  person: number | Customer;
+  reason: 'spam' | 'offensive' | 'other';
+  note?: string | null;
+  handledAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "device-authorizations".
  */
 export interface DeviceAuthorization {
@@ -376,41 +435,6 @@ export interface Follow {
   id: number;
   customer: number | Customer;
   edition: number | Edition;
-  updatedAt: string;
-  createdAt: string;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "ratings".
- */
-export interface Rating {
-  id: number;
-  subject: number | Deck;
-  person?: (number | null) | Customer;
-  name: number | Author;
-  stars: number;
-  body?: string | null;
-  answer?: string | null;
-  answeredAt?: string | null;
-  hidden?: boolean | null;
-  /**
-   * Visible par les administrateurs seulement.
-   */
-  hiddenReason?: string | null;
-  updatedAt: string;
-  createdAt: string;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "rating-reports".
- */
-export interface RatingReport {
-  id: number;
-  rating: number | Rating;
-  person: number | Customer;
-  reason: 'spam' | 'offensive' | 'other';
-  note?: string | null;
-  handledAt?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -563,12 +587,12 @@ export interface PayloadLockedDocument {
   id: number;
   document?:
     | ({
-        relationTo: 'users';
-        value: number | User;
-      } | null)
-    | ({
         relationTo: 'media';
         value: number | Media;
+      } | null)
+    | ({
+        relationTo: 'users';
+        value: number | User;
       } | null)
     | ({
         relationTo: 'customers';
@@ -591,6 +615,14 @@ export interface PayloadLockedDocument {
         value: number | Version;
       } | null)
     | ({
+        relationTo: 'ratings';
+        value: number | Rating;
+      } | null)
+    | ({
+        relationTo: 'rating-reports';
+        value: number | RatingReport;
+      } | null)
+    | ({
         relationTo: 'device-authorizations';
         value: number | DeviceAuthorization;
       } | null)
@@ -601,14 +633,6 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'follows';
         value: number | Follow;
-      } | null)
-    | ({
-        relationTo: 'ratings';
-        value: number | Rating;
-      } | null)
-    | ({
-        relationTo: 'rating-reports';
-        value: number | RatingReport;
       } | null)
     | ({
         relationTo: 'deck-stats';
@@ -668,33 +692,6 @@ export interface PayloadMigration {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "users_select".
- */
-export interface UsersSelect<T extends boolean = true> {
-  name?: T;
-  role?: T;
-  totpSecret?: T;
-  hasTotp?: T;
-  updatedAt?: T;
-  createdAt?: T;
-  email?: T;
-  resetPasswordToken?: T;
-  resetPasswordExpiration?: T;
-  salt?: T;
-  hash?: T;
-  resetPasswordRequestedAt?: T;
-  loginAttempts?: T;
-  lockUntil?: T;
-  sessions?:
-    | T
-    | {
-        id?: T;
-        createdAt?: T;
-        expiresAt?: T;
-      };
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "media_select".
  */
 export interface MediaSelect<T extends boolean = true> {
@@ -723,6 +720,63 @@ export interface MediaSelect<T extends boolean = true> {
               filesize?: T;
               filename?: T;
             };
+        small?:
+          | T
+          | {
+              url?: T;
+              width?: T;
+              height?: T;
+              mimeType?: T;
+              filesize?: T;
+              filename?: T;
+            };
+        medium?:
+          | T
+          | {
+              url?: T;
+              width?: T;
+              height?: T;
+              mimeType?: T;
+              filesize?: T;
+              filename?: T;
+            };
+        large?:
+          | T
+          | {
+              url?: T;
+              width?: T;
+              height?: T;
+              mimeType?: T;
+              filesize?: T;
+              filename?: T;
+            };
+      };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "users_select".
+ */
+export interface UsersSelect<T extends boolean = true> {
+  name?: T;
+  role?: T;
+  totpSecret?: T;
+  hasTotp?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  email?: T;
+  resetPasswordToken?: T;
+  resetPasswordExpiration?: T;
+  salt?: T;
+  hash?: T;
+  resetPasswordRequestedAt?: T;
+  loginAttempts?: T;
+  lockUntil?: T;
+  sessions?:
+    | T
+    | {
+        id?: T;
+        createdAt?: T;
+        expiresAt?: T;
       };
 }
 /**
@@ -788,6 +842,36 @@ export interface VersionsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "ratings_select".
+ */
+export interface RatingsSelect<T extends boolean = true> {
+  subject?: T;
+  person?: T;
+  name?: T;
+  stars?: T;
+  body?: T;
+  answer?: T;
+  answeredAt?: T;
+  hidden?: T;
+  hiddenReason?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "rating-reports_select".
+ */
+export interface RatingReportsSelect<T extends boolean = true> {
+  rating?: T;
+  person?: T;
+  reason?: T;
+  note?: T;
+  handledAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "device-authorizations_select".
  */
 export interface DeviceAuthorizationsSelect<T extends boolean = true> {
@@ -821,36 +905,6 @@ export interface DeviceTokensSelect<T extends boolean = true> {
 export interface FollowsSelect<T extends boolean = true> {
   customer?: T;
   edition?: T;
-  updatedAt?: T;
-  createdAt?: T;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "ratings_select".
- */
-export interface RatingsSelect<T extends boolean = true> {
-  subject?: T;
-  person?: T;
-  name?: T;
-  stars?: T;
-  body?: T;
-  answer?: T;
-  answeredAt?: T;
-  hidden?: T;
-  hiddenReason?: T;
-  updatedAt?: T;
-  createdAt?: T;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "rating-reports_select".
- */
-export interface RatingReportsSelect<T extends boolean = true> {
-  rating?: T;
-  person?: T;
-  reason?: T;
-  note?: T;
-  handledAt?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -967,7 +1021,7 @@ export interface SiteContent {
   createdAt?: string | null;
 }
 /**
- * Tous les champs de cette section sont publics. Ne pas saisir de secrets.
+ * En haut, l’ouverture du site au public. Dessous, ce que le site affiche de lui-même.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "site-settings".
@@ -978,8 +1032,16 @@ export interface SiteSetting {
    * Coché : les visiteurs voient une page « Bientôt disponible » et ne peuvent pas commander. Les personnes connectées à cette administration voient le vrai site, pour le tester. Décocher pour ouvrir le site au public.
    */
   maintenance?: boolean | null;
+  /**
+   * Pendant la maintenance, ces comptes utilisent le vrai site et l’app, pour les essayer avant l’ouverture. Une adresse email par ligne, celle avec laquelle la personne se connecte. Seuls les administrateurs voient cette liste.
+   */
+  maintenanceTesters?: string | null;
   siteName: string;
   contactEmail?: string | null;
+  /**
+   * Facultatif, jamais affiché aux visiteurs. Reçoit les alertes du site : chaque commande payée, et ce que les modules du site disent à l’équipe.
+   */
+  teamEmail?: string | null;
   footerText?: string | null;
   /**
    * Choisir une image PNG carrée, de préférence 32 × 32 ou 64 × 64 px.
@@ -993,7 +1055,7 @@ export interface SiteSetting {
   createdAt?: string | null;
 }
 /**
- * Textes publics : mentions légales, conditions d’utilisation et confidentialité.
+ * Les textes affichés en pied de page du site. Faites valider toute modification des conditions générales de vente avant de l’enregistrer.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "legal-pages".
@@ -1036,7 +1098,7 @@ export interface LegalPage {
       [k: string]: unknown;
     } | null;
     /**
-     * À changer à chaque modification des conditions (par exemple la date).
+     * Mise à jour toute seule quand le titre ou le texte des CGV change (date et heure). Elle est enregistrée avec chaque commande.
      */
     version: string;
   };
@@ -1100,8 +1162,10 @@ export interface SiteContentSelect<T extends boolean = true> {
  */
 export interface SiteSettingsSelect<T extends boolean = true> {
   maintenance?: T;
+  maintenanceTesters?: T;
   siteName?: T;
   contactEmail?: T;
+  teamEmail?: T;
   footerText?: T;
   favicon?: T;
   priceMention?: T;

@@ -5,30 +5,47 @@
         "deploy/dispatch.py",
         "deploy/preflight.py",
         "deploy/release.py",
+        "deploy/scheduled.py",
         "deploy/site_config.py",
         "deploy/smoke.py",
+        "deploy/smoke_realtime.py",
         "deploy/ssh_connection.py",
+        "deploy/stripe_domains.py",
         "deploy/KIT.sha256",
         "tests/test_kit_parity.py",
+        "tests/test_stripe_domains.py",
         "scripts/starter-update.mjs",
         "scripts/starter/**"
       ]
     },
     "core": {
       "requires": ["deploy"],
+      "dependencies": [
+        "@sentry/nextjs",
+        "knip",
+        "squawk-cli",
+        "jscpd",
+        "pixelmatch",
+        "pngjs",
+        "@types/pngjs"
+      ],
       "files": [
+        "packages/contract/**",
+        "packages/errors/**",
+        "packages/i18n/**",
         ".dockerignore",
         ".editorconfig",
         ".gitignore",
         ".nvmrc",
         ".prettierignore",
         ".prettierrc.json",
+        ".trivyignore",
         ".vscode/**",
         ".github/**",
         "Dockerfile",
-        "components.json",
         "docker-compose.prod.yml",
         "eslint.config.mjs",
+        "knip.config.ts",
         "next.config.mjs",
         "playwright.config.ts",
         "pnpm-workspace.yaml",
@@ -47,19 +64,21 @@
       "files": [
         "src/modules/orders/**",
         "src/app/(frontend)/api/commerce/access/route.ts",
-        "src/app/(frontend)/[locale]/commande/acces/page.tsx",
-        "src/app/(frontend)/[locale]/commande/suivi/[reference]/page.tsx",
         "src/scripts/commerce-demo.ts",
         "src/scripts/commerce-maintenance.ts",
         "tests/commerce.http.ts",
         "tests/commerce.integration.ts",
         "tests/customer-comment.test.ts",
-        "tests/e2e/orders.spec.ts",
         "tests/order-reference.test.ts",
         "tests/orders.adapters.test.ts",
         "tests/orders.application.test.ts",
         "tests/orders.domain.test.ts",
-        "tests/orders.ui.test.tsx",
+        "tests/orders.error-reporting.test.ts",
+        "tests/orders.extensions.test.ts",
+        "tests/orders.offline.test.ts",
+        "tests/orders.instalments.test.ts",
+        "tests/orders.delivery.test.ts",
+        "tests/orders.tracking.test.ts",
         "tests/support/in-memory-orders.ts"
       ]
     },
@@ -72,7 +91,9 @@
         "src/app/(frontend)/api/commerce/webhook/route.ts",
         "src/app/(frontend)/api/commerce/retry/route.ts",
         "src/app/(frontend)/api/commerce/simulate/route.ts",
-        "tests/payments-stripe.test.ts"
+        "tests/payments-stripe.test.ts",
+        "tests/payments-stripe.recurring.test.ts",
+        "tests/payments-stripe.express.test.ts"
       ]
     },
     "addresses": {
@@ -83,33 +104,34 @@
         "src/app/(frontend)/api/addresses/route.ts",
         "src/app/(frontend)/api/addresses/details/route.ts",
         "tests/addresses.test.ts",
-        "tests/addresses.http.test.ts",
-        "tests/addresses.ui.test.tsx"
+        "tests/addresses.http.test.ts"
       ]
     },
     "accounts": {
       "requires": ["core"],
       "module": "accounts",
-      "dependencies": ["better-auth", "kysely", "pg"],
+      "dependencies": ["better-auth", "kysely", "pg", "@better-auth/expo"],
       "secrets": ["BETTER_AUTH_SECRET"],
+      "rateLimitedPaths": ["PathPrefix(`/api/auth/delete-user`)"],
       "migrations": [
         "20261125_150000_accounts_auth_schema",
         "20261125_151000_accounts_customers",
-        "20261125_152000_accounts_orphan_sweep"
+        "20261125_152000_accounts_orphan_sweep",
+        "20261203_185432_accounts_review_account",
+        "20261208_120100_accounts_customer_email_index"
       ],
       "files": [
         "src/modules/accounts/**",
         "src/app/(frontend)/api/auth/[...all]/route.ts",
-        "src/app/(frontend)/[locale]/compte/page.tsx",
-        "src/app/(frontend)/[locale]/compte/connexion/page.tsx",
-        "src/app/(frontend)/[locale]/compte/supprime/page.tsx",
         "tests/accounts.test.ts",
+        "tests/accounts.deletion-guard.test.ts",
+        "tests/accounts.creation.test.ts",
+        "tests/accounts.sign-in.test.ts",
+        "tests/accounts.google.test.ts",
+        "tests/accounts.apple.test.ts",
         "tests/accounts.integration.ts",
         "tests/accounts.http.ts",
-        "tests/accounts-admin.http.ts",
-        "tests/accounts.ui.test.tsx",
-        "tests/e2e/accounts.spec.ts",
-        "tests/return-path.test.ts"
+        "tests/accounts-admin.http.ts"
       ]
     },
     "decks": {
@@ -125,7 +147,7 @@
       ],
       "files": [
         "src/modules/decks/**",
-        "src/app/(frontend)/api/publish/[edition]/route.ts",
+        "src/app/(frontend)/api/envois/publish/[edition]/route.ts",
         "src/app/(frontend)/d/[[...path]]/route.ts",
         "src/app/(frontend)/[locale]/page.tsx",
         "src/app/(frontend)/[locale]/compte/decks/page.tsx",
@@ -211,7 +233,6 @@
     "src/site/**",
     "src/migrations/**",
     "src/styles/**",
-    "src/core/email/theme.ts",
     "src/modules/index.ts",
     "src/app/(frontend)/[locale]/(legal)/legal-page.tsx",
     "tests/fixtures/**",
@@ -224,6 +245,183 @@
     "tests/starter-update.test.ts",
     "vendor/**",
     "scripts/vendor-engrami.mjs",
-    "tests/test_hub_image.py"
-  ]
+    "tests/test_hub_image.py",
+    ".gitleaksignore",
+    "osv-scanner.toml",
+    "acces-routes.json",
+    "audits.site.json",
+    ".trivyignore.site",
+    "coverage-floor.json",
+    "dead-code.json",
+    "architecture-ecarts.json",
+    "knip.site.ts",
+    "tests/site-home.integration.ts",
+    "tests/site-suite.mjs",
+    "tests/e2e/durees.json",
+    "mobile/**",
+    "packages/**",
+    "!packages/contract/**",
+    "!packages/errors/**",
+    "!packages/i18n/**",
+    "src/modules/*/site/**",
+    "src/app/(frontend)/[locale]/commande/acces/page.tsx",
+    "src/app/(frontend)/[locale]/commande/suivi/[reference]/page.tsx",
+    "tests/e2e/orders.spec.ts",
+    "tests/orders.ui.test.tsx",
+    "src/app/(frontend)/[locale]/compte/page.tsx",
+    "src/app/(frontend)/[locale]/compte/connexion/page.tsx",
+    "src/app/(frontend)/[locale]/compte/supprime/page.tsx",
+    "tests/accounts.ui.test.tsx",
+    "tests/e2e/accounts.spec.ts",
+    "components.json",
+    "tests/design-system.test.tsx",
+    "tests/addresses.ui.test.tsx",
+    "Dockerfile.site",
+    ".python-version"
+  ],
+  "handedOver": {
+    "src/core/ui/alert.tsx": {
+      "reason": "composant d’interface cédé au site, rangé dans src/site/ui/primitives/ (refonte du kit, K6c-1)",
+      "to": "src/site/ui/primitives/alert.tsx"
+    },
+    "src/core/ui/button.tsx": {
+      "reason": "composant d’interface cédé au site, rangé dans src/site/ui/primitives/ (refonte du kit, K6c-1)",
+      "to": "src/site/ui/primitives/button.tsx"
+    },
+    "src/core/ui/combobox.tsx": {
+      "reason": "composant d’interface cédé au site, rangé dans src/site/ui/primitives/ (refonte du kit, K6c-1)",
+      "to": "src/site/ui/primitives/combobox.tsx"
+    },
+    "src/core/ui/field.tsx": {
+      "reason": "composant d’interface cédé au site, rangé dans src/site/ui/primitives/ (refonte du kit, K6c-1)",
+      "to": "src/site/ui/primitives/field.tsx"
+    },
+    "src/core/ui/input.tsx": {
+      "reason": "composant d’interface cédé au site, rangé dans src/site/ui/primitives/ (refonte du kit, K6c-1)",
+      "to": "src/site/ui/primitives/input.tsx"
+    },
+    "src/core/ui/input-group.tsx": {
+      "reason": "composant d’interface cédé au site, rangé dans src/site/ui/primitives/ (refonte du kit, K6c-1)",
+      "to": "src/site/ui/primitives/input-group.tsx"
+    },
+    "src/core/ui/label.tsx": {
+      "reason": "composant d’interface cédé au site, rangé dans src/site/ui/primitives/ (refonte du kit, K6c-1)",
+      "to": "src/site/ui/primitives/label.tsx"
+    },
+    "src/core/ui/separator.tsx": {
+      "reason": "composant d’interface cédé au site, rangé dans src/site/ui/primitives/ (refonte du kit, K6c-1)",
+      "to": "src/site/ui/primitives/separator.tsx"
+    },
+    "src/core/ui/textarea.tsx": {
+      "reason": "composant d’interface cédé au site, rangé dans src/site/ui/primitives/ (refonte du kit, K6c-1)",
+      "to": "src/site/ui/primitives/textarea.tsx"
+    },
+    "src/core/ui/utils.ts": {
+      "reason": "composant d’interface cédé au site, rangé dans src/site/ui/primitives/ (refonte du kit, K6c-1)",
+      "to": "src/site/ui/primitives/utils.ts"
+    },
+    "src/core/ui/feedback/Notice.tsx": {
+      "reason": "composant d’interface cédé au site, rangé dans src/site/ui/primitives/ (refonte du kit, K6c-1)",
+      "to": "src/site/ui/primitives/feedback/Notice.tsx"
+    },
+    "src/core/ui/forms/TextField.tsx": {
+      "reason": "composant d’interface cédé au site, rangé dans src/site/ui/primitives/ (refonte du kit, K6c-1)",
+      "to": "src/site/ui/primitives/forms/TextField.tsx"
+    },
+    "src/modules/addresses/ui/AddressField.tsx": {
+      "reason": "vue cédée au site, rangée dans src/modules/addresses/site/ (refonte du kit, K6c-1)",
+      "to": "src/modules/addresses/site/AddressField.tsx"
+    },
+    "src/core/slots/AccountFrame.tsx": {
+      "reason": "vue par défaut de l’emplacement cédée au site ; son contrat reste au kit, src/core/slots/AccountFrame.ts (refonte du kit, K6b-2)",
+      "to": "src/site/slots/AccountFrame.tsx"
+    },
+    "src/core/slots/AccountSections.tsx": {
+      "reason": "vue par défaut de l’emplacement cédée au site ; son contrat reste au kit, src/core/slots/AccountSections.ts (refonte du kit, K6b-2)",
+      "to": "src/site/slots/AccountSections.tsx"
+    },
+    "src/core/slots/DeletionBlockers.tsx": {
+      "reason": "vue par défaut de l’emplacement cédée au site ; son contrat reste au kit, src/core/slots/DeletionBlockers.ts (refonte du kit, K6b-2)",
+      "to": "src/site/slots/DeletionBlockers.tsx"
+    },
+    "src/core/slots/StageAccessPage.tsx": {
+      "reason": "vue par défaut de l’emplacement cédée au site ; son contrat reste au kit, src/core/slots/StageAccessPage.ts (refonte du kit, K6b-2)",
+      "to": "src/site/slots/StageAccessPage.tsx"
+    },
+    "src/modules/accounts/ui/SignInPage.tsx": {
+      "reason": "vue cédée au site, rangée dans src/modules/accounts/site/ (refonte du kit, K6b)",
+      "to": "src/modules/accounts/site/SignInPage.tsx"
+    },
+    "src/modules/accounts/ui/SignInForm.tsx": {
+      "reason": "vue cédée au site, rangée dans src/modules/accounts/site/ (refonte du kit, K6b)",
+      "to": "src/modules/accounts/site/SignInForm.tsx"
+    },
+    "src/modules/accounts/ui/CodeSignIn.tsx": {
+      "reason": "vue cédée au site, rangée dans src/modules/accounts/site/ (refonte du kit, K6b)",
+      "to": "src/modules/accounts/site/CodeSignIn.tsx"
+    },
+    "src/modules/accounts/ui/AccountPage.tsx": {
+      "reason": "vue cédée au site, rangée dans src/modules/accounts/site/ (refonte du kit, K6b)",
+      "to": "src/modules/accounts/site/AccountPage.tsx"
+    },
+    "src/modules/accounts/ui/AccountView.tsx": {
+      "reason": "vue cédée au site, rangée dans src/modules/accounts/site/ (refonte du kit, K6b)",
+      "to": "src/modules/accounts/site/AccountView.tsx"
+    },
+    "src/modules/accounts/ui/AccountSessions.tsx": {
+      "reason": "vue cédée au site, rangée dans src/modules/accounts/site/ (refonte du kit, K6b)",
+      "to": "src/modules/accounts/site/AccountSessions.tsx"
+    },
+    "src/modules/accounts/ui/AccountDeletion.tsx": {
+      "reason": "vue cédée au site, rangée dans src/modules/accounts/site/ (refonte du kit, K6b)",
+      "to": "src/modules/accounts/site/AccountDeletion.tsx"
+    },
+    "src/modules/accounts/ui/DeletedPage.tsx": {
+      "reason": "vue cédée au site, rangée dans src/modules/accounts/site/ (refonte du kit, K6b)",
+      "to": "src/modules/accounts/site/DeletedPage.tsx"
+    },
+    "src/modules/accounts/ui/framed.tsx": {
+      "reason": "vue cédée au site, rangée dans src/modules/accounts/site/ (refonte du kit, K6b)",
+      "to": "src/modules/accounts/site/framed.tsx"
+    },
+    "src/modules/orders/ui/OrderStatus.tsx": {
+      "reason": "vue cédée au site, rangée dans src/modules/orders/site/ (refonte du kit, K6b)",
+      "to": "src/modules/orders/site/OrderStatus.tsx"
+    },
+    "src/modules/orders/ui/OrderAccess.tsx": {
+      "reason": "vue cédée au site, rangée dans src/modules/orders/site/ (refonte du kit, K6b)",
+      "to": "src/modules/orders/site/OrderAccess.tsx"
+    },
+    "src/core/ui/card.tsx": "composant d’interface cédé au site (refonte du kit, K7a)",
+    "src/core/ui/checkbox.tsx": "composant d’interface cédé au site (refonte du kit, K7a)",
+    "src/core/ui/dialog.tsx": "composant d’interface cédé au site (refonte du kit, K7a)",
+    "src/core/ui/native-select.tsx": "composant d’interface cédé au site (refonte du kit, K7a)",
+    "src/core/ui/select.tsx": "composant d’interface cédé au site (refonte du kit, K7a)",
+    "tests/checkbox-select.ui.test.tsx": "test d’un composant cédé (refonte du kit, K7a)",
+    "tests/dialog.ui.test.tsx": "test d’un composant cédé (refonte du kit, K7a)",
+    "src/core/realtime/channel.ts": {
+      "reason": "le direct devient le module realtime (refonte du kit, K8) : un site qui l'utilise coche la brique realtime",
+      "to": "src/modules/realtime/channel.ts"
+    },
+    "src/core/realtime/config.ts": {
+      "reason": "le direct devient le module realtime (refonte du kit, K8) : un site qui l'utilise coche la brique realtime",
+      "to": "src/modules/realtime/config.ts"
+    },
+    "src/core/realtime/publisher.ts": {
+      "reason": "le direct devient le module realtime (refonte du kit, K8) : un site qui l'utilise coche la brique realtime",
+      "to": "src/modules/realtime/publisher.ts"
+    },
+    "src/core/realtime/token.ts": {
+      "reason": "le direct devient le module realtime (refonte du kit, K8) : un site qui l'utilise coche la brique realtime",
+      "to": "src/modules/realtime/token.ts"
+    },
+    "tests/realtime.test.ts": {
+      "reason": "le test du direct suit le module realtime (refonte du kit, K8)",
+      "to": "tests/realtime.test.ts"
+    },
+    "tests/test_realtime.py": {
+      "reason": "le test du direct suit le module realtime (refonte du kit, K8)",
+      "to": "tests/test_realtime.py"
+    }
+  }
 }

@@ -91,6 +91,28 @@ export function median(runs: Measure[]): Measure {
   }
 }
 
+/**
+ * What depends on timing, and so on the machine's load at that moment: the LCP and the performance
+ * score it drives. A page out of budget on these alone is measured again before it fails (repasse
+ * des outils, morceau 2, 14 December 2026: the legal notice at 2.62 s against 0.61 s the same
+ * morning, and the whole release audit done again, twice).
+ */
+export const timed: readonly (Category | Metric)[] = ['lcpMs', 'performance']
+
+/** Whether the measure misses the budget on timing alone (`timed`): worth measuring again. */
+export function onlyTimed(result: Measure, page: BudgetPage, limits: Budget = budget): boolean {
+  if (!violations(result, page, limits).length) return false
+  const lenient: BudgetPage = {
+    ...page,
+    exceptions: {
+      ...page.exceptions,
+      lcpMs: { limit: Number.POSITIVE_INFINITY, reason: 'remesure' },
+      performance: { limit: 0, reason: 'remesure' },
+    },
+  }
+  return violations(result, lenient, limits).length === 0
+}
+
 /** Every way the measure misses the budget, in words; empty when the page is within budget. */
 export function violations(result: Measure, page: BudgetPage, limits: Budget = budget): string[] {
   const found: string[] = []
@@ -169,4 +191,63 @@ export function table(rows: { page: BudgetPage; result: Measure; problems: strin
     ),
   ]
   return lines.map((line) => (line.startsWith('|') ? line : `| ${line} |`)).join('\n')
+}
+
+/**
+ * The medians in the release audit's shape (scripts/audit/measures.mjs), one metric per page and
+ * value: written when PERFORMANCE_JSON names a file (pnpm audits --avec suite), compared release to release.
+ */
+export function auditMeasures(
+  rows: { page: BudgetPage; result: Measure; problems: string[] }[],
+  runs: number,
+  now = new Date(),
+) {
+  const metrics = rows.flatMap(({ page, result }) => {
+    const id = `lighthouse.${page.path}`
+    return [
+      ...categories.map((category) => ({
+        id: `${id}.${category}`,
+        label: `${page.path} : ${category}`,
+        value: result.scores[category],
+        unit: 'score',
+        better: 'higher',
+      })),
+      {
+        id: `${id}.lcp`,
+        label: `${page.path} : LCP`,
+        value: result.lcpMs,
+        unit: 'ms',
+        better: 'lower',
+      },
+      {
+        id: `${id}.cls`,
+        label: `${page.path} : CLS`,
+        value: result.cls,
+        unit: 'ratio',
+        better: 'lower',
+      },
+      {
+        id: `${id}.poids`,
+        label: `${page.path} : poids de la page`,
+        value: result.totalBytes,
+        unit: 'bytes',
+        better: 'lower',
+      },
+    ].filter((metric): metric is typeof metric & { value: number } => metric.value !== null)
+  })
+  return {
+    source: 'lighthouse',
+    title: 'Lighthouse (mobile, build de production)',
+    measuredAt: now.toISOString(),
+    metrics,
+    findings: rows.flatMap(({ page, problems }) =>
+      problems.map((problem) => ({
+        level: 'grave',
+        text: `${page.path} hors budget : ${problem}`,
+      })),
+    ),
+    notes: [
+      `Médiane de ${String(runs)} mesures par page, émulation mobile et réseau ralenti de Lighthouse.`,
+    ],
+  }
 }

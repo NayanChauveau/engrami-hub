@@ -5,6 +5,11 @@ import { readFile } from 'node:fs/promises'
 import pg from 'pg'
 import { z } from 'zod'
 import { present } from './support/present'
+import { openPath } from '../src/core/http/maintenance-paths'
+import {
+  NETWORK_LIMITS,
+  networkLimitKeys,
+} from '../src/modules/accounts/adapters/better-auth/email-limits'
 
 const origin = present(process.env['TEST_ORIGIN'])
 if (!['localhost', '127.0.0.1'].includes(new URL(origin).hostname))
@@ -16,11 +21,13 @@ if (!new URL(connectionString).pathname.endsWith('_test'))
   throw new Error('Base isolée _test requise.')
 
 const mailSchema = z.object({
+  kind: z.string(),
   to: z.string(),
   locale: z.string(),
   subject: z.string(),
   text: z.string(),
-  url: z.string(),
+  url: z.string().optional(),
+  code: z.string().optional(),
 })
 // The production limiter keys on the client address: each case has its own (TEST-NET-2).
 let lastAddress = 0
@@ -35,13 +42,16 @@ function signInRequest(body: unknown, ip = address()) {
     body: JSON.stringify(body),
   })
 }
-async function lastMail(to: string) {
+async function mails() {
   const lines = (await readFile(mailbox, 'utf8')).split('\n').filter(Boolean)
-  const mails = lines.map((line) => mailSchema.parse(JSON.parse(line) as unknown))
-  const mail = present(mails.filter((entry) => entry.to === to).at(-1))
-  const token = present(new URL(mail.url).searchParams.get('token'))
+  return lines.map((line) => mailSchema.parse(JSON.parse(line) as unknown))
+}
+async function lastMail(to: string) {
+  const mail = present((await mails()).filter((entry) => entry.to === to && entry.url).at(-1))
+  const url = present(mail.url)
+  const token = present(new URL(url).searchParams.get('token'))
   tokens.push(token)
-  return { ...mail, token }
+  return { ...mail, url, token }
 }
 function open(url: string, cookie?: string) {
   return fetch(url, {
@@ -262,62 +272,43 @@ try {
     assert.match(present(response.headers.get('cache-control')), /no-store/)
   }
 
-  // during maintenance /api/auth shows maintenance; a link opened then is not used up
-  {
+  // during maintenance signing in stays open when the site opens it (site.config.json
+  // `maintenance.openPaths`: /api/auth and /compte, the starter's): an app or a buyer signs in as
+  // usual, and the account pages show themselves. A site kept closed opens neither: skipped there.
+  if (openPath('/api/auth/sign-in/magic-link') && openPath('/fr/compte/connexion')) {
     const email = unique('maintenance')
     assert.equal((await signInRequest({ email, callbackURL: '/en/compte' })).status, 200)
     const mail = await lastMail(email)
-    const mailCount = async () =>
-      (await readFile(mailbox, 'utf8')).split('\n').filter(Boolean).length
     await maintenance(true)
     try {
-      const before = await mailCount()
-      const refused = await signInRequest({ email: unique('closed'), callbackURL: '/fr/compte' })
-      assert.equal(refused.status, 503)
-      assert.ok(refused.headers.get('retry-after'))
-      assert.match(present(refused.headers.get('cache-control')), /no-store/)
-      assert.equal(await mailCount(), before, 'no email during maintenance')
+      const other = unique('open')
+      const asked = await signInRequest({ email: other, callbackURL: '/fr/compte' })
+      assert.equal(asked.status, 200, 'signing in during maintenance')
+      await lastMail(other)
       const opened = await open(mail.url)
       assert.equal(opened.status, 302)
       assert.equal(new URL(present(opened.headers.get('location')), origin).pathname, '/en/compte')
-      assert.match(present(opened.headers.get('cache-control')), /no-store/)
-      assert.equal(sessionCookie(opened), undefined)
-      // The account pages show maintenance, with neutral metadata, signed in or not.
-      for (const path of ['/fr/compte/connexion', '/en/compte', '/en/compte/supprime']) {
+      assert.equal(
+        await sessionEmail(present(sessionCookie(opened))),
+        email,
+        'the link signs in during maintenance',
+      )
+      // Without a session, the account sends to its sign-in page, as when the site is open.
+      const account = await open(`${origin}/en/compte`)
+      assert.equal(account.status, 307)
+      assert.match(present(account.headers.get('location')), /\/en\/compte\/connexion/)
+      for (const path of ['/fr/compte/connexion', '/en/compte/supprime']) {
         const page = await open(`${origin}${path}`)
         assert.equal(page.status, 200, path)
-        const html = await page.text()
-        assert.match(html, /Le site ouvre très bientôt\.|The website opens very soon\./, path)
-        assert.doesNotMatch(html, /Connexion \||My account|Account deleted/, path)
+        assert.doesNotMatch(
+          await page.text(),
+          /Le site ouvre très bientôt\.|The website opens very soon\./,
+          path,
+        )
       }
     } finally {
       await maintenance(false)
     }
-    const reopened = await open(mail.url)
-    assert.equal(reopened.status, 302)
-    assert.equal(new URL(present(reopened.headers.get('location')), origin).pathname, '/en/compte')
-    assert.equal(await sessionEmail(present(sessionCookie(reopened))), email)
-
-    // During maintenance a visitor can still sign out (or an administrator who is also a visitor
-    // could never reach the administration's sign-in: the visitor session blocks it).
-    const cookie = present(sessionCookie(reopened))
-    await maintenance(true)
-    try {
-      const signedOut = await fetch(`${origin}/api/auth/sign-out`, {
-        method: 'POST',
-        headers: {
-          Origin: origin,
-          'Content-Type': 'application/json',
-          Cookie: cookie,
-          'x-real-ip': address(),
-        },
-        body: '{}',
-      })
-      assert.equal(signedOut.status, 200, 'sign-out during maintenance')
-    } finally {
-      await maintenance(false)
-    }
-    assert.equal(await sessionEmail(cookie), undefined, 'the session is over')
   }
 
   // a sign-in request is JSON only: a form-encoded one (which the field filter would not read)
@@ -364,16 +355,114 @@ try {
     assert.equal(named.rows[0]?.name, '')
   }
 
-  // a burst of magic link requests from one address gets 429 in production
+  // a sign-in code: 6 digits by email, no link, opens a session; a wrong one does not
+  {
+    const codeRequest = (email: string, headers: Record<string, string> = { Origin: origin }) =>
+      fetch(`${origin}/api/auth/email-otp/send-verification-otp`, {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json', 'x-real-ip': address() },
+        body: JSON.stringify({ email, type: 'sign-in' }),
+      })
+    const codeSignIn = (
+      email: string,
+      otp: string,
+      headers: Record<string, string> = { Origin: origin },
+    ) =>
+      fetch(`${origin}/api/auth/sign-in/email-otp`, {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json', 'x-real-ip': address() },
+        body: JSON.stringify({ email, otp }),
+      })
+    const lastCode = async (to: string) =>
+      present(
+        (await mails()).filter((entry) => entry.to === to && entry.kind === 'signInCode').at(-1),
+      )
+
+    const email = unique('code')
+    const asked = await codeRequest(email)
+    assert.equal(asked.status, 200)
+    const mail = await lastCode(email)
+    assert.match(present(mail.code), /^\d{6}$/)
+    assert.ok(mail.text.includes(present(mail.code)))
+    assert.doesNotMatch(mail.text, /https?:\/\//)
+    const signedIn = await codeSignIn(email, present(mail.code))
+    assert.equal(signedIn.status, 200)
+    assert.equal(await sessionEmail(present(sessionCookie(signedIn))), email)
+    // A code works once.
+    assert.notEqual((await codeSignIn(email, present(mail.code))).status, 200)
+
+    // Three wrong codes use up the code: the right one no longer opens anything.
+    const tried = unique('code-tries')
+    await codeRequest(tried)
+    const right = present((await lastCode(tried)).code)
+    const wrong = right === '000000' ? '111111' : '000000'
+    for (let attempt = 0; attempt < 3; attempt++)
+      assert.notEqual((await codeSignIn(tried, wrong)).status, 200)
+    const afterTries = await codeSignIn(tried, right)
+    assert.notEqual(afterTries.status, 200)
+    assert.equal(sessionCookie(afterTries), undefined)
+
+    // After 10 minutes the code is refused.
+    const late = unique('code-late')
+    await codeRequest(late)
+    const lateCode = present((await lastCode(late)).code)
+    await client.query(
+      `UPDATE auth.verification SET "expiresAt" = now() - interval '1 minute' WHERE identifier = $1`,
+      [`sign-in-otp-${late}`],
+    )
+    assert.notEqual((await codeSignIn(late, lateCode)).status, 200)
+
+    // An unknown address gets the same answer as a known one (and its own code by email).
+    const unknown = await codeRequest(unique('code-unknown'))
+    assert.equal(unknown.status, asked.status)
+
+    // Without a mobile scheme in site.config.json, an app origin is not trusted.
+    const appOnly = await codeRequest(unique('code-app'), { Origin: 'monapp://' })
+    assert.equal(appOnly.status, 403)
+
+    // Per address (M2): a 6th code within the hour is refused, each request from its own IP, and
+    // no 6th email leaves; a link counts too, whatever the case of the address.
+    const flooded = unique('code-flood')
+    const floodStatuses = []
+    for (let send = 0; send < 4; send++) floodStatuses.push((await codeRequest(flooded)).status)
+    floodStatuses.push(
+      (await signInRequest({ email: flooded.toUpperCase(), callbackURL: '/fr/compte' })).status,
+    )
+    const sixth = await codeRequest(flooded)
+    floodStatuses.push(sixth.status)
+    assert.deepEqual(floodStatuses, [200, 200, 200, 200, 200, 429])
+    assert.equal((await mails()).filter((entry) => entry.to.toLowerCase() === flooded).length, 5)
+    // After 10 wrong codes, from as many IPs, the right code is refused for an hour.
+    const guessed = unique('code-guess')
+    await codeRequest(guessed)
+    const firstCode = present((await lastCode(guessed)).code)
+    const guess = firstCode === '000000' ? '111111' : '000000'
+    for (let attempt = 0; attempt < 10; attempt++)
+      assert.notEqual((await codeSignIn(guessed, guess)).status, 200)
+    assert.equal((await codeRequest(guessed)).status, 200)
+    const blocked = await codeSignIn(guessed, present((await lastCode(guessed)).code))
+    assert.equal(blocked.status, 429)
+    assert.equal(sessionCookie(blocked), undefined)
+  }
+
+  // a whole venue behind one address (CPT-031): each person gets their link, past 300 an hour
+  // from that address the next one waits, and another address is not affected
   {
     const ip = address()
     const statuses = []
-    for (let attempt = 0; attempt < 6; attempt++)
+    for (let person = 0; person < 6; person++)
       statuses.push(
-        (await signInRequest({ email: unique('burst'), callbackURL: '/fr' }, ip)).status,
+        (await signInRequest({ email: unique(`venue-${String(person)}`), callbackURL: '/fr' }, ip))
+          .status,
       )
-    assert.deepEqual(statuses, [200, 200, 200, 200, 200, 429])
-    // Another address is not affected.
+    assert.deepEqual(statuses, [200, 200, 200, 200, 200, 200])
+    const spent = await client.query('UPDATE auth."rateLimit" SET count = $2 WHERE key = $1', [
+      networkLimitKeys(ip).send,
+      NETWORK_LIMITS.sendsPerWindow,
+    ])
+    assert.equal(spent.rowCount, 1, 'the address has its own counter')
+    const late = await signInRequest({ email: unique('venue-late'), callbackURL: '/fr' }, ip)
+    assert.equal(late.status, 429)
     assert.equal((await signInRequest({ email: unique('other'), callbackURL: '/fr' })).status, 200)
   }
 

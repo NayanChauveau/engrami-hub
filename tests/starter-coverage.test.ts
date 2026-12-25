@@ -20,14 +20,21 @@ void test('every file of the starter belongs to exactly one piece, or is per sit
 void test('each module piece holds its folder, routes and files, and requires what it depends on', () => {
   for (const entry of modules) {
     const piece = manifest.pieces[entry.name]
-    assert.ok(piece, `piece ${entry.name}`)
+    // A module of the site's own (not a brick of the kit: no piece, or a piece without `module`)
+    // has nothing to match here.
+    if (!piece?.module) continue
     assert.equal(piece.module, entry.name)
     const declared = [
       ...files.filter((path) => path.startsWith(`src/modules/${entry.name}/`)),
       ...(entry.routes ?? []),
       ...(entry.files ?? []),
     ]
-    for (const path of declared) assert.equal(pieceOf(manifest, path), entry.name, path)
+    // A module's page, its views (src/modules/<module>/site/) and their tests may be the site's own
+    // (perSite: the kit keeps them as a new site's model, refonte du kit K6b); all else is the piece's.
+    const views = `src/modules/${entry.name}/site/`
+    for (const path of declared)
+      if (!isPerSite(manifest, path) && !path.startsWith(views))
+        assert.equal(pieceOf(manifest, path), entry.name, path)
     const requiredModules = withRequired(manifest, [entry.name]).filter(
       (name) => name !== entry.name && manifest.pieces[name]?.module,
     )
@@ -40,6 +47,9 @@ void test('each module piece holds its folder, routes and files, and requires wh
 })
 
 void test('per-site, generated and starter-only files are never shared', () => {
+  // A page a module of the site's own takes over (its manifest's routes: a site's home of its own)
+  // is that module's, not a shared file.
+  const routed = new Set(modules.flatMap((entry) => entry.routes ?? []))
   for (const path of [
     'site.config.json',
     'package.json',
@@ -52,9 +62,11 @@ void test('per-site, generated and starter-only files are never shared', () => {
     'src/site/messages.ts',
     'src/migrations/index.ts',
     'src/modules/index.ts',
+    'src/app/(frontend)/[locale]/page.tsx',
     'src/styles/site.css',
     'src/payload-types.ts',
     'tests/fixtures/release-plan.json',
+    'tests/site-home.integration.ts',
     'src/app/(payload)/admin/importMap.js',
     'scripts/init-site.mjs',
     'tests/init-site.test.ts',
@@ -62,12 +74,7 @@ void test('per-site, generated and starter-only files are never shared', () => {
     'tests/starter-coverage.test.ts',
     'starter.json',
   ])
-    assert.equal(pieceOf(manifest, path), null, path)
-})
-
-void test('the hub’s homepage belongs to the decks piece (it shows the recent decks)', () => {
-  // The starter's own manifest keeps it per site: starter:update merges with that one, not this.
-  assert.equal(pieceOf(manifest, 'src/app/(frontend)/[locale]/page.tsx'), 'decks')
+    if (!routed.has(path)) assert.equal(pieceOf(manifest, path), null, path)
 })
 
 void test('the deploy piece is the kit and the update command; the socle requires it', () => {

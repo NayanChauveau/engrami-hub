@@ -7,7 +7,10 @@
     "defaultLocale": "fr"
   },
   "app": { "port": 3400, "logService": "engrami-hub", "userAgent": "engrami-hub/0.1" },
-  "modules": { "decks": { "maxUploadBytes": 104857600 } },
+  "modules": {
+    "accounts": { "adminSignIn": true },
+    "decks": { "maxUploadBytes": 104857600 }
+  },
   "deploy": {
     "directory": "/srv/engrami-hub",
     "composeProject": "engrami-hub-prod",
@@ -31,16 +34,46 @@
     "protectedHealthUrl": "https://manonkarsenti.com/api/health",
     "opsJobs": ["migrate", "bootstrap-admin"],
     "requiredSecrets": ["POSTGRES_PASSWORD", "PAYLOAD_SECRET", "BETTER_AUTH_SECRET"],
-    "optionalSecrets": ["GOOGLE_MAPS_API_KEY"],
+    "optionalSecrets": ["GOOGLE_MAPS_API_KEY", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
     "payments": false,
     "email": true,
     "quietWindow": true,
-    "wwwRedirect": false
+    "wwwRedirect": false,
+    "composeFiles": ["deploy/compose.hub.yml"]
   },
   "analytics": null,
+  "legal": { "terms": "use" },
+  "redirects": [
+    { "from": "/fr/conditions-d-utilisation", "to": "/fr/conditions-generales-d-utilisation" }
+  ],
+  "siteValues": { "shared": ["engrami"] },
+  "robots": { "disallow": ["/d/", "/preview/"] },
+  "csp": {
+    "stripeConnectPages": [],
+    "framePages": [
+      { "path": "/fr", "origins": ["'self'"] },
+      { "path": "/en", "origins": ["'self'"] }
+    ]
+  },
+  "maintenance": { "accountPaths": ["/api/auth/sign-out"] },
+  "email": {
+    "serif": "system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif",
+    "sans": "system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif",
+    "radius": 14,
+    "colors": {
+      "page": "#fbfaff",
+      "card": "#ffffff",
+      "text": "#1b1a2e",
+      "muted": "#5b5a72",
+      "border": "#e4e2f3",
+      "button": "#4f46e5",
+      "buttonText": "#ffffff",
+      "accent": "#4f46e5"
+    }
+  },
   "smoke": {
     "pages": [{ "path": "/fr", "contains": "Le site ouvre très bientôt" }],
-    "extension": "deploy/smoke_site.py"
+    "extension": "deploy/smoke_hub.py"
   },
   "github": {
     "secrets": [
@@ -49,9 +82,12 @@
       "BOOTSTRAP_ADMIN_EMAIL",
       "BOOTSTRAP_ADMIN_NAME",
       "BOOTSTRAP_ADMIN_PASSWORD",
+      "GOOGLE_CLIENT_ID",
+      "GOOGLE_CLIENT_SECRET",
       "GOOGLE_MAPS_API_KEY",
       "PAYLOAD_SECRET",
       "POSTGRES_PASSWORD",
+      "PREPROD_ACCESS_CODE",
       "SMTP_URL",
       "SSH_HOST",
       "SSH_KEY",
@@ -66,15 +102,26 @@
       "STRIPE_TEST_WEBHOOK_SECRET"
     ],
     "variables": [
+      "EMAIL_ALLOWED_RECIPIENTS",
       "EMAIL_FROM",
       "EMAIL_MODE",
       "EMAIL_REPLY_TO",
+      "PREPROD_DEPLOY_ENABLED",
+      "PREPROD_HOST",
       "PRODUCTION_ALIASES",
       "PRODUCTION_DEPLOY_ENABLED",
       "PRODUCTION_HOST",
       "PUBLIC_INDEXING",
+      "STRIPE_LIVE_PUBLISHABLE_KEY",
       "STRIPE_MODE",
+      "STRIPE_TEST_PUBLISHABLE_KEY",
       "VPS_IPV4"
     ]
+  },
+  "requests": {
+    "streamRoutes": [
+      { "path": "/api/envois/publish", "maxBytes": 104857600, "public": "/api/publish" }
+    ],
+    "streamMiddlewares": ["publish-ratelimit"]
   }
 }

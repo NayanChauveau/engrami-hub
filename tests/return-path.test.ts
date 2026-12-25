@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { isSafeReturn } from '../src/modules/accounts/ui/return-path'
+import { isSafeReturn } from '../src/site/return-path'
 void test('return paths stay on the same site and in the requested locale', () => {
   assert.equal(isSafeReturn('/fr/anki/autoriser?code=KQRD-T422', 'fr'), true)
   for (const value of [

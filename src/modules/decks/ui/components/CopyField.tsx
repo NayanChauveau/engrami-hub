@@ -1,6 +1,6 @@
 'use client'
 import { useState } from 'react'
-import { Button } from '@/core/ui/button'
+import { Button } from '@ds/primitives/button'
 
 /**
  * A read-only value in a monospace field with a Copy button; the outcome is announced in a polite

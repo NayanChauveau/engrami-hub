@@ -100,7 +100,7 @@ try {
     'expired_token',
   )
   const auth = { Authorization: `Bearer ${token}` }
-  const publishWithDevice = await fetch(`${origin}/api/publish/fr`, {
+  const publishWithDevice = await fetch(`${origin}/api/envois/publish/fr`, {
     method: 'POST',
     headers: { ...auth, 'Content-Type': 'application/gzip' },
     body: new Uint8Array(),

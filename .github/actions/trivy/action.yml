@@ -1,0 +1,24 @@
+name: Trivy
+description: >
+  Installs the pinned Trivy (scripts/security-scan.mjs, TRIVY_VERSION) and restores its database.
+runs:
+  using: composite
+  steps:
+    # Pinned to a commit: in March 2026 the tags of Trivy's actions were hijacked (GHSA-69fq-xp46-6x23).
+    # The binary is cached by version.
+    - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+      with:
+        version: v0.76.2
+        cache: true
+    - id: day
+      shell: bash
+      run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+    # The vulnerability database (about 80 MB), once a day: a later run of the day reuses it, the
+    # first one starts from yesterday's and Trivy fetches only if it is stale. That database only:
+    # not the layer cache (fanal), nor a Java database (about 1 GB; images skip .jar files,
+    # scripts/security-scan.mjs).
+    - uses: actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb # v5.0.1
+      with:
+        path: ~/.cache/trivy/db
+        key: trivy-vulndb-${{ steps.day.outputs.day }}
+        restore-keys: trivy-vulndb-

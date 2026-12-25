@@ -1,27 +1,34 @@
 """Engrami hub: what the web image adds to the starter's (README, « Écarts avec l'image du starter »).
 
 The engrami checker (Python 3.13 without pip, the vendored library in /opt/engrami) and the
-hub-files volume, the only disk path the web container writes besides the media. deploy/smoke.py
-(deploy/smoke_site.py) runs the checker in the built image; these checks read the files only.
+hub-files volume, the only disk path the web container writes besides the media. The volume, its
+HUB_DATA_DIR and the publish route's rate limit are the site's compose file (deploy/compose.hub.yml,
+site.config.json deploy.composeFiles), added after the kit's docker-compose.prod.yml; these checks
+read the files only. The image's additions are the site's Dockerfile.site, built by the CI on the
+kit's production image (BASE); the kit's Dockerfile and its ops image stay as they are.
 """
+import json
 import re
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-COMPOSE = (ROOT / 'docker-compose.prod.yml').read_text(encoding='utf-8')
-DOCKERFILE = (ROOT / 'Dockerfile').read_text(encoding='utf-8')
+KIT_COMPOSE = (ROOT / 'docker-compose.prod.yml').read_text(encoding='utf-8')
+COMPOSE = (ROOT / 'deploy' / 'compose.hub.yml').read_text(encoding='utf-8')
+SITE_CONFIG = json.loads((ROOT / 'site.config.json').read_text(encoding='utf-8'))
+DOCKERFILE = (ROOT / 'Dockerfile.site').read_text(encoding='utf-8')
+KIT_DOCKERFILE = (ROOT / 'Dockerfile').read_text(encoding='utf-8')
 VENDOR = ROOT / 'vendor' / 'engrami'
 
 
-def stage(name):
-    match = re.search(rf'^FROM \S+ AS {name}\n(.*?)(?=^FROM |\Z)', DOCKERFILE, re.M | re.S)
+def stage(name, dockerfile=None):
+    match = re.search(rf'^FROM \S+ AS {name}\n(.*?)(?=^FROM |\Z)', dockerfile or DOCKERFILE, re.M | re.S)
     assert match, name
     return match.group(1)
 
 
-def service(name):
-    match = re.search(rf'^  {name}:\n((?:(?:    .*)?\n)*)', COMPOSE, re.M)
+def service(name, compose=None):
+    match = re.search(rf'^  {name}:\n((?:(?:    .*)?\n)*)', compose or COMPOSE, re.M)
     assert match, name
     return match.group(1)
 
@@ -48,9 +55,14 @@ class HubImageTest(unittest.TestCase):
         self.assertIn('COPY --from=python /opt/engrami /opt/engrami', production)
         self.assertIn('PYTHONPATH=/opt/engrami', production)
         self.assertIn('HUB_DATA_DIR=/data/hub', production)
-        self.assertIn('chown app:app .next/cache .next/server/route-cache /data/hub', production)
-        # The ops image never needs Python.
-        self.assertNotIn('python', stage('ops'))
+        self.assertIn('COPY content ./content', production)
+        self.assertIn('chown app:app /data/hub', production)
+        # Built on the kit's production image, back to its user at the end.
+        self.assertRegex(DOCKERFILE, r'(?m)^ARG BASE$')
+        self.assertRegex(DOCKERFILE, r'(?m)^FROM \$\{BASE\} AS production$')
+        self.assertTrue(DOCKERFILE.rstrip().endswith('USER app'))
+        # The ops image (the kit's) never needs Python.
+        self.assertNotIn('python', stage('ops', KIT_DOCKERFILE))
 
     def test_vendored_library_is_complete_and_traced(self):
         source = (VENDOR / 'SOURCE').read_text(encoding='utf-8')
@@ -61,12 +73,35 @@ class HubImageTest(unittest.TestCase):
         self.assertFalse(any(entry.strip('/') in ('vendor', 'vendor/engrami') for entry in ignored))
 
     def test_web_writes_only_the_hub_volume_besides_the_media(self):
+        # The kit keeps the web container read-only; the site's file only adds the hub's volume.
+        self.assertIn('    read_only: true\n', service('web', KIT_COMPOSE))
+        self.assertEqual(SITE_CONFIG['deploy']['composeFiles'], ['deploy/compose.hub.yml'])
         web = service('web')
-        self.assertIn('    read_only: true\n', web)
         self.assertIn('      HUB_DATA_DIR: /data/hub\n', web)
         self.assertIn('    volumes:\n      - media:/app/storage/media\n      - hub-files:/data/hub\n', web)
         self.assertRegex(COMPOSE, r'(?m)^  hub-files:\n')
+        self.assertNotIn('read_only', web)
 
+    def label(self, key):
+        match = re.search(re.escape('traefik.http.' + key + '=') + r"(.+)'", COMPOSE)
+        self.assertIsNotNone(match, key)
+        return match.group(1)
+
+    def test_publish_has_its_own_rate_limit_on_both_addresses(self):
+        # Deck publishing has its own per-IP bucket, never the auth one, applied by the kit's stream
+        # router to /api/publish/ and /api/envois/publish/ (requests.streamMiddlewares).
+        config = json.loads((ROOT / 'site.config.json').read_text())
+        self.assertEqual(config['requests']['streamMiddlewares'], ['publish-ratelimit'])
+        self.assertNotIn('routers.${SITE_TRAEFIK_NAME}-publish.', COMPOSE)
+        self.assertIn('${STREAM_MIDDLEWARES-}', KIT_COMPOSE)
+        limit = 'middlewares.${SITE_TRAEFIK_NAME}-publish-ratelimit.ratelimit'
+        self.assertEqual(self.label(f'{limit}.average'), '30')
+        self.assertEqual(self.label(f'{limit}.period'), '1m')
+        self.assertEqual(self.label(f'{limit}.burst'), '10')
+
+    def test_publish_is_not_in_the_auth_bucket(self):
+        auth_rule = re.search(r'routers\.\$\{SITE_TRAEFIK_NAME\}-auth\.rule=(.+)', KIT_COMPOSE).group(1)
+        self.assertNotIn('/api/publish', auth_rule)
 
 if __name__ == '__main__':
     unittest.main()

@@ -2,14 +2,13 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import type { Locale } from '@/core/i18n/locales'
-import { Button } from '@/core/ui/button'
-import { Dialog, DialogContent, DialogTrigger } from '@/core/ui/dialog'
-import { Notice } from '@/core/ui/feedback/Notice'
+import { Button } from '@ds/primitives/button'
+import { Dialog, DialogContent, DialogTrigger } from '@ds/primitives/dialog'
+import { Notice } from '@ds/primitives/feedback/Notice'
 import { deckMessages } from '../messages'
 import { authorDeckPath } from '../paths'
 import { NewDeckForm } from './NewDeckForm'
 import type { CreateDeckResult } from './results'
-import { keepOpen } from './TokenDialog'
 import { TokenReveal } from './TokenReveal'
 
 /**
@@ -33,18 +32,13 @@ export function NewDeckDialog({
     if (!next) setCreated(null)
   }
   return (
-    <Dialog open={open} onOpenChange={change}>
-      <DialogTrigger asChild>
-        <Button type="button" className="rounded-full">
-          {t.newDeck}
-        </Button>
+    // The token, once shown, is kept against a click beside the dialog and against Escape.
+    <Dialog open={open} onOpenChange={change} dismissible={created === null}>
+      <DialogTrigger render={<Button type="button" className="rounded-full" />}>
+        {t.newDeck}
       </DialogTrigger>
       {created ? (
-        <DialogContent
-          title={messages.token.newTitle}
-          closeLabel={messages.token.close}
-          onInteractOutside={keepOpen}
-        >
+        <DialogContent title={messages.token.newTitle} closeLabel={messages.token.close}>
           <Notice>{t.created(created.deckId)}</Notice>
           <TokenReveal
             locale={locale}

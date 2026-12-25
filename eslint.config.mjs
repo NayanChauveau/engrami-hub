@@ -6,7 +6,8 @@ import prettierRecommended from 'eslint-plugin-prettier/recommended'
 
 const primitiveImports = {
   group: ['@base-ui/react', 'radix-ui', '@radix-ui/*', 'class-variance-authority', 'cn'],
-  message: 'UI implementation details belong in core/ui; compose the shared primitives here.',
+  message:
+    'UI implementation details belong in src/site/ui/primitives; compose the shared primitives here.',
 }
 const businessImports = {
   group: [
@@ -27,6 +28,16 @@ const businessImports = {
 
 export default defineConfig(
   globalIgnores([
+    // A site's app and shared packages have their own lint (their `check` script, tests/run.mjs).
+    'mobile/**',
+    // The kit's packages, read by the site and its clients (the contract, the error filter, the
+    // pseudo-language): linted here.
+    'packages/*',
+    '!packages/contract/',
+    '!packages/errors/',
+    '!packages/i18n/',
+    // Agent worktrees (git-ignored): full copies of the repository, each linted in its own checkout.
+    '.claude/**',
     '.next/**',
     '.test-build/**',
     'next-env.d.ts',
@@ -75,8 +86,9 @@ export default defineConfig(
     files: [
       'src/app/(frontend)/**/*.tsx',
       'src/modules/*/ui/**/*.tsx',
-      'src/core/ui/forms/**/*.tsx',
-      'src/core/ui/feedback/**/*.tsx',
+      'src/modules/*/site/**/*.tsx',
+      'src/site/ui/primitives/forms/**/*.tsx',
+      'src/site/ui/primitives/feedback/**/*.tsx',
     ],
     rules: {
       'no-restricted-syntax': [
@@ -85,20 +97,23 @@ export default defineConfig(
           selector:
             "JSXOpeningElement[name.type='JSXIdentifier'][name.name=/^(button|input|select|label|textarea)$/]",
           message:
-            'Use the shared shadcn primitives from @/core/ui instead of recreating a control.',
+            'Use the shared shadcn primitives from @/site/ui/primitives instead of recreating a control.',
         },
       ],
       'no-restricted-imports': ['error', { patterns: [primitiveImports] }],
     },
   },
   {
-    files: ['src/core/ui/*.{ts,tsx}'],
+    files: ['src/site/ui/primitives/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': ['error', { patterns: [businessImports] }],
     },
   },
   {
-    files: ['src/core/ui/forms/**/*.{ts,tsx}', 'src/core/ui/feedback/**/*.{ts,tsx}'],
+    files: [
+      'src/site/ui/primitives/forms/**/*.{ts,tsx}',
+      'src/site/ui/primitives/feedback/**/*.{ts,tsx}',
+    ],
     rules: {
       'no-restricted-imports': ['error', { patterns: [primitiveImports, businessImports] }],
     },

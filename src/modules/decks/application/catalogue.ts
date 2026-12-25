@@ -1,12 +1,17 @@
 import { isEditionCode } from '../domain/edition'
 import { validateDeckId, validateHandle } from '../domain/handle'
 import type { RecordId } from '../domain/model'
-import { parsePreview, usesScript, type DeckPreview } from '../domain/preview'
+import {
+  parsePreview,
+  usesScript,
+  type DeckPreview,
+  type Note,
+  type Notetype,
+} from '../domain/preview'
 import { foldSearch, MAX_QUERY_LENGTH } from '../domain/search'
 import { deckPagePath, editionAddress, previewPath, servePath } from '../domain/serving'
 import type { DeckStatus } from '../domain/status'
 import type { RatingSummary } from './ratings'
-import { cardDocument, previewCSP, renderCard, type PreviewLabels } from './preview'
 
 /** Decks per catalogue page. */
 export const CATALOGUE_PAGE_SIZE = 20
@@ -93,9 +98,35 @@ export interface CatalogueDeps {
   store: CatalogueStore
   /** The hub's public origin (`serverURL`): addresses and media URLs are absolute. */
   origin: string
-  /** The CSP source (`sha256-…`, no quotes) of the preview document's height script. */
-  previewScriptHash: string
+  /** One card side as its own document, and its policy (adapters/preview/card-document.ts). */
+  renderCard: CardRenderer
 }
+
+/** A media file's URL on the hub, or `''` when the name is not a file of the edition. */
+export type MediaURL = (name: string) => string
+
+/** The placeholders' copy, in the visitor's language (`lang`, a language tag). */
+export interface PreviewLabels {
+  lang: string
+  image: string
+  audio: string
+  video: string
+}
+
+/**
+ * Renders one side of a note as the preview route's own document, with the policy it is served
+ * under. The markup belongs to an adapter: the application only says what to show.
+ */
+export type CardRenderer = (input: {
+  notetype: Notetype
+  note: Note
+  side: 'front' | 'back'
+  media: MediaURL
+  mediaBase: string
+  lang?: string | undefined
+  title: string
+  labels: PreviewLabels
+}) => { html: string; csp: string }
 
 /** The signed-in visitor's `customers` id, read only when a pending deck needs it. */
 export type Viewer = () => Promise<RecordId | null>
@@ -388,19 +419,17 @@ export async function previewCard(
     listed.has(name)
       ? `${origin}${servePath(input.handle, input.deckId, input.edition, 'media', name)}`
       : ''
-  const html = cardDocument(notetype, renderCard(notetype, note, 0, input.side, media), media, {
+  const { html, csp } = deps.renderCard({
+    notetype,
+    note,
+    side: input.side,
+    media,
     mediaBase,
     lang: preview.language,
     title: notetype.name,
-    scriptHash: deps.previewScriptHash,
     labels: input.labels,
   })
-  return {
-    kind: 'card',
-    html,
-    csp: previewCSP(mediaBase, deps.previewScriptHash),
-    public: deck.status === 'approved',
-  }
+  return { kind: 'card', html, csp, public: deck.status === 'approved' }
 }
 
 /** Whether the deck at this public address was hidden (its page says it was withdrawn). */

@@ -2,8 +2,10 @@ import type { Metadata } from 'next'
 import type { Locale } from '@/core/i18n/locales'
 import type { Media } from '@/payload-types'
 import { devOrigin } from '@/core/site'
+import { mediaURL } from '@/core/media/responsive'
 
-export const mediaURL = (filename: string) => `/api/media/file/${encodeURIComponent(filename)}`
+/** Kept here too: pages import it from the SEO helpers. */
+export { mediaURL }
 
 export function sharingMetadata({
   locale,

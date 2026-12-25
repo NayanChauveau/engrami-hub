@@ -1,8 +1,8 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import type { Locale } from '@/core/i18n/locales'
-import { Button } from '@/core/ui/button'
-import { Notice } from '@/core/ui/feedback/Notice'
+import { Button } from '@ds/primitives/button'
+import { Notice } from '@ds/primitives/feedback/Notice'
 import { deckMessages, failureText } from '../messages'
 import {
   failureOf,

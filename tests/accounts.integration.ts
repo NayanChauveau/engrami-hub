@@ -1,12 +1,36 @@
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
+import { createHash, createSign, generateKeyPairSync, randomBytes } from 'node:crypto'
 import pg from 'pg'
+import { betterAuth } from 'better-auth'
 import { getMigrations } from 'better-auth/db/migration'
 import { makeSignature } from 'better-auth/crypto'
 import { createLocalReq, getPayload, handleEndpoints } from 'payload'
 import config from '../src/payload.config'
-import { getAuthOptions } from '../src/modules/accounts/adapters/better-auth/auth'
-import { accountRecords, closeAuth, getAuth, sweepOrphans } from '../src/modules/accounts/server'
+import {
+  authRateLimit,
+  createAuth,
+  deleteAuthUser,
+  getAuthOptions,
+  placeholderSenders,
+} from '../src/modules/accounts/adapters/better-auth/auth'
+import {
+  accountRecords,
+  closeAuth,
+  getAuth,
+  signInMethods,
+  sweepOrphans,
+} from '../src/modules/accounts/server'
+import { googleErrorCallback } from '../src/modules/accounts/paths'
+import {
+  EMAIL_LIMITS,
+  NETWORK_LIMITS,
+  codesBlocked,
+  countFailure,
+  countNetwork,
+  countSend,
+  emailLimitKeys,
+  networkLimitKeys,
+} from '../src/modules/accounts/adapters/better-auth/email-limits'
 import { deleteAccount } from '../src/modules/accounts/application/delete-account'
 import { Customers, accountsModule } from '../src/modules/accounts/module'
 import { jobPurgeStatements, taskSlugs } from '../scripts/module-removal.mjs'
@@ -21,6 +45,20 @@ const connectionString = process.env['DATABASE_URL'] || ''
 if (!new URL(connectionString).pathname.endsWith('_test'))
   throw new Error('Base isolée _test requise.')
 const appURL = present(process.env['APP_URL'])
+// Google sign-in on, before the first getAuth(): test credentials, Google's token endpoint faked
+// below (272, CPT-071 to CPT-074).
+process.env['GOOGLE_CLIENT_ID'] = 'test-google-id'
+process.env['GOOGLE_CLIENT_SECRET'] = 'test-google-secret'
+// Apple too (CPT-071, CPT-073): a key of the test's own; Apple's token endpoint faked below.
+process.env['APPLE_CLIENT_ID'] = 'com.example.test'
+process.env['APPLE_TEAM_ID'] = 'TEAM123456'
+process.env['APPLE_KEY_ID'] = 'KEY1234567'
+// The app's native sheets (CPT-071): its clients at Google, its bundle at Apple.
+process.env['GOOGLE_IOS_CLIENT_ID'] = 'test-google-ios'
+process.env['APPLE_APP_BUNDLE_ID'] = 'com.example.app'
+process.env['APPLE_PRIVATE_KEY'] = generateKeyPairSync('ec', { namedCurve: 'P-256' })
+  .privateKey.export({ format: 'pem', type: 'pkcs8' })
+  .toString()
 const client = new pg.Client({ connectionString })
 await client.connect()
 const payload = await getPayload({ config })
@@ -860,7 +898,691 @@ try {
       await client.query('ROLLBACK')
     }
   }
-  console.log('Comptes : schéma auth migré, clients reliés aux sessions Better Auth, suppression.')
+  {
+    // A site with a mobile app trusts its scheme, but an emailed link never returns to it: the
+    // Expo plugin would hand the session to whichever app opens that scheme.
+    const sent: string[] = []
+    const withApp = betterAuth(
+      getAuthOptions(
+        {
+          ...placeholderSenders,
+          sendMagicLink: ({ email }) => {
+            sent.push(email)
+            return Promise.resolve()
+          },
+        },
+        appURL,
+        { mobileScheme: 'monapp' },
+      ),
+    )
+    const ask = (body: Record<string, string>) =>
+      withApp.handler(
+        new Request(`${appURL}/api/auth/sign-in/magic-link`, {
+          method: 'POST',
+          headers: { Origin: appURL, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: 'link-target@example.test', ...body }),
+        }),
+      )
+    for (const field of ['callbackURL', 'newUserCallbackURL', 'errorCallbackURL'])
+      assert.equal((await ask({ [field]: 'monapp://steal' })).status, 403, field)
+    assert.deepEqual(sent, [])
+    assert.equal((await ask({ callbackURL: '/fr/compte' })).status, 200)
+    assert.deepEqual(sent, ['link-target@example.test'])
+  }
+  // per address (M2): 5 codes or links an hour from the first one, then a fresh window; 10 wrong
+  // codes block the address an hour after the last one; rows hold a hash, never the address
+  {
+    const email = `limits-${randomBytes(4).toString('hex')}@example.test`
+    const start = Date.now()
+    const sends = []
+    for (let send = 0; send < 6; send++) sends.push(await countSend(client, email, start + send))
+    assert.deepEqual(sends, [true, true, true, true, true, false])
+    assert.equal(await countSend(client, email, start + EMAIL_LIMITS.windowMs - 1), false)
+    assert.equal(await countSend(client, email, start + EMAIL_LIMITS.windowMs), true)
+    for (let failure = 0; failure < 9; failure++) await countFailure(client, email, start + failure)
+    assert.equal(await codesBlocked(client, email, start + 9), false)
+    await countFailure(client, email, start + 9)
+    assert.equal(await codesBlocked(client, email, start + 10), true)
+    assert.equal(await codesBlocked(client, email, start + 9 + EMAIL_LIMITS.windowMs - 1), true)
+    assert.equal(await codesBlocked(client, email, start + 9 + EMAIL_LIMITS.windowMs), false)
+    // A failure after the block starts a new count.
+    await countFailure(client, email, start + 9 + EMAIL_LIMITS.windowMs)
+    assert.equal(await codesBlocked(client, email, start + 10 + EMAIL_LIMITS.windowMs), false)
+    const rows = await client.query<{ key: string }>(
+      'SELECT key FROM auth."rateLimit" WHERE key = ANY($1)',
+      [Object.values(emailLimitKeys(email))],
+    )
+    assert.equal(rows.rowCount, 2)
+    assert.ok(!JSON.stringify(rows.rows).includes('limits-'))
+    // Another address is counted apart.
+    assert.equal(await countSend(client, `other-${email}`, start), true)
+  }
+
+  // a whole venue behind one wifi (CPT-031): 100 people on the same network address each get
+  // their code and sign in with it, under the production limits
+  {
+    const tag = randomBytes(4).toString('hex')
+    const network = `203.0.113.${1 + ((randomBytes(1)[0] ?? 0) % 254)}`
+    await client.query('DELETE FROM auth."rateLimit" WHERE key = ANY($1)', [
+      Object.values(networkLimitKeys(network)),
+    ])
+    const codes = new Map<string, string>()
+    const venue = betterAuth({
+      ...getAuthOptions(
+        {
+          ...placeholderSenders,
+          sendSignInCode: ({ email, otp }) => {
+            codes.set(email, otp)
+            return Promise.resolve()
+          },
+        },
+        appURL,
+      ),
+      // The limiters as they run in production.
+      rateLimit: authRateLimit({ NODE_ENV: 'production' }),
+    })
+    const post = (path: string, body: Record<string, string>) =>
+      venue.handler(
+        new Request(`${appURL}/api/auth${path}`, {
+          method: 'POST',
+          headers: { Origin: appURL, 'Content-Type': 'application/json', 'X-Real-IP': network },
+          body: JSON.stringify(body),
+        }),
+      )
+    const people = Array.from({ length: 100 }, (_, i) => `venue-${tag}-${i}@example.test`)
+    try {
+      for (const email of people) {
+        const asked = await post('/email-otp/send-verification-otp', { email, type: 'sign-in' })
+        assert.equal(asked.status, 200, `code demandé par ${email}`)
+      }
+      assert.equal(codes.size, 100, 'cent codes envoyés')
+      for (const email of people) {
+        const signedIn = await post('/sign-in/email-otp', { email, otp: present(codes.get(email)) })
+        assert.equal(signedIn.status, 200, `connexion de ${email}`)
+      }
+      // The address keeps a limit of its own: once spent, a 101st person waits for the next hour.
+      await client.query(`UPDATE auth."rateLimit" SET count = $2 WHERE key = $1`, [
+        networkLimitKeys(network).send,
+        NETWORK_LIMITS.sendsPerWindow,
+      ])
+      const refused = await post('/email-otp/send-verification-otp', {
+        email: `venue-${tag}-late@example.test`,
+        type: 'sign-in',
+      })
+      assert.equal(refused.status, 429)
+      assert.equal(codes.size, 100, 'aucun code de plus')
+    } finally {
+      await client.query(`DELETE FROM auth."user" WHERE email LIKE $1`, [`venue-${tag}-%`])
+    }
+  }
+  // per network address (CPT-031): 300 codes or links and 600 tries an hour from the first one,
+  // then a fresh window; another address is counted apart; rows hold a hash, never the address
+  {
+    const network = `198.51.100.${1 + ((randomBytes(1)[0] ?? 0) % 254)}`
+    const keys = networkLimitKeys(network)
+    await client.query('DELETE FROM auth."rateLimit" WHERE key = ANY($1)', [Object.values(keys)])
+    const start = Date.now()
+    for (const [path, max] of [
+      ['send', NETWORK_LIMITS.sendsPerWindow],
+      ['verify', NETWORK_LIMITS.checksPerWindow],
+    ] as const) {
+      for (let request = 0; request < max; request++)
+        assert.equal(await countNetwork(client, network, path, start + request), true, path)
+      assert.equal(await countNetwork(client, network, path, start + max), false, path)
+      assert.equal(
+        await countNetwork(client, network, path, start + NETWORK_LIMITS.windowMs - 1),
+        false,
+      )
+      assert.equal(await countNetwork(client, network, path, start + NETWORK_LIMITS.windowMs), true)
+    }
+    assert.equal(await countNetwork(client, `${network}0`, 'send', start), true)
+    const rows = await client.query<{ key: string }>(
+      'SELECT key FROM auth."rateLimit" WHERE key = ANY($1)',
+      [Object.values(keys)],
+    )
+    assert.equal(rows.rowCount, 2)
+    assert.ok(!JSON.stringify(rows.rows).includes(network))
+  }
+
+  // an account name longer than 80 characters or with control characters is refused (M2)
+  {
+    const { cookie, authUser } = await visitor()
+    const rename = (name: unknown) =>
+      getAuth().handler(
+        new Request(`${appURL}/api/auth/update-user`, {
+          method: 'POST',
+          headers: { Origin: appURL, 'Content-Type': 'application/json', Cookie: cookie },
+          body: JSON.stringify({ name }),
+        }),
+      )
+    assert.equal((await rename('x'.repeat(81))).status, 400)
+    assert.equal((await rename('Ada\u0007')).status, 400)
+    const stored = async () =>
+      (
+        await client.query<{ name: string }>('SELECT name FROM auth."user" WHERE id = $1', [
+          authUser.id,
+        ])
+      ).rows[0]?.name
+    assert.equal(await stored(), '')
+    assert.equal((await rename('x'.repeat(80))).status, 200)
+    assert.equal(await stored(), 'x'.repeat(80))
+  }
+
+  // Google sign-in (272, CPT-071 to CPT-074): the callback, with Google's token endpoint faked.
+  // Only the id token matters: the site reads who signed in from it.
+  {
+    const jwt = (claims: Record<string, unknown>) => {
+      const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
+      return `${part({ alg: 'RS256', typ: 'JWT' })}.${part(claims)}.sig`
+    }
+    const cookieHeader = (response: Response) =>
+      response.headers
+        .getSetCookie()
+        .map((line) => present(line.split(';')[0]))
+        .join('; ')
+    /** Starts a Google sign-in: Better Auth's state cookie and the `state` Google would echo. */
+    const startGoogle = async () => {
+      const started = await authRoute('/sign-in/social', {
+        method: 'POST',
+        body: {
+          provider: 'google',
+          callbackURL: '/fr/compte',
+          errorCallbackURL: googleErrorCallback('fr', '/fr/compte'),
+        },
+      })
+      assert.equal(started.status, 200)
+      const { url } = (await started.json()) as { url: string }
+      const google = new URL(url)
+      assert.equal(google.origin, 'https://accounts.google.com')
+      assert.equal(google.searchParams.get('redirect_uri'), `${appURL}/api/auth/callback/google`)
+      assert.equal(google.searchParams.get('prompt'), 'select_account')
+      return { cookie: cookieHeader(started), state: present(google.searchParams.get('state')) }
+    }
+    /** A whole round: start, then Google's callback with this profile in the id token. */
+    const googleRound = async (profile: Record<string, unknown>) => {
+      const { cookie, state } = await startGoogle()
+      const realFetch = globalThis.fetch
+      globalThis.fetch = (input, init) => {
+        const url = input instanceof Request ? input.url : String(input)
+        if (!url.startsWith('https://oauth2.googleapis.com/token')) return realFetch(input, init)
+        return Promise.resolve(
+          Response.json({
+            access_token: 'google-access',
+            refresh_token: 'google-refresh',
+            id_token: jwt({
+              iss: 'https://accounts.google.com',
+              aud: 'test-google-id',
+              ...profile,
+            }),
+            token_type: 'Bearer',
+            expires_in: 3600,
+            scope: 'openid email profile',
+          }),
+        )
+      }
+      try {
+        return await authRoute(`/callback/google?code=c&state=${state}`, { cookie })
+      } finally {
+        globalThis.fetch = realFetch
+      }
+    }
+    const location = (response: Response) =>
+      new URL(present(response.headers.get('location')), appURL)
+    const failedBack = (response: Response) => {
+      assert.equal(response.status, 302)
+      const back = location(response)
+      assert.equal(back.pathname, '/fr/compte/connexion')
+      assert.equal(back.searchParams.get('echec'), 'google')
+      assert.ok(back.searchParams.get('error'), 'Better Auth says why')
+    }
+    const usersWith = async (email: string) =>
+      (
+        await client.query<{ id: string; name: string; image: string | null }>(
+          'SELECT id, name, image FROM auth."user" WHERE lower(email) = lower($1)',
+          [email],
+        )
+      ).rows
+    const googleAccounts = async (userId: string) =>
+      (
+        await client.query<{
+          accountId: string
+          accessToken: string | null
+          refreshToken: string | null
+          idToken: string | null
+        }>(
+          `SELECT "accountId", "accessToken", "refreshToken", "idToken" FROM auth.account
+           WHERE "userId" = $1 AND "providerId" = 'google'`,
+          [userId],
+        )
+      ).rows
+    const someone = () => `google-${randomBytes(4).toString('hex')}@example.test`
+    const sub = () => `g-${randomBytes(6).toString('hex')}`
+
+    // A first Google sign-in opens an account: without the name, the picture or the tokens.
+    {
+      const email = someone()
+      const id = sub()
+      const response = await googleRound({
+        sub: id,
+        email,
+        email_verified: true,
+        name: 'Ada',
+        picture: 'https://example.test/ada.png',
+      })
+      assert.equal(response.status, 302)
+      assert.equal(location(response).pathname, '/fr/compte')
+      assert.ok(response.headers.getSetCookie().some((line) => line.includes('session_token=')))
+      const [user, ...others] = await usersWith(email)
+      assert.equal(others.length, 0)
+      assert.equal(present(user).name, '')
+      assert.equal(present(user).image, null)
+      assert.deepEqual(await googleAccounts(present(user).id), [
+        { accountId: id, accessToken: null, refreshToken: null, idToken: null },
+      ])
+      // Signed in as with a code: the session Google gave opens the visitor's own account.
+      assert.ok(await meUser('customers', { cookie: cookieHeader(response), origin: appURL }))
+
+      // A second sign-in adds no row and keeps the tokens blank.
+      const again = await googleRound({ sub: id, email, email_verified: true, name: 'Ada' })
+      assert.equal(again.status, 302)
+      assert.deepEqual(await googleAccounts(present(user).id), [
+        { accountId: id, accessToken: null, refreshToken: null, idToken: null },
+      ])
+    }
+
+    // CPT-072: joins the account of the same address, whatever its case, by its identifier.
+    {
+      const { authUser, cookie } = await visitor()
+      assert.deepEqual(await signInMethods(new Headers({ cookie })), ['email'])
+      const [local, domain] = authUser.email.split('@')
+      const response = await googleRound({
+        sub: sub(),
+        email: `${present(local).toUpperCase()}@${present(domain)}`,
+        email_verified: true,
+        name: 'Ada',
+        picture: 'https://example.test/ada.png',
+      })
+      assert.equal(response.status, 302)
+      assert.equal(location(response).pathname, '/fr/compte')
+      const users = await usersWith(authUser.email)
+      assert.deepEqual(
+        users.map((user) => user.id),
+        [authUser.id],
+      )
+      assert.equal(present(users[0]).name, authUser.name)
+      assert.equal(present(users[0]).image, null)
+      assert.equal((await googleAccounts(authUser.id)).length, 1)
+      assert.deepEqual(await signInMethods(new Headers({ cookie })), ['email', 'google'])
+    }
+
+    // CPT-072: an address Google did not verify opens nothing.
+    {
+      const email = someone()
+      failedBack(await googleRound({ sub: sub(), email, email_verified: false }))
+      assert.equal((await usersWith(email)).length, 0)
+    }
+
+    // CPT-072: nor does it join an existing account.
+    {
+      const { authUser } = await visitor()
+      failedBack(await googleRound({ sub: sub(), email: authUser.email, email_verified: false }))
+      assert.equal((await googleAccounts(authUser.id)).length, 0)
+    }
+
+    // CPT-071: a sign-in cancelled at Google comes back to the sign-in page, which tells it.
+    {
+      const { cookie, state } = await startGoogle()
+      failedBack(await authRoute(`/callback/google?error=access_denied&state=${state}`, { cookie }))
+    }
+
+    // CPT-075: deleting the account takes its Google sign-in with it (the auth schema's cascade).
+    {
+      const { authUser } = await visitor()
+      await googleRound({ sub: sub(), email: authUser.email, email_verified: true })
+      assert.equal((await googleAccounts(authUser.id)).length, 1)
+      await deleteAuthUser(getAuth(), authUser.id)
+      const left = await client.query('SELECT 1 FROM auth.account WHERE "userId" = $1', [
+        authUser.id,
+      ])
+      assert.equal(left.rowCount, 0)
+    }
+
+    // Sign-in with Apple (CPT-071 to CPT-074): Apple answers by a form posted from its own origin.
+    const codes = new Map<string, string>()
+    const linked: { from: string; to: string }[] = []
+    const relayAuth = createAuth(
+      {
+        ...placeholderSenders,
+        sendSignInCode: ({ email, otp }) => {
+          codes.set(email.toLowerCase(), otp)
+          return Promise.resolve()
+        },
+        afterRelayLinked: (link) => {
+          linked.push(link)
+          return Promise.resolve()
+        },
+      },
+      appURL,
+    )
+    const appleCall = (path: string, call: Call & { form?: Record<string, string> } = {}) => {
+      const headers = new Headers({ origin: call.origin ?? appURL })
+      if (call.cookie) headers.set('cookie', call.cookie)
+      let body: string | undefined
+      if (call.form) {
+        headers.set('content-type', 'application/x-www-form-urlencoded')
+        body = new URLSearchParams(call.form).toString()
+      } else if (call.body !== undefined) {
+        headers.set('content-type', 'application/json')
+        body = JSON.stringify(call.body)
+      }
+      return relayAuth.handler(
+        new Request(`${appURL}/api/auth${path}`, {
+          method: call.method ?? 'GET',
+          headers,
+          ...(body === undefined ? {} : { body }),
+        }),
+      )
+    }
+    const appleRound = async (profile: Record<string, unknown>) => {
+      const started = await appleCall('/sign-in/social', {
+        method: 'POST',
+        body: {
+          provider: 'apple',
+          callbackURL: '/fr/compte',
+          newUserCallbackURL: '/fr/compte?relais=apple',
+          errorCallbackURL: '/fr/compte/connexion?echec=apple',
+        },
+      })
+      assert.equal(started.status, 200)
+      const { url } = (await started.json()) as { url: string }
+      const authorize = new URL(url)
+      assert.equal(authorize.origin, 'https://appleid.apple.com')
+      assert.equal(authorize.searchParams.get('response_mode'), 'form_post')
+      assert.equal(authorize.searchParams.get('redirect_uri'), `${appURL}/api/auth/callback/apple`)
+      const state = present(authorize.searchParams.get('state'))
+      const cookie = cookieHeader(started)
+      // Apple's page posts back, cross-site: no cookie of the site comes with it.
+      const posted = await appleCall('/callback/apple', {
+        method: 'POST',
+        origin: 'https://appleid.apple.com',
+        form: { code: 'c', state },
+      })
+      assert.equal(posted.status, 302)
+      const back = location(posted)
+      assert.equal(back.pathname, '/api/auth/callback/apple')
+      const realFetch = globalThis.fetch
+      globalThis.fetch = (input, init) => {
+        const target = input instanceof Request ? input.url : String(input)
+        if (!target.startsWith('https://appleid.apple.com/auth/token'))
+          return realFetch(input, init)
+        return Promise.resolve(
+          Response.json({
+            access_token: 'apple-access',
+            refresh_token: 'apple-refresh',
+            id_token: jwt({
+              iss: 'https://appleid.apple.com',
+              aud: 'com.example.test',
+              ...profile,
+            }),
+            token_type: 'Bearer',
+            expires_in: 3600,
+          }),
+        )
+      }
+      try {
+        return await appleCall(`/callback/apple${back.search}`, { cookie })
+      } finally {
+        globalThis.fetch = realFetch
+      }
+    }
+    const appleAccounts = async (userId: string) =>
+      (
+        await client.query<{ accountId: string; accessToken: string | null }>(
+          `SELECT "accountId", "accessToken" FROM auth.account
+           WHERE "userId" = $1 AND "providerId" = 'apple'`,
+          [userId],
+        )
+      ).rows
+
+    // A verified address, given as text by Apple: an account opens, with no name and no tokens.
+    {
+      const email = someone()
+      const response = await appleRound({ sub: sub(), email, email_verified: 'true' })
+      assert.equal(response.status, 302)
+      assert.equal(location(response).pathname, '/fr/compte')
+      const [user] = await usersWith(email)
+      assert.equal(present(user).name, '')
+      assert.deepEqual(
+        (await appleAccounts(present(user).id)).map((row) => row.accessToken),
+        [null],
+      )
+    }
+
+    // CPT-072: an address Apple did not verify opens nothing.
+    {
+      const email = someone()
+      const response = await appleRound({ sub: sub(), email, email_verified: 'false' })
+      assert.equal(response.status, 302)
+      assert.equal(location(response).searchParams.get('echec'), 'apple')
+      assert.equal((await usersWith(email)).length, 0)
+    }
+
+    // CPT-073: a relay address finds the account of the real one, once, by a code sent there.
+    {
+      const { authUser: real } = await visitor()
+      const relay = `${randomBytes(4).toString('hex')}@privaterelay.appleid.com`
+      const appleId = sub()
+      const response = await appleRound({ sub: appleId, email: relay, email_verified: 'true' })
+      assert.equal(location(response).search, '?relais=apple')
+      const relayCookie = cookieHeader(response)
+      const [relayUser] = await usersWith(relay)
+
+      // Not a relay address, nor another account: refused.
+      const { cookie: other } = await visitor()
+      assert.equal(
+        (
+          await appleCall('/apple-relay/send-code', {
+            method: 'POST',
+            cookie: other,
+            body: { email: real.email },
+          })
+        ).status,
+        403,
+      )
+      assert.equal(
+        (
+          await appleCall('/apple-relay/send-code', {
+            method: 'POST',
+            cookie: relayCookie,
+            body: { email: `x${relay}` },
+          })
+        ).status,
+        400,
+      )
+
+      const sent = await appleCall('/apple-relay/send-code', {
+        method: 'POST',
+        cookie: relayCookie,
+        body: { email: real.email },
+      })
+      assert.equal(sent.status, 200)
+      const code = present(codes.get(real.email.toLowerCase()))
+      const wrong = await appleCall('/apple-relay/link', {
+        method: 'POST',
+        cookie: relayCookie,
+        body: { email: real.email, otp: code === '000000' ? '111111' : '000000' },
+      })
+      assert.equal(wrong.status, 400)
+      assert.equal((await appleAccounts(present(relayUser).id)).length, 1, 'nothing moved')
+
+      const joined = await appleCall('/apple-relay/link', {
+        method: 'POST',
+        cookie: relayCookie,
+        body: { email: real.email, otp: code },
+      })
+      assert.equal(joined.status, 200)
+      // Apple now leads to the account of the real address; the relay account is gone.
+      assert.deepEqual(
+        (await appleAccounts(real.id)).map((row) => row.accountId),
+        [appleId],
+      )
+      assert.equal((await usersWith(relay)).length, 0)
+      assert.deepEqual(linked, [{ from: present(relayUser).id, to: real.id }])
+      // Signed in as the real account.
+      const session = await relayAuth.api.getSession({
+        headers: new Headers({ cookie: cookieHeader(joined) }),
+      })
+      assert.equal(session?.user.id, real.id)
+      // The next Apple sign-in goes straight there.
+      const again = await appleRound({ sub: appleId, email: relay, email_verified: 'true' })
+      assert.equal(location(again).pathname, '/fr/compte')
+      assert.equal(location(again).search, '')
+    }
+
+    // CPT-071: the app's native sheets hand an id token, checked against the provider's keys.
+    {
+      const rsa = generateKeyPairSync('rsa', { modulusLength: 2048 })
+      const jwk = {
+        ...rsa.publicKey.export({ format: 'jwk' }),
+        kid: 'test-key',
+        alg: 'RS256',
+        use: 'sig',
+      }
+      const signed = (claims: Record<string, unknown>) => {
+        const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
+        const head = `${part({ alg: 'RS256', kid: 'test-key', typ: 'JWT' })}.${part(claims)}`
+        const signature = createSign('RSA-SHA256').update(head).sign(rsa.privateKey)
+        return `${head}.${signature.toString('base64url')}`
+      }
+      const now = Math.floor(Date.now() / 1000)
+      const withKeys = async <T>(call: () => Promise<T>) => {
+        const realFetch = globalThis.fetch
+        globalThis.fetch = (input, init) => {
+          const target = input instanceof Request ? input.url : String(input)
+          if (
+            target.startsWith('https://appleid.apple.com/auth/keys') ||
+            target.startsWith('https://www.googleapis.com/oauth2/v3/certs')
+          )
+            return Promise.resolve(Response.json({ keys: [jwk] }))
+          return realFetch(input, init)
+        }
+        try {
+          return await call()
+        } finally {
+          globalThis.fetch = realFetch
+        }
+      }
+      const native = (provider: string, token: string, nonce?: string) =>
+        withKeys(() =>
+          appleCall('/sign-in/social', {
+            method: 'POST',
+            body: { provider, idToken: { token, ...(nonce ? { nonce } : {}) } },
+          }),
+        )
+      const appleToken = (claims: Record<string, unknown>) =>
+        signed({
+          iss: 'https://appleid.apple.com',
+          aud: 'com.example.app',
+          iat: now,
+          exp: now + 600,
+          ...claims,
+        })
+
+      // Apple on the iPhone: the nonce the app drew, hashed by Apple; a relay address is asked once.
+      const raw = randomBytes(16).toString('hex')
+      const hashed = createHash('sha256').update(raw).digest('hex')
+      const relay = `${randomBytes(4).toString('hex')}@privaterelay.appleid.com`
+      const appleId = sub()
+      const token = appleToken({
+        sub: appleId,
+        email: relay,
+        email_verified: 'true',
+        nonce: hashed,
+      })
+      const accepted = await native('apple', token, raw)
+      assert.equal(accepted.status, 200)
+      const cookie = cookieHeader(accepted)
+      assert.equal((await usersWith(relay)).length, 1)
+      const pending = await appleCall('/apple-relay/pending', { cookie })
+      assert.deepEqual(await pending.json(), { pending: true })
+      // Another account: no question.
+      const { cookie: other } = await visitor()
+      assert.deepEqual(await (await appleCall('/apple-relay/pending', { cookie: other })).json(), {
+        pending: false,
+      })
+
+      // Refused: a token for another app, another nonce, an unverified address.
+      const email = someone()
+      assert.equal(
+        (
+          await native(
+            'apple',
+            appleToken({
+              sub: sub(),
+              email,
+              email_verified: 'true',
+              aud: 'com.other',
+              nonce: hashed,
+            }),
+            raw,
+          )
+        ).status,
+        401,
+      )
+      assert.equal(
+        (
+          await native(
+            'apple',
+            appleToken({ sub: sub(), email, email_verified: 'true', nonce: hashed }),
+            'another',
+          )
+        ).status,
+        401,
+      )
+      assert.notEqual(
+        (
+          await native(
+            'apple',
+            appleToken({ sub: sub(), email, email_verified: 'false', nonce: hashed }),
+            raw,
+          )
+        ).status,
+        200,
+      )
+      assert.equal((await usersWith(email)).length, 0)
+
+      // Google on the phone: a token made for the site's iOS client joins the account of its address.
+      const { authUser } = await visitor()
+      const googleToken = signed({
+        iss: 'https://accounts.google.com',
+        aud: 'test-google-ios',
+        iat: now,
+        exp: now + 600,
+        sub: sub(),
+        email: authUser.email,
+        email_verified: true,
+      })
+      assert.equal((await native('google', googleToken)).status, 200)
+      assert.deepEqual(
+        (await usersWith(authUser.email)).map((user) => user.id),
+        [authUser.id],
+      )
+      const forOther = signed({
+        iss: 'https://accounts.google.com',
+        aud: 'someone-else',
+        iat: now,
+        exp: now + 600,
+        sub: sub(),
+        email: someone(),
+        email_verified: true,
+      })
+      assert.equal((await native('google', forOther)).status, 401)
+    }
+  }
+
+  console.log(
+    'Comptes : schéma auth migré, clients reliés aux sessions Better Auth, suppression, connexion Google.',
+  )
 } finally {
   await client.query('DROP SCHEMA IF EXISTS test_faults CASCADE')
   await client.end()

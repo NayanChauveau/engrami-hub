@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { getPayload } from 'payload'
 import config from '../src/payload.config'
-import { previewCSP, previewMetaCSP } from '../src/modules/decks/application/preview'
+import { previewCSP, previewMetaCSP } from '../src/modules/decks/adapters/preview/card-document'
+import { PREVIEW_POLICY } from '../src/site/headers.mjs'
 import { PREVIEW_HEIGHT_SCRIPT } from '../src/modules/decks/application/preview-height'
 import { approveDeck, chooseHandle, createDeck, hideDeck } from '../src/modules/decks/server'
 import { catalogueArchive, catalogueDeck } from './support/catalogue-seed'
@@ -31,7 +32,7 @@ async function author(handle: string, deckId: string) {
 }
 
 async function publish(edition: string, deck: ReturnType<typeof catalogueDeck>, token: string) {
-  const response = await fetch(`${origin}/api/publish/${encodeURIComponent(edition)}`, {
+  const response = await fetch(`${origin}/api/envois/publish/${encodeURIComponent(edition)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/gzip', Authorization: `Bearer ${token}` },
     body: new Uint8Array(await catalogueArchive(deck)),
@@ -124,10 +125,14 @@ try {
     assert.ok(page.text.includes('href="/fr/d/ivan/verbes"'))
     assert.ok(!page.text.includes('Deck confidentiel'), 'pending deck not listed')
     assert.ok(!page.text.includes('Deck masqué'), 'hidden deck not listed')
-    // The site's page policy frames only the site's own documents (the card previews).
+    // Every public page frames only the site's own documents (csp.framePages of site.config.json
+    // covers /fr and /en): a deck page reached from the catalogue by a client-side navigation keeps
+    // the catalogue's policy, and must still show its card previews.
     const policy = page.headers.get('content-security-policy') ?? ''
     assert.ok(policy.includes("frame-src 'self'"), policy)
-    // The baseline policy still covers every other path (next.config.mjs skips /preview/ only).
+    const deckPolicy = (await get('/fr/d/ivan/verbes')).headers.get('content-security-policy') ?? ''
+    assert.ok(deckPolicy.includes("frame-src 'self'"), deckPolicy)
+    // The baseline policy still covers every other path (src/site/headers.mjs replaces it on /preview/… only).
     assert.equal(
       (await get('/robots.txt')).headers.get('content-security-policy'),
       "frame-ancestors 'self'; base-uri 'self'; object-src 'none'",
@@ -310,7 +315,10 @@ try {
     assert.equal(answer.status, 200, answer.text)
     const mediaBase = `${origin}/d/ivan/verbes/fr/media/`
     const HASH = `sha256-${createHash('sha256').update(PREVIEW_HEIGHT_SCRIPT, 'utf8').digest('base64')}`
-    assert.equal(answer.headers.get('content-security-policy'), previewCSP(mediaBase, HASH))
+    // The header is the site's rule for /preview/ (src/site/headers.mjs: Next.js keeps it over the
+    // route's own), pinned to the same script; with the document's own policy below (the edition's
+    // media path), the browser enforces exactly previewCSP.
+    assert.equal(answer.headers.get('content-security-policy'), PREVIEW_POLICY)
     assert.equal(
       previewCSP(mediaBase, HASH),
       `default-src 'none'; script-src '${HASH}'; img-src ${mediaBase}; media-src ${mediaBase}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; sandbox allow-scripts; frame-ancestors 'self'`,
@@ -370,7 +378,9 @@ try {
       const french = await get(path)
       assert.equal(french.status, 200, path)
       assert.ok(french.text.includes('Image externe, visible dans Anki'), path)
-      assert.equal(french.headers.get('content-security-policy'), previewCSP(mediaBase, HASH), path)
+      // The site's rule for /preview/; the document's own policy narrows the media to the edition's.
+      assert.equal(french.headers.get('content-security-policy'), PREVIEW_POLICY, path)
+      assert.ok(french.text.includes(previewMetaCSP(mediaBase, HASH)), path)
     }
     // Its media URL is served by the hub.
     assert.equal((await get('/d/ivan/verbes/fr/media/a.png')).status, 200)
@@ -420,7 +430,7 @@ try {
     )
     assert.equal((await get('/d/oscar/orphelin/index.json')).status, 200)
     assert.equal((await get('/d/oscar/orphelin/fr/deck.json')).status, 200)
-    const refused = await fetch(`${origin}/api/publish/fr`, {
+    const refused = await fetch(`${origin}/api/envois/publish/fr`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/gzip', Authorization: `Bearer ${oscar.token}` },
       body: new Uint8Array(

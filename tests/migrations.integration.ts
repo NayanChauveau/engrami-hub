@@ -67,9 +67,42 @@ try {
   )
   assert.deepEqual(changes, [], 'Migration en attente : lancer pnpm db:migrate:create')
 
-  // The delivery countries migration belongs to the orders module: a site without it (removed by
-  // scripts/remove-module.mjs, whose removal migration drops the orders tables) skips this check.
-  if (modules.some((entry) => entry.name === 'orders')) {
+  // The frequent reads have their index (audit of 8 December 2026): an order by its payment and by
+  // its payment's end, a customer by address. Down then up again leaves them as they were.
+  const indexes = async () =>
+    (
+      await db.drizzle.execute<{ name: string }>(
+        sql`SELECT indexname AS name FROM pg_indexes WHERE schemaname = 'public'
+            AND indexname IN ('orders_payment_id_idx', 'orders_payment_expires_at_idx', 'customers_email_idx')
+            ORDER BY indexname`,
+      )
+    ).rows.map((row) => row.name)
+  // Each index with its module: a site without orders (or accounts) removed its tables, and
+  // their indexes with them (third list of the sites going up to prochaine, 25 December 2026).
+  const has = (name: string) => modules.some((entry) => entry.name === name)
+  const expected = [
+    ...(has('accounts') ? ['customers_email_idx'] : []),
+    ...(has('orders') ? ['orders_payment_expires_at_idx', 'orders_payment_id_idx'] : []),
+  ]
+  assert.deepEqual(await indexes(), expected)
+  const indexSteps = migrations.filter(
+    (migration) =>
+      (has('orders') && migration.name.endsWith('_orders_payment_indexes')) ||
+      (has('accounts') && migration.name.endsWith('_accounts_customer_email_index')),
+  )
+  assert.equal(
+    indexSteps.length,
+    Number(has('orders')) + Number(has('accounts')),
+    'Migrations des index absentes',
+  )
+  const indexArgs = { db: db.drizzle, payload, req: {} as never }
+  for (const migration of [...indexSteps].reverse()) await migration.down(indexArgs)
+  assert.deepEqual(await indexes(), [])
+  for (const migration of indexSteps) await migration.up(indexArgs)
+  assert.deepEqual(await indexes(), expected)
+
+  // The delivery countries belong to orders: a site without it has neither the tables nor the step.
+  if (has('orders')) {
     // The delivery countries migration moves the countries opened in the old order settings (a
     // select of FR and BE) into open records, and keeps the country of existing orders.
     const step = migrations.find((migration) => migration.name.endsWith('_delivery_countries'))

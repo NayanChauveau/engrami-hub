@@ -1,6 +1,32 @@
 import type { CollectionConfig, GlobalConfig, TaskConfig } from 'payload'
 
 /**
+ * Parts of the core that modules may extend without depending on a module of that name:
+ * `site-settings` takes the checks that keep the site in maintenance (SiteSettings.ts);
+ * `live-payments` takes whether a payment module takes real money (read by the accounts module,
+ * which closes its review account then); `email-journal` keeps the site's journal of the emails
+ * sent at once (src/core/email/send.ts, the notifications module's).
+ */
+export const CORE_EXTENSION_TARGETS: readonly string[] = [
+  'site-settings',
+  'live-payments',
+  'email-journal',
+]
+
+/** What one table needs beyond its collection, in the base's own names. */
+export interface SchemaComplement {
+  /** The table's name in the base (`follows`, `structure_circles`…). */
+  table: string
+  /** Unique indexes on the rows that `where` keeps (SQL on this table's columns). */
+  uniqueIndexes?: readonly { name: string; columns: readonly string[]; where: string }[]
+  /** The `ON DELETE` of the foreign key that Payload poses on this column. */
+  onDelete?: readonly {
+    column: string
+    action: 'cascade' | 'restrict' | 'no action' | 'set null' | 'set default'
+  }[]
+}
+
+/**
  * An optional part of the site (orders, payment, uploads…). A site keeps or deletes a module by
  * its one line in src/modules/index.ts; the core never imports a module (tests/architecture.test.ts).
  */
@@ -13,11 +39,18 @@ export interface SiteModule {
   tasks?: readonly TaskConfig[]
   /** Job queues run every minute by the web container when JOBS_AUTORUN=true. */
   queues?: readonly string[]
-  /**
-   * Files under src/app that serve this module: API routes re-export its handlers; page routes
-   * re-export its pages or wrap them in the site's frame (deleted with the module).
-   */
+  /** Files under src/app that only re-export this module's handlers or pages. */
   routes?: readonly string[]
+  /**
+   * The module's public pages, each with its address in every language, listed in the sitemap
+   * (src/app/sitemap.ts): a site without the module never lists them.
+   */
+  publicPages?: readonly Readonly<Record<'fr' | 'en', string>>[]
+  /**
+   * The module's private pages, never crawled (robots.txt disallow): a site without the module
+   * never names them.
+   */
+  privatePaths?: readonly string[]
   /**
    * The other files outside src/modules that exist only for this module (pages, scripts, tests),
    * deleted with it by scripts/remove-module.mjs (tests/architecture.test.ts checks the list).
@@ -36,13 +69,24 @@ export interface SiteModule {
    */
   migrations?: readonly string[]
   /**
+   * What this module's tables need beyond what Payload's collections can say: unique indexes on
+   * part of the rows, and foreign keys whose `ON DELETE` differs from Payload's (`set null`). The
+   * configuration then knows what the module's migrations pose by hand, so the base equals the
+   * configuration (tests/migrations.integration.ts) and `pnpm db:migrate:create` keeps them.
+   * Nothing declared, nothing changes (src/core/payload/schema-complements.ts).
+   */
+  schema?: readonly SchemaComplement[]
+  /**
    * Payload component paths (`/modules/x/admin/Y#Y`) rendered above the admin dashboard, for the
    * panels this module wants the administrator to see first.
    */
   dashboard?: readonly string[]
   /** One sample of each email this module sends, for the email test workflow (`previews`). */
   emailPreviews?(site: string): readonly { subject: string; body: string; html?: string }[]
-  /** What this module contributes to another one, keyed by the target module's name. */
+  /**
+   * What this module contributes to another one, keyed by the target module's name, or to a part
+   * of the core (CORE_EXTENSION_TARGETS).
+   */
   extensions?: Readonly<Record<string, unknown>>
   /** Called once all modules are known; returns what depends on the extensions received. */
   setup?(context: {

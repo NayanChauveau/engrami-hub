@@ -7,6 +7,7 @@ export const SiteContent: GlobalConfig = {
   access: { read: publicRead, update: adminOnly },
   // Public read without a session: excluded from the payload-totp wrapper (writes stay wrapped).
   custom: { totp: { disableAccessWrapper: { read: true } } },
+  admin: { group: 'Site' },
   fields: [
     translationStatusField('site-content'),
     { name: 'title', label: 'Titre', type: 'text', required: true, localized: true },

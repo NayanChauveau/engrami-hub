@@ -1,5 +1,6 @@
 import type { SiteModule } from '@/core/modules/types'
 import { accountsModule } from './accounts/module'
+import { withCustomerDeletion } from './accounts/extension'
 import { decksModule } from './decks/module'
 
 /**
@@ -8,6 +9,6 @@ import { decksModule } from './decks/module'
  */
 // prettier-ignore
 export const modules: readonly SiteModule[] = [
-  accountsModule,
+  withCustomerDeletion(accountsModule),
   decksModule,
 ]
