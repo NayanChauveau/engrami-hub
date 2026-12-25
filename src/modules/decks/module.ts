@@ -85,6 +85,7 @@ export const decksModule: SiteModule = {
   ],
   queues: ['decks'],
   migrations: [
+    '20261228_000100_catalogue_read_model',
     '20261228_000000_tags',
     '20261227_000000_deck_stats',
     '20261224_110446_ratings',
