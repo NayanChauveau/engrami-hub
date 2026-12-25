@@ -378,7 +378,9 @@ try {
       const french = await get(path)
       assert.equal(french.status, 200, path)
       assert.ok(french.text.includes('Image externe, visible dans Anki'), path)
-      assert.equal(french.headers.get('content-security-policy'), previewCSP(mediaBase, HASH), path)
+      // The site's rule for /preview/; the document's own policy narrows the media to the edition's.
+      assert.equal(french.headers.get('content-security-policy'), PREVIEW_POLICY, path)
+      assert.ok(french.text.includes(previewMetaCSP(mediaBase, HASH)), path)
     }
     // Its media URL is served by the hub.
     assert.equal((await get('/d/ivan/verbes/fr/media/a.png')).status, 200)
