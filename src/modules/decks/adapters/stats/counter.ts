@@ -67,6 +67,8 @@ export function deckStatsCounter(options: {
           timer = setTimeout(() => {
             reject(new Error(`Write timed out after ${timeoutMs} ms`))
           }, timeoutMs)
+          // A hung write must not keep the process alive on its own.
+          timer.unref()
         }),
       ])
     } catch (error) {

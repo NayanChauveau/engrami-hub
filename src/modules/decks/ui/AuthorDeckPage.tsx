@@ -7,6 +7,7 @@ import { AuthorDeckView } from './AuthorDeckView'
 import { AuthorShell } from './AuthorShell'
 import { accountPage, authorMetadata } from './page-shell'
 import { displayedCustomer, sitePayload } from './session'
+import { statsOrNull } from './stats-or-null'
 
 export const generateMetadata = authorMetadata<{ deckId: string }>(
   (locale, { deckId }) => `${deckId} · ${deckMessages[locale].space.title}`,
@@ -37,7 +38,7 @@ export default async function AuthorDeckPage(props: Props) {
     if (!summary) notFound()
     const stats =
       deck.status !== 'hidden' && editions.some((edition) => edition.versions.length > 0)
-        ? await authorDeckStats(payload, customerId, deck.deckId)
+        ? await statsOrNull(() => authorDeckStats(payload, customerId, deck.deckId))
         : null
     return (
       <AuthorShell locale={locale} current="decks">

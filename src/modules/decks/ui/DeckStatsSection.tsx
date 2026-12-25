@@ -87,7 +87,9 @@ export function DeckStatsSection({ locale, stats }: { locale: Locale; stats: Dec
             <caption className="mb-2 text-left text-sm font-semibold">{t.byEdition}</caption>
             <thead>
               <tr className="text-left text-muted-foreground">
-                <th scope="col" className="py-1 pr-4 font-normal" />
+                <th scope="col" className="py-1 pr-4 font-normal">
+                  <span className="sr-only">{t.edition}</span>
+                </th>
                 <th scope="col" className="py-1 pr-4 font-normal">
                   {t.installs}
                 </th>

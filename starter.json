@@ -178,6 +178,7 @@
         "tests/decks.stats.integration.ts",
         "tests/decks.ratings.ui.test.tsx",
         "tests/decks.stats.ui.test.tsx",
+        "tests/decks.stats-fallback.test.ts",
         "tests/support/payload-api.ts",
         "tests/decks.follows.test.ts",
         "tests/decks.follows.integration.ts",

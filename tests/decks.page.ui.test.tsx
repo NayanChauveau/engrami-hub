@@ -73,13 +73,26 @@ void test('deck header: icon, name, author, licence and relative update', () => 
   )
 })
 
+/** The text a screen reader reads: what is not `aria-hidden`, whitespace collapsed. */
+function accessibleText(node: Node): string {
+  const read = (current: Node): string => {
+    if (current instanceof Element && current.getAttribute('aria-hidden') === 'true') return ''
+    if (current.nodeType === 3) return current.textContent ?? ''
+    return [...current.childNodes].map(read).join('')
+  }
+  return read(node).replace(/\s+/g, ' ').trim()
+}
+
 void test('deck header: the follower count after the update, none at 0', () => {
   render(<DeckView locale="fr" page={found({}, { followers: 1 })} now={NOW} />)
   const heading = screen.getByRole('heading', { level: 1, name: 'Verbes irréguliers' })
   const header = heading.closest('header')
   assert.ok(header, 'the deck header')
-  const text = header.textContent.replace(/\s/g, ' ')
-  assert.ok(text.endsWith('mis à jour il y a 2 j · , 1 suivi'), `« ${text} »`)
+  // Sighted: the count is its own text. Assistive technology: the separator is skipped, a comma
+  // keeps the count apart from the date.
+  assert.ok(within(header).getByText('1 suivi'))
+  const heard = accessibleText(header)
+  assert.ok(/mis à jour il y a 2 j, ?1 suivi$/.test(heard), `« ${heard} »`)
   cleanup()
   render(<DeckView locale="fr" page={found({}, { followers: 0 })} now={NOW} />)
   const none = screen
