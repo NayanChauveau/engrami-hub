@@ -95,10 +95,39 @@ void test('decodeCursor returns null on anything malformed, never throws', () =>
     b64({ sort, value: 1, deck: 1.5 }),
     b64({ sort, value: '1', deck: 1 }),
     b64({ sort, value: null, deck: 1 }),
+    b64({ sort, value: 1, deck: 0 }),
+    b64({ sort, value: 1, deck: -3 }),
     b64({ sort: 'name', value: 1, deck: 1 }),
     wrongSort,
   ]) {
     assert.equal(decodeCursor(sort, raw), null, raw)
   }
   assert.equal(decodeCursor('name', b64({ sort: 'name', value: 5, deck: 1 })), null)
+})
+
+void test('relevance matches the formula exactly, and damps the rating term while few ratings', () => {
+  const a = 7
+  const f = 11
+  const d = 200
+  const none = relevance({
+    activeFollowers: a,
+    followers: f,
+    ratingBayes: 4,
+    ratingCount: 0,
+    mean: 4,
+    daysSinceUpdate: d,
+  })
+  const expected = Math.log(1 + a) + 0.5 * Math.log(1 + f) + 0.3 * Math.exp(-d / 365)
+  assert.ok(Math.abs(none - expected) < 1e-9)
+  const at = (ratingCount: number) =>
+    relevance({
+      activeFollowers: a,
+      followers: f,
+      ratingBayes: 4.5,
+      ratingCount,
+      mean: 4,
+      daysSinceUpdate: d,
+    }) - expected
+  assert.ok(Math.abs(at(10) - 0.8 * 0.5) < 1e-9)
+  assert.ok(Math.abs(at(5) - at(10) / 2) < 1e-9)
 })

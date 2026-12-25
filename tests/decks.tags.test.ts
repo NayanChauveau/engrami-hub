@@ -40,3 +40,9 @@ void test('proposalOutcome refuses blocked and banned, waits at the cap, keeps s
   assert.equal(proposalOutcome({ ...base, shownCount: 10 }), 'wait')
   assert.equal(proposalOutcome({ ...base, shownCount: 10, alreadyShown: true }), 'show')
 })
+
+void test('boundaries: 9 shown tags leave room, 5 distinct author tags pass', () => {
+  assert.equal(proposalOutcome({ ...base, shownCount: 9 }), 'show')
+  const five = ['aa', 'bb', 'cc', 'dd', 'ee']
+  assert.deepEqual(validateAuthorTags(five), { ok: true, value: five })
+})
