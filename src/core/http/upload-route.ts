@@ -34,26 +34,81 @@ export function streamRouteFor(
 }
 
 /**
+ * How far a refused body is still read before its 413 (série 8 d'un site du kit, 25 December 2026):
+ * a 413 sent while the client still writes reaches it as a broken pipe (EPIPE), never as the
+ * answer. So the route reads and throws away the rest of the body, up to twice its limit and never
+ * more than 16 MB past it, then answers; past that bound it answers at once, and the client may
+ * see the connection cut. A bound, so that a refused body cannot spend the site's bandwidth.
+ */
+export const DRAIN_EXTRA_BYTES = 16 * 1024 * 1024
+export const drainBound = (max: number) => Math.min(2 * max, max + DRAIN_EXTRA_BYTES)
+
+/**
  * `body`, counted as it is read: past `max` bytes, the stream fails and `exceeded()` says so (the
  * handler may read it through formData(), text() or a pipe: the size is the stream's to stop).
+ * `drain()` then reads and throws away what is left, up to drainBound(max): true when the client
+ * has sent everything, false when the bound stopped it (the rest is cancelled).
  */
 export function limitedBody(body: ReadableStream<Uint8Array>, max: number) {
+  const reader = body.getReader()
   let size = 0
   let over = false
-  const stream = body.pipeThrough(
-    new TransformStream<Uint8Array, Uint8Array>({
-      transform(chunk, controller) {
-        size += chunk.byteLength
-        if (size > max) {
-          over = true
-          controller.error(new Error('too_large'))
-          return
-        }
-        controller.enqueue(chunk)
-      },
-    }),
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const { done, value } = await reader.read()
+      if (done) {
+        controller.close()
+        return
+      }
+      size += value.byteLength
+      if (size > max) {
+        over = true
+        controller.error(new Error('too_large'))
+        return
+      }
+      controller.enqueue(value)
+    },
+    // The handler gave up reading: the source stays open, for drain() or for the server to close.
+  })
+  return {
+    stream,
+    exceeded: () => over,
+    drain: () =>
+      drainReader(
+        reader,
+        () => size,
+        (n) => (size += n),
+        max,
+      ),
+  }
+}
+
+async function drainReader(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  read: () => number,
+  add: (bytes: number) => void,
+  max: number,
+): Promise<boolean> {
+  const bound = drainBound(max)
+  while (read() <= bound) {
+    const { done, value } = await reader.read()
+    if (done) return true
+    add(value.byteLength)
+  }
+  await reader.cancel().catch(() => undefined)
+  return false
+}
+
+/** A whole body read and thrown away, up to drainBound(max): see limitedBody. */
+export async function drainBody(body: ReadableStream<Uint8Array> | null, max: number) {
+  if (!body) return true
+  let size = 0
+  return drainReader(
+    body.getReader(),
+    () => size,
+    (n) => (size += n),
+    max,
   )
-  return { stream, exceeded: () => over }
 }
 
 /** What a route receives: under `next start`, not always this runtime's own Request. */
@@ -117,16 +172,25 @@ export function uploadRoute<Context>(
     })
     const gated = await (options.gate ?? stageGate)(asked)
     if (gated) return gated
-    if (Number(request.headers.get('content-length') ?? 0) > route.maxBytes)
+    const declared = Number(request.headers.get('content-length') ?? 0)
+    if (declared > route.maxBytes) {
+      // Read and thrown away within the bound, so that the client reads its 413 (drainBound).
+      if (declared <= drainBound(route.maxBytes)) await drainBody(request.body, route.maxBytes)
+      else await request.body?.cancel().catch(() => undefined)
       return new Response(null, { status: 413, headers: noStore })
+    }
     if (!request.body) return handler(rebuiltRequest(request, null), context)
-    const { stream, exceeded } = limitedBody(request.body, route.maxBytes)
+    const { stream, exceeded, drain } = limitedBody(request.body, route.maxBytes)
+    const tooLarge = async () => {
+      await drain()
+      return new Response(null, { status: 413, headers: noStore })
+    }
     const counted = rebuiltRequest(request, stream)
     try {
       const response = await handler(counted, context)
-      return exceeded() ? new Response(null, { status: 413, headers: noStore }) : response
+      return exceeded() ? await tooLarge() : response
     } catch (error) {
-      if (exceeded()) return new Response(null, { status: 413, headers: noStore })
+      if (exceeded()) return await tooLarge()
       throw error
     }
   }

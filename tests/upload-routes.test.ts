@@ -17,7 +17,12 @@ import { NextRequest, NextResponse } from 'next/server'
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server'
 import { config as proxyConfig } from '../src/proxy'
 import { site } from '../src/core/site'
-import { streamRouteFor, uploadRoute, type StreamRoute } from '../src/core/http/upload-route'
+import {
+  drainBound,
+  streamRouteFor,
+  uploadRoute,
+  type StreamRoute,
+} from '../src/core/http/upload-route'
 import { PROBE_ROUTE } from '../src/core/http/upload-probe'
 
 const routes: StreamRoute[] = [{ path: '/api/envois/publish', maxBytes: 10 }]
@@ -211,4 +216,52 @@ void test('a request that is not this runtime’s Request (next start) is rebuil
   assert.equal(fine.status, 200)
   assert.equal(await fine.text(), 'POST fr abc')
   assert.equal((await handler(foreign('x'.repeat(11)), undefined)).status, 413)
+})
+
+/** A body of `chunks` chunks of `size` bytes, and how many of them the server pulled. */
+function countedSource(chunks: number, size: number) {
+  let pulled = 0
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (pulled === chunks) {
+        controller.close()
+        return
+      }
+      pulled++
+      controller.enqueue(new Uint8Array(size))
+    },
+  })
+  return { body, pulled: () => pulled }
+}
+
+void test('a refused body is read and thrown away up to its bound, so that its 413 is read', async () => {
+  // The bound: twice the limit, never more than 16 MB past it.
+  assert.equal(drainBound(10), 20)
+  assert.equal(drainBound(100 * 1024 * 1024), 116 * 1024 * 1024)
+  // Declared over the limit, within the bound: read to the end, then 413.
+  const within = countedSource(15, 1)
+  const declared = await echo(
+    post('/api/envois/publish', within.body, { 'content-length': '15' }),
+    undefined,
+  )
+  assert.equal(declared.status, 413)
+  assert.equal(within.pulled(), 15, 'tout le corps lu avant la réponse')
+  // Declared past the bound: answered at once, nothing read.
+  const far = countedSource(30, 1)
+  assert.equal(
+    (await echo(post('/api/envois/publish', far.body, { 'content-length': '30' }), undefined))
+      .status,
+    413,
+  )
+  assert.ok(far.pulled() <= 1, 'rien lu au-delà de la borne')
+  // No length said, run over while read: the rest is read up to the bound, then 413.
+  const streamed = countedSource(15, 1)
+  assert.equal((await echo(post('/api/envois/publish', streamed.body), undefined)).status, 413)
+  assert.equal(streamed.pulled(), 15)
+  const endless = countedSource(1000, 1)
+  assert.equal((await echo(post('/api/envois/publish', endless.body), undefined)).status, 413)
+  assert.ok(
+    endless.pulled() <= drainBound(10) + 2,
+    `arrêté à la borne : ${String(endless.pulled())}`,
+  )
 })
