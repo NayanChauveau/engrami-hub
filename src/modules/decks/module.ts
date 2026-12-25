@@ -120,6 +120,8 @@ export const decksModule: SiteModule = {
   files: [
     'tests/decks.ratings.config.test.ts',
     'tests/decks.tags.config.test.ts',
+    'tests/decks.tags.test.ts',
+    'tests/decks.ranking.test.ts',
     'tests/decks.ratings.test.ts',
     'tests/decks.stats.test.ts',
     'tests/decks.ratings.integration.ts',

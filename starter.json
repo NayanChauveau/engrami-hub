@@ -159,6 +159,8 @@
         "src/app/(frontend)/[locale]/d/[handle]/[deck]/not-found.tsx",
         "src/app/(frontend)/preview/[handle]/[deck]/[edition]/[note]/[side]/route.ts",
         "tests/decks.tags.config.test.ts",
+        "tests/decks.tags.test.ts",
+        "tests/decks.ranking.test.ts",
         "tests/decks.catalogue-schema.integration.ts",
         "tests/decks.addon.test.py",
         "tests/decks.components.ui.test.tsx",
