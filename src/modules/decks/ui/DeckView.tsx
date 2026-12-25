@@ -97,6 +97,7 @@ export function DeckView({
   const notes = Array.from({ length: shown.previews }, (_, i) => ({
     front: page.preview(i, 'front'),
     back: page.preview(i, 'back'),
+    script: page.scripts[i] ?? false,
   }))
 
   return (

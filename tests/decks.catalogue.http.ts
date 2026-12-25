@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { getPayload } from 'payload'
 import config from '../src/payload.config'
 import { previewCSP, previewMetaCSP } from '../src/modules/decks/application/preview'
+import { PREVIEW_HEIGHT_SCRIPT } from '../src/modules/decks/application/preview-height'
 import { approveDeck, chooseHandle, createDeck, hideDeck } from '../src/modules/decks/server'
 import { catalogueArchive, catalogueDeck } from './support/catalogue-seed'
 import { present } from './support/present'
@@ -276,7 +277,7 @@ try {
     for (const frame of frames) {
       assert.match(frame, /sandbox="allow-scripts"/)
       assert.ok(!frame.includes('allow-same-origin'), frame)
-      assert.match(frame, /src="\/preview\/ivan\/verbes\/fr\/0\/(front|back)"/)
+      assert.match(frame, /src="\/preview\/ivan\/verbes\/fr\/0\/(front|back)\?locale=fr"/)
     }
     assert.ok(html.includes('Note 1 sur 2'), 'the carousel position')
     assert.ok(!html.includes('CARD_SCRIPT_MARKER'), 'template content stays out of the page')
@@ -285,7 +286,7 @@ try {
     // English visitor: the English edition by default; an edition can be chosen.
     const en = await get('/en/d/ivan/verbes')
     assert.ok(en.text.includes('Irregular verbs'))
-    assert.ok(en.text.includes('src="/preview/ivan/verbes/en/0/front"'))
+    assert.ok(en.text.includes('src="/preview/ivan/verbes/en/0/front?locale=en"'))
     assert.ok((await get('/en/d/ivan/verbes?edition=fr')).text.includes('Verbes irréguliers'))
   }
 
@@ -308,10 +309,11 @@ try {
     const answer = await get('/preview/ivan/verbes/fr/0/front')
     assert.equal(answer.status, 200, answer.text)
     const mediaBase = `${origin}/d/ivan/verbes/fr/media/`
-    assert.equal(answer.headers.get('content-security-policy'), previewCSP(mediaBase))
+    const HASH = `sha256-${createHash('sha256').update(PREVIEW_HEIGHT_SCRIPT, 'utf8').digest('base64')}`
+    assert.equal(answer.headers.get('content-security-policy'), previewCSP(mediaBase, HASH))
     assert.equal(
-      previewCSP(mediaBase),
-      `default-src 'none'; img-src ${mediaBase}; media-src ${mediaBase}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; sandbox allow-scripts; frame-ancestors 'self'`,
+      previewCSP(mediaBase, HASH),
+      `default-src 'none'; script-src '${HASH}'; img-src ${mediaBase}; media-src ${mediaBase}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; sandbox allow-scripts; frame-ancestors 'self'`,
     )
     assert.ok(!(answer.headers.get('content-security-policy') ?? '').includes('allow-same-origin'))
     assert.equal(answer.headers.get('content-type'), 'text/html; charset=utf-8')
@@ -322,7 +324,7 @@ try {
     // The same policy (no sandbox) as the head's first element, the edition's language, a title.
     assert.ok(
       answer.text.startsWith(
-        `<!doctype html><html lang="fr"><head><meta http-equiv="Content-Security-Policy" content="${previewMetaCSP(mediaBase)}">`,
+        `<!doctype html><html lang="fr"><head><meta http-equiv="Content-Security-Policy" content="${previewMetaCSP(mediaBase, HASH)}">`,
       ),
       answer.text.slice(0, 300),
     )
@@ -330,10 +332,46 @@ try {
     assert.ok(answer.text.includes('.card { font-family: serif; }'), 'notetype CSS')
     assert.ok(answer.text.includes(`<img src="${origin}/d/ivan/verbes/fr/media/a.png" alt="">`))
     assert.ok(answer.text.includes('CARD_SCRIPT_MARKER'), 'the template, scripts included')
+    // Only the hub's script is pinned: the first script is its own, the card's has another hash.
+    const policy = answer.headers.get('content-security-policy') ?? ''
+    const scriptSource = /script-src ([^;]*)/.exec(policy)?.[1] ?? ''
+    assert.equal(scriptSource, `'${HASH}'`)
+    assert.ok(!scriptSource.includes('unsafe-inline'))
+    const hashes = [...answer.text.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
+      (match) =>
+        `sha256-${createHash('sha256')
+          .update(match[1] ?? '', 'utf8')
+          .digest('base64')}`,
+    )
+    assert.equal(hashes[0], HASH)
+    const card = [...answer.text.matchAll(/<script>([\s\S]*?)<\/script>/g)].find((match) =>
+      match[1]?.includes('CARD_SCRIPT_MARKER'),
+    )
+    assert.ok(card)
+    const cardHash = `sha256-${createHash('sha256')
+      .update(card[1] ?? '', 'utf8')
+      .digest('base64')}`
+    assert.notEqual(cardHash, HASH)
+    assert.ok(!policy.includes(cardHash))
     const back = await get('/preview/ivan/verbes/fr/1/back')
     assert.ok(back.text.includes('<span class="cloze">parti</span>'), back.text)
     const front = await get('/preview/ivan/verbes/fr/1/front')
     assert.ok(front.text.includes('<span class="cloze">[...]</span>'), front.text)
+    // External images show a placeholder in the visitor's locale; French without a known one.
+    const english = await get('/preview/ivan/verbes/fr/1/back?locale=en')
+    assert.equal(english.status, 200, english.text)
+    assert.ok(english.text.includes('data-engrami-placeholder="image"'), english.text)
+    assert.ok(english.text.includes('Carte<br>External image, shown in Anki'), english.text)
+    assert.ok(!english.text.includes('elsewhere.test'))
+    for (const path of [
+      '/preview/ivan/verbes/fr/1/back',
+      '/preview/ivan/verbes/fr/1/back?locale=de',
+    ]) {
+      const french = await get(path)
+      assert.equal(french.status, 200, path)
+      assert.ok(french.text.includes('Image externe, visible dans Anki'), path)
+      assert.equal(french.headers.get('content-security-policy'), previewCSP(mediaBase, HASH), path)
+    }
     // Its media URL is served by the hub.
     assert.equal((await get('/d/ivan/verbes/fr/media/a.png')).status, 200)
     for (const path of [
