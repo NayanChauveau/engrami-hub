@@ -1195,11 +1195,16 @@ void test('preview scanners: same results as the reference patterns', () => {
 
 void test('preview: adversarial inputs render in linear time', () => {
   const sizes = [MAX_PREVIEW_TEXT_CHARS, 200_000]
+  // A quadratic rendering of 200 000 characters takes minutes; a linear one, milliseconds. The best
+  // of 3 under one second catches the first and leaves room for a slow CI runner (218 ms seen).
   const time = (label: string, run: () => unknown) => {
-    const start = performance.now()
-    run()
-    const elapsed = performance.now() - start
-    assert.ok(elapsed < 200, `${label}: ${elapsed.toFixed(0)} ms`)
+    let best = Infinity
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const start = performance.now()
+      run()
+      best = Math.min(best, performance.now() - start)
+    }
+    assert.ok(best < 1000, `${label}: ${best.toFixed(0)} ms`)
   }
   for (const size of sizes) {
     const repeat = (unit: string) => unit.repeat(Math.ceil(size / unit.length)).slice(0, size)
