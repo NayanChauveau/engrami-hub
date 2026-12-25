@@ -121,6 +121,7 @@
   "requests": {
     "streamRoutes": [
       { "path": "/api/envois/publish", "maxBytes": 104857600, "public": "/api/publish" }
-    ]
+    ],
+    "streamMiddlewares": ["publish-ratelimit"]
   }
 }

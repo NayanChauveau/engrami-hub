@@ -247,6 +247,13 @@ const schema = z.object({
         )
         .max(50)
         .optional(),
+      // The site's own Traefik middlewares on its routes read as a stream (a rate bucket), by name
+      // after `<site>-`, defined in its compose file: both addresses of each route take them (router
+      // <site>-stream, deploy/site_config.py).
+      streamMiddlewares: z
+        .array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,40}$/))
+        .max(5)
+        .optional(),
     })
     .strict()
     .optional(),

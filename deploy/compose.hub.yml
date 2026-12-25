@@ -13,16 +13,10 @@ services:
       - hub-files:/data/hub
     labels:
       # Deck publishing from authors' CI (POST /api/publish/<edition>), the costliest call (archive,
-      # checker). Its own per-IP bucket, not the auth one: a CI run publishes several editions in a
-      # row from one runner. The app also limits per deck token. Above the kit's stream router, so it
-      # rewrites the path itself (the kit's stream-path middleware): /api/publish/<edition> is served
-      # by /api/envois/publish/<edition>, read as a stream (requests.streamRoutes).
-      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-publish.rule=Host(`${TRAEFIK_HOST:?TRAEFIK_HOST requis}`) && PathPrefix(`/api/publish/`)'
-      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-publish.priority=1000'
-      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-publish.entrypoints=websecure'
-      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-publish.tls.certresolver=le'
-      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-publish.service=${SITE_TRAEFIK_NAME}'
-      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-publish.middlewares=${SITE_TRAEFIK_NAME}-noindex,${SITE_TRAEFIK_NAME}-publish-ratelimit,${SITE_TRAEFIK_NAME}-stream-path'
+      # checker): its own per-IP bucket, not the auth one, as a CI run publishes several editions in
+      # a row from one runner. The app also limits per deck token. The kit's stream router applies it
+      # on both addresses (site.config.json requests.streamMiddlewares), so the address under
+      # /api/envois/ does not skip it.
       - 'traefik.http.middlewares.${SITE_TRAEFIK_NAME}-publish-ratelimit.ratelimit.average=30'
       - 'traefik.http.middlewares.${SITE_TRAEFIK_NAME}-publish-ratelimit.ratelimit.period=1m'
       - 'traefik.http.middlewares.${SITE_TRAEFIK_NAME}-publish-ratelimit.ratelimit.burst=10'

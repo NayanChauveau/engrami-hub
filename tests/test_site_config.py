@@ -40,12 +40,18 @@ class SiteConfigTest(unittest.TestCase):
     def test_loads_the_repository_configuration(self):
         site = site_config.load()
         self.assertEqual(str(site.directory), '/srv/' + site.slug)
+        # Those the site's configuration asks for: a route read as a stream, its public address, the
+        # site's middlewares on it (requests.streamRoutes, streamMiddlewares).
+        declared = {name for name, asked in (
+            ('STREAM_RULE', site.stream_paths or site.stream_public_paths),
+            ('STREAM_PUBLIC_REGEX', site.stream_public_paths),
+            ('STREAM_MIDDLEWARES', site.stream_middlewares)) if asked}
         self.assertEqual(set(site_config.compose_env(site)), {
             'SITE_TRAEFIK_NAME', 'SITE_PORT', 'SITE_DB_NAME', 'SITE_DB_USER',
             'SITE_VOLUME_DATABASE', 'SITE_VOLUME_MEDIA', 'SITE_STAGE',
             # Traefik's cap on /api/ leaves the routes that receive files out (audit B9).
             'API_BODY_EXCEPT',
-        })
+        } | declared)
 
     def test_a_configuration_edited_only_in_part_is_refused(self):
         for change in [('deploy', 'directory', '/srv/another-site'),
