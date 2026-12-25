@@ -8,6 +8,7 @@ import { PREVIEW_HEIGHT_SCRIPT } from '../src/modules/decks/application/preview-
 import { approveDeck, chooseHandle, createDeck, hideDeck } from '../src/modules/decks/server'
 import { catalogueArchive, catalogueDeck } from './support/catalogue-seed'
 import { present } from './support/present'
+import { TEST_TAGS } from './support/in-memory-tags'
 
 // The public catalogue, the deck page and the isolated card preview, on the production build of
 // the decks stage (tests/run.mjs), after the publish and serving scripts. Decks are published
@@ -27,7 +28,7 @@ async function author(handle: string, deckId: string) {
     overrideAccess: true,
   })
   await chooseHandle(payload, customer.id, handle)
-  const { deck, token } = await createDeck(payload, customer.id, deckId)
+  const { deck, token } = await createDeck(payload, customer.id, deckId, TEST_TAGS)
   return { customerId: customer.id, deck, token }
 }
 

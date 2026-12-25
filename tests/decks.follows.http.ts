@@ -14,6 +14,7 @@ import {
 } from '../src/modules/decks/server'
 import { catalogueArchive, catalogueDeck } from './support/catalogue-seed'
 import { present } from './support/present'
+import { TEST_TAGS } from './support/in-memory-tags'
 
 // GET and DELETE /api/anki/follows on the production build of the decks stage (tests/run.mjs):
 // the add-on reads the account's follows (made on the site) and unfollows; there is no PUT.
@@ -65,7 +66,7 @@ try {
   const author = await customer('follow-author')
   const handle = `suivi-${randomBytes(3).toString('hex')}`
   await chooseHandle(payload, author.id, handle)
-  const { deck, token: publishToken } = await createDeck(payload, author.id, 'verbes')
+  const { deck, token: publishToken } = await createDeck(payload, author.id, 'verbes', TEST_TAGS)
   for (const edition of ['fr', 'en'] as const) {
     const response = await fetch(`${origin}/api/envois/publish/${edition}`, {
       method: 'POST',

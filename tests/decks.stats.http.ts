@@ -7,6 +7,7 @@ import { utcDay } from '../src/modules/decks/domain/stats'
 import { chooseHandle, createDeck, hideDeck } from '../src/modules/decks/server'
 import { deckJson, editionArchive } from './support/deck-archive'
 import { present } from './support/present'
+import { TEST_TAGS } from './support/in-memory-tags'
 
 // Counting deck.json requests on the production build (tests/run.mjs, DECK_STATS_FLUSH_MS=300):
 // the add-on's requests are counted by the spec's table, nothing else is, and the counts reach
@@ -23,7 +24,7 @@ const customer = await payload.create({
   overrideAccess: true,
 })
 await chooseHandle(payload, customer.id, 'statsy')
-const { deck, token } = await createDeck(payload, customer.id, 'verbs')
+const { deck, token } = await createDeck(payload, customer.id, 'verbs', TEST_TAGS)
 const published = await fetch(`${origin}/api/envois/publish/fr`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/gzip', Authorization: `Bearer ${token}` },

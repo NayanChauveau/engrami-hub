@@ -4,6 +4,7 @@ import type { Author, Deck, RecordId } from '../domain/model'
 import { isPublishTokenFormat, newPublishToken } from '../domain/token'
 import { MAX_DECKS_PER_AUTHOR } from '../domain/quotas'
 import type { DecksDeps } from './ports'
+import { resolveAuthorTags } from './tags'
 
 export type { DecksDeps, DecksStore } from './ports'
 
@@ -35,11 +36,15 @@ async function ownDeck(deps: DecksDeps, customerId: RecordId, deckId: string): P
   return deck
 }
 
-/** A new `pending` deck and its first publish token, shown once (only its hash is stored). */
+/**
+ * A new `pending` deck with its 1 to 5 author tags (`invalid_tags`, `tag_banned`) and its first
+ * publish token, shown once (only its hash is stored).
+ */
 export async function createDeck(
   deps: DecksDeps,
   customerId: RecordId,
   deckId: string,
+  labels: readonly string[],
 ): Promise<{ deck: Deck; token: string }> {
   const author = await deps.store.authorOfCustomer(customerId)
   if (!author) throw new DecksError('no_handle')
@@ -49,8 +54,12 @@ export async function createDeck(
   // Checked before the write: two concurrent creations may both pass at the limit (one extra).
   if ((await deps.store.decksOfAuthor(author.id)).length >= MAX_DECKS_PER_AUTHOR)
     throw new DecksError('deck_limit')
+  // Before the deck exists, so that a bad tag leaves nothing behind.
+  const tags = await resolveAuthorTags(deps.tags, labels)
   const { token, hash } = newPublishToken(deps.random, deps.hash)
   const deck = await deps.store.createDeck(author.id, valid.value, hash)
+  await deps.tags.setAuthorTags(deck.id, tags)
+  await deps.index.upsertDeck(deck.id)
   return { deck, token }
 }
 

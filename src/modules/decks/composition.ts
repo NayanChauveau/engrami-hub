@@ -4,6 +4,9 @@ import { payloadFollowsStore } from './adapters/payload/follows-store'
 import { payloadDeckRatingFacts } from './adapters/payload/deck-rating-facts'
 import { payloadRatingsStore } from './adapters/payload/ratings-store'
 import { payloadStatsStore } from './adapters/payload/stats-store'
+import { payloadTagsStore } from './adapters/payload/tags-store'
+import type { CatalogueIndex } from './application/catalogue-index'
+import { PROPOSAL_RATE, tagsUseCases } from './application/tags'
 import { deckRatingSubjects } from './application/deck-ratings'
 import { ratingsUseCases } from './application/ratings'
 import { payloadDevicesStore } from './adapters/payload/devices-store'
@@ -48,7 +51,27 @@ export const decksDeps = (payload: Payload, req?: Partial<PayloadRequest>): Deck
   random: (n) => new Uint8Array(randomBytes(n)),
   hash: sha256Hex,
   clock: () => new Date(),
+  tags: payloadTagsStore(payload, req),
+  index: catalogueIndex(payload, req),
 })
+
+/** The catalogue's read model. Nothing is written yet: wired in Task 6 of the catalogue plan. */
+export const catalogueIndex = (
+  _payload: Payload,
+  _req?: Partial<PayloadRequest>,
+): CatalogueIndex => ({ upsertDeck: () => Promise.resolve() })
+
+// Per process, in memory: a restart or a second container starts again from zero.
+const proposalWrites = windowRateLimiter({ ...PROPOSAL_RATE, clock: Date.now })
+
+/** Tags on decks: the author's, the followers' proposals, and the administrators' moderation. */
+export const tags = (payload: Payload, req?: Partial<PayloadRequest>) =>
+  tagsUseCases({
+    store: payloadTagsStore(payload, req),
+    decks: payloadDecksStore(payload, req),
+    index: catalogueIndex(payload, req),
+    proposalRate: (customerId) => proposalWrites(customerId),
+  })
 
 /** The spec's practical upload limit: 100 MB compressed, below the format's 500 MiB. */
 export const DEFAULT_MAX_UPLOAD_BYTES = 104_857_600

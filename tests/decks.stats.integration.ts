@@ -15,6 +15,7 @@ import {
 import { closeAuth } from '../src/modules/accounts/server'
 import * as statsMigration from '../src/migrations/20261227_000000_deck_stats'
 import { present } from './support/present'
+import { TEST_TAGS } from './support/in-memory-tags'
 
 // The stats store on the real database: the flush upsert adds up under concurrency and drops what
 // matches no edition, the follows snapshot replaces, the follower counts are live, and the table
@@ -28,7 +29,7 @@ try {
   const author = await customer('stats-author@example.test')
   const handle = `stats-${randomUUID().slice(0, 8)}`
   await chooseHandle(payload, author.id, handle)
-  const { deck } = await createDeck(payload, author.id, 'verbes')
+  const { deck } = await createDeck(payload, author.id, 'verbes', TEST_TAGS)
   await approveDeck(payload, deck.id)
   const editions: Record<string, number> = {}
   // `en` has no version yet: it is not shown, but it is still snapshotted.

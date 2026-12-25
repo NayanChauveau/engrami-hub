@@ -11,6 +11,7 @@ import { blobPath } from '../src/modules/decks/adapters/files/blob-store'
 import { chooseHandle, createDeck } from '../src/modules/decks/server'
 import { deckJson, editionArchive, MEDIA, sha256 } from './support/deck-archive'
 import { present } from './support/present'
+import { TEST_TAGS } from './support/in-memory-tags'
 
 // Serving published decks in the format's "Publishing layout" (/d/<handle>/<deck>/…), on the
 // production build of the publish stage (tests/run.mjs). Decks are published through the real
@@ -31,7 +32,7 @@ async function author(handle: string, deckId: string) {
     overrideAccess: true,
   })
   await chooseHandle(payload, customer.id, handle)
-  const { deck, token } = await createDeck(payload, customer.id, deckId)
+  const { deck, token } = await createDeck(payload, customer.id, deckId, TEST_TAGS)
   return { customerId: customer.id, deck, token }
 }
 
