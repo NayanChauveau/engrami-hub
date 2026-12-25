@@ -1,12 +1,12 @@
 import { isEditionCode } from '../domain/edition'
 import { validateDeckId, validateHandle } from '../domain/handle'
 import type { RecordId } from '../domain/model'
-import { parsePreview, type DeckPreview } from '../domain/preview'
+import { parsePreview, usesScript, type DeckPreview } from '../domain/preview'
 import { foldSearch, MAX_QUERY_LENGTH } from '../domain/search'
 import { deckPagePath, editionAddress, previewPath, servePath } from '../domain/serving'
 import type { DeckStatus } from '../domain/status'
 import type { RatingSummary } from './ratings'
-import { cardDocument, previewCSP, renderCard } from './preview'
+import { cardDocument, previewCSP, renderCard, type PreviewLabels } from './preview'
 
 /** Decks per catalogue page. */
 export const CATALOGUE_PAGE_SIZE = 20
@@ -93,6 +93,8 @@ export interface CatalogueDeps {
   store: CatalogueStore
   /** The hub's public origin (`serverURL`): addresses and media URLs are absolute. */
   origin: string
+  /** The CSP source (`sha256-…`, no quotes) of the preview document's height script. */
+  previewScriptHash: string
 }
 
 /** The signed-in visitor's `customers` id, read only when a pending deck needs it. */
@@ -294,6 +296,8 @@ export type DeckPageResult =
       address: (code: string) => string
       /** The preview route of the shown edition's note `index`, one side. */
       preview: (index: number, side: 'front' | 'back') => string
+      /** Per preview note, in order: whether its card uses a script (never run in the preview). */
+      scripts: readonly boolean[]
     }
 
 /**
@@ -313,16 +317,21 @@ export async function deckPage(
 ): Promise<DeckPageResult> {
   const deck = await access(deps, input.handle, input.deckId, input.viewer, input.moderator)
   if (deck.kind !== 'open') return deck
-  const [stored, followers] = await Promise.all([
+  const [storedEditions, followers] = await Promise.all([
     deps.store.editions(deck.id),
     deps.store.followers(deck.id),
   ])
-  const editions = byCode(stored)
+  const editions = byCode(storedEditions)
   const edition =
     editions.find((candidate) => candidate.code === input.edition) ??
     defaultEdition(editions, input.locale)
   if (!edition) return { kind: 'missing' }
   const { handle, deckId } = input
+  const stored = parsePreview(await deps.store.preview(deck.id, edition.code))
+  const scripts = (stored?.notes ?? []).map((note) => {
+    const notetype = stored?.notetypes.find((candidate) => candidate.id === note.notetype)
+    return notetype ? usesScript(notetype, note) : false
+  })
   return {
     kind: 'found',
     id: deck.id,
@@ -335,7 +344,8 @@ export async function deckPage(
     editions,
     edition,
     address: (code) => editionAddress(deps.origin, handle, deckId, code),
-    preview: (index, side) => previewPath(handle, deckId, edition.code, index, side),
+    preview: (index, side) => previewPath(handle, deckId, edition.code, index, side, input.locale),
+    scripts,
   }
 }
 
@@ -357,6 +367,7 @@ export async function previewCard(
     edition: string
     index: string
     side: string
+    labels: PreviewLabels
     viewer: Viewer
     moderator?: Moderator
   },
@@ -381,11 +392,13 @@ export async function previewCard(
     mediaBase,
     lang: preview.language,
     title: notetype.name,
+    scriptHash: deps.previewScriptHash,
+    labels: input.labels,
   })
   return {
     kind: 'card',
     html,
-    csp: previewCSP(mediaBase),
+    csp: previewCSP(mediaBase, deps.previewScriptHash),
     public: deck.status === 'approved',
   }
 }
