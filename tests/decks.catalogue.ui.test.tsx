@@ -32,6 +32,7 @@ const card = (over: Partial<CatalogueCard> = {}): CatalogueCard => ({
   notes: 80,
   rating: null,
   authorDeleted: false,
+  followers: 0,
   updatedAt: new Date('2026-11-24T11:00:00Z'),
   ...over,
 })
@@ -144,6 +145,26 @@ void test('catalogue card: a rated deck shows the « 4,3/5 · 12 avis » pill', 
     />,
   )
   assert.ok(screen.getByText('4,3/5 · 12 avis', { exact: false }))
+})
+
+// DeckCard renders pills as <span>s: order is read from the text
+void test('catalogue card: « 2 suivis » after the rating pill, from one follower up, nothing at 0', () => {
+  const { container } = render(
+    <CatalogueDeckCard
+      locale="fr"
+      deck={card({ followers: 2, rating: { average: 4.25, count: 12 } })}
+      now={NOW}
+    />,
+  )
+  const text = container.textContent
+  assert.ok(text.indexOf('4,3/5 · 12 avis') < text.indexOf('2 suivis'))
+  assert.ok(text.indexOf('2 suivis') < text.indexOf('il y a'))
+  cleanup()
+  render(<CatalogueDeckCard locale="fr" deck={card({ followers: 0 })} now={NOW} />)
+  assert.equal(screen.queryByText(/suivi/), null)
+  cleanup()
+  render(<CatalogueDeckCard locale="en" deck={card({ followers: 1 })} now={NOW} />)
+  assert.ok(screen.getByText('1 follower'))
 })
 
 void test('catalogue card: a deck without ratings shows no rating pill', () => {

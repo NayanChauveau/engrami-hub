@@ -4,10 +4,11 @@ import { legalLabels, legalPageKeys, legalSlugs } from '../src/core/i18n/legal'
 import {
   earlierLegalTexts,
   engramiLegalTexts,
+  keptDecksLegalTexts,
   LEGAL_TEXTS_VERSION,
   legalRichText,
-  previousLegalTexts,
   plainText,
+  previousLegalTexts,
   replacePlaceholderLegalPages,
 } from '../src/site/legal-texts'
 import { legalPlaceholders } from '../src/site/legal-placeholders'
@@ -133,8 +134,9 @@ void test('legal: a page still holding the 2026-11-30 texts gets the reviews add
     (written[locale] as Record<string, Written> | undefined)?.[key]
   // An upgraded page holds the new heading.
   assert.match(plainText(wrote('fr', 'terms')?.body), /Avis sur les decks/)
-  // One run takes the oldest texts straight to the current ones.
+  // One run takes the 2026-11-30 texts straight to the current ones.
   assert.match(plainText(wrote('fr', 'terms')?.body), /compte supprimé/)
+  assert.match(plainText(wrote('fr', 'privacy')?.body), /Statistiques des decks/)
 
   // A page whose body is the previous text but whose title was edited: body upgraded, title kept.
   const retitled: Record<string, unknown> = {
@@ -176,6 +178,108 @@ void test('legal: the reviews additions are in both languages', () => {
   assert.match(read('fr', 'privacy'), /bonjour@engrami\.app/)
   assert.match(read('en', 'terms'), /Reviews of decks/)
   assert.match(read('en', 'privacy'), /account deleted/)
+})
+
+void test('legal: the privacy page says what deck statistics count and that followers are public', () => {
+  const read = (l: 'fr' | 'en') => plainText(legalRichText(engramiLegalTexts[l].privacy.body))
+  assert.match(read('fr'), /Statistiques des decks : Engrami compte, par jour/)
+  assert.match(read('fr'), /ni adresse IP/)
+  assert.match(read('fr'), /est public/)
+  assert.match(read('fr'), /compte supprimé/)
+  assert.match(read('en'), /Deck statistics: Engrami counts, per day/)
+  assert.match(read('en'), /is public/)
+  assert.doesNotMatch(plainText(legalRichText(keptDecksLegalTexts.fr.privacy.body)), /par jour/)
+})
+
+void test('legal: a privacy page still holding the 2026-12-26 texts gets the statistics; the terms, unchanged, are left alone', async () => {
+  const held = (l: 'fr' | 'en', k: 'legalNotice' | 'terms' | 'privacy') => ({
+    title: keptDecksLegalTexts[l][k].title,
+    body: legalRichText(keptDecksLegalTexts[l][k].body),
+    ...(k === 'terms' ? { version: '2026-12-26' } : {}),
+  })
+  const handEdited = JSON.parse(
+    JSON.stringify(held('en', 'privacy').body).replace('Account', 'Accounts'),
+  ) as unknown
+  const pages: Record<string, Record<string, unknown>> = {
+    fr: {
+      legalNotice: held('fr', 'legalNotice'),
+      terms: held('fr', 'terms'),
+      privacy: held('fr', 'privacy'),
+    },
+    en: {
+      legalNotice: held('en', 'legalNotice'),
+      terms: held('en', 'terms'),
+      privacy: { ...held('en', 'privacy'), body: handEdited },
+    },
+  }
+  const written: Record<string, Record<string, { body?: unknown }>> = {}
+  const payload = {
+    findGlobal: async ({ locale }: { locale: 'fr' | 'en' }) => pages[locale],
+    updateGlobal: async ({
+      locale,
+      data,
+    }: {
+      locale: string
+      data: Record<string, { body?: unknown }>
+    }) => {
+      written[locale] = data
+      return data
+    },
+  } as unknown as Parameters<typeof replacePlaceholderLegalPages>[0]
+  const wrote = (locale: string, key: string) => written[locale]?.[key]
+  assert.deepEqual(await replacePlaceholderLegalPages(payload), ['fr:privacy'])
+  assert.match(plainText(wrote('fr', 'privacy')?.body), /Statistiques des decks/)
+  assert.equal(wrote('fr', 'terms'), undefined)
+  assert.equal(wrote('en', 'privacy'), undefined)
+
+  // The EN privacy page, back to the 2026-12-26 text, is upgraded too.
+  pages['en'] = { ...pages['en'], privacy: held('en', 'privacy') }
+  assert.deepEqual(await replacePlaceholderLegalPages(payload), ['fr:privacy', 'en:privacy'])
+  // The upgrade adds the statistics and keeps the reviews' and kept decks' paragraphs.
+  const upgraded = plainText(wrote('en', 'privacy')?.body)
+  assert.match(upgraded, /Deck statistics: Engrami counts/)
+  assert.match(upgraded, /account deleted/)
+  assert.match(upgraded, /Your handle and the decks you published stay/)
+})
+
+void test('legal: a 2026-12-26 page with a hand-edited title gets the new body and keeps its title', async () => {
+  const pages: Record<string, Record<string, unknown>> = {}
+  for (const locale of ['fr', 'en'] as const) {
+    pages[locale] = {}
+    for (const key of legalPageKeys)
+      pages[locale][key] = {
+        title:
+          key === 'privacy'
+            ? `Ma ${keptDecksLegalTexts[locale][key].title}`
+            : keptDecksLegalTexts[locale][key].title,
+        body: legalRichText(keptDecksLegalTexts[locale][key].body),
+      }
+  }
+  const written: Record<string, Record<string, { title?: string; body?: unknown }>> = {}
+  const payload = {
+    findGlobal: async ({ locale }: { locale: 'fr' | 'en' }) => pages[locale],
+    updateGlobal: async ({
+      locale,
+      data,
+    }: {
+      locale: string
+      data: Record<string, { title?: string; body?: unknown }>
+    }) => {
+      written[locale] = data
+      return data
+    },
+  } as unknown as Parameters<typeof replacePlaceholderLegalPages>[0]
+  await replacePlaceholderLegalPages(payload)
+  for (const locale of ['fr', 'en'] as const) {
+    const privacy = written[locale]?.['privacy']
+    assert.ok(privacy, locale)
+    assert.equal(privacy.title, `Ma ${keptDecksLegalTexts[locale].privacy.title}`, locale)
+    assert.match(
+      plainText(privacy.body),
+      locale === 'fr' ? /Statistiques des decks/ : /Deck statistics/,
+    )
+  }
+  assert.match(plainText(written['en']?.['privacy']?.body), /account deleted/)
 })
 
 void test('legal: decks stay after account deletion, in the terms and the privacy policy, FR and EN', () => {
@@ -234,28 +338,39 @@ void test('legal: every earlier version is upgraded in one run; current and hand
     } as unknown as Parameters<typeof replacePlaceholderLegalPages>[0]
     return { replaced: await replacePlaceholderLegalPages(payload), written }
   }
+  const same = (a: Texts, b: Texts, l: 'fr' | 'en', k: 'terms' | 'privacy') =>
+    plainText(legalRichText(a[l][k].body)) === plainText(legalRichText(b[l][k].body))
   for (const v of earlierLegalTexts) {
     const { replaced, written } = await run(pagesOf(v, '2026-11-30'))
-    assert.deepEqual(replaced, ['fr:terms', 'fr:privacy', 'en:terms', 'en:privacy'])
+    // Every page whose text changed since `v` moves; one the newer texts left alone stays.
+    const moved = (['fr', 'en'] as const).flatMap((l) =>
+      (['terms', 'privacy'] as const)
+        .filter((k) => !same(v, engramiLegalTexts, l, k))
+        .map((k) => `${l}:${k}`),
+    )
+    assert.ok(moved.includes('fr:privacy'))
+    assert.deepEqual(replaced, moved)
     for (const l of ['fr', 'en'] as const) {
       const pagesWritten = written[l]
       assert.ok(pagesWritten)
-      assert.equal(pagesWritten['terms']?.version, LEGAL_TEXTS_VERSION)
+      if (moved.includes(`${l}:terms`))
+        assert.equal(pagesWritten['terms']?.version, LEGAL_TEXTS_VERSION)
       for (const k of ['terms', 'privacy'] as const)
-        assert.equal(
-          plainText(pagesWritten[k]?.body),
-          plainText(legalRichText(engramiLegalTexts[l][k].body)),
-        )
+        if (moved.includes(`${l}:${k}`))
+          assert.equal(
+            plainText(pagesWritten[k]?.body),
+            plainText(legalRichText(engramiLegalTexts[l][k].body)),
+          )
     }
   }
   assert.deepEqual((await run(pagesOf(engramiLegalTexts, LEGAL_TEXTS_VERSION))).replaced, [])
 
   const latest = earlierLegalTexts.at(-1)
   assert.ok(latest)
-  const pages = pagesOf(latest, '2026-12-24')
+  const pages = pagesOf(latest, '2026-12-26')
   const privacy = pages['fr']?.['privacy'] as { body: unknown }
   privacy.body = JSON.parse(JSON.stringify(privacy.body).replace('Auteurs', 'Autrices')) as unknown
   const { replaced } = await run(pages)
   assert.equal(replaced.includes('fr:privacy'), false)
-  assert.equal(replaced.includes('fr:terms'), true)
+  assert.equal(replaced.includes('en:privacy'), true)
 })

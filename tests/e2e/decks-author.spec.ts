@@ -223,6 +223,48 @@ test('espace auteur : pseudo, deck, jeton copié, publication, validation par l�
   const served = await page.request.get(`/d/${handle}/verbs/en/deck.json`)
   expect(served.status()).toBe(200)
 
+  // An add-on install is counted (the browser stage flushes every 300 ms): the author's
+  // « Statistiques » show it, in both themes and without a violation.
+  const counted = await page.request.get(`/d/${handle}/verbs/en/deck.json`, {
+    headers: { 'User-Agent': 'Engrami', 'X-Engrami-Fetch': 'install' },
+  })
+  expect(counted.status()).toBe(200)
+  const statistics = page.getByRole('region', { name: t.deck.stats.title })
+  await expect(async () => {
+    await page.reload()
+    const since = statistics.getByRole('group', { name: t.deck.stats.allTime })
+    // The « 1 » is the « Installations » figure itself: its dd, next to its dt.
+    const installs = since.locator('dt', { hasText: t.deck.stats.installs })
+    await expect(installs.locator('xpath=following-sibling::dd')).toHaveText('1', {
+      timeout: 1000,
+    })
+  }).toPass({ timeout: 5000 })
+  expect(await accessibilityViolations(page)).toEqual([])
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.reload()
+  expect(await accessibilityViolations(page)).toEqual([])
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.reload()
+
+  // Another author, with a handle and a deck space of their own, cannot see this deck's
+  // statistics: its page is not found.
+  const otherContext = await browser.newContext({ locale: 'fr-FR' })
+  try {
+    const other = await otherContext.newPage()
+    await signIn(other, 'fr', `other-${suffix()}@example.test`)
+    await other.goto('/fr/compte/decks')
+    await other.waitForLoadState('networkidle')
+    const otherHandle = `autre-${suffix()}`
+    await other.getByRole('textbox', { name: t.space.handleLabel }).fill(otherHandle)
+    await other.getByRole('button', { name: t.space.handleSubmit }).click()
+    await expect(other.getByRole('main').getByText(otherHandle, { exact: true })).toBeVisible()
+    const answer = await other.goto('/fr/compte/decks/verbs')
+    expect(answer?.status()).toBe(404)
+    await expect(other.getByRole('region', { name: t.deck.stats.title })).toHaveCount(0)
+  } finally {
+    await otherContext.close()
+  }
+
   // Regenerating gives a new token, shown once; the old one no longer publishes.
   await page.getByRole('button', { name: t.token.regenerate }).click()
   await page.getByRole('button', { name: t.token.regenerateConfirm }).click()
@@ -414,11 +456,13 @@ test('espace auteur à 390 px : nom de 80 caractères, pseudo de 30, identifiant
       ).toBeVisible()
       expect(await pageOverflow(page), `${path} ${scheme} ordinateur`).toBeLessThanOrEqual(0)
       await page.setViewportSize({ width: 390, height: 844 })
-      if (path.endsWith(deckId))
+      if (path.endsWith(deckId)) {
         await expect(
           page.getByText(`${origin}/d/${handle}/${deckId}/en/`, { exact: true }),
         ).toBeVisible()
-      else
+        // The statistics section, with its chart and tables, stays inside the screen.
+        await expect(page.getByRole('region', { name: t.deck.stats.title })).toBeVisible()
+      } else
         await expect(
           page.getByRole('listitem').filter({ has: page.getByRole('link', { name: long.name }) }),
         ).toContainText(deckId)
