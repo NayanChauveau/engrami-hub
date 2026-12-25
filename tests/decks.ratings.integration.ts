@@ -328,8 +328,7 @@ try {
 
   // The catalogue shows the average of the visible ratings; a deck without any shows none.
   const listed = async () =>
-    (await catalogue(payload, { q: '', lang: '', page: undefined, sort: undefined, locale: 'fr' }))
-      .decks
+    (await catalogue(payload, { q: '', lang: '', sort: undefined, locale: 'fr' })).decks
   assert.deepEqual((await listed()).find((d) => d.deckId === 'cartes')?.rating, {
     average: 4,
     count: 1,

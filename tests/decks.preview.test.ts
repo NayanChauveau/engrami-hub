@@ -3,13 +3,10 @@ import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import vm from 'node:vm'
 import {
-  catalogue,
-  CATALOGUE_SORTS,
   deckGone,
   deckPage,
   defaultEdition,
   previewCard,
-  recentDecks,
   type CatalogueDeps,
   type CatalogueStore,
   type PublicEdition,
@@ -625,44 +622,6 @@ function fakeStore(
     media: [{ filename: 'a.png' }],
   })
   const store: CatalogueStore = {
-    search: async (input) => {
-      calls.push(`search:${JSON.stringify(input)}`)
-      return {
-        total: 41,
-        decks: [
-          {
-            handle: 'alice',
-            deckId: 'verbs',
-            updatedAt: new Date('2026-11-26T10:00:00Z'),
-            rating: null,
-            authorDeleted: false,
-            followers: 3,
-            editions: [
-              {
-                code: 'en',
-                name: 'Verbs',
-                description: 'English',
-                icon: '📘',
-                languages: ['en'],
-                notes: 120,
-              },
-              {
-                code: 'fr',
-                name: 'Verbes',
-                description: 'Français',
-                icon: null,
-                languages: ['fr', 'en'],
-                notes: 80,
-              },
-            ],
-          },
-        ],
-      }
-    },
-    languages: async () => {
-      calls.push('languages')
-      return ['en', 'fr']
-    },
     deck: async (handle, deckId) => {
       calls.push(`deck:${handle}/${deckId}`)
       return decks[`${handle}/${deckId}`] ?? null
@@ -671,102 +630,19 @@ function fakeStore(
     followers: async () => 2,
     preview: async (_deck, code) => (code === 'en' ? preview : null),
   }
+  // The deck page never reads the index nor the tags (tests/decks.catalogue.test.ts does).
+  const unused = () => {
+    throw new Error('not used by the deck page')
+  }
   const deps: CatalogueDeps = {
     store,
+    index: { query: unused, topTags: unused, languages: unused },
+    tags: { resolve: unused },
     origin: 'https://hub.test',
     renderCard: cardRenderer(HASH),
   }
   return { deps, calls }
 }
-
-void test('catalogue: 20 per page, query folded, language checked, edition of the visitor', async () => {
-  const { deps, calls } = fakeStore({})
-  const result = await catalogue(deps, {
-    q: '  Verbes IRRÉGULIERS ',
-    lang: 'FR',
-    page: '3',
-    locale: 'fr',
-  })
-  assert.deepEqual(calls, [
-    `search:${JSON.stringify({ query: 'verbes irreguliers', language: 'fr', sort: 'updated', locale: 'fr', offset: 40, limit: 20 })}`,
-    'languages',
-  ])
-  assert.equal(result.sort, 'updated')
-  assert.equal(result.page, 3)
-  assert.equal(result.pageCount, 3)
-  assert.equal(result.total, 41)
-  assert.deepEqual(result.languages, ['en', 'fr'])
-  const card = present(result.decks[0])
-  // The French visitor sees the French edition's name, description and languages.
-  assert.deepEqual(
-    { name: card.name, description: card.description, languages: card.languages },
-    { name: 'Verbes', description: 'Français', languages: ['fr', 'en'] },
-  )
-  // The French edition has no icon of its own: the card shows none (initial), not the English one.
-  assert.equal(card.icon, null)
-  // The entry's follower count reaches its card.
-  assert.equal(card.followers, 3)
-  assert.deepEqual(card.editions, ['en', 'fr'])
-  assert.equal(card.authorDeleted, false)
-  assert.equal(card.href, '/fr/d/alice/verbs')
-  // The shown edition's notes and the author's handle, for the card's pills.
-  assert.equal(card.notes, 80)
-  assert.equal(card.handle, 'alice')
-
-  const english = await catalogue(deps, {
-    q: undefined,
-    lang: 'x"; drop',
-    page: 'abc',
-    locale: 'en',
-  })
-  assert.equal(english.page, 1)
-  assert.equal(english.language, '')
-  assert.equal(present(english.decks[0]).name, 'Verbs')
-  assert.equal(present(english.decks[0]).icon, '📘')
-  assert.match(
-    present(calls.at(-2)),
-    /"query":"","language":"","sort":"updated","locale":"en","offset":0/,
-  )
-  assert.equal(present(english.decks[0]).notes, 120)
-})
-
-void test('catalogue: sorted by update (default), name or notes; anything else is update', async () => {
-  assert.deepEqual(CATALOGUE_SORTS, ['updated', 'name', 'notes'])
-  const { deps, calls } = fakeStore({})
-  const sortOf = async (sort: string | undefined) => {
-    const result = await catalogue(deps, {
-      q: undefined,
-      lang: undefined,
-      page: undefined,
-      sort,
-      locale: 'fr',
-    })
-    const sent = present(calls.filter((call) => call.startsWith('search:')).at(-1))
-    return {
-      result: result.sort,
-      sent: (JSON.parse(sent.slice('search:'.length)) as { sort: string }).sort,
-    }
-  }
-  assert.deepEqual(await sortOf('name'), { result: 'name', sent: 'name' })
-  assert.deepEqual(await sortOf('notes'), { result: 'notes', sent: 'notes' })
-  assert.deepEqual(await sortOf(undefined), { result: 'updated', sent: 'updated' })
-  for (const odd of ['NAME', 'popular', '', "name'; drop", 'updated '])
-    assert.deepEqual(await sortOf(odd), { result: 'updated', sent: 'updated' }, odd)
-})
-
-void test('recent decks: only the newest N approved decks, without the languages query', async () => {
-  const { deps, calls } = fakeStore({})
-  const decks = await recentDecks(deps, { locale: 'en', limit: 6 })
-  assert.deepEqual(calls, [
-    `search:${JSON.stringify({ query: '', language: '', sort: 'updated', locale: 'en', offset: 0, limit: 6 })}`,
-  ])
-  assert.equal(decks.length, 1)
-  const card = present(decks[0])
-  assert.deepEqual(
-    { name: card.name, href: card.href, notes: card.notes, icon: card.icon },
-    { name: 'Verbs', href: '/en/d/alice/verbs', notes: 120, icon: '📘' },
-  )
-})
 
 void test('default edition: the visitor’s language, otherwise the first by code', () => {
   const editions = [edition('zh', ['zh']), edition('en', ['en-GB']), edition('bi', ['fr', 'de'])]
@@ -1257,38 +1133,8 @@ void test('preview: texts longer than the cap are left out of a preview', () => 
   assert.equal(MAX_PREVIEW_TEXT_CHARS, 20_000)
 })
 
-void test('icon: the visitor’s edition, otherwise the first by code (catalogue and deck page)', async () => {
+void test('icon: the deck page shows the visitor’s edition, otherwise the first by code', async () => {
   const { deps } = fakeStore({ 'alice/verbs': { id: 1, status: 'approved', customerId: 7 } })
-  const base = { ...deps.store }
-  deps.store.search = async (input) => {
-    const found = await base.search(input)
-    return {
-      ...found,
-      decks: found.decks.map((deck) => ({
-        ...deck,
-        editions: [
-          {
-            code: 'de',
-            name: 'Verben',
-            description: null,
-            icon: '🇩🇪',
-            languages: ['de'],
-            notes: 3,
-          },
-          { code: 'en', name: 'Verbs', description: null, icon: null, languages: ['en'], notes: 4 },
-        ],
-      })),
-    }
-  }
-  // A French visitor, no French edition: the first by code (de) gives name and icon.
-  const cards = await catalogue(deps, {
-    q: undefined,
-    lang: undefined,
-    page: undefined,
-    locale: 'fr',
-  })
-  assert.equal(present(cards.decks[0]).icon, '🇩🇪')
-  assert.equal(present(cards.decks[0]).name, 'Verben')
   deps.store.editions = async () => [
     edition('en', ['en'], { icon: '📘' }),
     edition('de', ['de'], { icon: '🇩🇪' }),

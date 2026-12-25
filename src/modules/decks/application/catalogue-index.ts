@@ -88,7 +88,7 @@ export interface CatalogueRow {
   authorDeleted: boolean
 }
 
-export interface CataloguePage {
+export interface IndexPage {
   rows: CatalogueRow[]
   /** Exact up to 10,000, `'many'` above. */
   total: number | 'many'
@@ -122,7 +122,7 @@ export interface CatalogueIndex extends CatalogueWrites {
    */
   refreshCounters(batchSize?: number): Promise<void>
   /** A page of the catalogue. Never throws on what a visitor can type or tamper with. */
-  query(input: CatalogueQuery): Promise<CataloguePage>
+  query(input: CatalogueQuery): Promise<IndexPage>
   /** The most followed tags. */
   topTags(limit: number): Promise<TagCount[]>
   /** A tag's counts, null when no shown deck has it (as of the last refresh). */

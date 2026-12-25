@@ -45,19 +45,24 @@ export function CatalogueView({
   now: Date
 }) {
   const t = catalogueMessages[locale].catalogue
-  const href = (over: { language?: string; page?: number }) => {
+  const href = (over: { language?: string; after?: string; before?: string }) => {
     const search = new URLSearchParams()
     const language = over.language ?? result.language
     if (result.query) search.set('q', result.query)
+    for (const tag of result.tags) search.append('tag', tag)
     if (language) search.set('lang', language)
-    if (result.sort !== 'updated') search.set('sort', result.sort)
-    if (over.page && over.page > 1) search.set('page', String(over.page))
+    if (result.license) search.set('license', result.license)
+    if (result.size) search.set('size', result.size)
+    if (result.sort !== 'relevant') search.set('sort', result.sort)
+    if (over.after) search.set('after', over.after)
+    if (over.before) search.set('before', over.before)
     const text = search.toString()
     return text ? `${cataloguePath(locale)}?${text}` : cataloguePath(locale)
   }
-  const searching = Boolean(result.query || result.language)
+  const searching = Boolean(
+    result.query || result.language || result.tags.length || result.license || result.size,
+  )
   const emptyCatalogue = result.total === 0 && !searching
-  const beyond = result.total > 0 && result.decks.length === 0
 
   return (
     <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-8 px-6 py-10 sm:py-14">
@@ -93,6 +98,9 @@ export function CatalogueView({
               />
             </div>
             {result.language ? <Input type="hidden" name="lang" value={result.language} /> : null}
+            {result.tags.map((tag) => (
+              <Input key={tag} type="hidden" name="tag" value={tag} />
+            ))}
             <Button type="submit" className="h-13 rounded-full px-6 font-semibold">
               {t.submit}
             </Button>
@@ -105,7 +113,7 @@ export function CatalogueView({
               <ul className="flex flex-wrap gap-2">
                 <li>
                   <Link
-                    href={href({ language: '', page: 1 })}
+                    href={href({ language: '' })}
                     aria-current={result.language ? undefined : 'page'}
                     className={result.language ? chipOff : chipOn}
                   >
@@ -117,7 +125,7 @@ export function CatalogueView({
                   return (
                     <li key={code}>
                       <Link
-                        href={href({ language: code, page: 1 })}
+                        href={href({ language: code })}
                         lang={code}
                         aria-current={active ? 'page' : undefined}
                         className={active ? chipOn : chipOff}
@@ -184,13 +192,6 @@ export function CatalogueView({
               {t.clear}
             </Link>
           </div>
-        ) : beyond ? (
-          <div className={panel}>
-            <p className="max-w-md text-muted-foreground">{t.beyondText(result.pageCount)}</p>
-            <Link href={href({ page: 1 })} className={`${ghost} mt-2`}>
-              {t.firstPage}
-            </Link>
-          </div>
         ) : (
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {result.decks.map((deck) => (
@@ -202,19 +203,18 @@ export function CatalogueView({
         )}
       </section>
 
-      {result.decks.length > 0 && result.pageCount > 1 ? (
+      {result.capped ? <p className="text-sm text-muted-foreground">{t.capped}</p> : null}
+
+      {result.previous || result.next ? (
         <nav aria-label={t.pagination} className="flex flex-wrap items-center justify-center gap-3">
-          {result.page > 1 ? (
-            <Link href={href({ page: result.page - 1 })} className={ghost} rel="prev">
+          {result.previous ? (
+            <Link href={href({ before: result.previous })} className={ghost} rel="prev">
               <span aria-hidden="true">←</span>
               {t.previous}
             </Link>
           ) : null}
-          <span className="px-2 text-sm text-muted-foreground">
-            {t.pageOf(result.page, result.pageCount)}
-          </span>
-          {result.page < result.pageCount ? (
-            <Link href={href({ page: result.page + 1 })} className={ghost} rel="next">
+          {result.next ? (
+            <Link href={href({ after: result.next })} className={ghost} rel="next">
               {t.next}
               <span aria-hidden="true">→</span>
             </Link>

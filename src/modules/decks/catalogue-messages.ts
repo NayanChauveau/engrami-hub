@@ -17,13 +17,24 @@ const fr = {
     anyLanguage: 'Toutes les langues',
     sortLabel: 'Trier par',
     sorts: {
+      relevant: 'Pertinence',
+      followers: 'Plus suivis',
+      rating: 'Mieux notés',
+      newest: 'Plus récents',
       updated: 'Mis à jour récemment',
       name: 'Nom',
-      notes: 'Nombre de notes',
+      size: 'Plus volumineux',
     },
     submit: 'Rechercher',
-    results: (total: number) =>
-      total === 0 ? 'Aucun deck trouvé.' : total === 1 ? '1 deck' : `${total} decks`,
+    results: (total: number | 'many') =>
+      total === 'many'
+        ? 'Plus de 10 000 decks'
+        : total === 0
+          ? 'Aucun deck trouvé.'
+          : total === 1
+            ? '1 deck'
+            : `${total} decks`,
+    capped: 'Plus de 1 000 résultats : affinez votre recherche pour voir les plus proches.',
     by: 'par',
     notes: (count: number) =>
       `${new Intl.NumberFormat('fr-FR').format(count)} ${count > 1 ? 'notes' : 'note'}`,
@@ -36,13 +47,9 @@ const fr = {
     publishFirst: 'Publier le premier deck',
     noResultText: 'Essayez d’autres mots, ou cherchez dans toutes les langues.',
     clear: 'Effacer la recherche',
-    beyondText: (count: number) =>
-      `Cette page est vide : le catalogue s’arrête à la page ${count}.`,
-    firstPage: 'Revenir à la première page',
     pagination: 'Pages du catalogue',
     previous: 'Page précédente',
     next: 'Page suivante',
-    pageOf: (page: number, count: number) => `Page ${page} sur ${count}`,
   },
   deck: {
     catalogue: 'Tous les decks',
@@ -176,13 +183,24 @@ const en: CatalogueMessages = {
     anyLanguage: 'All languages',
     sortLabel: 'Sort by',
     sorts: {
+      relevant: 'Relevance',
+      followers: 'Most followed',
+      rating: 'Best rated',
+      newest: 'Newest',
       updated: 'Recently updated',
       name: 'Name',
-      notes: 'Number of notes',
+      size: 'Largest',
     },
     submit: 'Search',
-    results: (total: number) =>
-      total === 0 ? 'No deck found.' : total === 1 ? '1 deck' : `${total} decks`,
+    results: (total: number | 'many') =>
+      total === 'many'
+        ? 'More than 10,000 decks'
+        : total === 0
+          ? 'No deck found.'
+          : total === 1
+            ? '1 deck'
+            : `${total} decks`,
+    capped: 'More than 1,000 results: refine your search to see the closest ones.',
     by: 'by',
     notes: (count: number) =>
       `${new Intl.NumberFormat('en-GB').format(count)} ${count === 1 ? 'note' : 'notes'}`,
@@ -196,12 +214,9 @@ const en: CatalogueMessages = {
     publishFirst: 'Publish the first deck',
     noResultText: 'Try other words, or search in all languages.',
     clear: 'Clear the search',
-    beyondText: (count: number) => `This page is empty: the catalogue ends at page ${count}.`,
-    firstPage: 'Back to the first page',
     pagination: 'Catalogue pages',
     previous: 'Previous page',
     next: 'Next page',
-    pageOf: (page: number, count: number) => `Page ${page} of ${count}`,
   },
   deck: {
     catalogue: 'All decks',

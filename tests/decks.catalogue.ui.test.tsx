@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { cleanup, render, screen, within } from '@testing-library/react/pure'
 import type { CatalogueCard, CataloguePage } from '../src/modules/decks/application/catalogue'
+import type { TagSlug } from '../src/modules/decks/domain/tags'
 import { catalogueMessages } from '../src/modules/decks/catalogue-messages'
 import { CatalogueView } from '../src/modules/decks/ui/CatalogueView'
 import { CatalogueDeckCard } from '../src/modules/decks/ui/components/CatalogueDeckCard'
@@ -29,6 +30,7 @@ const card = (over: Partial<CatalogueCard> = {}): CatalogueCard => ({
   icon: '📘',
   languages: ['fr'],
   editions: ['en', 'fr'],
+  tags: [],
   notes: 80,
   rating: null,
   authorDeleted: false,
@@ -39,12 +41,17 @@ const card = (over: Partial<CatalogueCard> = {}): CatalogueCard => ({
 
 const page = (over: Partial<CataloguePage> = {}): CataloguePage => ({
   query: '',
+  tags: [],
   language: '',
-  sort: 'updated',
-  page: 1,
-  pageCount: 1,
+  license: null,
+  size: null,
+  sort: 'relevant',
   total: 1,
+  capped: false,
+  next: null,
+  previous: null,
   languages: ['en', 'fr'],
+  topTags: [],
   decks: [card()],
   ...over,
 })
@@ -197,9 +204,13 @@ void test('catalogue: big search, language pills as links keeping q and sort, so
   assert.deepEqual(
     [...sort.options].map((option) => [option.value, option.textContent]),
     [
+      ['relevant', t.sorts.relevant],
+      ['followers', t.sorts.followers],
+      ['rating', t.sorts.rating],
+      ['newest', t.sorts.newest],
       ['updated', t.sorts.updated],
       ['name', t.sorts.name],
-      ['notes', t.sorts.notes],
+      ['size', t.sorts.size],
     ],
   )
 
@@ -281,17 +292,18 @@ void test('catalogue: a grid of whole-card links with languages, notes, update a
   assert.equal(screen.queryByRole('navigation', { name: t.pagination }), null)
 })
 
-void test('catalogue: pagination keeps the search, the language and the sort', () => {
+void test('catalogue: pagination links are cursors that keep the search, tags, language and sort', () => {
   render(
     <CatalogueView
       locale="fr"
       result={page({
         query: 'a b',
+        tags: ['verbs' as TagSlug, 'jlpt-n5' as TagSlug],
         language: 'fr',
-        sort: 'notes',
-        page: 2,
-        pageCount: 3,
+        sort: 'name',
         total: 41,
+        previous: 'PREV',
+        next: 'NEXT',
       })}
       now={NOW}
     />,
@@ -299,22 +311,22 @@ void test('catalogue: pagination keeps the search, the language and the sort', (
   const nav = screen.getByRole('navigation', { name: t.pagination })
   assert.equal(
     within(nav).getByRole('link', { name: t.previous }).getAttribute('href'),
-    '/fr/decks?q=a+b&lang=fr&sort=notes',
+    '/fr/decks?q=a+b&tag=verbs&tag=jlpt-n5&lang=fr&sort=name&before=PREV',
   )
   assert.equal(
     within(nav).getByRole('link', { name: t.next }).getAttribute('href'),
-    '/fr/decks?q=a+b&lang=fr&sort=notes&page=3',
+    '/fr/decks?q=a+b&tag=verbs&tag=jlpt-n5&lang=fr&sort=name&after=NEXT',
   )
-  assert.ok(within(nav).getByText(t.pageOf(2, 3)))
+})
+
+void test('catalogue: a search past the cap says to refine it', () => {
+  render(<CatalogueView locale="fr" result={page({ query: 'a', capped: true })} now={NOW} />)
+  assert.ok(screen.getByText(t.capped))
 })
 
 void test('catalogue: no deck at all invites authors to publish the first one', () => {
   render(
-    <CatalogueView
-      locale="fr"
-      result={page({ total: 0, pageCount: 0, decks: [], languages: [] })}
-      now={NOW}
-    />,
+    <CatalogueView locale="fr" result={page({ total: 0, decks: [], languages: [] })} now={NOW} />,
   )
   assert.ok(screen.getByRole('heading', { level: 2, name: t.emptyCatalogue }))
   assert.ok(screen.getByText(t.emptyCatalogueText))
@@ -329,30 +341,13 @@ void test('catalogue: a search without result says so and offers to clear it', (
   render(
     <CatalogueView
       locale="fr"
-      result={page({ query: 'zzzz', language: 'de', total: 0, pageCount: 0, decks: [] })}
+      result={page({ query: 'zzzz', language: 'de', total: 0, decks: [] })}
       now={NOW}
     />,
   )
   assert.equal(screen.getByTestId('catalogue-total').textContent, t.results(0))
   assert.ok(screen.getByText(t.noResultText))
   assert.equal(screen.getByRole('link', { name: t.clear }).getAttribute('href'), '/fr/decks')
-})
-
-void test('catalogue: a page past the last one is empty, with a way back to the first', () => {
-  render(
-    <CatalogueView
-      locale="en"
-      result={page({ query: 'verbs', sort: 'name', page: 9, pageCount: 2, total: 25, decks: [] })}
-      now={NOW}
-    />,
-  )
-  const en = catalogueMessages.en.catalogue
-  assert.equal(screen.getByTestId('catalogue-total').textContent, en.results(25))
-  assert.ok(screen.getByText(en.beyondText(2)))
-  assert.equal(
-    screen.getByRole('link', { name: en.firstPage }).getAttribute('href'),
-    '/en/decks?q=verbs&sort=name',
-  )
 })
 
 void test('CatalogueDeckCard: languages by their name (« Français »), never their code', () => {

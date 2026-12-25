@@ -222,6 +222,8 @@ export function deckFetchCounter(
 /** The public catalogue, deck pages and card previews: absolute addresses on `serverURL`. */
 export const catalogueDeps = (payload: Payload): CatalogueDeps => ({
   store: payloadCatalogueStore(payload),
+  index: payloadCatalogueIndex(payload),
+  tags: payloadTagsStore(payload),
   origin: payload.config.serverURL,
   renderCard: cardRenderer(PREVIEW_SCRIPT_HASH),
 })
