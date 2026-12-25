@@ -61,15 +61,19 @@ class StreamRoutes(unittest.TestCase):
             {'path': '/api/envois/publish', 'maxBytes': 104857600, 'public': '/api/publish'}]}}
         publics = site_config._stream_public_paths(data)
         self.assertEqual(publics, ('/api/publish',))
-        site = dataclasses.replace(site_config.load(), stream_public_paths=publics)
+        site = dataclasses.replace(site_config.load(), stream_public_paths=publics,
+                                   stream_paths=site_config._stream_paths(data))
         values = site_config.compose_env(site)
-        self.assertEqual(values['STREAM_PUBLIC_RULE'], '(Path(`/api/publish`) || PathPrefix(`/api/publish/`))')
+        # Both addresses: the public one, rewritten, and the route's own, so that nothing skips the
+        # router's middlewares.
+        self.assertEqual(values['STREAM_RULE'], '(Path(`/api/publish`) || PathPrefix(`/api/publish/`))'
+                         ' || (Path(`/api/envois/publish`) || PathPrefix(`/api/envois/publish/`))')
         self.assertEqual(values['STREAM_PUBLIC_REGEX'], '^/api/(publish)(/.*)?$')
         self.assertIn('!(Path(`/api/publish`) || PathPrefix(`/api/publish/`))', values['API_BODY_EXCEPT'])
 
     def test_without_a_public_address_no_rule_is_written(self):
-        site = dataclasses.replace(site_config.load(), stream_public_paths=())
-        self.assertNotIn('STREAM_PUBLIC_RULE', site_config.compose_env(site))
+        site = dataclasses.replace(site_config.load(), stream_public_paths=(), stream_paths=())
+        self.assertNotIn('STREAM_RULE', site_config.compose_env(site))
 
     def test_a_public_address_that_is_not_its_route_s_is_refused(self):
         for route in ({'path': '/api/envois/publish', 'maxBytes': 1, 'public': '/api/other'},
@@ -94,3 +98,25 @@ class SegmentedPaths(unittest.TestCase):
     def test_a_rule_is_the_path_and_under_it_never_a_neighbour(self):
         self.assertEqual(site_config._path_rule('/api/publish'), '(Path(`/api/publish`) || PathPrefix(`/api/publish/`))')
         self.assertEqual(site_config._path_rule('/api/envois/'), 'PathPrefix(`/api/envois/`)')
+
+
+class StreamMiddlewares(unittest.TestCase):
+    """requests.streamMiddlewares: the site's middlewares (a rate bucket) on its routes read as a stream."""
+
+    def test_they_join_the_stream_router_under_the_site_s_name(self):
+        data = {'requests': {'streamRoutes': [{'path': '/api/envois/publish', 'maxBytes': 1}],
+                             'streamMiddlewares': ['publish-rate']}}
+        site = dataclasses.replace(site_config.load(), stream_paths=site_config._stream_paths(data),
+                                   stream_middlewares=site_config._stream_middlewares(data))
+        values = site_config.compose_env(site)
+        self.assertEqual(values['STREAM_MIDDLEWARES'], f',{site.traefik_name}-publish-rate')
+        self.assertEqual(values['STREAM_RULE'], '(Path(`/api/envois/publish`) || PathPrefix(`/api/envois/publish/`))')
+        compose = (ROOT / 'docker-compose.prod.yml').read_text()
+        self.assertIn('-noindex${STREAM_MIDDLEWARES-},${SITE_TRAEFIK_NAME}-stream-path', compose)
+
+    def test_a_name_that_could_reach_another_rule_or_no_route_is_refused(self):
+        route = [{'path': '/api/envois/publish', 'maxBytes': 1}]
+        for names, routes in ((['Publish'], route), (['a,b'], route), (['x`) || Host(`y'], route),
+                              (['a'] * 6, route), (['publish-rate'], [])):
+            with self.subTest(names=names), self.assertRaises(ValueError):
+                site_config._stream_middlewares({'requests': {'streamRoutes': routes, 'streamMiddlewares': names}})

@@ -123,6 +123,11 @@ class Site:
     # requests.streamRoutes' public addresses (/api/publish): Traefik rewrites each to its route
     # under /api/envois/, which reads its own body; out of the cap on /api/ too.
     stream_public_paths: tuple = ()
+    # requests.streamRoutes' own paths (/api/envois/publish) and requests.streamMiddlewares (the
+    # site's Traefik middlewares, a rate bucket): router <site>-stream takes the routes under both
+    # addresses, so that a middleware of the site cannot be skipped by the address under /api/envois/.
+    stream_paths: tuple = ()
+    stream_middlewares: tuple = ()
 
 
 def _check(ok: bool, key: str) -> None:
@@ -273,6 +278,8 @@ def load(path: Path | None = None, stage: str | None = None) -> Site:
             compose_files=_compose_files(deploy.get('composeFiles', []), 'deploy.composeFiles'),
             body_limit_paths=_body_limit_paths(data),
             stream_public_paths=_stream_public_paths(data),
+            stream_paths=_stream_paths(data),
+            stream_middlewares=_stream_middlewares(data),
             **_smoke(data.get('smoke')),
         )
         stages = _stages(deploy.get('stages', {}))
@@ -396,6 +403,30 @@ def _path_rule(path: str) -> str:
     return f'(Path(`{path}`) || PathPrefix(`{path}/`))'
 
 
+STREAM_PATH = re.compile(r'/api/envois/[A-Za-z0-9/._~-]+')
+# A middleware of the site, by its name after `<site>-` (defined in its own compose file).
+STREAM_MIDDLEWARE = re.compile(r'[a-z0-9][a-z0-9-]{0,40}')
+
+
+def _stream_paths(data) -> tuple:
+    """requests.streamRoutes' own paths, each checked before it enters a rule."""
+    routes = (data.get('requests') or {}).get('streamRoutes') or []
+    paths = tuple(route.get('path') for route in routes if isinstance(route, dict))
+    for path in paths:
+        _check(isinstance(path, str) and STREAM_PATH.fullmatch(path), 'requests.streamRoutes')
+    return paths
+
+
+def _stream_middlewares(data) -> tuple:
+    """requests.streamMiddlewares: names of the site's own middlewares, after `<site>-`."""
+    names = (data.get('requests') or {}).get('streamMiddlewares') or []
+    _check(isinstance(names, list) and len(names) <= 5, 'requests.streamMiddlewares')
+    for name in names:
+        _check(isinstance(name, str) and STREAM_MIDDLEWARE.fullmatch(name), 'requests.streamMiddlewares')
+    _check(not names or _stream_paths(data), 'requests.streamMiddlewares')
+    return tuple(names)
+
+
 def compose_env(site: Site) -> dict:
     """Values docker-compose.prod.yml interpolates."""
     values = {
@@ -410,12 +441,17 @@ def compose_env(site: Site) -> dict:
         'API_BODY_EXCEPT': ''.join(f' && !{_path_rule(path)}'
                                    for path in (*KIT_UPLOAD_PREFIXES, *site.body_limit_paths, *site.stream_public_paths)),
     }
-    # A route read as a stream may keep a public address (requests.streamRoutes public): Traefik
-    # rewrites it to the route under /api/envois/ (router <site>-stream); none, no router.
+    # The routes read as a stream (router <site>-stream): their own paths under /api/envois/ and their
+    # public addresses, which Traefik rewrites to them; the site's middlewares (a rate bucket) on
+    # both. No stream route, no rule.
+    if site.stream_paths or site.stream_public_paths:
+        values['STREAM_RULE'] = ' || '.join(
+            _path_rule(path) for path in (*site.stream_public_paths, *site.stream_paths))
     if site.stream_public_paths:
-        values['STREAM_PUBLIC_RULE'] = ' || '.join(_path_rule(path) for path in site.stream_public_paths)
         names = '|'.join(re.escape(path[len('/api/'):]) for path in site.stream_public_paths)
         values['STREAM_PUBLIC_REGEX'] = f'^/api/({names})(/.*)?$'
+    if site.stream_middlewares:
+        values['STREAM_MIDDLEWARES'] = ''.join(f',{site.traefik_name}-{name}' for name in site.stream_middlewares)
     # Only a stage that sets them: docker-compose.prod.yml keeps its own limits otherwise.
     for name, value in site.memory:
         values[f'SITE_MEMORY_{name.upper()}'] = value

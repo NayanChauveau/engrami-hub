@@ -87,20 +87,13 @@ class HubImageTest(unittest.TestCase):
         self.assertIsNotNone(match, key)
         return match.group(1)
 
-    def test_publish_router_has_its_own_rate_limit(self):
-        # Deck publishing has its own router and per-IP bucket, never the auth one.
-        router = 'routers.${SITE_TRAEFIK_NAME}-publish'
-        self.assertIn('PathPrefix(`/api/publish/`)', self.label(f'{router}.rule'))
-        self.assertIn('Host(`${TRAEFIK_HOST', self.label(f'{router}.rule'))
-        self.assertEqual(self.label(f'{router}.priority'), '1000')
-        self.assertEqual(self.label(f'{router}.entrypoints'), 'websecure')
-        self.assertEqual(self.label(f'{router}.tls.certresolver'), 'le')
-        self.assertEqual(
-            self.label(f'{router}.middlewares'),
-            '${SITE_TRAEFIK_NAME}-noindex,${SITE_TRAEFIK_NAME}-publish-ratelimit,${SITE_TRAEFIK_NAME}-stream-path',
-        )
-        # Rewritten to the route read as a stream (the kit's middleware, requests.streamRoutes).
-        self.assertIn('stream-path.replacepathregex.regex=', KIT_COMPOSE)
+    def test_publish_has_its_own_rate_limit_on_both_addresses(self):
+        # Deck publishing has its own per-IP bucket, never the auth one, applied by the kit's stream
+        # router to /api/publish/ and /api/envois/publish/ (requests.streamMiddlewares).
+        config = json.loads((ROOT / 'site.config.json').read_text())
+        self.assertEqual(config['requests']['streamMiddlewares'], ['publish-ratelimit'])
+        self.assertNotIn('routers.${SITE_TRAEFIK_NAME}-publish.', COMPOSE)
+        self.assertIn('${STREAM_MIDDLEWARES-}', KIT_COMPOSE)
         limit = 'middlewares.${SITE_TRAEFIK_NAME}-publish-ratelimit.ratelimit'
         self.assertEqual(self.label(f'{limit}.average'), '30')
         self.assertEqual(self.label(f'{limit}.period'), '1m')

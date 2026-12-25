@@ -142,15 +142,17 @@ services:
       - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-api.service=${SITE_TRAEFIK_NAME}'
       - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-api.middlewares=${SITE_TRAEFIK_NAME}-noindex,${SITE_TRAEFIK_NAME}-api-body,${SITE_TRAEFIK_NAME}-retry'
       - 'traefik.http.middlewares.${SITE_TRAEFIK_NAME}-api-body.buffering.maxRequestBodyBytes=1048576'
-      # A route read as a stream keeps its public address (requests.streamRoutes public, rules built
-      # by deploy/site_config.py): Traefik rewrites /api/<x> to /api/envois/<x>, which reads its own
-      # body within its own limit, never buffered here. Without one, the rule matches nothing.
-      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-stream.rule=Host(`${TRAEFIK_HOST:?TRAEFIK_HOST requis}`) && (${STREAM_PUBLIC_RULE:-Path(`/api/envois/-aucune-`)})'
+      # The routes read as a stream (requests.streamRoutes, rules built by deploy/site_config.py): their
+      # paths under /api/envois/ and their public addresses, which Traefik rewrites (/api/<x> to
+      # /api/envois/<x>); each reads its own body within its own limit, never buffered here. The site's
+      # middlewares (requests.streamMiddlewares, a rate bucket) apply to both addresses. Without a
+      # stream route, the rule matches nothing.
+      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-stream.rule=Host(`${TRAEFIK_HOST:?TRAEFIK_HOST requis}`) && (${STREAM_RULE:-Path(`/api/envois/-aucune-`)})'
       - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-stream.priority=600'
       - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-stream.entrypoints=websecure'
       - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-stream.tls.certresolver=le'
       - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-stream.service=${SITE_TRAEFIK_NAME}'
-      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-stream.middlewares=${SITE_TRAEFIK_NAME}-noindex,${SITE_TRAEFIK_NAME}-stream-path'
+      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-stream.middlewares=${SITE_TRAEFIK_NAME}-noindex${STREAM_MIDDLEWARES-},${SITE_TRAEFIK_NAME}-stream-path'
       - 'traefik.http.middlewares.${SITE_TRAEFIK_NAME}-stream-path.replacepathregex.regex=${STREAM_PUBLIC_REGEX:-^/api/envois/-aucune-$$}'
       - 'traefik.http.middlewares.${SITE_TRAEFIK_NAME}-stream-path.replacepathregex.replacement=/api/envois/$${1}$${2}'
 

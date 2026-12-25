@@ -2,8 +2,16 @@
 // declared (site.config.json requests.streamRoutes) and wraps its handlers with uploadRoute
 // (src/core/http/upload-route.ts), which checks the access code and counts the body as it is read.
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync, existsSync } from 'node:fs'
-import { join, relative, sep } from 'node:path'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { test } from 'node:test'
 import { NextRequest, NextResponse } from 'next/server'
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server'
@@ -78,6 +86,33 @@ void test('every request under /api/envois/ skips the proxy, whatever its body; 
   }
 })
 
+/** A module path as a route file writes it (`@/…` or relative), to its file, or null. */
+function resolveImport(from: string, specifier: string): string | null {
+  const base = specifier.startsWith('@/')
+    ? join(process.cwd(), 'src', specifier.slice(2))
+    : specifier.startsWith('.')
+      ? resolve(dirname(from), specifier)
+      : null
+  if (!base) return null
+  for (const file of [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts')])
+    if (/\.tsx?$/.test(file) && existsSync(file)) return file
+  return null
+}
+
+/**
+ * The sources that make a route: its file, and what it re-exports (tests/architecture.test.ts
+ * keeps a route file to a re-export of its module: `export { POST } from '@/modules/…'`), followed
+ * a few steps, so that the module's file is the one checked.
+ */
+function routeSources(file: string, depth = 3): string[] {
+  const source = readFileSync(file, 'utf8')
+  if (depth === 0) return [source]
+  const reexports = [...source.matchAll(/export\s+(?:\*|\{[^}]*\})\s+from\s+['"]([^'"]+)['"]/g)]
+    .map(([, specifier]) => resolveImport(file, specifier ?? ''))
+    .filter((target): target is string => target !== null)
+  return [source, ...reexports.flatMap((target) => routeSources(target, depth - 1))]
+}
+
 /** The route files under /api/envois/, by their address (route groups left out). */
 function uploadRouteFiles(): { address: string; source: string }[] {
   const app = join(process.cwd(), 'src', 'app')
@@ -98,7 +133,7 @@ function uploadRouteFiles(): { address: string; source: string }[] {
         .slice(0, -1)
         .filter((segment) => !/^\(.*\)$/.test(segment))
         .join('/')}`,
-      source: readFileSync(file, 'utf8'),
+      source: routeSources(file).join('\n'),
     }))
     .filter(({ address }) => address === '/api/envois' || address.startsWith('/api/envois/'))
 }
@@ -109,6 +144,7 @@ void test('every route of /api/envois/ is declared and wraps its handlers with u
     // A dynamic segment ([id]) is covered by its declared prefix.
     const prefix = address.split('/[')[0] ?? address
     assert.ok(streamRouteFor(prefix, declared), `${address} : déclarée dans requests.streamRoutes`)
+    // In the route file, or in the module's file it re-exports.
     assert.match(source, /\buploadRoute\(/, `${address} : ses méthodes passent par uploadRoute`)
   }
 })
@@ -126,4 +162,22 @@ void test('a route with a segment (/api/envois/publish/<edition>) is its declare
   assert.equal(await fine.text(), 'fr:10')
   assert.equal((await publish(post('/api/envois/publish/fr', 'x'.repeat(11)), context)).status, 413)
   assert.equal((await publish(post('/api/envois/publisher', 'x'), context)).status, 404)
+})
+
+void test('a route file that re-exports its module is checked in the module’s file', () => {
+  const root = mkdtempSync(join(tmpdir(), 'upload-routes-'))
+  mkdirSync(join(root, 'route'), { recursive: true })
+  mkdirSync(join(root, 'module', 'http'), { recursive: true })
+  writeFileSync(
+    join(root, 'route', 'route.ts'),
+    "export { POST } from '../module/http/publish-route'\n",
+  )
+  writeFileSync(
+    join(root, 'module', 'http', 'publish-route.ts'),
+    'export const POST = uploadRoute(publish)\n',
+  )
+  writeFileSync(join(root, 'route', 'bare.ts'), "export * from '../module/http/plain'\n")
+  writeFileSync(join(root, 'module', 'http', 'plain.ts'), 'export const POST = publish\n')
+  assert.match(routeSources(join(root, 'route', 'route.ts')).join('\n'), /\buploadRoute\(/)
+  assert.doesNotMatch(routeSources(join(root, 'route', 'bare.ts')).join('\n'), /\buploadRoute\(/)
 })
