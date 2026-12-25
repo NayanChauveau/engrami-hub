@@ -48,10 +48,12 @@ function found(shown: Partial<PublicEdition> = {}, over: Partial<Found> = {}): F
     status: 'approved',
     authorDeleted: false,
     icon: '📘',
+    followers: 0,
     editions: [en, fr],
     edition: fr,
     address: (code) => `https://hub.test/d/alice/verbes/${code}/`,
-    preview: (index, side) => `/preview/alice/verbes/${fr.code}/${index}/${side}`,
+    preview: (index, side) => `/preview/alice/verbes/${fr.code}/${index}/${side}?locale=fr`,
+    scripts: [],
     ...over,
   }
 }
@@ -72,6 +74,35 @@ void test('deck header: icon, name, author, licence and relative update', () => 
     within(crumbs).getByRole('link', { name: t.catalogueCrumb }).getAttribute('href'),
     '/fr/decks',
   )
+})
+
+/** The text a screen reader reads: what is not `aria-hidden`, whitespace collapsed. */
+function accessibleText(node: Node): string {
+  const read = (current: Node): string => {
+    if (current instanceof Element && current.getAttribute('aria-hidden') === 'true') return ''
+    if (current.nodeType === 3) return current.textContent ?? ''
+    return [...current.childNodes].map(read).join('')
+  }
+  return read(node).replace(/\s+/g, ' ').trim()
+}
+
+void test('deck header: the follower count after the update, none at 0', () => {
+  render(<DeckView locale="fr" page={found({}, { followers: 1 })} now={NOW} />)
+  const heading = screen.getByRole('heading', { level: 1, name: 'Verbes irréguliers' })
+  const header = heading.closest('header')
+  assert.ok(header, 'the deck header')
+  // Sighted: the count is its own text. Assistive technology: the separator is skipped, a comma
+  // keeps the count apart from the date.
+  assert.ok(within(header).getByText('1 suivi'))
+  const heard = accessibleText(header)
+  assert.ok(/mis à jour il y a 2 j, ?1 suivi$/.test(heard), `« ${heard} »`)
+  cleanup()
+  render(<DeckView locale="fr" page={found({}, { followers: 0 })} now={NOW} />)
+  const none = screen
+    .getByRole('heading', { level: 1, name: 'Verbes irréguliers' })
+    .closest('header')
+  assert.ok(none, 'the deck header')
+  assert.ok(!none.textContent.includes('suivi'))
 })
 
 void test('deck header: a deleted author’s handle is marked « (compte supprimé) », in English too', () => {
@@ -216,6 +247,31 @@ void test('the follow block comes right after the deck header, before the previe
   )
 })
 
+void test('preview carousel: the script notice under a note whose card uses a script', () => {
+  render(
+    <DeckView
+      locale="fr"
+      page={found({}, { scripts: [true, false, false, false, false] })}
+      now={NOW}
+    />,
+  )
+  const preview = screen.getByRole('region', { name: t.previewTitle })
+  assert.ok(within(preview).getByText(t.scriptNotice))
+  fireEvent.click(within(preview).getByRole('button', { name: t.nextNote }))
+  assert.equal(within(preview).queryByText(t.scriptNotice), null)
+})
+
+void test('script notice: the copy', () => {
+  assert.equal(
+    catalogueMessages.fr.deck.scriptNotice,
+    'Cette carte utilise un script : elle s’affiche entièrement dans Anki.',
+  )
+  assert.equal(
+    catalogueMessages.en.deck.scriptNotice,
+    'This card uses a script: it shows fully in Anki.',
+  )
+})
+
 void test('preview carousel: one note at a time, front and back, previous and next', () => {
   render(<DeckView locale="fr" page={found()} now={NOW} />)
   const preview = screen.getByRole('region', { name: t.previewTitle })
@@ -226,8 +282,16 @@ void test('preview carousel: one note at a time, front and back, previous and ne
       title: frame.getAttribute('title'),
     }))
   assert.deepEqual(frames(), [
-    { src: '/preview/alice/verbes/fr/0/front', sandbox: 'allow-scripts', title: 'Note 1, recto' },
-    { src: '/preview/alice/verbes/fr/0/back', sandbox: 'allow-scripts', title: 'Note 1, verso' },
+    {
+      src: '/preview/alice/verbes/fr/0/front?locale=fr',
+      sandbox: 'allow-scripts',
+      title: 'Note 1, recto',
+    },
+    {
+      src: '/preview/alice/verbes/fr/0/back?locale=fr',
+      sandbox: 'allow-scripts',
+      title: 'Note 1, verso',
+    },
   ])
   const status = within(preview).getByRole('status')
   assert.equal(status.textContent, 'Note 1 sur 5')
@@ -235,11 +299,11 @@ void test('preview carousel: one note at a time, front and back, previous and ne
   assert.equal(status.textContent, 'Note 2 sur 5')
   assert.deepEqual(
     frames().map((frame) => frame.src),
-    ['/preview/alice/verbes/fr/1/front', '/preview/alice/verbes/fr/1/back'],
+    ['/preview/alice/verbes/fr/1/front?locale=fr', '/preview/alice/verbes/fr/1/back?locale=fr'],
   )
   for (const frame of frames()) assert.equal(frame.sandbox, 'allow-scripts')
-  // Tall enough for a back side (front + answer) without scrolling in the frame, the same on both
-  // sides: never the former 14 rem (`h-56`).
+  // The fallback until a frame posts its height: tall enough for a back side, the same on both
+  // sides (`h-96`), never the former 14 rem (`h-56`).
   const heights = [...preview.querySelectorAll('iframe')].map((frame) =>
     [...frame.classList].filter((name) => /^(sm:)?h-/.test(name)).join(' '),
   )
@@ -248,13 +312,48 @@ void test('preview carousel: one note at a time, front and back, previous and ne
     heights[0] && !heights[0].split(' ').includes('h-56'),
     `taller than h-56: ${heights[0]}`,
   )
+  assert.equal(heights[0], 'h-96')
   // Previous from the first note goes round to the last one.
   fireEvent.click(within(preview).getByRole('button', { name: t.previousNote }))
   fireEvent.click(within(preview).getByRole('button', { name: t.previousNote }))
   assert.equal(status.textContent, 'Note 5 sur 5')
-  assert.equal(frames()[0]?.src, '/preview/alice/verbes/fr/4/front')
+  assert.equal(frames()[0]?.src, '/preview/alice/verbes/fr/4/front?locale=fr')
   fireEvent.click(within(preview).getByRole('button', { name: t.nextNote }))
   assert.equal(status.textContent, 'Note 1 sur 5')
+})
+
+const send = (source: Window | null, data: unknown) => {
+  fireEvent(window, new window.MessageEvent('message', { data, source }))
+}
+const HEIGHT = 'engrami-preview-height'
+
+void test('preview carousel: a frame takes the height its own document posts, clamped', () => {
+  render(<DeckView locale="fr" page={found()} now={NOW} />)
+  const preview = screen.getByRole('region', { name: t.previewTitle })
+  const [front, back] = [...preview.querySelectorAll('iframe')]
+  assert.ok(front?.contentWindow && back?.contentWindow, 'jsdom gives frames a contentWindow')
+  send(front.contentWindow, { type: HEIGHT, height: 500 })
+  assert.equal(front.style.height, '500px')
+  assert.equal(back.style.height, '')
+  send(front.contentWindow, { type: HEIGHT, height: 5000 })
+  assert.equal(front.style.height, '1200px')
+})
+
+void test('preview carousel: messages from elsewhere or stale frames are ignored', () => {
+  render(<DeckView locale="fr" page={found()} now={NOW} />)
+  const preview = screen.getByRole('region', { name: t.previewTitle })
+  const front = preview.querySelector('iframe')
+  assert.ok(front?.contentWindow)
+  send(window, { type: HEIGHT, height: 500 })
+  send(front.contentWindow, { type: HEIGHT, height: '900' })
+  assert.equal(front.style.height, '')
+  const old = front.contentWindow
+  fireEvent.click(within(preview).getByRole('button', { name: t.nextNote }))
+  send(old, { type: HEIGHT, height: 700 })
+  const next = preview.querySelector('iframe')
+  assert.ok(next)
+  assert.equal(next.style.height, '')
+  assert.ok(next.classList.contains('h-96'))
 })
 
 void test('preview: a single note has no carousel buttons; none says so', () => {

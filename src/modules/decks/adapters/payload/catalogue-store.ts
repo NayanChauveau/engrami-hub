@@ -2,6 +2,7 @@ import { sql } from '@payloadcms/db-postgres'
 import type { Payload } from 'payload'
 import type { CatalogueStore, EditionCard, PublicEdition } from '../../application/catalogue'
 import { isDeckStatus } from '../../domain/status'
+import { FOLLOWERS_BY_DECK } from './stats-store'
 
 const get = (value: unknown, key: string): unknown =>
   typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined
@@ -50,6 +51,7 @@ export function payloadCatalogueStore(payload: Payload): CatalogueStore {
         author_deleted: unknown
         average: unknown
         rating_count: unknown
+        followers: unknown
         editions: unknown
       }>(sql`
         WITH latest AS (
@@ -103,13 +105,14 @@ export function payloadCatalogueStore(payload: Payload): CatalogueStore {
           GROUP BY l.deck
         )
         SELECT count(*) OVER () AS total, g.handle, g.deck_id, g.author_deleted, g.updated,
-          g.editions, r.average, r.n AS rating_count
+          g.editions, r.average, r.n AS rating_count, coalesce(f.followers, 0) AS followers
         FROM grouped g
         JOIN shown s ON s.deck = g.deck
         LEFT JOIN (
           SELECT subject_id, avg(stars) AS average, count(*) AS n
           FROM ratings WHERE hidden IS NOT TRUE GROUP BY subject_id
         ) r ON r.subject_id = g.deck
+        LEFT JOIN (${FOLLOWERS_BY_DECK}) f ON f.deck = g.deck
         -- Names in the Unicode order (accents and case as letters, « É » with « E »), notes largest
         -- first; ties and the default, most recently updated first.
         ORDER BY (CASE WHEN ${sort} = 'name' THEN s.name END) COLLATE "und-x-icu",
@@ -134,6 +137,7 @@ export function payloadCatalogueStore(payload: Payload): CatalogueStore {
             count(row.rating_count) > 0
               ? { average: num(row.average), count: count(row.rating_count) }
               : null,
+          followers: count(row.followers),
           editions: (Array.isArray(row.editions) ? row.editions : []).map(editionCard),
         })),
       }
@@ -235,6 +239,13 @@ export function payloadCatalogueStore(payload: Payload): CatalogueStore {
         ...edition,
         versions: history.get(edition.code) ?? [],
       }))
+    },
+
+    async followers(deck) {
+      const result = await db().execute<{ followers: unknown }>(
+        sql`SELECT followers FROM (${FOLLOWERS_BY_DECK}) x WHERE deck = ${deck}`,
+      )
+      return count(result.rows[0]?.followers)
     },
 
     async preview(deck, code) {

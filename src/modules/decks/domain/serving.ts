@@ -136,12 +136,16 @@ export function parseEditionAddress(origin: string, address: unknown): EditionAd
 export const deckPagePath = (locale: string, handle: string, deckId: string): string =>
   `/${encodeSegment(locale)}${servePath(handle, deckId)}`
 
-/** The preview document of one side of a preview note: `/preview/<handle>/<deck-id>/<edition>/<n>/<side>`. */
+/**
+ * The preview document of one side of a preview note, in the visitor's locale (its placeholders'
+ * language): `/preview/<handle>/<deck-id>/<edition>/<n>/<side>?locale=<locale>`.
+ */
 export const previewPath = (
   handle: string,
   deckId: string,
   edition: string,
   index: number,
   side: 'front' | 'back',
+  locale: string,
 ): string =>
-  ['', 'preview', handle, deckId, edition, String(index), side].map(encodeSegment).join('/')
+  `${['', 'preview', handle, deckId, edition, String(index), side].map(encodeSegment).join('/')}?locale=${encodeURIComponent(locale)}`

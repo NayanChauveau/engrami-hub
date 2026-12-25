@@ -1,4 +1,9 @@
 /** Texts of the public catalogue and deck pages, in French and English. */
+const followersFr = (count: number) =>
+  `${new Intl.NumberFormat('fr-FR').format(count)} ${count > 1 ? 'suivis' : 'suivi'}`
+const followersEn = (count: number) =>
+  `${new Intl.NumberFormat('en-GB').format(count)} ${count === 1 ? 'follower' : 'followers'}`
+
 const fr = {
   catalogue: {
     title: 'Catalogue des decks',
@@ -23,6 +28,7 @@ const fr = {
     notes: (count: number) =>
       `${new Intl.NumberFormat('fr-FR').format(count)} ${count > 1 ? 'notes' : 'note'}`,
     rating: (average: string, count: number) => `${average}/5 · ${count} avis`,
+    followers: followersFr,
     justNow: 'à l’instant',
     emptyCatalogue: 'Aucun deck publié pour l’instant',
     emptyCatalogueText:
@@ -44,6 +50,7 @@ const fr = {
     catalogueCrumb: 'Catalogue',
     by: 'par',
     updated: (when: string) => `mis à jour ${when}`,
+    followers: followersFr,
     justNow: 'à l’instant',
     pending:
       'En attente de validation : cette page n’est visible que par vous jusqu’à la validation du deck.',
@@ -79,6 +86,12 @@ const fr = {
     noPreview: 'Pas d’aperçu pour cette version.',
     previousNote: 'Note précédente',
     nextNote: 'Note suivante',
+    externalMedia: {
+      image: 'Image externe, visible dans Anki',
+      audio: 'Son externe, disponible dans Anki',
+      video: 'Vidéo externe, visible dans Anki',
+    },
+    scriptNotice: 'Cette carte utilise un script : elle s’affiche entièrement dans Anki.',
     position: (n: number, total: number) => `Note ${n} sur ${total}`,
     front: 'Recto',
     back: 'Verso',
@@ -175,6 +188,7 @@ const en: CatalogueMessages = {
       `${new Intl.NumberFormat('en-GB').format(count)} ${count === 1 ? 'note' : 'notes'}`,
     rating: (average: string, count: number) =>
       `${average}/5 · ${count} ${count > 1 ? 'reviews' : 'review'}`,
+    followers: followersEn,
     justNow: 'just now',
     emptyCatalogue: 'No deck published yet',
     emptyCatalogueText:
@@ -195,6 +209,7 @@ const en: CatalogueMessages = {
     catalogueCrumb: 'Catalogue',
     by: 'by',
     updated: (when: string) => `updated ${when}`,
+    followers: followersEn,
     justNow: 'just now',
     pending: 'Awaiting review: only you can see this page until the deck is approved.',
     followTitle: 'Follow this deck in Anki',
@@ -229,6 +244,12 @@ const en: CatalogueMessages = {
     noPreview: 'No preview for this version.',
     previousNote: 'Previous note',
     nextNote: 'Next note',
+    externalMedia: {
+      image: 'External image, shown in Anki',
+      audio: 'External sound, played in Anki',
+      video: 'External video, shown in Anki',
+    },
+    scriptNotice: 'This card uses a script: it shows fully in Anki.',
     position: (n: number, total: number) => `Note ${n} of ${total}`,
     front: 'Front',
     back: 'Back',

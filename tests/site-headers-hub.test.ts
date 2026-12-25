@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { getPathMatch } from 'next/dist/shared/lib/router/utils/path-match.js'
 import config from '../next.config.mjs'
-import { DECK_FILES_POLICY, PREVIEW_POLICY } from '../src/site/headers.mjs'
+import { DECK_FILES_POLICY, PREVIEW_POLICY, PREVIEW_SCRIPT_HASH } from '../src/site/headers.mjs'
 
 interface Rule {
   source: string
@@ -56,10 +56,10 @@ void test('a card preview keeps its sandbox, as before: the header and the docum
   // module never imports it) and the document's (previewMetaCSP), for an edition's media path.
   const mediaBase = 'https://engrami.test/d/lea/deck-1/en/media/'
   const route = directives(
-    `default-src 'none'; img-src ${mediaBase}; media-src ${mediaBase}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; sandbox allow-scripts; frame-ancestors 'self'`,
+    `default-src 'none'; script-src '${PREVIEW_SCRIPT_HASH}'; img-src ${mediaBase}; media-src ${mediaBase}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; sandbox allow-scripts; frame-ancestors 'self'`,
   )
   const meta = directives(
-    `default-src 'none'; img-src ${mediaBase}; media-src ${mediaBase}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'`,
+    `default-src 'none'; script-src '${PREVIEW_SCRIPT_HASH}'; img-src ${mediaBase}; media-src ${mediaBase}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'`,
   )
   assert.deepEqual([...policy.keys()].sort(), [...route.keys()].sort())
   for (const [name, value] of route)
@@ -67,7 +67,10 @@ void test('a card preview keeps its sandbox, as before: the header and the docum
       assert.equal(policy.get(name), "'self'", name)
       assert.equal(meta.get(name), mediaBase, name)
     } else assert.equal(policy.get(name), value, name)
-  for (const name of ['script-src', 'connect-src', 'frame-src', 'font-src', 'object-src'])
+  // One script, the hub's, by its hash: never 'unsafe-inline', a host or the card's own scripts.
+  assert.equal(policy.get('script-src'), `'${PREVIEW_SCRIPT_HASH}'`)
+  assert.match(PREVIEW_SCRIPT_HASH, /^sha256-[A-Za-z0-9+/]{43}=$/)
+  for (const name of ['connect-src', 'frame-src', 'font-src', 'object-src'])
     assert.ok(!policy.has(name), name)
 })
 

@@ -56,6 +56,9 @@ export const contentDisposition = (filename: string): string =>
 /** The strong ETag of a stored file or of index.json: its sha256, quoted. */
 export const etagOf = (sha256: string): string => `"${sha256}"`
 
+/** The If-None-Match value of a request: empty or whitespace-only counts as absent. */
+export const ifNoneMatchOf = (header: string | null): string | null => header?.trim() || null
+
 /**
  * Whether `If-None-Match` matches `etag` (RFC 9110 §13.1.2: `*`, or a list of entity tags
  * compared weakly, so `W/"x"` matches `"x"`).

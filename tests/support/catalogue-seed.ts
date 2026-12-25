@@ -80,7 +80,12 @@ export function catalogueDeck(options: {
         guid: `${options.id}-2`,
         notetype: 'cloze',
         deck: '',
-        fields: { Text: fr ? 'Il est {{c1::parti}}.' : 'He has {{c1::gone}}.', Extra: '' },
+        fields: {
+          Text: fr ? 'Il est {{c1::parti}}.' : 'He has {{c1::gone}}.',
+          Extra: fr
+            ? '<div style="height:600px"></div><img src="https://elsewhere.test/map.png" alt="Carte"><p id="tall-end">fin</p>'
+            : '<div style="height:600px"></div><img src="https://elsewhere.test/map.png" alt="Map"><p id="tall-end">end</p>',
+        },
         tags: [],
       },
       ...Array.from({ length: options.extraNotes ?? 0 }, (_, i) => ({

@@ -143,6 +143,7 @@ test('catalogue à 390 px : nom, description et pseudo très longs ne débordent
     await expect(link).toBeVisible()
     const card = page.getByRole('listitem').filter({ has: link })
     await expect(card).toContainText(long.handle)
+    await expect(card).toContainText('2 suivis')
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     )
@@ -166,6 +167,9 @@ test('page de deck en français : suivre dans Anki, aperçu en carrousel isolé,
 }) => {
   const t = catalogueMessages.fr.deck
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  // Every request the page makes, to prove the card's external image is never fetched.
+  const requested: string[] = []
+  page.on('request', (request) => requested.push(request.url()))
   await page.goto('/fr/decks')
   await page.getByRole('link', { name: 'Verbes irréguliers' }).click()
   await expect(page).toHaveURL(new RegExp(`${deckPath('fr')}$`))
@@ -222,7 +226,9 @@ test('page de deck en français : suivre dans Anki, aperçu en carrousel isolé,
   for (const frame of await frames.all())
     await expect(frame).toHaveAttribute('sandbox', 'allow-scripts')
   await loadPreviews(page)
-  const front = page.frameLocator('iframe[src$="/fr/0/front"]')
+  // Note 1's template holds a script: the notice says the card shows fully in Anki.
+  await expect(preview.getByText(t.scriptNotice)).toBeVisible()
+  const front = page.frameLocator('iframe[src*="/fr/0/front?"]')
   await expect(front.locator('img')).toBeVisible()
   expect(
     await front.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth),
@@ -234,8 +240,41 @@ test('page de deck en français : suivre dans Anki, aperçu en carrousel isolé,
   await preview.getByRole('button', { name: t.nextNote }).click()
   await expect(preview.getByRole('status')).toHaveText('Note 2 sur 2')
   await loadPreviews(page)
-  await expect(page.frameLocator('iframe[src$="/fr/1/back"]').locator('.cloze')).toHaveText('parti')
-  await expect(page.frameLocator('iframe[src$="/fr/1/front"]').locator('.cloze')).toHaveText(
+  // Note 2: no script, so no notice; the external image is a placeholder; the tall back shows to
+  // its end, in a frame that grew to fit it.
+  await expect(preview.getByText(t.scriptNotice)).toHaveCount(0)
+  const back = page.frameLocator('iframe[src*="/fr/1/back?"]')
+  const placeholder = back.locator('[data-engrami-placeholder="image"]')
+  await expect(placeholder).toContainText('Carte')
+  await expect(placeholder).toContainText('Image externe, visible dans Anki')
+  await expect(back.locator('#tall-end')).toBeAttached()
+  await expect
+    .poll(async () =>
+      back.locator('#tall-end').evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight),
+    )
+    .toBe(true)
+  // The card shows whole: the frame's viewport (its border excluded) holds the document, so
+  // there is no inner scroll.
+  await expect
+    .poll(async () =>
+      back
+        .locator('html')
+        .evaluate((el) => el.scrollHeight <= window.innerHeight && el.scrollHeight > 600),
+    )
+    .toBe(true)
+  const backFrame = preview.locator('iframe[src*="/fr/1/back?"]')
+  const frontFrame = preview.locator('iframe[src*="/fr/1/front?"]')
+  await expect.poll(async () => (await backFrame.boundingBox())?.height ?? 0).toBeGreaterThan(600)
+  const backHeight = (await backFrame.boundingBox())?.height ?? 0
+  const frontHeight = (await frontFrame.boundingBox())?.height ?? 0
+  expect(backHeight).toBeLessThanOrEqual(1200)
+  expect(frontHeight).toBeGreaterThanOrEqual(160)
+  expect(frontHeight).toBeLessThan(backHeight)
+  expect(requested.filter((url) => url.includes('elsewhere.test'))).toEqual([])
+  await expect(page.frameLocator('iframe[src*="/fr/1/back?"]').locator('.cloze')).toHaveText(
+    'parti',
+  )
+  await expect(page.frameLocator('iframe[src*="/fr/1/front?"]').locator('.cloze')).toHaveText(
     '[...]',
   )
   // Keyboard: the buttons are reachable and work with Enter.
@@ -291,7 +330,11 @@ test('page de deck à 390 px : textes très longs, deck sans édition dans la la
     // The long deck has a French edition only: an English visitor sees it, with no gap.
     for (const locale of ['fr', 'en'] as const) {
       await page.goto(`/${locale}/d/${long.handle}/${long.deckId}`)
-      await expect(page.getByRole('heading', { level: 1, name: long.name })).toBeVisible()
+      const heading = page.getByRole('heading', { level: 1, name: long.name })
+      await expect(heading).toBeVisible()
+      await expect(page.locator('header', { has: heading })).toContainText(
+        locale === 'fr' ? '2 suivis' : '2 followers',
+      )
       // The long address, unfolded, must fit too.
       await page.locator('#deck-follow summary').click()
       await expect(page.getByTestId('address-fr')).toBeVisible()
@@ -324,7 +367,7 @@ test('le script d’une carte ne lit ni les cookies ni la page du site', async (
   await page.goto(deckPath('fr'))
   const title = await page.title()
   await loadPreviews(page)
-  const frame = page.frames().find((candidate) => candidate.url().endsWith('/fr/0/front'))
+  const frame = page.frames().find((candidate) => candidate.url().includes('/fr/0/front?'))
   expect(frame).toBeTruthy()
   if (!frame) return
   await expect(frame.locator('img')).toBeVisible()
