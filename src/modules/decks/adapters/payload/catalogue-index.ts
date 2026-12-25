@@ -27,7 +27,10 @@ import { transactionDb } from './transaction-db'
  *
  * Size buckets, on the display edition's note count: small < 500, medium 500–2,999, large ≥ 3,000.
  *
- * Pagination: keyset on each sort's index, ties broken by `deck`. Text search ranks the first
+ * Pagination: keyset on each sort's index, ties broken by `deck` in the column's direction, so
+ * the keyset is one row comparison on the whole index key (`(col DESC, deck DESC)`, `(name_key,
+ * deck)`, `(size, deck)` read backward): a deep page in a large tie group stays an index range.
+ * Text search ranks the first
  * 1,000 matches in score order: with the « relevant » sort, the order is ts_rank (or the trigram
  * word similarity), then score, then deck, and the cursor holds the position in that capped list
  * (an offset of at most 1,000); with another sort, the keyset of that sort applies within the list.
@@ -210,7 +213,10 @@ function entryOf(facts: DeckFacts, mean: number | null, now: Date): EntryInput |
 interface SortSpec {
   column: string
   desc: boolean
-  /** Direction of the `deck` tie-break (the index's, scanned forward or backward). */
+  /**
+   * Direction of the `deck` tie-break: always the column's, so that the keyset is one row
+   * comparison on the whole index key (an index condition, even inside a large tie group).
+   */
   deckDesc: boolean
   kind: 'number' | 'integer' | 'time' | 'text'
   /** The SQL type the cursor's value is compared as (the column's, so its index serves). */
@@ -224,7 +230,7 @@ const SORTS: Record<CatalogueSortKey, SortSpec> = {
   relevant: {
     column: 'score',
     desc: true,
-    deckDesc: false,
+    deckDesc: true,
     kind: 'number',
     cast: 'double precision',
     key: (r) => num(r['score']),
@@ -232,7 +238,7 @@ const SORTS: Record<CatalogueSortKey, SortSpec> = {
   followers: {
     column: 'followers',
     desc: true,
-    deckDesc: false,
+    deckDesc: true,
     kind: 'integer',
     cast: 'bigint',
     key: (r) => count(r['followers']),
@@ -240,7 +246,7 @@ const SORTS: Record<CatalogueSortKey, SortSpec> = {
   rating: {
     column: 'rating_bayes',
     desc: true,
-    deckDesc: false,
+    deckDesc: true,
     kind: 'number',
     cast: 'numeric',
     key: (r) => num(r['rating_bayes']),
@@ -248,7 +254,7 @@ const SORTS: Record<CatalogueSortKey, SortSpec> = {
   newest: {
     column: 'created_at',
     desc: true,
-    deckDesc: false,
+    deckDesc: true,
     kind: 'time',
     cast: 'timestamptz',
     key: (r) => date(r['created_at']).getTime(),
@@ -256,7 +262,7 @@ const SORTS: Record<CatalogueSortKey, SortSpec> = {
   updated: {
     column: 'updated_at',
     desc: true,
-    deckDesc: false,
+    deckDesc: true,
     kind: 'time',
     cast: 'timestamptz',
     key: (r) => date(r['updated_at']).getTime(),
@@ -322,18 +328,28 @@ function keysetCondition(
   const column = sql.raw(`${alias}."${spec.column}"`)
   const deck = sql.raw(`${alias}."deck"`)
   const deckValue = sql`${key.deck}::integer`
-  // Past the cursor: further in the column's direction, or equal and further in the deck's.
-  const columnPast = spec.desc === forward ? sql`<` : sql`>`
-  const deckPast = spec.deckDesc === forward ? sql`<` : sql`>`
-  if (spec.desc === spec.deckDesc)
-    return sql`(${column}, ${deck}) ${columnPast} (${value}, ${deckValue})`
-  const reach = spec.desc === forward ? sql`<=` : sql`>=`
-  return sql`${column} ${reach} ${value} AND (${column} ${columnPast} ${value} OR ${deck} ${deckPast} ${deckValue})`
+  // Past the cursor in the order (column, deck), both in the same direction (SORTS).
+  const past = spec.desc === forward ? sql`<` : sql`>`
+  return sql`(${column}, ${deck}) ${past} (${value}, ${deckValue})`
 }
 
 function orderBy(spec: SortSpec, forward: boolean, alias: string): SQL {
   const way = (desc: boolean) => sql.raw(desc === forward ? 'DESC' : 'ASC')
   return sql`${sql.raw(`${alias}."${spec.column}"`)} ${way(spec.desc)}, ${sql.raw(`${alias}."deck"`)} ${way(spec.deckDesc)}`
+}
+
+/**
+ * The keyset condition and order of a sort on `catalogue_entries c`, as `query` uses them (exported
+ * for the plan test); null when the cursor cannot be read for that sort.
+ */
+export function keysetSql(
+  sort: CatalogueSortKey,
+  key: CursorKey,
+  forward: boolean,
+): { where: SQL; order: SQL } | null {
+  const spec = SORTS[sort]
+  const where = keysetCondition(spec, key, forward, 'c')
+  return where ? { where, order: orderBy(spec, forward, 'c') } : null
 }
 
 const SIZE_FILTERS: Record<SizeBucket, SQL> = {
@@ -602,7 +618,10 @@ export function payloadCatalogueIndex(
       /** Replaces `tag_counts` and the `languages` entry in one transaction. */
       async write(batchSize: number) {
         const counts = [...tags.entries()].map(([tag, c]) => ({ tag, ...c }))
-        await payload.db.drizzle.transaction(async (tx) => {
+        // On the adapter's own handle (the request's transaction, if any: then a savepoint).
+        await (
+          await database()
+        ).transaction(async (tx) => {
           await tx.execute(sql`DELETE FROM tag_counts`)
           for (let i = 0; i < counts.length; i += batchSize)
             await tx.execute(sql`
@@ -717,8 +736,10 @@ export function payloadCatalogueIndex(
       rank = sql`word_similarity(${q}, c.search_text)`
       total = await cappedTotal(db, sql`${filters} AND ${match}`)
     }
-    const candidates = sql`(SELECT c.*, ${rank} AS rank FROM catalogue_entries c
-      WHERE ${filters} AND ${match} ORDER BY c.score DESC, c.deck LIMIT ${CANDIDATES}) c`
+    // The candidates in the (score DESC, deck DESC) index's order; ranks are computed over them
+    // only, in the outer query.
+    const candidates = sql`(SELECT c.* FROM catalogue_entries c
+      WHERE ${filters} AND ${match} ORDER BY c.score DESC, c.deck DESC LIMIT ${CANDIDATES}) c`
     if (input.sort !== 'relevant') return keysetQuery(db, input, limit, candidates, total)
 
     // Ranked by relevance: the cursor holds a position in the capped list.
@@ -739,7 +760,7 @@ export function payloadCatalogueIndex(
         sql`SELECT ${ROW_COLUMNS}, a.customer_id IS NULL AS author_deleted
           FROM ${candidates}
           LEFT JOIN decks d ON d.id = c.deck LEFT JOIN authors a ON a.id = d.author_id
-          ORDER BY c.rank DESC, c.score DESC, c.deck LIMIT ${size + 1} OFFSET ${from}`,
+          ORDER BY ${rank} DESC, c.score DESC, c.deck DESC LIMIT ${size + 1} OFFSET ${from}`,
       )
     let rows = take > 0 ? await read(offset, take) : []
     if (rows.length === 0 && (after !== null || before !== null)) {

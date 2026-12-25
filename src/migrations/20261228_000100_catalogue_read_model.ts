@@ -51,11 +51,11 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
   CREATE INDEX IF NOT EXISTS "catalogue_entries_search_idx" ON "catalogue_entries" USING gin ("search");
   CREATE INDEX IF NOT EXISTS "catalogue_entries_search_text_trgm_idx" ON "catalogue_entries" USING gin ("search_text" gin_trgm_ops);
   CREATE INDEX IF NOT EXISTS "catalogue_entries_license_idx" ON "catalogue_entries" USING btree ("license");
-  CREATE INDEX IF NOT EXISTS "catalogue_entries_score_idx" ON "catalogue_entries" USING btree ("score" DESC, "deck");
-  CREATE INDEX IF NOT EXISTS "catalogue_entries_followers_idx" ON "catalogue_entries" USING btree ("followers" DESC, "deck");
-  CREATE INDEX IF NOT EXISTS "catalogue_entries_rating_bayes_idx" ON "catalogue_entries" USING btree ("rating_bayes" DESC, "deck");
-  CREATE INDEX IF NOT EXISTS "catalogue_entries_created_at_idx" ON "catalogue_entries" USING btree ("created_at" DESC, "deck");
-  CREATE INDEX IF NOT EXISTS "catalogue_entries_updated_at_idx" ON "catalogue_entries" USING btree ("updated_at" DESC, "deck");
+  CREATE INDEX IF NOT EXISTS "catalogue_entries_score_idx" ON "catalogue_entries" USING btree ("score" DESC, "deck" DESC);
+  CREATE INDEX IF NOT EXISTS "catalogue_entries_followers_idx" ON "catalogue_entries" USING btree ("followers" DESC, "deck" DESC);
+  CREATE INDEX IF NOT EXISTS "catalogue_entries_rating_bayes_idx" ON "catalogue_entries" USING btree ("rating_bayes" DESC, "deck" DESC);
+  CREATE INDEX IF NOT EXISTS "catalogue_entries_created_at_idx" ON "catalogue_entries" USING btree ("created_at" DESC, "deck" DESC);
+  CREATE INDEX IF NOT EXISTS "catalogue_entries_updated_at_idx" ON "catalogue_entries" USING btree ("updated_at" DESC, "deck" DESC);
   CREATE INDEX IF NOT EXISTS "catalogue_entries_name_key_idx" ON "catalogue_entries" USING btree ("name_key", "deck");
   CREATE INDEX IF NOT EXISTS "catalogue_entries_size_idx" ON "catalogue_entries" USING btree ("size", "deck");`)
 }
