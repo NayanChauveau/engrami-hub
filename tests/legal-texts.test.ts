@@ -10,6 +10,7 @@ import {
   plainText,
   previousLegalTexts,
   replacePlaceholderLegalPages,
+  statsLegalTexts,
 } from '../src/site/legal-texts'
 import { legalPlaceholders } from '../src/site/legal-placeholders'
 
@@ -374,4 +375,51 @@ void test('legal: every earlier version is upgraded in one run; current and hand
   const { replaced } = await run(pages)
   assert.equal(replaced.includes('fr:privacy'), false)
   assert.equal(replaced.includes('en:privacy'), true)
+})
+
+void test('legal: sign-in with Google, in the privacy policy, FR and EN; only the verified address is kept', () => {
+  const read = (l: 'fr' | 'en') => plainText(legalRichText(engramiLegalTexts[l].privacy.body))
+  assert.match(read('fr'), /Connexion avec Google/)
+  assert.match(read('fr'), /Seule l’adresse e-mail vérifiée par Google est conservée/)
+  assert.match(read('en'), /Sign-in with Google/)
+  assert.match(read('en'), /Only the email address Google verified is kept/)
+  // Right after the account paragraph.
+  const fr = engramiLegalTexts.fr.privacy.body
+  const account = fr.findIndex((b) => typeof b === 'string' && b.startsWith('Compte :'))
+  const next = fr[account + 1]
+  assert.ok(typeof next === 'string' && next.startsWith('Connexion avec Google'))
+  assert.doesNotMatch(plainText(legalRichText(statsLegalTexts.fr.privacy.body)), /Google/)
+  // The terms do not change.
+  assert.deepEqual(engramiLegalTexts.fr.terms, statsLegalTexts.fr.terms)
+  assert.deepEqual(engramiLegalTexts.en.terms, statsLegalTexts.en.terms)
+})
+
+void test('legal: a privacy page still holding the 2026-12-27 texts gets the Google paragraph', async () => {
+  const pages: Record<string, Record<string, unknown>> = {}
+  for (const locale of ['fr', 'en'] as const) {
+    pages[locale] = {}
+    for (const key of legalPageKeys)
+      pages[locale][key] = {
+        title: statsLegalTexts[locale][key].title,
+        body: legalRichText(statsLegalTexts[locale][key].body),
+        ...(key === 'terms' ? { version: LEGAL_TEXTS_VERSION } : {}),
+      }
+  }
+  const written: Record<string, Record<string, { body?: unknown }>> = {}
+  const payload = {
+    findGlobal: async ({ locale }: { locale: 'fr' | 'en' }) => pages[locale],
+    updateGlobal: async ({
+      locale,
+      data,
+    }: {
+      locale: string
+      data: Record<string, { body?: unknown }>
+    }) => {
+      written[locale] = data
+      return data
+    },
+  } as unknown as Parameters<typeof replacePlaceholderLegalPages>[0]
+  assert.deepEqual(await replacePlaceholderLegalPages(payload), ['fr:privacy', 'en:privacy'])
+  assert.match(plainText(written['fr']?.['privacy']?.body), /Connexion avec Google/)
+  assert.match(plainText(written['en']?.['privacy']?.body), /Deck statistics/)
 })
