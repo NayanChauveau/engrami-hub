@@ -20,7 +20,7 @@ const MODULE = 'src/modules/realtime/module.ts'
 const REGISTRY = 'src/modules/index.ts'
 
 /** The module's manifest, as the starter has it at this version. */
-const MANIFEST = `import type { SiteModule } from '@/core/modules/types'
+export const MANIFEST = `import type { SiteModule } from '@/core/modules/types'
 
 /**
  * Live updates (K8, refonte du kit): the realtime server's tokens, channels and publisher, for a
