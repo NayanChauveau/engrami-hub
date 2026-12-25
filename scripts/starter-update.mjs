@@ -346,6 +346,12 @@ async function update(options) {
     if (relaunched !== null) return relaunched
     const manifest = manifestAt(starter.dir, target)
     if (!manifest) throw new Refusal(`Le starter n’a pas de starter.json à ${target.slice(0, 7)}.`)
+    // K7: a brick the kit ceded to its sites (`cededPieces`): the site that had it keeps its files,
+    // as its own (no longer compared nor deleted), and the brick leaves its record.
+    const cededPieces = record.pieces
+      .filter((piece) => piece in (manifest.cededPieces ?? {}))
+      .map((piece) => `${piece} (${manifest.cededPieces?.[piece] ?? ''})`)
+    record.pieces = record.pieces.filter((piece) => !(piece in (manifest.cededPieces ?? {})))
     for (const piece of record.pieces)
       if (!(piece in manifest.pieces)) throw new Refusal(`Brique inconnue du starter : ${piece}.`)
     const baseManifest = manifestAt(starter.dir, base)
@@ -514,6 +520,10 @@ async function update(options) {
       ...section(
         'Devenus des fichiers du site, modifiés ici : gardés tels quels',
         report.becameSiteKept,
+      ),
+      ...section(
+        'Briques cédées au site par le starter (leurs fichiers restent, ce sont maintenant les siens)',
+        cededPieces,
       ),
       ...section('Manifeste propre du site (starter.json) suivi', ownManifest),
       ...section('Passés dans une brique absente du site (laissés tels quels)', movedAway),

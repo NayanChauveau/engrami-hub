@@ -6,7 +6,7 @@
 /**
  * @typedef {{ requires?: string[], files: string[], dependencies?: string[], module?: string, secrets?: string[], rateLimitedPaths?: string[], migrations?: string[] }} Piece
  * @typedef {string | { reason: string, to?: string }} HandedOver
- * @typedef {{ pieces: Record<string, Piece>, perSite: string[], handedOver?: Record<string, HandedOver> }} Manifest
+ * @typedef {{ pieces: Record<string, Piece>, perSite: string[], handedOver?: Record<string, HandedOver>, cededPieces?: Record<string, string> }} Manifest
  */
 
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -56,6 +56,16 @@ export function parseManifest(json) {
       throw new Error(`starter.json : handedOver.${glob} sans raison.`)
     if (typeof entry === 'object' && entry.to !== undefined && typeof entry.to !== 'string')
       throw new Error(`starter.json : handedOver.${glob}.to attendu comme un chemin.`)
+  }
+  // K7: the bricks the kit ceded to its sites, each with its reason; never still one of its own.
+  const cededPieces = manifest.cededPieces ?? {}
+  if (typeof cededPieces !== 'object' || Array.isArray(cededPieces))
+    throw new Error('starter.json : « cededPieces » attendu comme { brique: raison }.')
+  for (const [name, reason] of Object.entries(cededPieces)) {
+    if (typeof reason !== 'string' || !reason.trim())
+      throw new Error(`starter.json : cededPieces.${name} sans raison.`)
+    if (name in manifest.pieces)
+      throw new Error(`starter.json : cededPieces.${name} est encore une brique du kit.`)
   }
   return manifest
 }

@@ -27,3 +27,6 @@ jour pose la copie de la version cible à côté des étapes qu'elle joue.
   suivent.
 
 Une étape qui fait d'un fichier du cœur un paquet du kit passe par `followToPackage` (même aide).
+- `2026-12-30-realtime-en-module` (K8) : le direct quitte le cœur pour le module `realtime` (brique
+  « realtime ») ; les imports du site suivent ; un site qui s'en sert (`deploy.realtime`, ou un import)
+  coche la brique, reçoit le manifeste et inscrit le module ; un autre perd les fichiers et leurs tests.
