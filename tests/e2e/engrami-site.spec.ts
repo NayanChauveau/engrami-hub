@@ -21,7 +21,7 @@ for (const path of [
   '/en',
   '/fr/decks',
   '/fr/mentions-legales',
-  '/fr/conditions-d-utilisation',
+  '/fr/conditions-generales-d-utilisation',
   '/en/privacy',
   '/fr/page-inexistante',
 ]) {
@@ -134,7 +134,7 @@ for (const path of [
   '/en',
   '/fr/decks',
   '/fr/mentions-legales',
-  '/fr/conditions-d-utilisation',
+  '/fr/conditions-generales-d-utilisation',
   '/en/privacy',
   '/fr/page-inexistante',
 ]) {

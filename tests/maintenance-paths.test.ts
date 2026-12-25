@@ -26,23 +26,53 @@ void test('maintenance: the shop window closed, what a buyer or an app reaches o
   assert.equal(openPath('/apis', open), false)
 })
 
-void test('maintenance: by default, signing in, the account, the order and the legal pages stay open', () => {
+/** The starter's own settings (its site.config.json): a site from it keeps them or changes them. */
+const STARTER_OPEN = [
+  '/api/auth',
+  '/api/commerce',
+  '/compte',
+  '/commande',
+  '/mentions-legales',
+  '/legal-notice',
+  '/confidentialite',
+  '/privacy',
+  '/conditions-generales-de-vente',
+  '/terms-of-sale',
+]
+
+void test('maintenance: with the starter’s settings, signing in, the account, the order and the legal pages stay open', () => {
   for (const path of [
     '/api/auth/get-session',
     '/api/commerce/access',
     '/api/commerce/simulate',
     '/fr/compte/connexion',
     '/fr/commande/acces',
+    '/fr/mentions-legales',
   ])
-    assert.equal(openPath(path), true, path)
-  assert.equal(openPath('/fr/mentions-legales'), true)
-  assert.equal(openPath('/fr'), false, 'the home page stays closed')
-  assert.ok(!openDuringMaintenance.includes('/'), 'never the whole site')
+    assert.equal(openPath(path, STARTER_OPEN), true, path)
+  assert.equal(openPath('/fr', STARTER_OPEN), false, 'the home page stays closed')
   // The rest of the API is no visitor's: it opens to a signed-in account (accountPaths).
+  assert.equal(openPath('/api/addresses', STARTER_OPEN), false)
+  assert.equal(openToAccount('/api/addresses', true, ['/api']), true)
+})
+
+void test('maintenance: a site without openPaths keeps everything closed, sign-in and legal pages too (point 7)', () => {
+  // A site kept closed (only accountPaths, for sign-out) simply lists nothing in openPaths.
+  for (const path of [
+    '/api/auth/get-session',
+    '/fr/compte/connexion',
+    '/fr/mentions-legales',
+    '/fr',
+  ])
+    assert.equal(openPath(path, []), false, path)
+  assert.equal(openToAccount('/api/auth/sign-out', true, ['/api/auth/sign-out']), true)
+  assert.equal(openToAccount('/api/auth/get-session', true, ['/api/auth/sign-out']), false)
+})
+
+void test('maintenance: whatever a site opens, never the whole site nor the whole API to a visitor', () => {
+  assert.ok(!openDuringMaintenance.includes('/'), 'never the whole site')
   assert.ok(!openDuringMaintenance.includes('/api'), 'never the whole API to a visitor')
-  assert.equal(openPath('/api/addresses'), false)
-  assert.equal(openToAccount('/api/addresses', true), true)
-  assert.ok(openToAccounts.includes('/api'))
+  assert.ok(Array.isArray(openToAccounts))
 })
 
 void test('maintenance: a path of accountPaths opens to a signed-in account only', () => {

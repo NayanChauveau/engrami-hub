@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { getPayload } from 'payload'
 import config from '../src/payload.config'
 import { previewCSP, previewMetaCSP } from '../src/modules/decks/application/preview'
+import { PREVIEW_POLICY } from '../src/site/headers.mjs'
 import { approveDeck, chooseHandle, createDeck, hideDeck } from '../src/modules/decks/server'
 import { catalogueArchive, catalogueDeck } from './support/catalogue-seed'
 import { present } from './support/present'
@@ -123,10 +124,13 @@ try {
     assert.ok(page.text.includes('href="/fr/d/ivan/verbes"'))
     assert.ok(!page.text.includes('Deck confidentiel'), 'pending deck not listed')
     assert.ok(!page.text.includes('Deck masqué'), 'hidden deck not listed')
-    // The site's page policy frames only the site's own documents (the card previews).
+    // Frames stay closed on the catalogue; a deck page frames only the site's own documents, its
+    // card previews (csp.framePages of site.config.json).
     const policy = page.headers.get('content-security-policy') ?? ''
-    assert.ok(policy.includes("frame-src 'self'"), policy)
-    // The baseline policy still covers every other path (next.config.mjs skips /preview/ only).
+    assert.ok(policy.includes("frame-src 'none'"), policy)
+    const deckPolicy = (await get('/fr/d/ivan/verbes')).headers.get('content-security-policy') ?? ''
+    assert.ok(deckPolicy.includes("frame-src 'self'"), deckPolicy)
+    // The baseline policy still covers every other path (src/site/headers.mjs replaces it on /preview/… only).
     assert.equal(
       (await get('/robots.txt')).headers.get('content-security-policy'),
       "frame-ancestors 'self'; base-uri 'self'; object-src 'none'",
@@ -308,7 +312,10 @@ try {
     const answer = await get('/preview/ivan/verbes/fr/0/front')
     assert.equal(answer.status, 200, answer.text)
     const mediaBase = `${origin}/d/ivan/verbes/fr/media/`
-    assert.equal(answer.headers.get('content-security-policy'), previewCSP(mediaBase))
+    // The header is the site's rule for /preview/ (src/site/headers.mjs: Next.js keeps it over the
+    // route's own); with the document's own policy below (the edition's media path), the browser
+    // enforces exactly previewCSP.
+    assert.equal(answer.headers.get('content-security-policy'), PREVIEW_POLICY)
     assert.equal(
       previewCSP(mediaBase),
       `default-src 'none'; img-src ${mediaBase}; media-src ${mediaBase}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; sandbox allow-scripts; frame-ancestors 'self'`,

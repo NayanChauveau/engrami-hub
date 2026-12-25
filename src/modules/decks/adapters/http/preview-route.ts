@@ -10,8 +10,9 @@ import { customerIdOf, moderatorFrom } from '../payload/access'
  * HTML document. The author's template runs here only, under previewCSP: `sandbox allow-scripts`
  * without allow-same-origin gives it an opaque origin (no cookie, no access to the site's pages),
  * and it loads nothing but the deck's media from the hub. The deck page frames it in
- * `<iframe sandbox="allow-scripts">`. next.config.mjs leaves this path out of its baseline policy,
- * whose headers would otherwise replace this route's.
+ * `<iframe sandbox="allow-scripts">`. Next.js sends a configured header over this route's: the
+ * site's rule for /preview/ (src/site/headers.mjs) gives the same directives with the hub's origin,
+ * and the document's own policy (previewMetaCSP) narrows the media to the edition's.
  */
 const NOT_FOUND = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } as const
 

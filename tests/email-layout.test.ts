@@ -191,3 +191,32 @@ void test('the plain text opens with the heading, or with the item that carries 
   )
   assert.match(item, /^Léa Moreau\nMarée basse IV\nHuile\n\n/)
 })
+
+void test('K8b: a second action, for an email with two answers, is a quiet button under the first, in the HTML and the plain text', () => {
+  const doc = document({
+    action: { label: 'C’est bien moi', url: 'https://shop.example.test/oui?t=1&u=2' },
+    secondAction: { label: 'Ce n’est pas moi', url: 'https://shop.example.test/non?t=1&u=2' },
+  })
+  const html = renderEmailHtml(doc, brand)
+  const first = html.indexOf('C’est bien moi')
+  const second = html.indexOf('Ce n’est pas moi')
+  assert.ok(first > 0 && second > first, 'the second under the first')
+  assert.match(html, /href="https:\/\/shop\.example\.test\/non\?t=1&amp;u=2"/)
+  // Outlined, as a secondary action: the card's background, a border of the text colour.
+  const theme = defaultEmailTheme
+  const secondCell = html.slice(html.lastIndexOf('<td', second), second)
+  assert.match(
+    secondCell,
+    new RegExp(`border:1px solid ${theme.colors.text};background:${theme.colors.card};`),
+  )
+  assert.match(
+    renderEmailText(doc),
+    /C’est bien moi :\nhttps:\/\/shop\.example\.test\/oui\?t=1&u=2\n\nCe n’est pas moi :\nhttps:\/\/shop\.example\.test\/non\?t=1&u=2/,
+  )
+})
+
+void test('K8b: without a second action, nothing changes', () => {
+  const doc = document()
+  assert.equal(renderEmailHtml(doc, brand).includes('undefined'), false)
+  assert.equal(renderEmailText(doc).includes('undefined'), false)
+})

@@ -42,6 +42,16 @@
     "composeFiles": ["deploy/compose.hub.yml"]
   },
   "analytics": null,
+  "legal": { "terms": "use" },
+  "siteValues": { "shared": ["engrami"] },
+  "robots": { "disallow": ["/d/", "/preview/"] },
+  "csp": {
+    "stripeConnectPages": [],
+    "framePages": [
+      { "path": "/fr/d", "origins": ["'self'"] },
+      { "path": "/en/d", "origins": ["'self'"] }
+    ]
+  },
   "maintenance": { "accountPaths": ["/api/auth/sign-out"] },
   "email": {
     "serif": "system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif",
@@ -60,7 +70,7 @@
   },
   "smoke": {
     "pages": [{ "path": "/fr", "contains": "Le site ouvre très bientôt" }],
-    "extension": "deploy/smoke_site.py"
+    "extension": "deploy/smoke_hub.py"
   },
   "github": {
     "secrets": [

@@ -17,7 +17,9 @@
       ]
     },
     "core": {
-      "requires": ["deploy"],
+      "requires": [
+        "deploy"
+      ],
       "dependencies": [
         "@sentry/nextjs",
         "knip",
@@ -57,7 +59,9 @@
       ]
     },
     "orders": {
-      "requires": ["core"],
+      "requires": [
+        "core"
+      ],
       "module": "orders",
       "files": [
         "src/modules/orders/**",
@@ -81,9 +85,13 @@
       ]
     },
     "payments-stripe": {
-      "requires": ["orders"],
+      "requires": [
+        "orders"
+      ],
       "module": "payments-stripe",
-      "dependencies": ["stripe"],
+      "dependencies": [
+        "stripe"
+      ],
       "files": [
         "src/modules/payments-stripe/**",
         "src/app/(frontend)/api/commerce/webhook/route.ts",
@@ -94,7 +102,9 @@
       ]
     },
     "addresses": {
-      "requires": ["core"],
+      "requires": [
+        "core"
+      ],
       "module": "addresses",
       "files": [
         "src/modules/addresses/**",
@@ -105,11 +115,22 @@
       ]
     },
     "accounts": {
-      "requires": ["core"],
+      "requires": [
+        "core"
+      ],
       "module": "accounts",
-      "dependencies": ["better-auth", "kysely", "pg", "@better-auth/expo"],
-      "secrets": ["BETTER_AUTH_SECRET"],
-      "rateLimitedPaths": ["PathPrefix(`/api/auth/delete-user`)"],
+      "dependencies": [
+        "better-auth",
+        "kysely",
+        "pg",
+        "@better-auth/expo"
+      ],
+      "secrets": [
+        "BETTER_AUTH_SECRET"
+      ],
+      "rateLimitedPaths": [
+        "PathPrefix(`/api/auth/delete-user`)"
+      ],
       "migrations": [
         "20261125_150000_accounts_auth_schema",
         "20261125_151000_accounts_customers",
@@ -132,7 +153,9 @@
       ]
     },
     "decks": {
-      "requires": ["accounts"],
+      "requires": [
+        "accounts"
+      ],
       "module": "decks",
       "migrations": [
         "20261224_110446_ratings",
@@ -204,9 +227,14 @@
       ]
     },
     "customer-uploads": {
-      "requires": ["core"],
+      "requires": [
+        "core"
+      ],
       "module": "customer-uploads",
-      "files": ["src/modules/customer-uploads/**", "tests/customer-uploads.test.ts"]
+      "files": [
+        "src/modules/customer-uploads/**",
+        "tests/customer-uploads.test.ts"
+      ]
     }
   },
   "perSite": [
@@ -266,7 +294,9 @@
     "tests/e2e/accounts.spec.ts",
     "components.json",
     "tests/design-system.test.tsx",
-    "tests/addresses.ui.test.tsx"
+    "tests/addresses.ui.test.tsx",
+    "Dockerfile.site",
+    ".python-version"
   ],
   "handedOver": {
     "src/core/ui/alert.tsx": {
@@ -387,6 +417,30 @@
     "src/core/ui/native-select.tsx": "composant d’interface cédé au site (refonte du kit, K7a)",
     "src/core/ui/select.tsx": "composant d’interface cédé au site (refonte du kit, K7a)",
     "tests/checkbox-select.ui.test.tsx": "test d’un composant cédé (refonte du kit, K7a)",
-    "tests/dialog.ui.test.tsx": "test d’un composant cédé (refonte du kit, K7a)"
+    "tests/dialog.ui.test.tsx": "test d’un composant cédé (refonte du kit, K7a)",
+    "src/core/realtime/channel.ts": {
+      "reason": "le direct devient le module realtime (refonte du kit, K8) : un site qui l'utilise coche la brique realtime",
+      "to": "src/modules/realtime/channel.ts"
+    },
+    "src/core/realtime/config.ts": {
+      "reason": "le direct devient le module realtime (refonte du kit, K8) : un site qui l'utilise coche la brique realtime",
+      "to": "src/modules/realtime/config.ts"
+    },
+    "src/core/realtime/publisher.ts": {
+      "reason": "le direct devient le module realtime (refonte du kit, K8) : un site qui l'utilise coche la brique realtime",
+      "to": "src/modules/realtime/publisher.ts"
+    },
+    "src/core/realtime/token.ts": {
+      "reason": "le direct devient le module realtime (refonte du kit, K8) : un site qui l'utilise coche la brique realtime",
+      "to": "src/modules/realtime/token.ts"
+    },
+    "tests/realtime.test.ts": {
+      "reason": "le test du direct suit le module realtime (refonte du kit, K8)",
+      "to": "tests/realtime.test.ts"
+    },
+    "tests/test_realtime.py": {
+      "reason": "le test du direct suit le module realtime (refonte du kit, K8)",
+      "to": "tests/test_realtime.py"
+    }
   }
 }

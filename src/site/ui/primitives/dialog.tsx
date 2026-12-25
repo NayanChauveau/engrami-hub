@@ -2,18 +2,40 @@
 
 import * as React from 'react'
 import { XIcon } from 'lucide-react'
-import { Dialog as DialogPrimitive } from 'radix-ui'
+import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { cn } from './utils'
 
 /**
- * A modal dialog (Radix): focus moves in and is trapped, Escape and the close button close it, and
- * the focus returns to what opened it. For a moment that needs the visitor's full attention, such
- * as a secret shown once; anything else belongs in the page.
+ * A modal dialog (Base UI): focus moves in and is trapped, Escape, a click beside it and the close
+ * button close it, and the focus returns to what opened it. For a moment that needs the visitor's
+ * full attention, such as a secret shown once; anything else belongs in the page.
+ *
+ * `dismissible={false}` keeps it open against a click beside it and against Escape (a secret shown
+ * once would be lost): only its close buttons, or the caller (`open`), close it then.
  */
-function Dialog(props: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />
+function Dialog({
+  dismissible = true,
+  onOpenChange,
+  ...props
+}: React.ComponentProps<typeof DialogPrimitive.Root> & { dismissible?: boolean }) {
+  return (
+    <DialogPrimitive.Root
+      data-slot="dialog"
+      disablePointerDismissal={!dismissible}
+      onOpenChange={(open, details) => {
+        // Not dismissible: only a close button (DialogClose, the corner one) closes it.
+        if (!dismissible && !open && details.reason !== 'close-press') {
+          details.cancel()
+          return
+        }
+        onOpenChange?.(open, details)
+      }}
+      {...props}
+    />
+  )
 }
 
+/** What opens the dialog; `render` draws it as another element (a styled Button). */
 function DialogTrigger(props: React.ComponentProps<typeof DialogPrimitive.Trigger>) {
   return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />
 }
@@ -24,7 +46,8 @@ function DialogClose(props: React.ComponentProps<typeof DialogPrimitive.Close>) 
 
 /**
  * The dialog itself, named by `title` (and described by `description`); `closeLabel` names the
- * corner close button in the visitor's language.
+ * corner close button in the visitor's language. `finalFocus` is where the focus goes once closed
+ * (what opened it by default; a dialog with no trigger names it).
  */
 function DialogContent({
   title,
@@ -33,20 +56,20 @@ function DialogContent({
   className,
   children,
   ...props
-}: Omit<React.ComponentProps<typeof DialogPrimitive.Content>, 'title'> & {
+}: Omit<React.ComponentProps<typeof DialogPrimitive.Popup>, 'title' | 'className'> & {
   title: React.ReactNode
   description?: React.ReactNode
   closeLabel: string
+  className?: string
 }) {
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay
+      <DialogPrimitive.Backdrop
         data-slot="dialog-overlay"
         className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm"
       />
-      <DialogPrimitive.Content
+      <DialogPrimitive.Popup
         data-slot="dialog-content"
-        {...(description ? {} : { 'aria-describedby': undefined })}
         className={cn(
           'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-xl bg-card p-6 text-sm text-card-foreground shadow-lg ring-1 ring-foreground/10 outline-none',
           className,
@@ -68,7 +91,7 @@ function DialogContent({
         >
           <XIcon aria-hidden="true" className="size-4" />
         </DialogPrimitive.Close>
-      </DialogPrimitive.Content>
+      </DialogPrimitive.Popup>
     </DialogPrimitive.Portal>
   )
 }

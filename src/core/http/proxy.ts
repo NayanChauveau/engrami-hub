@@ -2,7 +2,13 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { site } from '../site'
 import { activeAnalytics } from './analytics'
 import { activeErrorTracking } from '../errors/tracking'
-import { CSP_REPORT_PATH, contentSecurityPolicy, createNonce, opensStripeConnect } from './csp'
+import {
+  CSP_REPORT_PATH,
+  contentSecurityPolicy,
+  createNonce,
+  framesFor,
+  opensStripeConnect,
+} from './csp'
 import {
   ACCESS_COOKIE,
   ACCESS_HEADER,
@@ -170,6 +176,7 @@ export function proxy(request: NextRequest) {
     analytics: activeAnalytics(site, process.env.NODE_ENV)?.host ?? null,
     errorTracking: activeErrorTracking(site, process.env)?.origin ?? null,
     stripeConnect: opensStripeConnect(pathname, site.csp?.stripeConnectPages),
+    frames: framesFor(pathname, site.csp?.framePages),
   })
   headers.set('Content-Security-Policy', policy)
   const response = NextResponse.next({ request: { headers } })

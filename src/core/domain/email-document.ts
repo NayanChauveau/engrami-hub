@@ -43,6 +43,11 @@ export interface EmailDocument {
   card?: { image?: EmailImage; label: string; title: string; meta: string }
   sections: EmailSection[]
   action?: EmailLink & { note?: string; variant?: 'primary' | 'secondary' }
+  /**
+   * A second answer, under the action, for an email that asks one of two things (« C'est bien moi »
+   * / « Ce n'est pas moi »): always drawn as a quiet, outlined button (K8b). Only with `action`.
+   */
+  secondAction?: EmailLink
   notes: { text: string; link?: EmailLink }[]
   closing?: string
   signature?: EmailLink

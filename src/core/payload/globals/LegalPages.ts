@@ -1,6 +1,7 @@
 import type { Field, GlobalBeforeChangeHook, GlobalConfig } from 'payload'
 import { translationStatusField } from '@/core/payload/fields/translation-status'
 import { adminOnly, publicRead } from '@/core/payload/access'
+import { termsKind, termsLabels } from '@/core/i18n/legal'
 
 const page = (name: string, label: string, extra: Field[] = []): Field => ({
   name,
@@ -68,7 +69,7 @@ export const LegalPages: GlobalConfig = {
   fields: [
     translationStatusField('legal-pages'),
     page('legalNotice', 'Mentions légales'),
-    page('terms', 'Conditions générales de vente', [
+    page('terms', termsLabels[termsKind].fr, [
       {
         name: 'version',
         label: 'Version des CGV',

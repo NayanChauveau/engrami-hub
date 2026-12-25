@@ -1004,6 +1004,10 @@ export interface SiteSetting {
   maintenanceTesters?: string | null;
   siteName: string;
   contactEmail?: string | null;
+  /**
+   * Facultatif, jamais affiché aux visiteurs. Reçoit les alertes du site : chaque commande payée, et ce que les modules du site disent à l’équipe.
+   */
+  teamEmail?: string | null;
   footerText?: string | null;
   /**
    * Choisir une image PNG carrée, de préférence 32 × 32 ou 64 × 64 px.
@@ -1127,6 +1131,7 @@ export interface SiteSettingsSelect<T extends boolean = true> {
   maintenanceTesters?: T;
   siteName?: T;
   contactEmail?: T;
+  teamEmail?: T;
   footerText?: T;
   favicon?: T;
   priceMention?: T;

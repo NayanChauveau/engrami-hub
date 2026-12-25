@@ -10,8 +10,11 @@ import * as migration_20261127_115552_anki_devices from './20261127_115552_anki_
 import * as migration_20261130_092652_follows from './20261130_092652_follows'
 import * as migration_20261130_200000_legal_texts from './20261130_200000_legal_texts'
 import * as migration_20261130_220000_legal_texts_empty_pages from './20261130_220000_legal_texts_empty_pages'
+import * as migration_20261203_185432_accounts_review_account from './20261203_185432_accounts_review_account'
+import * as migration_20261208_120100_accounts_customer_email_index from './20261208_120100_accounts_customer_email_index'
 import * as migration_20261224_110446_ratings from './20261224_110446_ratings'
 import * as migration_20261224_235900_legal_texts_ratings from './20261224_235900_legal_texts_ratings'
+import * as migration_20261225_092406_kit_7f9c6e6 from './20261225_092406_kit_7f9c6e6'
 import * as migration_20261226_000000_legal_texts_kept_decks from './20261226_000000_legal_texts_kept_decks'
 
 export const migrations = [
@@ -76,6 +79,16 @@ export const migrations = [
     name: '20261130_220000_legal_texts_empty_pages',
   },
   {
+    up: migration_20261203_185432_accounts_review_account.up,
+    down: migration_20261203_185432_accounts_review_account.down,
+    name: '20261203_185432_accounts_review_account',
+  },
+  {
+    up: migration_20261208_120100_accounts_customer_email_index.up,
+    down: migration_20261208_120100_accounts_customer_email_index.down,
+    name: '20261208_120100_accounts_customer_email_index',
+  },
+  {
     up: migration_20261224_110446_ratings.up,
     down: migration_20261224_110446_ratings.down,
     name: '20261224_110446_ratings',
@@ -84,6 +97,11 @@ export const migrations = [
     up: migration_20261224_235900_legal_texts_ratings.up,
     down: migration_20261224_235900_legal_texts_ratings.down,
     name: '20261224_235900_legal_texts_ratings',
+  },
+  {
+    up: migration_20261225_092406_kit_7f9c6e6.up,
+    down: migration_20261225_092406_kit_7f9c6e6.down,
+    name: '20261225_092406_kit_7f9c6e6',
   },
   {
     up: migration_20261226_000000_legal_texts_kept_decks.up,

@@ -9,6 +9,8 @@ import { site } from '../src/core/site'
 import { fillEmptyLegalPages, legalPlaceholders } from '../src/site/legal-placeholders'
 import { legalPath } from '../src/core/i18n/legal'
 import { isMaintenancePage } from './support/maintenance'
+import { openPath } from '../src/core/http/maintenance-paths'
+import { modules } from '../src/modules'
 
 // The core's public pages, whatever the site's home says or where `/fr` leads: maintenance, admin
 // view, languages, legal pages, 404, crawl rules, headers and CSP. What the starter's own home
@@ -54,17 +56,23 @@ try {
     (await fetch(origin + path, cookie ? { headers: { Cookie: cookie } } : {})).text()
 
   // Maintenance is on by default. It closes the shop window (the home page and any page not in
-  // site.config.json `maintenance.openPaths`) to visitors; the legal pages, an order's pages and
-  // the API stay open. Administrators see everything.
+  // site.config.json `maintenance.openPaths`) to visitors; what the site opens stays open (the
+  // starter: the legal pages, an order's pages and the API). Read from the site's own setting,
+  // never assumed: a site kept closed (point 7 of the sites going up to prochaine) opens less.
+  // Administrators see everything.
   const visitor = await read('/fr')
   assert.ok(isMaintenancePage(visitor), 'Page de maintenance pour les visiteurs')
   assert.ok(!visitor.includes('Mode maintenance'), 'Aucun bandeau pour les visiteurs')
   const legal = await read(notice)
-  assert.ok(!isMaintenancePage(legal), 'Pages légales ouvertes pendant la maintenance')
-  assert.ok(legal.includes(real))
-  assert.ok(!isMaintenancePage(await read('/en/privacy'), 'en'))
-  const order = await orderApi()
-  assert.notEqual(order.status, 503, 'API de commande ouverte pendant la maintenance')
+  if (openPath(notice)) {
+    assert.ok(!isMaintenancePage(legal), 'Pages légales ouvertes pendant la maintenance')
+    assert.ok(legal.includes(real))
+  } else assert.ok(isMaintenancePage(legal), 'Pages légales fermées, comme le site le règle')
+  assert.equal(isMaintenancePage(await read('/en/privacy'), 'en'), !openPath('/en/privacy'))
+  if (modules.some((entry) => entry.name === 'orders') && openPath('/api/commerce')) {
+    const order = await orderApi()
+    assert.notEqual(order.status, 503, 'API de commande ouverte pendant la maintenance')
+  }
   assert.equal((await fetch(`${origin}/api/health`)).status, 200, 'Santé joignable')
   // The password alone does not open the shop window during maintenance: the TOTP code is required.
   const passwordOnly = await passwordLogin(origin, account.email, password)
@@ -188,7 +196,13 @@ try {
   assert.equal(headers.get('x-powered-by'), null)
   // Production build: every script of the HTML pages carries this request's nonce (a page that
   // turned static would ship scripts without it, all blocked by the CSP), and no eval is allowed.
-  for (const path of ['/fr', '/en/commande/acces', '/fr/mentions-legales', '/admin/login']) {
+  const withOrders = modules.some((entry) => entry.name === 'orders')
+  for (const path of [
+    '/fr',
+    ...(withOrders ? ['/en/commande/acces'] : []),
+    '/fr/mentions-legales',
+    '/admin/login',
+  ]) {
     const response = await fetch(origin + path)
     const policy = response.headers.get('content-security-policy') ?? ''
     const nonce = /'nonce-([^']+)'/.exec(policy)?.[1]
@@ -223,10 +237,11 @@ try {
     (await fetch(`${origin}/api/health`)).headers.get('x-robots-tag'),
     'noindex, nofollow',
   )
-  assert.equal(
-    (await fetch(`${origin}/fr/commande/acces`)).headers.get('referrer-policy'),
-    'no-referrer',
-  )
+  if (withOrders)
+    assert.equal(
+      (await fetch(`${origin}/fr/commande/acces`)).headers.get('referrer-policy'),
+      'no-referrer',
+    )
   console.log(
     'Vérifications réussies : maintenance et indicateur admin, redirection, html lang, FR/EN, icône, pages légales, 404, robots, en-têtes et CSP.',
   )

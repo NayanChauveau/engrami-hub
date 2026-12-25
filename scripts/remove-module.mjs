@@ -11,9 +11,10 @@
 // Runs under tsx (the manifests are TypeScript): see the module:remove script of package.json.
 import { existsSync } from 'node:fs'
 import { readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, normalize, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { jobPurgeStatements, taskSlugs } from './module-removal.mjs'
+import { importsOf } from './starter/step-helpers.mjs'
 
 const fail = (message, code = 1) => {
   console.error(message)
@@ -36,10 +37,30 @@ const names = [...new Set(args.filter((arg) => !arg.startsWith('--')))]
 if (!names.length) fail('Usage : pnpm module:remove [--delete-migrations] <module> [<module>…]', 2)
 
 const load = (path) => import(pathToFileURL(resolve(path)).href)
+
+/** Where a specifier of `from` points, from the root, as tests/support/architecture.ts resolves it. */
+function targetOf(from, specifier) {
+  if (specifier.startsWith('@/')) return normalize(join('src', specifier.slice(2)))
+  if (specifier.startsWith('@ds/')) return normalize(join('src/site/ui', specifier.slice(4)))
+  if (specifier.startsWith('@slot/')) return normalize(join('src/site/slots', specifier.slice(6)))
+  if (specifier === '@payload-config') return 'src/payload.config.ts'
+  if (specifier.startsWith('.')) return normalize(join(dirname(from), specifier))
+  return null
+}
+/**
+ * The repository paths a file imports. A site set up without its tests (init-site, the starter's
+ * trials) has no tests/support/architecture.ts: the update tool's own reader then, which always
+ * ships with scripts/ (seen when init-site began removing realtime, K8, 25 December 2026).
+ */
+const fallbackImportedPaths = (path, source) =>
+  importsOf(source).flatMap(({ specifier }) => targetOf(path, specifier) ?? [])
+
 let modules, importedPaths
 try {
   ;({ modules } = await load('src/modules/index.ts'))
-  ;({ importedPaths } = await load('tests/support/architecture.ts'))
+  ;({ importedPaths } = existsSync('tests/support/architecture.ts')
+    ? await load('tests/support/architecture.ts')
+    : { importedPaths: fallbackImportedPaths })
 } catch (error) {
   fail(`Registre des modules illisible (lancer avec pnpm module:remove) : ${error.message}`)
 }

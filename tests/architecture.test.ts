@@ -21,8 +21,6 @@ import {
 const starterDependencies: Record<string, readonly string[]> = {
   accounts: [],
   orders: [],
-  'customer-uploads': [],
-  addresses: [],
   'payments-stripe': ['orders'],
   notifications: [],
 }
