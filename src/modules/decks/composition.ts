@@ -57,6 +57,12 @@ export const decksDeps = (payload: Payload, req?: Partial<PayloadRequest>): Deck
 })
 
 /**
+ * The catalogue's read model for the scheduled tasks: not forgiving, a failure reaches the job
+ * (and its retry).
+ */
+export const catalogueMaintenance = (payload: Payload) => payloadCatalogueIndex(payload)
+
+/**
  * The catalogue's read model, for the write paths. A failure is logged with the deck id (never a
  * token) and does not reach the caller: the user's action stands and the hourly repair rewrites
  * the row. With `req`, the row is written in that request's transaction (inside a savepoint, so a

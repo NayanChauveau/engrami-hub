@@ -44,8 +44,14 @@ function fixture() {
           return edition ? [{ ...edition, followedAt: f.at }] : []
         }),
     async removeAll(customerId) {
+      const decks = new Set<number>()
       for (let i = follows.length - 1; i >= 0; i--)
-        if (follows[i]?.customerId === customerId) follows.splice(i, 1)
+        if (follows[i]?.customerId === customerId) {
+          const edition = editions.find((e) => e.editionId === follows[i]?.editionId)
+          if (edition) decks.add(edition.deck)
+          follows.splice(i, 1)
+        }
+      return [...decks]
     },
   }
   const add = (edition: Partial<FollowedEdition> & { deckId: string; edition: string }) => {
@@ -223,7 +229,7 @@ void test('follows: removeAll deletes the account follows only', async () => {
   const { address } = add({ deckId: 'verbes', edition: 'fr' })
   await api.follow(2, address)
   await api.follow(3, address)
-  await api.removeAll(2)
+  assert.deepEqual(await api.removeAll(2), [7])
   assert.deepEqual((await api.list(2)).follows, [])
   assert.equal((await api.list(3)).follows.length, 1)
 })

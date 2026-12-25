@@ -138,6 +138,7 @@
       "requires": ["accounts"],
       "module": "decks",
       "migrations": [
+        "20261228_000150_catalogue_tasks",
         "20261228_000100_catalogue_read_model",
         "20261228_000000_tags",
         "20261227_000000_deck_stats",
@@ -166,6 +167,8 @@
         "tests/decks.ranking.test.ts",
         "tests/decks.catalogue-schema.integration.ts",
         "tests/decks.catalogue-index.integration.ts",
+        "tests/decks.catalogue-fence.test.ts",
+        "tests/decks.catalogue-tasks.test.ts",
         "tests/decks.addon.test.py",
         "tests/decks.components.ui.test.tsx",
         "tests/decks.domain.test.ts",
