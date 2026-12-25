@@ -12,6 +12,19 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'deploy'))
 import site_config  # noqa: E402
 
+
+def site_with(data):
+    """This repository's site with its requests section replaced by `data`'s: every value these
+    tests read comes from the test, never from the site's own site.config.json (a site that declares
+    its own routes, such as a site with a public route /api/publish, runs the same tests)."""
+    return dataclasses.replace(
+        site_config.load(),
+        body_limit_paths=site_config._body_limit_paths(data),
+        stream_public_paths=site_config._stream_public_paths(data),
+        stream_paths=site_config._stream_paths(data),
+        stream_middlewares=site_config._stream_middlewares(data),
+    )
+
 COMPOSE = (ROOT / 'docker-compose.prod.yml').read_text(encoding='utf-8')
 
 
@@ -34,8 +47,9 @@ class ApiBodyLimit(unittest.TestCase):
         self.assertIn('${SITE_TRAEFIK_NAME}-api-body', self.label('routers.${SITE_TRAEFIK_NAME}-auth.middlewares'))
 
     def test_the_routes_that_receive_files_stay_out_of_it(self):
-        site = dataclasses.replace(site_config.load(), body_limit_paths=())
+        site = site_with({})
         excepted = site_config.compose_env(site)['API_BODY_EXCEPT']
+        self.assertEqual(excepted, ' && !PathPrefix(`/api/envois/`) && !(Path(`/api/media`) || PathPrefix(`/api/media/`))')
         self.assertIn('!PathPrefix(`/api/envois/`)', excepted)
         self.assertIn('!(Path(`/api/media`) || PathPrefix(`/api/media/`))', excepted)
         named = dataclasses.replace(site, body_limit_paths=('/api/publish',))
@@ -61,8 +75,7 @@ class StreamRoutes(unittest.TestCase):
             {'path': '/api/envois/publish', 'maxBytes': 104857600, 'public': '/api/publish'}]}}
         publics = site_config._stream_public_paths(data)
         self.assertEqual(publics, ('/api/publish',))
-        site = dataclasses.replace(site_config.load(), stream_public_paths=publics,
-                                   stream_paths=site_config._stream_paths(data))
+        site = site_with(data)
         values = site_config.compose_env(site)
         # Both addresses: the public one, rewritten, and the route's own, so that nothing skips the
         # router's middlewares.
@@ -72,7 +85,7 @@ class StreamRoutes(unittest.TestCase):
         self.assertIn('!(Path(`/api/publish`) || PathPrefix(`/api/publish/`))', values['API_BODY_EXCEPT'])
 
     def test_without_a_public_address_no_rule_is_written(self):
-        site = dataclasses.replace(site_config.load(), stream_public_paths=(), stream_paths=())
+        site = site_with({})
         self.assertNotIn('STREAM_RULE', site_config.compose_env(site))
 
     def test_a_public_address_that_is_not_its_route_s_is_refused(self):
@@ -87,7 +100,8 @@ class SegmentedPaths(unittest.TestCase):
     """A route with a segment (/api/publish/<edition>): its public address and what is under it."""
 
     def test_the_rewrite_keeps_the_segment_and_takes_no_neighbour(self):
-        site = dataclasses.replace(site_config.load(), stream_public_paths=('/api/publish',))
+        site = site_with({'requests': {'streamRoutes': [
+            {'path': '/api/envois/publish', 'maxBytes': 1, 'public': '/api/publish'}]}})
         regex = re.compile(site_config.compose_env(site)['STREAM_PUBLIC_REGEX'])
         rewrite = lambda path: regex.sub(lambda m: f'/api/envois/{m[1]}{m[2] or ""}', path)
         self.assertEqual(rewrite('/api/publish'), '/api/envois/publish')
@@ -106,8 +120,7 @@ class StreamMiddlewares(unittest.TestCase):
     def test_they_join_the_stream_router_under_the_site_s_name(self):
         data = {'requests': {'streamRoutes': [{'path': '/api/envois/publish', 'maxBytes': 1}],
                              'streamMiddlewares': ['publish-rate']}}
-        site = dataclasses.replace(site_config.load(), stream_paths=site_config._stream_paths(data),
-                                   stream_middlewares=site_config._stream_middlewares(data))
+        site = site_with(data)
         values = site_config.compose_env(site)
         self.assertEqual(values['STREAM_MIDDLEWARES'], f',{site.traefik_name}-publish-rate')
         self.assertEqual(values['STREAM_RULE'], '(Path(`/api/envois/publish`) || PathPrefix(`/api/envois/publish/`))')

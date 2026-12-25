@@ -56,6 +56,43 @@ export function limitedBody(body: ReadableStream<Uint8Array>, max: number) {
   return { stream, exceeded: () => over }
 }
 
+/** What a route receives: under `next start`, not always this runtime's own Request. */
+export interface IncomingRequest {
+  url: string
+  method: string
+  headers: {
+    get(name: string): string | null
+    forEach(fn: (value: string, name: string) => void): void
+  }
+  body: ReadableStream<Uint8Array> | null
+}
+
+/**
+ * The same request, rebuilt from its parts with `body` (the counted stream): `new Request(request,
+ * …)` reads the private state of the request it copies, which a request made by another copy of
+ * undici (Next.js's own, under `next start`) does not have: « Cannot read private member #state »,
+ * a 500 on every upload (série 7 d'un site du kit, 25 December 2026).
+ */
+export function rebuiltRequest(
+  request: IncomingRequest,
+  body: ReadableStream<Uint8Array> | null,
+): Request {
+  return new Request(request.url, {
+    method: request.method,
+    headers: copiedHeaders(request.headers),
+    body,
+    duplex: 'half',
+  } as RequestInit)
+}
+
+function copiedHeaders(source: IncomingRequest['headers']): Headers {
+  const headers = new Headers()
+  source.forEach((value, name) => {
+    headers.append(name, value)
+  })
+  return headers
+}
+
 /**
  * Wraps a route handler under /api/envois/: undeclared, 404; a preproduction stage's access code;
  * a declared length over the limit, 413 before anything is read; then the handler, given the same
@@ -68,19 +105,23 @@ export function uploadRoute<Context>(
     gate?: (request: NextRequest) => Promise<Response | null>
   } = {},
 ) {
-  return async (request: Request, context: Context): Promise<Response> => {
+  return async (incoming: Request | IncomingRequest, context: Context): Promise<Response> => {
+    const request = incoming as IncomingRequest
     const route = streamRouteFor(new URL(request.url).pathname, options.routes)
     if (!route) return new Response(null, { status: 404, headers: noStore })
     // The access code reads the address, the method and the headers, never the body: a copy
     // without it, so that the body stays whole for the handler.
-    const asked = new NextRequest(request.url, { method: request.method, headers: request.headers })
+    const asked = new NextRequest(request.url, {
+      method: request.method,
+      headers: copiedHeaders(request.headers),
+    })
     const gated = await (options.gate ?? stageGate)(asked)
     if (gated) return gated
     if (Number(request.headers.get('content-length') ?? 0) > route.maxBytes)
       return new Response(null, { status: 413, headers: noStore })
-    if (!request.body) return handler(request, context)
+    if (!request.body) return handler(rebuiltRequest(request, null), context)
     const { stream, exceeded } = limitedBody(request.body, route.maxBytes)
-    const counted = new Request(request, { body: stream, duplex: 'half' } as RequestInit)
+    const counted = rebuiltRequest(request, stream)
     try {
       const response = await handler(counted, context)
       return exceeded() ? new Response(null, { status: 413, headers: noStore }) : response

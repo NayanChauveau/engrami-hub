@@ -780,8 +780,10 @@ try {
       'web',
       'Pages FR/EN et administration (double authentification) sur le build de production',
       () =>
-        withServer('start', environment('public'), async (env) => {
+        // KIT_UPLOAD_PROBE: the kit's probe of the routes read as a stream answers here, and only here.
+        withServer('start', { ...environment('public'), KIT_UPLOAD_PROBE: '1' }, async (env) => {
           await payload(['run', 'tests/public-site.integration.ts'], withoutTotp(env))
+          await run('node', ['--import', 'tsx', 'tests/upload-routes.http.ts'], env)
           // The site's own home test (perSite), when it has one.
           if (existsSync('tests/site-home.integration.ts'))
             await payload(['run', 'tests/site-home.integration.ts'], withoutTotp(env))

@@ -53,11 +53,35 @@ try {
 
   // A page every site has, and a sentence of it that only the real page shows.
   const notice = legalPath('fr', 'legalNotice')
-  // The title the page really has: the placeholder, or the site's own text written by its migrations.
-  const stored = (await payload.findGlobal({ slug: 'legal-pages', locale: 'fr', depth: 0 })) as {
-    legalNotice?: { title?: string | null }
+  // What a legal page really holds: the placeholders, or the site's own texts written by its
+  // migrations; its title, its first sentence and its version, as the page writes them (escaped).
+  const escaped = (text: string) =>
+    text
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#x27;')
+  interface StoredPage {
+    title?: string | null
+    version?: string | null
+    body?: { root?: { children?: { children?: { text?: string }[] }[] } } | null
   }
-  const real = `<h1>${stored.legalNotice?.title || legalPlaceholders.fr.legalNotice.title}</h1>`
+  const storedPage = async (locale: 'fr' | 'en', key: 'legalNotice' | 'terms' | 'privacy') => {
+    const pages = (await payload.findGlobal({
+      slug: 'legal-pages',
+      locale,
+      depth: 0,
+    })) as unknown as Record<string, StoredPage | undefined>
+    const page = pages[key]
+    const placeholder = legalPlaceholders[locale][key]
+    return {
+      title: page?.title || placeholder.title,
+      firstText: page?.body?.root?.children?.[0]?.children?.[0]?.text ?? placeholder.body[0] ?? '',
+      version: page?.version ?? null,
+    }
+  }
+  const real = `<h1>${escaped((await storedPage('fr', 'legalNotice')).title)}</h1>`
   const read = async (path: string, cookie?: string) =>
     (await fetch(origin + path, cookie ? { headers: { Cookie: cookie } } : {})).text()
 
@@ -143,17 +167,18 @@ try {
     ),
   )
   assert.equal((await fetch(`${origin}/de`)).status, 404)
-  // Legal pages: placeholders from src/site, localized slugs, linked from every footer, crawl rules closed by default.
+  // Legal pages: what the site holds (placeholders from src/site, or its own texts), localized slugs, linked from every footer, crawl rules closed by default.
   for (const locale of ['fr', 'en'] as const)
     for (const key of ['legalNotice', 'terms', 'privacy'] as const) {
       const path = legalPath(locale, key)
       const response = await fetch(origin + path)
       assert.equal(response.status, 200, path)
       const html = await response.text()
-      const placeholder = legalPlaceholders[locale][key]
-      assert.ok(html.includes(`<h1>${placeholder.title}</h1>`), path)
-      assert.ok(html.includes(placeholder.body[0] ?? ''), `${path}: placeholder text`)
-      if (key === 'terms') assert.ok(html.includes('brouillon'), `${path}: version shown`)
+      const stored = await storedPage(locale, key)
+      assert.ok(html.includes(`<h1>${escaped(stored.title)}</h1>`), path)
+      assert.ok(html.includes(escaped(stored.firstText)), `${path}: its text`)
+      if (key === 'terms' && stored.version)
+        assert.ok(html.includes(escaped(stored.version)), `${path}: version shown`)
       assert.match(
         html,
         /<meta name="robots" content="noindex, nofollow"/,

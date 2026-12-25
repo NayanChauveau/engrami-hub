@@ -13,111 +13,35 @@
     "SITE_VOLUME_MEDIA": "<media-volume>"
   },
   "runtime_config": [
-    [
-      "WEB_IMAGE",
-      "<image>:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-    ],
-    [
-      "OPS_IMAGE",
-      "<image>:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-ops"
-    ],
-    [
-      "POSTGRES_PASSWORD",
-      "pppppppppppppppppppppppppppppppp"
-    ],
-    [
-      "PAYLOAD_SECRET",
-      "ssssssssssssssssssssssssssssssssssssssssssssssss"
-    ],
-    [
-      "BETTER_AUTH_SECRET",
-      "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-    ],
-    [
-      "TRAEFIK_HOST",
-      "<host>"
-    ],
-    [
-      "SMTP_URL",
-      "smtps://u:p@smtp.mail.test:465"
-    ],
-    [
-      "EMAIL_FROM",
-      "Shop <shop@mail.test>"
-    ],
-    [
-      "EMAIL_REPLY_TO",
-      "reply@mail.test"
-    ],
-    [
-      "EMAIL_ALLOWED_RECIPIENTS",
-      ""
-    ],
-    [
-      "GOOGLE_MAPS_API_KEY",
-      ""
-    ],
-    [
-      "GOOGLE_CLIENT_ID",
-      ""
-    ],
-    [
-      "GOOGLE_CLIENT_SECRET",
-      ""
-    ],
-    [
-      "EMAIL_MODE",
-      "smtp"
-    ],
-    [
-      "TRAEFIK_ALIASES",
-      "alias.mail.test"
-    ],
-    [
-      "PUBLIC_INDEXING",
-      "false"
-    ],
-    [
-      "X_ROBOTS_TAG",
-      "noindex, nofollow"
-    ],
-    [
-      "APP_URL",
-      "https://<host>"
-    ],
+    ["WEB_IMAGE", "<image>:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+    ["OPS_IMAGE", "<image>:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-ops"],
+    ["POSTGRES_PASSWORD", "pppppppppppppppppppppppppppppppp"],
+    ["PAYLOAD_SECRET", "ssssssssssssssssssssssssssssssssssssssssssssssss"],
+    ["BETTER_AUTH_SECRET", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"],
+    ["TRAEFIK_HOST", "<host>"],
+    ["SMTP_URL", "smtps://u:p@smtp.mail.test:465"],
+    ["EMAIL_FROM", "Shop <shop@mail.test>"],
+    ["EMAIL_REPLY_TO", "reply@mail.test"],
+    ["EMAIL_ALLOWED_RECIPIENTS", ""],
+    ["GOOGLE_MAPS_API_KEY", ""],
+    ["GOOGLE_CLIENT_ID", ""],
+    ["GOOGLE_CLIENT_SECRET", ""],
+    ["EMAIL_MODE", "smtp"],
+    ["TRAEFIK_ALIASES", "alias.mail.test"],
+    ["PUBLIC_INDEXING", "false"],
+    ["X_ROBOTS_TAG", "noindex, nofollow"],
+    ["APP_URL", "https://<host>"],
     [
       "DATABASE_URL",
       "postgresql://<db-user>:pppppppppppppppppppppppppppppppp@postgres:5432/<db-name>"
     ]
   ],
   "release_steps": [
-    [
-      "docker",
-      "compose",
-      "version"
-    ],
-    [
-      "docker",
-      "network",
-      "inspect",
-      "traefik"
-    ],
-    [
-      "check_health",
-      "<protected-health-url>"
-    ],
-    [
-      "docker",
-      "volume",
-      "inspect",
-      "<volume-database>"
-    ],
-    [
-      "docker",
-      "volume",
-      "inspect",
-      "<media-volume>"
-    ],
+    ["docker", "compose", "version"],
+    ["docker", "network", "inspect", "traefik"],
+    ["check_health", "<protected-health-url>"],
+    ["docker", "volume", "inspect", "<volume-database>"],
+    ["docker", "volume", "inspect", "<media-volume>"],
     [
       "docker",
       "compose",
@@ -136,14 +60,7 @@
       "config",
       "--quiet"
     ],
-    [
-      "docker",
-      "login",
-      "ghcr.io",
-      "-u",
-      "ci",
-      "--password-stdin"
-    ],
+    ["docker", "login", "ghcr.io", "-u", "ci", "--password-stdin"],
     [
       "docker",
       "compose",
@@ -355,10 +272,7 @@
       "-aq",
       "web"
     ],
-    [
-      "sleep",
-      23
-    ],
+    ["sleep", 23],
     [
       "docker",
       "compose",
@@ -385,89 +299,23 @@
       "web=2",
       "web"
     ],
-    [
-      "sleep",
-      5
-    ],
-    [
-      "docker",
-      "exec",
-      "old1",
-      "touch",
-      "/tmp/draining"
-    ],
-    [
-      "sleep",
-      4
-    ],
-    [
-      "docker",
-      "stop",
-      "-t",
-      "30",
-      "old1"
-    ],
-    [
-      "docker",
-      "rm",
-      "old1"
-    ],
-    [
-      "wait_for_health",
-      "https://<host>/api/health"
-    ],
-    [
-      "check_health",
-      "<protected-health-url>"
-    ],
-    [
-      "docker",
-      "ps",
-      "-a",
-      "--format",
-      "{{.Image}}"
-    ],
-    [
-      "docker",
-      "images",
-      "--format",
-      "{{.CreatedAt}}|{{.Repository}}|{{.Tag}}"
-    ],
-    [
-      "docker",
-      "image",
-      "prune",
-      "-f"
-    ]
+    ["sleep", 5],
+    ["docker", "exec", "old1", "touch", "/tmp/draining"],
+    ["sleep", 4],
+    ["docker", "stop", "-t", "30", "old1"],
+    ["docker", "rm", "old1"],
+    ["wait_for_health", "https://<host>/api/health"],
+    ["check_health", "<protected-health-url>"],
+    ["docker", "ps", "-a", "--format", "{{.Image}}"],
+    ["docker", "images", "--format", "{{.CreatedAt}}|{{.Repository}}|{{.Tag}}"],
+    ["docker", "image", "prune", "-f"]
   ],
   "first_release_steps": [
-    [
-      "docker",
-      "compose",
-      "version"
-    ],
-    [
-      "docker",
-      "network",
-      "inspect",
-      "traefik"
-    ],
-    [
-      "check_health",
-      "<protected-health-url>"
-    ],
-    [
-      "docker",
-      "volume",
-      "inspect",
-      "<volume-database>"
-    ],
-    [
-      "docker",
-      "volume",
-      "inspect",
-      "<media-volume>"
-    ],
+    ["docker", "compose", "version"],
+    ["docker", "network", "inspect", "traefik"],
+    ["check_health", "<protected-health-url>"],
+    ["docker", "volume", "inspect", "<volume-database>"],
+    ["docker", "volume", "inspect", "<media-volume>"],
     [
       "docker",
       "compose",
@@ -486,14 +334,7 @@
       "config",
       "--quiet"
     ],
-    [
-      "docker",
-      "login",
-      "ghcr.io",
-      "-u",
-      "ci",
-      "--password-stdin"
-    ],
+    ["docker", "login", "ghcr.io", "-u", "ci", "--password-stdin"],
     [
       "docker",
       "compose",
@@ -514,22 +355,8 @@
       "migrate",
       "postgres"
     ],
-    [
-      "docker",
-      "volume",
-      "create",
-      "--label",
-      "<owner-label>=<project>",
-      "<volume-database>"
-    ],
-    [
-      "docker",
-      "volume",
-      "create",
-      "--label",
-      "<owner-label>=<project>",
-      "<media-volume>"
-    ],
+    ["docker", "volume", "create", "--label", "<owner-label>=<project>", "<volume-database>"],
+    ["docker", "volume", "create", "--label", "<owner-label>=<project>", "<media-volume>"],
     [
       "docker",
       "compose",
@@ -723,33 +550,11 @@
       "150",
       "web"
     ],
-    [
-      "wait_for_health",
-      "https://<host>/api/health"
-    ],
-    [
-      "check_health",
-      "<protected-health-url>"
-    ],
-    [
-      "docker",
-      "ps",
-      "-a",
-      "--format",
-      "{{.Image}}"
-    ],
-    [
-      "docker",
-      "images",
-      "--format",
-      "{{.CreatedAt}}|{{.Repository}}|{{.Tag}}"
-    ],
-    [
-      "docker",
-      "image",
-      "prune",
-      "-f"
-    ]
+    ["wait_for_health", "https://<host>/api/health"],
+    ["check_health", "<protected-health-url>"],
+    ["docker", "ps", "-a", "--format", "{{.Image}}"],
+    ["docker", "images", "--format", "{{.CreatedAt}}|{{.Repository}}|{{.Tag}}"],
+    ["docker", "image", "prune", "-f"]
   ],
   "release_env": {
     "API_BODY_EXCEPT": " && !PathPrefix(`/api/envois/`) && !(Path(`/api/media`) || PathPrefix(`/api/media/`)) && !(Path(`/api/publish`) || PathPrefix(`/api/publish/`))",
@@ -872,23 +677,15 @@
       ],
       "entrypoint": null,
       "labels": null,
-      "profiles": [
-        "operations"
-      ]
+      "profiles": ["operations"]
     },
     "data-check": {
       "image": "postgres:18.7-alpine@sha256:b6972e1115a4ff8eba5d7f7d19184926d1e16d7d1136ae1e1a7ebf286da0f015",
       "environment": null,
       "command": null,
-      "entrypoint": [
-        "test",
-        "-s",
-        "/var/lib/postgresql/18/docker/PG_VERSION"
-      ],
+      "entrypoint": ["test", "-s", "/var/lib/postgresql/18/docker/PG_VERSION"],
       "labels": null,
-      "profiles": [
-        "operations"
-      ]
+      "profiles": ["operations"]
     },
     "email-test": {
       "image": "<image>:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-ops",
@@ -926,50 +723,28 @@
         "STRIPE_TEST_SECRET_KEY": "",
         "STRIPE_TEST_WEBHOOK_SECRET": ""
       },
-      "command": [
-        "node",
-        "--import",
-        "tsx",
-        "src/scripts/send-test-email-ci.ts"
-      ],
+      "command": ["node", "--import", "tsx", "src/scripts/send-test-email-ci.ts"],
       "entrypoint": null,
       "labels": {
         "traefik.enable": "false"
       },
-      "profiles": [
-        "operations"
-      ]
+      "profiles": ["operations"]
     },
     "media-backup": {
       "image": "<image>:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "environment": null,
-      "command": [
-        "tar",
-        "-czf",
-        "-",
-        "-C",
-        "/app/storage/media",
-        "."
-      ],
+      "command": ["tar", "-czf", "-", "-C", "/app/storage/media", "."],
       "entrypoint": null,
       "labels": null,
-      "profiles": [
-        "operations"
-      ]
+      "profiles": ["operations"]
     },
     "media-init": {
       "image": "<image>:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "environment": null,
-      "command": [
-        "chown",
-        "1001:1001",
-        "/app/storage/media"
-      ],
+      "command": ["chown", "1001:1001", "/app/storage/media"],
       "entrypoint": null,
       "labels": null,
-      "profiles": [
-        "operations"
-      ]
+      "profiles": ["operations"]
     },
     "migrate": {
       "image": "<image>:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-ops",
@@ -1017,9 +792,7 @@
       ],
       "entrypoint": null,
       "labels": null,
-      "profiles": [
-        "operations"
-      ]
+      "profiles": ["operations"]
     },
     "postgres": {
       "image": "postgres:18.7-alpine@sha256:b6972e1115a4ff8eba5d7f7d19184926d1e16d7d1136ae1e1a7ebf286da0f015",

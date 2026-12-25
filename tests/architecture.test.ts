@@ -334,12 +334,13 @@ void test('the registry lists its modules with their declared dependencies', () 
   )
 })
 
-const coreRoutes = ['csp-report', 'health', 'ready']
+// The core's own routes, by folder: the probe of the routes read as a stream (core/http/upload-probe).
+const coreRoutes = ['csp-report/', 'health/', 'ready/', 'envois/sonde-du-kit/']
 void test('route files under src/app/(frontend)/api only re-export module handlers', async () => {
   const resolved = resolveModules(modules)
   const files = (await readdir('src/app/(frontend)/api', { recursive: true }))
     .filter((file) => file.endsWith('route.ts'))
-    .filter((file) => !coreRoutes.includes(file.split('/')[0] ?? ''))
+    .filter((file) => !coreRoutes.some((folder) => file.startsWith(folder)))
     .map((file) => `src/app/(frontend)/api/${file}`)
   // The folder holds exactly the routes the modules declare there: none when no module has one
   // (notifications alone, a bare site), and a folder read wrong is caught.
