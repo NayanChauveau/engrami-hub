@@ -117,6 +117,12 @@ class Site:
     all_compose_files: tuple = ()
     # deploy.productionOnlySecrets: optional secrets a stage never receives, besides every *_LIVE_* one.
     production_only_secrets: tuple = ()
+    # requests.bodyLimits: the paths a site lets receive more than 1 MB (the web limits each itself);
+    # Traefik's cap on /api/ leaves them out (audit B9).
+    body_limit_paths: tuple = ()
+    # requests.streamRoutes' public addresses (/api/publish): Traefik rewrites each to its route
+    # under /api/envois/, which reads its own body; out of the cap on /api/ too.
+    stream_public_paths: tuple = ()
 
 
 def _check(ok: bool, key: str) -> None:
@@ -265,6 +271,8 @@ def load(path: Path | None = None, stage: str | None = None) -> Site:
             timings=_timings(deploy.get('timings', {})),
             # Production's own compose files (a router, a limit of the site); a stage lists its own.
             compose_files=_compose_files(deploy.get('composeFiles', []), 'deploy.composeFiles'),
+            body_limit_paths=_body_limit_paths(data),
+            stream_public_paths=_stream_public_paths(data),
             **_smoke(data.get('smoke')),
         )
         stages = _stages(deploy.get('stages', {}))
@@ -345,6 +353,49 @@ def realtime_keys(private, openssl=None):
     return encode(text), encode(public)
 
 
+# A path of the site, safe inside a Traefik rule: no backtick, quote, space or parenthesis.
+BODY_LIMIT_PATH = re.compile(r'/[A-Za-z0-9/._~-]*')
+# The kit's routes that receive files (STARTER.md, « Envois de fichiers »): never capped here.
+KIT_UPLOAD_PREFIXES = ('/api/envois/', '/api/media')
+
+
+def _body_limit_paths(data) -> tuple:
+    """requests.bodyLimits' paths (site.config.json), each checked before it enters a rule."""
+    limits = (data.get('requests') or {}).get('bodyLimits') or []
+    _check(isinstance(limits, list), 'requests.bodyLimits')
+    paths = tuple(limit.get('path') if isinstance(limit, dict) else None for limit in limits)
+    _check(all(isinstance(path, str) and BODY_LIMIT_PATH.fullmatch(path) for path in paths), 'requests.bodyLimits')
+    return paths
+
+
+# A route's public address under /api/ (never /api/envois/ itself), rewritten to /api/envois/<rest>.
+STREAM_PUBLIC_PATH = re.compile(r'/api/(?!envois/)[A-Za-z0-9/._~-]+')
+
+
+def _stream_public_paths(data) -> tuple:
+    """requests.streamRoutes' public addresses, each checked before it enters a rule."""
+    routes = (data.get('requests') or {}).get('streamRoutes') or []
+    _check(isinstance(routes, list), 'requests.streamRoutes')
+    publics = []
+    for route in routes:
+        _check(isinstance(route, dict) and isinstance(route.get('path'), str), 'requests.streamRoutes')
+        public = route.get('public')
+        if public is None:
+            continue
+        _check(isinstance(public, str) and STREAM_PUBLIC_PATH.fullmatch(public)
+               and route['path'] == '/api/envois/' + public[len('/api/'):], 'requests.streamRoutes')
+        publics.append(public)
+    return tuple(publics)
+
+
+def _path_rule(path: str) -> str:
+    """A path and what is under it, never its neighbours: /api/publish takes /api/publish/fr, not
+    /api/publisher (Traefik's PathPrefix alone would). A path ending in / is already a folder."""
+    if path.endswith('/'):
+        return f'PathPrefix(`{path}`)'
+    return f'(Path(`{path}`) || PathPrefix(`{path}/`))'
+
+
 def compose_env(site: Site) -> dict:
     """Values docker-compose.prod.yml interpolates."""
     values = {
@@ -354,7 +405,17 @@ def compose_env(site: Site) -> dict:
         'SITE_DB_USER': site.db_user,
         'SITE_VOLUME_DATABASE': site.database_volume,
         'SITE_STAGE': site.stage,
+        # Traefik caps /api/ bodies (1 MB) but on the routes that receive files: the kit's, and the
+        # site's own (requests.bodyLimits), which the web limits itself.
+        'API_BODY_EXCEPT': ''.join(f' && !{_path_rule(path)}'
+                                   for path in (*KIT_UPLOAD_PREFIXES, *site.body_limit_paths, *site.stream_public_paths)),
     }
+    # A route read as a stream may keep a public address (requests.streamRoutes public): Traefik
+    # rewrites it to the route under /api/envois/ (router <site>-stream); none, no router.
+    if site.stream_public_paths:
+        values['STREAM_PUBLIC_RULE'] = ' || '.join(_path_rule(path) for path in site.stream_public_paths)
+        names = '|'.join(re.escape(path[len('/api/'):]) for path in site.stream_public_paths)
+        values['STREAM_PUBLIC_REGEX'] = f'^/api/({names})(/.*)?$'
     # Only a stage that sets them: docker-compose.prod.yml keeps its own limits otherwise.
     for name, value in site.memory:
         values[f'SITE_MEMORY_{name.upper()}'] = value

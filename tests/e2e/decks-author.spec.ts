@@ -175,7 +175,7 @@ test('espace auteur : pseudo, deck, jeton copié, publication, validation par l�
   await expect(page).toHaveURL(/\/fr\/compte\/decks$/)
 
   // The CI publishes with the copied token: the deck awaits review.
-  const published = await page.request.post('/api/publish/en', {
+  const published = await page.request.post('/api/envois/publish/en', {
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/gzip' },
     data: await editionArchive(deckJson({ id: 'verbs', edition: 'en', version: '2026-11-26-e2e' })),
   })
@@ -278,7 +278,7 @@ test('espace auteur : pseudo, deck, jeton copié, publication, validation par l�
   expect(await regenerated.getByRole('textbox', { name: t.token.label }).inputValue()).not.toBe(
     token,
   )
-  const stale = await page.request.post('/api/publish/en', {
+  const stale = await page.request.post('/api/envois/publish/en', {
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/gzip' },
     data: await editionArchive(deckJson({ id: 'verbs', edition: 'en', version: '2026-11-27-e2e' })),
   })
@@ -324,7 +324,7 @@ test('un administrateur aussi connecté comme visiteur : son menu, puis son espa
   await page.getByRole('dialog').getByRole('textbox', { name: t.space.deckIdLabel }).fill('verbs')
   await page.getByRole('dialog').getByRole('button', { name: t.space.newSubmit }).click()
   const token = await page.getByRole('textbox', { name: t.token.label }).inputValue()
-  const published = await page.request.post('/api/publish/en', {
+  const published = await page.request.post('/api/envois/publish/en', {
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/gzip' },
     data: await editionArchive(
       deckJson({ id: 'verbs', edition: 'en', version: '2026-11-26-adm', media: false }),
@@ -440,7 +440,7 @@ test('espace auteur à 390 px : nom de 80 caractères, pseudo de 30, identifiant
   // An 80-character name, as the CI's deck.json gives it.
   const longDeck = deckJson({ id: deckId, edition: 'en', version: '2026-11-26-long' })
   longDeck.deck.name = long.name
-  const published = await page.request.post('/api/publish/en', {
+  const published = await page.request.post('/api/envois/publish/en', {
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/gzip' },
     data: await editionArchive(longDeck),
   })

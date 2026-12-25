@@ -127,10 +127,32 @@ services:
       - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-auth.entrypoints=websecure'
       - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-auth.tls.certresolver=le'
       - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-auth.service=${SITE_TRAEFIK_NAME}'
-      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-auth.middlewares=${SITE_TRAEFIK_NAME}-noindex,${SITE_TRAEFIK_NAME}-auth-ratelimit,${SITE_TRAEFIK_NAME}-retry'
+      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-auth.middlewares=${SITE_TRAEFIK_NAME}-noindex,${SITE_TRAEFIK_NAME}-api-body,${SITE_TRAEFIK_NAME}-auth-ratelimit,${SITE_TRAEFIK_NAME}-retry'
       - 'traefik.http.middlewares.${SITE_TRAEFIK_NAME}-auth-ratelimit.ratelimit.average=5'
       - 'traefik.http.middlewares.${SITE_TRAEFIK_NAME}-auth-ratelimit.ratelimit.period=1m'
       - 'traefik.http.middlewares.${SITE_TRAEFIK_NAME}-auth-ratelimit.ratelimit.burst=5'
+      # Audit of 23 December 2026, B9: the body of an /api/ request is capped by Traefik (1 MB, the
+      # web's own limit), read before it reaches the web. The routes that receive files stay out of
+      # it: the kit's and the site's own (requests.bodyLimits), which the web limits itself;
+      # API_BODY_EXCEPT is built by deploy/site_config.py (compose_env), never written here.
+      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-api.rule=Host(`${TRAEFIK_HOST:?TRAEFIK_HOST requis}`) && PathPrefix(`/api/`)${API_BODY_EXCEPT-}'
+      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-api.priority=500'
+      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-api.entrypoints=websecure'
+      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-api.tls.certresolver=le'
+      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-api.service=${SITE_TRAEFIK_NAME}'
+      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-api.middlewares=${SITE_TRAEFIK_NAME}-noindex,${SITE_TRAEFIK_NAME}-api-body,${SITE_TRAEFIK_NAME}-retry'
+      - 'traefik.http.middlewares.${SITE_TRAEFIK_NAME}-api-body.buffering.maxRequestBodyBytes=1048576'
+      # A route read as a stream keeps its public address (requests.streamRoutes public, rules built
+      # by deploy/site_config.py): Traefik rewrites /api/<x> to /api/envois/<x>, which reads its own
+      # body within its own limit, never buffered here. Without one, the rule matches nothing.
+      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-stream.rule=Host(`${TRAEFIK_HOST:?TRAEFIK_HOST requis}`) && (${STREAM_PUBLIC_RULE:-Path(`/api/envois/-aucune-`)})'
+      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-stream.priority=600'
+      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-stream.entrypoints=websecure'
+      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-stream.tls.certresolver=le'
+      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-stream.service=${SITE_TRAEFIK_NAME}'
+      - 'traefik.http.routers.${SITE_TRAEFIK_NAME}-stream.middlewares=${SITE_TRAEFIK_NAME}-noindex,${SITE_TRAEFIK_NAME}-stream-path'
+      - 'traefik.http.middlewares.${SITE_TRAEFIK_NAME}-stream-path.replacepathregex.regex=${STREAM_PUBLIC_REGEX:-^/api/envois/-aucune-$$}'
+      - 'traefik.http.middlewares.${SITE_TRAEFIK_NAME}-stream-path.replacepathregex.replacement=/api/envois/$${1}$${2}'
 
   postgres:
     image: postgres:18.7-alpine@sha256:b6972e1115a4ff8eba5d7f7d19184926d1e16d7d1136ae1e1a7ebf286da0f015

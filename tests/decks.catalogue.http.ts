@@ -32,7 +32,7 @@ async function author(handle: string, deckId: string) {
 }
 
 async function publish(edition: string, deck: ReturnType<typeof catalogueDeck>, token: string) {
-  const response = await fetch(`${origin}/api/publish/${encodeURIComponent(edition)}`, {
+  const response = await fetch(`${origin}/api/envois/publish/${encodeURIComponent(edition)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/gzip', Authorization: `Bearer ${token}` },
     body: new Uint8Array(await catalogueArchive(deck)),
@@ -428,7 +428,7 @@ try {
     )
     assert.equal((await get('/d/oscar/orphelin/index.json')).status, 200)
     assert.equal((await get('/d/oscar/orphelin/fr/deck.json')).status, 200)
-    const refused = await fetch(`${origin}/api/publish/fr`, {
+    const refused = await fetch(`${origin}/api/envois/publish/fr`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/gzip', Authorization: `Bearer ${oscar.token}` },
       body: new Uint8Array(

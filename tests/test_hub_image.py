@@ -97,8 +97,10 @@ class HubImageTest(unittest.TestCase):
         self.assertEqual(self.label(f'{router}.tls.certresolver'), 'le')
         self.assertEqual(
             self.label(f'{router}.middlewares'),
-            '${SITE_TRAEFIK_NAME}-noindex,${SITE_TRAEFIK_NAME}-publish-ratelimit',
+            '${SITE_TRAEFIK_NAME}-noindex,${SITE_TRAEFIK_NAME}-publish-ratelimit,${SITE_TRAEFIK_NAME}-stream-path',
         )
+        # Rewritten to the route read as a stream (the kit's middleware, requests.streamRoutes).
+        self.assertIn('stream-path.replacepathregex.regex=', KIT_COMPOSE)
         limit = 'middlewares.${SITE_TRAEFIK_NAME}-publish-ratelimit.ratelimit'
         self.assertEqual(self.label(f'{limit}.average'), '30')
         self.assertEqual(self.label(f'{limit}.period'), '1m')
