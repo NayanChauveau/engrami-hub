@@ -20,6 +20,7 @@ import * as migration_20261227_000000_deck_stats from './20261227_000000_deck_st
 import * as migration_20261227_000100_legal_texts_deck_stats from './20261227_000100_legal_texts_deck_stats'
 import * as migration_20261228_000000_legal_texts_google from './20261228_000000_legal_texts_google'
 import * as migration_20261228_000000_tags from './20261228_000000_tags'
+import * as migration_20261228_000100_catalogue_read_model from './20261228_000100_catalogue_read_model'
 
 export const migrations = [
   {
@@ -131,5 +132,10 @@ export const migrations = [
     up: migration_20261228_000000_tags.up,
     down: migration_20261228_000000_tags.down,
     name: '20261228_000000_tags',
+  },
+  {
+    up: migration_20261228_000100_catalogue_read_model.up,
+    down: migration_20261228_000100_catalogue_read_model.down,
+    name: '20261228_000100_catalogue_read_model',
   },
 ]

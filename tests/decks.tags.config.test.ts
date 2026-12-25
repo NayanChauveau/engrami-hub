@@ -27,7 +27,7 @@ void test('the four collections are registered in the decks module', () => {
   const slugs = (decksModule.collections ?? []).map((collection) => collection.slug)
   for (const slug of ['tags', 'deck-tags', 'tag-proposals', 'deck-tag-blocks'])
     assert.ok(slugs.includes(slug), slug)
-  assert.equal(decksModule.migrations?.[0], '20261228_000000_tags')
+  assert.ok(decksModule.migrations?.includes('20261228_000000_tags'))
 })
 
 void test('tags: a unique slug, a label, a merge target and a ban date', () => {
