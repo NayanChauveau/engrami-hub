@@ -168,7 +168,11 @@ function relocated(text, from, to, moved) {
 function movedSpecifier(specifier, moves) {
   for (const { from, to } of moves) {
     const old = new RegExp(`^(.*?)${escape(tail(from))}((?:\\.[cm]?[jt]sx?)?)$`).exec(specifier)
-    if (old) return `${old[1]}${tail(to)}${old[2]}`
+    if (!old) continue
+    const moved = `${old[1]}${tail(to)}${old[2]}`
+    // The site's design system is imported by its own alias, as the architecture asks of a module
+    // (tests/architecture.test.ts): `@/site/ui/…` becomes `@ds/…` (bug seen going up to prochaine).
+    return moved.startsWith('@/site/ui/') ? `@ds/${moved.slice('@/site/ui/'.length)}` : moved
   }
   return specifier
 }
@@ -266,7 +270,14 @@ export function pruneUnused(site, paths) {
     for (const path of paths) {
       if (removed.includes(path) || !site.exists(path)) continue
       const pattern = new RegExp(`['"][^'"\\n]*${escape(tail(path))}(?:\\.[cm]?[jt]sx?)?['"]`)
-      if (sources.some((source) => source.path !== path && pattern.test(source.text))) continue
+      // A file of the site's design system is also imported by its alias (@ds/…, movedSpecifier).
+      const alias = path.startsWith('src/site/ui/')
+        ? new RegExp(
+            `['"]@ds/${escape(path.slice('src/site/ui/'.length).replace(EXTENSION, ''))}(?:\\.[cm]?[jt]sx?)?['"]`,
+          )
+        : null
+      const used = (text) => pattern.test(text) || (alias !== null && alias.test(text))
+      if (sources.some((source) => source.path !== path && used(source.text))) continue
       site.remove(path)
       removed.push(path)
       changed = true
