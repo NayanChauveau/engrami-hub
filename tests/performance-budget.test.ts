@@ -6,8 +6,10 @@ import {
   failingAudits,
   measure,
   median,
+  onlyTimed,
   pages,
   table,
+  timed,
   violations,
   type LighthouseResult,
   type Measure,
@@ -153,4 +155,16 @@ void test('the summary table shows the medians and the verdict of each page', ()
   assert.match(lines[4] ?? '', /\| OK \(exception : LCP ≤ 3\.00 s\) \|$/)
   assert.equal(lines[2], '| /fr | 98 | 100 | 100 | 100 | 1.20 s | 0.010 | 300 ko | OK |')
   assert.match(lines[3] ?? '', /\| \/en \| .* \| 80 \| .*hors budget : seo 80 < 90 \|$/)
+})
+
+// Release of 13 December 2026: the legal notice at 2.62 s of LCP (0.61 s the same morning) made
+// the whole release audit run again, twice (repasse des outils, morceau 2).
+void test('a page out of budget on timing alone is measured again; any other miss fails at once', () => {
+  const page = { path: '/fr/mentions-legales' }
+  assert.equal(onlyTimed(measure(lhr()), page), false, 'within budget')
+  assert.equal(onlyTimed(measure(lhr({ lcp: 2620 })), page), true)
+  assert.equal(onlyTimed(measure(lhr({ lcp: 2620, performance: 0.85 })), page), true)
+  assert.equal(onlyTimed(measure(lhr({ lcp: 2620, bytes: 2_000_000 })), page), false)
+  assert.equal(onlyTimed(measure(lhr({ seo: 0.8 })), page), false)
+  assert.deepEqual(timed, ['lcpMs', 'performance'])
 })

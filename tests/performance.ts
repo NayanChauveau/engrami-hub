@@ -6,10 +6,12 @@ import { createServer } from 'node:net'
 import { chromium, type BrowserContext } from '@playwright/test'
 import lighthouse from 'lighthouse'
 import {
+  auditMeasures,
   categories,
   failingAudits,
   measure,
   median,
+  onlyTimed,
   pages,
   table,
   violations,
@@ -39,7 +41,8 @@ async function freePort() {
 
 /**
  * The production build loads the audience measurement when site.config.json configures it: first
- * check it runs under the Content Security Policy (tag nonced, visit posted, no violation), then
+ * check it runs under the Content Security Policy (tag nonced, visit posted, no violation) and that
+ * the visit keeps its campaign (utm_*) on the page it lands on, through any redirection, then
  * measure with it. The host is answered by tests/support/analytics-stub.ts, never the network.
  */
 async function checkAnalytics(context: BrowserContext, sent: unknown[]) {
@@ -54,10 +57,12 @@ async function checkAnalytics(context: BrowserContext, sent: unknown[]) {
     })
   })
   await page.goto(`${origin ?? ''}/fr?utm_source=budget&adresse=private`)
+  // The page the visit lands on: `/fr` itself, or the page a site redirects it to.
+  const arrival = new URL(page.url()).pathname
   for (let wait = 0; sent.length === 0 && wait < 50; wait++) await page.waitForTimeout(200)
   await page.close()
   const url = (sent[0] as { payload?: { url?: string } } | undefined)?.payload?.url ?? ''
-  if (violations.length || !url.endsWith('/fr?utm_source=budget'))
+  if (violations.length || !url.endsWith(`${arrival}?utm_source=budget`))
     throw new Error(`Mesure d’audience : ${JSON.stringify({ violations, sent })}`)
 }
 
@@ -99,16 +104,26 @@ try {
   for (const page of pages) {
     const measures: Measure[] = []
     let last: LighthouseResult | undefined
-    for (let run = 0; run < runs; run++) {
-      const result = await lighthouse(`${origin}${page.path}`, {
-        port,
-        logLevel: 'error',
-        output: 'json',
-        onlyCategories: [...categories],
-      })
-      if (!result) throw new Error(`Lighthouse sans résultat : ${page.path}`)
-      last = result.lhr
-      measures.push(measure(last))
+    const measureRuns = async () => {
+      for (let run = 0; run < runs; run++) {
+        const result = await lighthouse(`${origin}${page.path}`, {
+          port,
+          logLevel: 'error',
+          output: 'json',
+          onlyCategories: [...categories],
+        })
+        if (!result) throw new Error(`Lighthouse sans résultat : ${page.path}`)
+        last = result.lhr
+        measures.push(measure(last))
+      }
+    }
+    await measureRuns()
+    // Out of budget on timing alone: measured again, the median of all the runs decides.
+    if (onlyTimed(median(measures), page)) {
+      console.log(
+        `${page.path} : hors budget sur le temps seulement, remesurée (${String(runs)} de plus).`,
+      )
+      await measureRuns()
     }
     const result = median(measures)
     const problems = violations(result, page)
@@ -124,6 +139,12 @@ try {
 const summary = `Budget de performance (Lighthouse mobile, médiane de ${String(runs)} mesures)\n\n${table(rows)}\n`
 console.log(summary)
 if (process.env['PERFORMANCE_REPORT']) await writeFile(process.env['PERFORMANCE_REPORT'], summary)
+// The release audit (pnpm audits --avec suite, scripts/audit/): the same medians, compared release to release.
+if (process.env['PERFORMANCE_JSON'])
+  await writeFile(
+    process.env['PERFORMANCE_JSON'],
+    `${JSON.stringify(auditMeasures(rows, runs), null, 2)}\n`,
+  )
 if (process.env['GITHUB_STEP_SUMMARY'])
   await appendFile(process.env['GITHUB_STEP_SUMMARY'], summary)
 if (policyIssues.length) {

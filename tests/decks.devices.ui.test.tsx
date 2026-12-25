@@ -4,7 +4,7 @@ import { afterEach, test } from 'node:test'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react/pure'
 import { AuthorizeDeviceView } from '../src/modules/decks/ui/AuthorizeDeviceView'
 import { DevicesView } from '../src/modules/decks/ui/DevicesView'
-import { SignInForm } from '../src/modules/accounts/ui/SignInForm'
+import { SignInForm } from '../src/modules/accounts/site/SignInForm'
 afterEach(cleanup)
 void test('authorization asks for a code or sign-in with the code in the return path', () => {
   const view = render(<AuthorizeDeviceView locale="fr" state="code" code="" />)

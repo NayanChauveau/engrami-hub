@@ -21,7 +21,6 @@ __pycache__/
 restore-work/
 
 .test-build/
+# Performance measures of pnpm audits --avec …; the report goes to docs/audits/outils.
+.audit/
 .test-tsconfig-*.json
-
-# Browser suite output (may hold a test administrator's credentials)
-test-results/

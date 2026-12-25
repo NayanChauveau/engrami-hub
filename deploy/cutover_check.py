@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Read-only checks for the switch to the final domain: DNS, mail DNS, HTTPS, redirects and Fontus.
+"""Read-only checks for the switch to the final domain: DNS, mail DNS, HTTPS, redirects, Fontus and
+the Stripe mode (a site opened with Stripe in test mode sells for real to anyone with a test card).
 
 Nothing is written anywhere: DNS queries go to public resolvers, HTTP requests are GETs, plus one
 unsigned POST to the Stripe webhook that the application must reject. Exit code 1 on a blocking failure.
@@ -15,6 +16,7 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
 import site_config
 
 HOST_PATTERN = r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}'
@@ -25,6 +27,7 @@ SITE = site_config.load()
 # Another site on the same VPS that must stay healthy.
 FONTUS_HEALTH = SITE.protected_health_url
 MIN_CERT_DAYS = 14
+PAYMENTS_MODULE = Path(__file__).resolve().parents[1] / 'src' / 'modules' / 'payments-stripe' / 'module.ts'
 
 
 @dataclass
@@ -58,8 +61,12 @@ def settings(env):
     for label in [selector, spf_label]:
         if label and not re.fullmatch(LABEL_PATTERN, label):
             raise ValueError('Sélecteur DKIM ou sous-domaine SPF invalide.')
+    # The repository variable deploy.yml gives the site (vars.STRIPE_MODE, test by default).
+    stripe_mode = (env.get('STRIPE_MODE') or 'test').strip().lower()
+    if stripe_mode not in ['test', 'live']:
+        raise ValueError('STRIPE_MODE doit être test ou live.')
     return {
-        'host': host, 'aliases': aliases, 'ip': ip, 'phase': phase,
+        'host': host, 'aliases': aliases, 'ip': ip, 'phase': phase, 'stripe_mode': stripe_mode,
         'mail': (env.get('CHECK_MAIL') or 'true') == 'true',
         'indexing': (env.get('PUBLIC_INDEXING') or 'false') == 'true',
         'dkim_selector': selector, 'spf_host': f'{spf_label}.{host}' if spf_label else host,
@@ -216,6 +223,17 @@ def http_checks(config, get=fetch, days=certificate_days):
     return checks
 
 
+def payment_checks(config, payments_kept=None):
+    """A site that takes payments opens with Stripe live only (the site refuses to leave maintenance otherwise)."""
+    kept = PAYMENTS_MODULE.exists() if payments_kept is None else payments_kept
+    if not kept:
+        return []
+    live = config['stripe_mode'] == 'live'
+    return [Check('Stripe en mode réel', live,
+                  'STRIPE_MODE = live' if live else
+                  f'STRIPE_MODE = {config["stripe_mode"]} : passer la variable du dépôt à live avant d’ouvrir le site')]
+
+
 def report(config, checks):
     failed = [check for check in checks if not check.ok and check.blocking]
     lines = [f'## Vérification de bascule : `{config["host"]}` (phase `{config["phase"]}`)', '',
@@ -235,6 +253,7 @@ def main():
         checks += mail_checks(config, dig)
     if config['phase'] == 'full':
         checks += http_checks(config)
+        checks += payment_checks(config)
     text, ok = report(config, checks)
     print(text)
     summary = os.environ.get('GITHUB_STEP_SUMMARY')

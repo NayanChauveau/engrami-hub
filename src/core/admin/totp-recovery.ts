@@ -5,6 +5,7 @@ import {
   commitTransaction,
   initTransaction,
   killTransaction,
+  type CollectionAfterDeleteHook,
   type Endpoint,
   type PayloadRequest,
 } from 'payload'
@@ -18,6 +19,24 @@ const parseID = (value: unknown): number | undefined => {
   if (!/^[1-9]\d{0,9}$/.test(raw)) return undefined
   const id = Number(raw)
   return id <= MAX_ID ? id : undefined
+}
+
+/** The user's row of code attempts (payload-totp: one per user, under their id). */
+const deleteCodeAttempts = (req: PayloadRequest, id: number | string) =>
+  req.payload.delete({
+    collection: 'totp-attempts',
+    overrideAccess: true,
+    req,
+    where: { id: { equals: String(id) } },
+  })
+
+/**
+ * A deleted administrator's code attempts go with the account (CPT-037): no foreign key holds the
+ * row, and nothing else ever removes it. One row per user, without a date: no purge by age, which
+ * would reset an attacker's count.
+ */
+export const forgetCodeAttempts: CollectionAfterDeleteHook = async ({ id, req }) => {
+  await deleteCodeAttempts(req, id)
 }
 
 /**
@@ -65,12 +84,7 @@ export async function resetUserTotp(req: PayloadRequest, targetID: unknown): Pro
         lockUntil: null,
       },
     })
-    await payload.delete({
-      collection: 'totp-attempts',
-      overrideAccess: true,
-      req,
-      where: { id: { equals: String(target.id) } },
-    })
+    await deleteCodeAttempts(req, target.id)
     const result = await issuePasswordLink(req, target.email, (link) =>
       totpResetEmail({ name: target.name, link }),
     )

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { test } from 'node:test'
 import { NextRequest } from 'next/server'
-import type { Config } from 'payload'
+import type { Config, PayloadRequest } from 'payload'
 import { Users } from '../src/core/payload/collections/Users'
 import { Media } from '../src/core/payload/collections/Media'
 import { SiteContent } from '../src/site/SiteContent'
@@ -16,10 +16,15 @@ import {
 } from '../src/core/admin/totp'
 import { INVITATION_LIFETIME_MS, invitationEmail } from '../src/core/admin/invitations'
 import { totpResetEmail } from '../src/core/admin/password-links'
+import { forgetCodeAttempts } from '../src/core/admin/totp-recovery'
 import {
   canSeeThroughMaintenance,
+  canTestDuringMaintenance,
   isAdmin,
   isAdminCollectionUser,
+  testerEmails,
+  testerListProblem,
+  tidyTesterList,
 } from '../src/core/payload/access'
 import {
   ADMIN_GUARD_PROVIDER,
@@ -30,8 +35,10 @@ import {
   bypassesTotp,
   unauthorizedExit,
 } from '../src/core/admin/admin-guard'
+import { signInAsAdministrator } from '../src/core/admin/admin-sign-in'
 import nextConfig from '../next.config.mjs'
-import { config as proxyConfig, proxy } from '../src/proxy'
+import { proxy } from '../src/core/http/proxy'
+import { config as proxyConfig } from '../src/proxy'
 
 void test('payload-totp is pinned to the evaluated version', () => {
   const manifest = JSON.parse(readFileSync('package.json', 'utf8')) as {
@@ -117,6 +124,18 @@ void test('administrators: explicit unlock access, invitation and TOTP reset end
     Users.endpoints && Users.endpoints.map(({ method, path }) => `${method} ${path}`),
     ['post /invite', 'post /:id/reset-totp'],
   )
+})
+
+void test('a deleted administrator’s code attempts go with the account (totp-attempts, one row per user)', async () => {
+  assert.ok(Users.hooks?.afterDelete?.includes(forgetCodeAttempts))
+  const deleted: unknown[] = []
+  const req = {
+    payload: { delete: async (args: unknown) => Promise.resolve(void deleted.push(args)) },
+  } as unknown as PayloadRequest
+  await forgetCodeAttempts({ id: 7, req } as unknown as Parameters<typeof forgetCodeAttempts>[0])
+  assert.deepEqual(deleted, [
+    { collection: 'totp-attempts', overrideAccess: true, req, where: { id: { equals: '7' } } },
+  ])
 })
 
 void test('enrolment text tells to keep the key in a password manager, FR and EN', async () => {
@@ -282,6 +301,80 @@ void test('maintenance: a signed-in visitor of another collection stays blocked'
   assert.equal(canSeeThroughMaintenance(null, false), false)
 })
 
+void test('maintenance: only the accounts of the « Comptes de test » list get through', () => {
+  const testers = testerEmails(' Ana@Example.test \n\nbob@example.test, pas-une-adresse\r\n')
+  assert.deepEqual([...testers], ['ana@example.test', 'bob@example.test'])
+  assert.equal(testerEmails(null).size, 0)
+  const visitor = (email: unknown) => ({ collection: 'customers', email })
+  assert.equal(canTestDuringMaintenance(visitor('ana@example.test'), testers), true)
+  assert.equal(canTestDuringMaintenance(visitor('ANA@example.test'), testers), true, 'any case')
+  assert.equal(canTestDuringMaintenance(visitor('eve@example.test'), testers), false)
+  assert.equal(canTestDuringMaintenance(visitor(''), testerEmails('')), false)
+  assert.equal(canTestDuringMaintenance(visitor(undefined), testers), false)
+  // No session (no collection set by Payload), or an administrator: never through this list.
+  assert.equal(canTestDuringMaintenance({ email: 'ana@example.test' }, testers), false)
+  assert.equal(canTestDuringMaintenance(null, testers), false)
+  assert.equal(
+    canTestDuringMaintenance(
+      { collection: 'users', role: 'admin', email: 'ana@example.test' },
+      testers,
+    ),
+    false,
+    'an administrator keeps the second factor rule',
+  )
+})
+
+void test('« Comptes de test »: checked and tidied on save only, the wrong line named', () => {
+  // Every draft while typing is left alone: only the saved list is checked.
+  assert.equal(testerListProblem(' Ana@Example.test \n\nbob@example.test\n'), true)
+  assert.equal(testerListProblem(''), true)
+  assert.equal(testerListProblem(null), true)
+  assert.equal(
+    testerListProblem('ana@example.test\nnayan.chauveau@'),
+    'Ligne 2 : « nayan.chauveau@ » n’est pas une adresse email. Une adresse par ligne.',
+  )
+  assert.match(String(testerListProblem('a@b.test, c@d.test')), /^Ligne 1 :/)
+  assert.equal(
+    tidyTesterList(' Ana@Example.test \n\nbob@example.test\nana@example.test\n'),
+    'ana@example.test\nbob@example.test',
+  )
+  assert.equal(tidyTesterList(null), '')
+  // Payload tidies before it checks: a wrong line stays, at its number, for the check to name it.
+  assert.equal(tidyTesterList('A@b.test\n\nnope'), 'A@b.test\n\nnope')
+  assert.match(String(testerListProblem(tidyTesterList('A@b.test\n\nnope'))), /^Ligne 3 :/)
+})
+
+void test('site settings: the « Comptes de test » list is never public', async () => {
+  const field = SiteSettings.fields.find(
+    (entry) => 'name' in entry && entry.name === 'maintenanceTesters',
+  )
+  assert.ok(field && 'access' in field && typeof field.access.read === 'function')
+  const read = field.access.read
+  const args = (user: unknown) =>
+    ({
+      req: {
+        user,
+        payload: {
+          config: {
+            custom: { totp: { pluginOptions: { collection: 'users', forceSetup: true } } },
+          },
+        },
+      },
+    }) as unknown as Parameters<typeof read>[0]
+  assert.equal(await read(args(null)), false, 'anonymous')
+  assert.equal(await read(args({ collection: 'customers', email: 'a@b.test' })), false, 'visitor')
+  assert.equal(
+    await read(args({ collection: 'users', role: 'admin', _strategy: 'local-jwt' })),
+    false,
+    'a password alone',
+  )
+  assert.equal(
+    await read(args({ collection: 'users', role: 'admin', _strategy: 'totp', hasTotp: true })),
+    true,
+    'an administrator past the second factor',
+  )
+})
+
 void test('/admin guard: another collection than users goes to /admin/unauthorized', () => {
   const guard = (user: unknown, pathname: string) =>
     adminGuardRedirect({ user, pathname, adminRoute: '/admin' })
@@ -305,16 +398,47 @@ void test('/admin guard: another collection than users goes to /admin/unauthoriz
   )
 })
 
-void test('/admin/unauthorized: log out for an administrator; a visitor signs out of the site, then signs in here', () => {
+void test('/admin/unauthorized with adminSignIn: a visitor may sign in as an administrator', () => {
   const routes = { adminRoute: '/admin', logoutRoute: '/logout' } as const
-  // Payload's logout only ends a `users` session: a visitor would stay signed in, in a loop. An
-  // administrator who is also a visitor of the site signs out of the visitor account, then comes
-  // back to the administration's sign-in (even during maintenance, when the site shows no menu).
-  assert.deepEqual(unauthorizedExit({ collection: 'customers' }, routes), {
-    kind: 'visitor',
-    href: '/admin',
+  const visitor = { collection: 'customers' }
+  // The kit's default, for every site that does not set it: back to the site, as before.
+  assert.deepEqual(unauthorizedExit(visitor, routes), { kind: 'site', href: '/' })
+  assert.deepEqual(unauthorizedExit(visitor, routes, { adminSignIn: false }), {
+    kind: 'site',
+    href: '/',
   })
-  assert.deepEqual(unauthorizedExit({ id: 1 }, routes), { kind: 'visitor', href: '/admin' })
+  // Set: the visitor session is closed first, then Payload's login page.
+  assert.deepEqual(unauthorizedExit(visitor, routes, { adminSignIn: true }), {
+    kind: 'admin-sign-in',
+    href: '/admin/login',
+    signOut: '/api/auth/sign-out',
+  })
+  assert.deepEqual(
+    unauthorizedExit(
+      visitor,
+      { ...routes, adminRoute: '/cms', loginRoute: '/entrer' },
+      {
+        adminSignIn: true,
+      },
+    ),
+    { kind: 'admin-sign-in', href: '/cms/entrer', signOut: '/api/auth/sign-out' },
+  )
+  // An administrator without the rights, or nobody, keeps Payload's logout.
+  for (const user of [{ collection: 'users', role: 'editor' }, null])
+    assert.deepEqual(unauthorizedExit(user, routes, { adminSignIn: true }), {
+      kind: 'logout',
+      href: '/admin/logout',
+    })
+})
+
+void test('/admin/unauthorized: log out for an administrator, back to the site for a visitor', () => {
+  const routes = { adminRoute: '/admin', logoutRoute: '/logout' } as const
+  // Payload's logout only ends a `users` session: a visitor would stay signed in, in a loop.
+  assert.deepEqual(unauthorizedExit({ collection: 'customers' }, routes), {
+    kind: 'site',
+    href: '/',
+  })
+  assert.deepEqual(unauthorizedExit({ id: 1 }, routes), { kind: 'site', href: '/' })
   for (const user of [{ collection: 'users', role: 'editor' }, null, undefined])
     assert.deepEqual(unauthorizedExit(user, routes), { kind: 'logout', href: '/admin/logout' })
   assert.deepEqual(unauthorizedExit(null, { adminRoute: '/cms', logoutRoute: '/sign-out' }), {
@@ -388,4 +512,22 @@ void test('TOTP on: a visitor session cannot be sent to setup-totp, administrato
   } as unknown as Config
   for (const plugin of off) disabled = await plugin(disabled)
   assert.ok(!(disabled.admin?.components?.providers ?? []).length)
+})
+
+void test('« Se connecter comme administrateur »: the visitor session closes before the login page', async () => {
+  const exit = { href: '/admin/login', signOut: '/api/auth/sign-out' }
+  const calls: string[] = []
+  const answer = (status: number) => async (url: string | URL | Request, init?: RequestInit) => {
+    calls.push(`${init?.method ?? 'GET'} ${url instanceof Request ? url.url : url.toString()}`)
+    return new Response('{}', { status })
+  }
+  const opened: string[] = []
+  assert.equal(await signInAsAdministrator(exit, (to) => opened.push(to), answer(200)), true)
+  assert.deepEqual(calls, ['POST /api/auth/sign-out'])
+  assert.deepEqual(opened, ['/admin/login'])
+  // Refused or unreachable: nothing opens, the page says it.
+  assert.equal(await signInAsAdministrator(exit, (to) => opened.push(to), answer(500)), false)
+  const offline = () => Promise.reject(new Error('offline'))
+  assert.equal(await signInAsAdministrator(exit, (to) => opened.push(to), offline), false)
+  assert.deepEqual(opened, ['/admin/login'])
 })

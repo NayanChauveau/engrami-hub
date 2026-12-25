@@ -1,0 +1,241 @@
+import { expect, test, type Page } from '@playwright/test'
+import { messages } from '../../src/core/i18n/messages'
+import {
+  accessibilityViolations,
+  guardEveryPage,
+  pageErrors,
+  pageOverflow,
+  signInAdmin,
+} from './site-support'
+
+// Engrami's public pages: its header and footer on every page, the catalogue and the guide, the
+// mobile menu, its pages in both themes, and maintenance in the site's frame. The kit's own
+// journeys of the same pages stay in tests/e2e/site.spec.ts.
+guardEveryPage()
+
+const isDark = (page: Page) =>
+  page.evaluate(() => document.documentElement.classList.contains('dark'))
+
+for (const path of [
+  '/fr',
+  '/en',
+  '/fr/decks',
+  '/fr/mentions-legales',
+  '/fr/conditions-generales-d-utilisation',
+  '/en/privacy',
+  '/fr/page-inexistante',
+]) {
+  test(`accessibilité WCAG 2.1 AA : ${path}`, async ({ page }) => {
+    await page.goto(path)
+    expect(await accessibilityViolations(page)).toEqual([])
+  })
+}
+
+for (const path of ['/fr', '/en', '/fr/mentions-legales', '/en/decks', '/fr/page-inexistante']) {
+  test(`mobile 390 px sans débordement horizontal : ${path}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(path)
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    )
+    expect(overflow).toBeLessThanOrEqual(0)
+  })
+}
+
+// Every public page of the site layer and of the modules that needs no data or session: the
+// deck, account and author pages are checked by their module's own specs.
+const shellPages = [
+  '/fr',
+  '/en',
+  '/fr/decks',
+  '/en/decks',
+  '/fr/compte/connexion',
+  '/en/compte/connexion',
+  '/fr/compte/supprime',
+  '/fr/mentions-legales',
+  '/en/legal-notice',
+  '/fr/confidentialite',
+  '/en/privacy',
+  '/fr/page-inexistante',
+  '/en/page-inexistante',
+]
+
+test('en-tête et pied de page communs sur toutes les pages publiques', async ({ page }) => {
+  for (const path of shellPages) {
+    await page.goto(path)
+    await expect(page.getByRole('banner'), path).toHaveCount(1)
+    await expect(page.getByRole('main'), path).toHaveCount(1)
+    await expect(page.getByRole('contentinfo'), path).toHaveCount(1)
+    const locale = path.startsWith('/en') ? 'en' : 'fr'
+    await expect(page.getByRole('banner').getByRole('link', { name: 'Catalogue' })).toHaveAttribute(
+      'href',
+      `/${locale}/decks`,
+    )
+    await expect(
+      page
+        .getByRole('banner')
+        .getByRole('link', { name: locale === 'fr' ? 'Connexion' : 'Sign in' }),
+    ).toBeVisible()
+  }
+})
+
+test('FR · EN mène à la même page dans l’autre langue', async ({ page }) => {
+  await page.goto('/fr/mentions-legales')
+  await page.getByRole('banner').getByRole('link', { name: /^EN/ }).click()
+  await expect(page).toHaveURL(/\/en\/legal-notice$/)
+  await page.goto('/en/decks')
+  await page.getByRole('banner').getByRole('link', { name: /^FR/ }).click()
+  await expect(page).toHaveURL(/\/fr\/decks$/)
+})
+
+test('le lien Catalogue de l’en-tête mène au catalogue', async ({ page }) => {
+  await page.goto('/fr/mentions-legales')
+  await page.getByRole('banner').getByRole('link', { name: 'Catalogue' }).click()
+  await expect(page).toHaveURL(/\/fr\/decks$/)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+})
+
+test('menu mobile : à 390 px, il s’ouvre et se referme au clavier', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/fr/decks')
+  // The menu button only works once React has hydrated it: on a slow CI runner, pressing Enter on
+  // the server-rendered button before that does nothing.
+  await page.waitForLoadState('networkidle')
+  const banner = page.getByRole('banner')
+  // The desktop links are folded into the menu.
+  await expect(banner.getByRole('link', { name: 'Catalogue' })).toBeHidden()
+  const button = banner.getByRole('button', { name: 'Menu' })
+  await button.focus()
+  await page.keyboard.press('Enter')
+  await expect(button).toHaveAttribute('aria-expanded', 'true')
+  const catalogue = banner.getByRole('link', { name: 'Catalogue' })
+  await expect(catalogue).toBeVisible()
+  await page.keyboard.press('Tab')
+  await expect(catalogue).toBeFocused()
+  expect(await accessibilityViolations(page)).toEqual([])
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  )
+  expect(overflow).toBeLessThanOrEqual(0)
+  await page.keyboard.press('Escape')
+  await expect(button).toHaveAttribute('aria-expanded', 'false')
+  await expect(button).toBeFocused()
+  await expect(catalogue).toBeHidden()
+})
+
+test('menu mobile : absent sur ordinateur, où les liens sont dans l’en-tête', async ({ page }) => {
+  await page.goto('/fr')
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Menu' })).toBeHidden()
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Guide' })).toBeVisible()
+})
+
+for (const path of [
+  '/fr',
+  '/en',
+  '/fr/decks',
+  '/fr/mentions-legales',
+  '/fr/conditions-generales-d-utilisation',
+  '/en/privacy',
+  '/fr/page-inexistante',
+]) {
+  test(`accessibilité WCAG 2.1 AA en sombre : ${path}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.goto(path)
+    expect(await isDark(page)).toBe(true)
+    expect(await accessibilityViolations(page)).toEqual([])
+  })
+}
+
+test('liens internes : aucun lien du site ne mène à une page introuvable', async ({ page }) => {
+  // Next.js prefetches the links in view: a link to a 404 is a broken page and a prefetch that
+  // never settles. The pages of the guide are followed too, for their links to each other.
+  const pages = ['/fr', '/en', '/fr/decks', '/en/decks', '/fr/mentions-legales', '/en/privacy']
+  const crawled = new Set<string>()
+  const checked = new Map<string, number>()
+  while (pages.length) {
+    const path = pages.shift() ?? ''
+    if (crawled.has(path)) continue
+    crawled.add(path)
+    await page.goto(path)
+    const hrefs = await page
+      .locator('a[href^="/"]')
+      .evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? ''))
+    for (const href of hrefs) {
+      const target = href.split('#')[0] ?? ''
+      if (!target || checked.has(target)) continue
+      const response = await page.request.get(target)
+      checked.set(target, response.status())
+      expect(response.status(), `${target} (lien de ${path})`).toBeLessThan(400)
+      if (/^\/(fr|en)\/guide(\/|$)/.test(target)) pages.push(target)
+    }
+  }
+  expect([...checked.keys()]).toEqual(
+    expect.arrayContaining(['/fr/decks', '/fr/guide', '/fr/guide/publier-avec-github']),
+  )
+})
+
+test('maintenance : visiteur gardé dehors dans le cadre du site, administrateur avec la bannière, sombre sans flash', async ({
+  page,
+  browser,
+}) => {
+  await signInAdmin(page)
+  const origin = new URL(page.url()).origin
+  // The administration's « Site en maintenance » box, ticked then unticked.
+  const maintenance = async (on: boolean) => {
+    const response = await page.request.post('/api/globals/site-settings', {
+      headers: { Origin: origin },
+      data: { maintenance: on },
+    })
+    expect(response.status(), `maintenance ${String(on)}`).toBe(200)
+  }
+  await maintenance(true)
+  const visitors = await browser.newContext({ locale: 'fr-FR', colorScheme: 'dark' })
+  try {
+    const visitor = await visitors.newPage()
+    const errors = pageErrors(visitor)
+    for (const [path, locale] of [
+      ['/fr', 'fr'],
+      ['/en/decks', 'en'],
+    ] as const) {
+      await visitor.goto(path, { waitUntil: 'commit' })
+      await visitor.waitForSelector('body', { state: 'attached' })
+      expect(await isDark(visitor), path).toBe(true)
+      await visitor.waitForLoadState('networkidle')
+      await expect(
+        visitor.getByRole('heading', { level: 1, name: messages[locale].maintenanceTitle }),
+      ).toBeVisible()
+      await expect(visitor.getByRole('banner')).toHaveCount(1)
+      await expect(visitor.getByRole('main')).toHaveCount(1)
+      await expect(visitor.getByRole('contentinfo')).toHaveCount(1)
+      // No session is read for a kept-out visitor: no account entry at all.
+      await expect(
+        visitor.getByRole('banner').getByRole('link', { name: /Connexion|Sign in/ }),
+      ).toHaveCount(0)
+      expect(await accessibilityViolations(visitor), path).toEqual([])
+      await visitor.setViewportSize({ width: 390, height: 844 })
+      expect(await pageOverflow(visitor), path).toBeLessThanOrEqual(0)
+      await visitor.setViewportSize({ width: 1280, height: 720 })
+    }
+    expect(errors).toEqual([])
+
+    // The administrator sees the real site, under the banner, in the same frame.
+    const adminErrors = pageErrors(page)
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.goto('/fr', { waitUntil: 'commit' })
+    await page.waitForSelector('body', { state: 'attached' })
+    expect(await isDark(page)).toBe(true)
+    await page.waitForLoadState('networkidle')
+    await expect(page.getByText(messages.fr.maintenanceBanner)).toBeVisible()
+    await expect(
+      page.getByRole('heading', { level: 1, name: messages.fr.maintenanceTitle }),
+    ).toHaveCount(0)
+    await expect(page.getByRole('banner')).toHaveCount(1)
+    await expect(page.getByRole('main')).toHaveCount(1)
+    await expect(page.getByRole('contentinfo')).toHaveCount(1)
+    expect(await accessibilityViolations(page)).toEqual([])
+    expect(adminErrors).toEqual([])
+  } finally {
+    await visitors.close()
+    await maintenance(false)
+  }
+})

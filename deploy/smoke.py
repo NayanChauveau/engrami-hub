@@ -6,6 +6,7 @@ Kit file (byte-identical in every site): what it checks comes from site.config.j
 one (deploy.volumes.media), the pages of smoke.pages must answer with their text, and the module
 named by smoke.extension, if any, adds the site's own checks at fixed points (EXTENSION_HOOKS).
 """
+import base64
 import importlib.util
 import json
 import os
@@ -14,10 +15,12 @@ import re
 import secrets
 import subprocess
 import tempfile
+import urllib.error
 import urllib.request
 import uuid
 
 import site_config
+import smoke_realtime
 
 SITE = site_config.load()
 ROOT = Path(__file__).resolve().parents[1]
@@ -79,6 +82,14 @@ class Stack:
         with urllib.request.urlopen(req, timeout=20) as response:
             return response.read(), response.headers
 
+    def status(self, path):
+        """The HTTP status of a GET, an error status included."""
+        try:
+            self.request(path)
+            return 200
+        except urllib.error.HTTPError as error:
+            return error.code
+
 
 def check_config(config, site, image, ops_image):
     services = config['services']
@@ -91,6 +102,17 @@ def check_config(config, site, image, ops_image):
     if site.media_volume is not None:
         expected.update({'media-init': image, 'media-backup': image})
     assert {name: services[name]['image'] for name in expected} == expected
+    # deploy.realtime: Traefik routes the WebSocket path of the site's host to the public port only;
+    # the internal one (publish API, health) is never routed.
+    assert ('realtime' in services) == site.realtime
+    if site.realtime:
+        labels = services['realtime']['labels']
+        router = f'traefik.http.routers.{site.traefik_name}-realtime'
+        assert labels[f'{router}.rule'] == f'Host(`{site.default_host}`) && PathPrefix(`/connection/websocket`)'
+        ports = [value for key, value in labels.items() if key.endswith('.loadbalancer.server.port')]
+        assert ports == [str(smoke_realtime.PUBLIC_PORT)], ports
+        assert not services['realtime'].get('ports'), 'Le serveur temps réel ne doit publier aucun port'
+        assert services['web']['environment']['REALTIME_API_URL'] == f'http://realtime:{smoke_realtime.INTERNAL_PORT}'
 
 
 def isolate(config, site, project, password):
@@ -102,9 +124,30 @@ def isolate(config, site, project, password):
         config['volumes'][key] = {'name': f'{project}-{key}'}
     config['services']['web']['labels'] = {'traefik.enable': 'false'}
     config['services']['web']['ports'] = [{'target': site.port, 'host_ip': '127.0.0.1', 'published': '0', 'protocol': 'tcp'}]
+    if site.realtime:
+        config['services']['realtime']['labels'] = {'traefik.enable': 'false'}
+        config['services']['realtime']['ports'] = [{'target': port, 'host_ip': '127.0.0.1', 'published': '0', 'protocol': 'tcp'}
+                                                   for port in (smoke_realtime.PUBLIC_PORT, smoke_realtime.INTERNAL_PORT)]
     if site_config.BOOTSTRAP_JOB in site.ops_jobs:
         config['services'][site_config.BOOTSTRAP_JOB]['environment'].update({
             'BOOTSTRAP_ADMIN_EMAIL': 'smoke@example.test', 'BOOTSTRAP_ADMIN_NAME': 'CI smoke', 'BOOTSTRAP_ADMIN_PASSWORD': password})
+
+
+def exercise_realtime(stack):
+    """deploy.realtime: the attacks against the real server (deploy/smoke_realtime.py), and the web
+    reaches its publish API on the internal network, with the key it was given."""
+    stack.compose('up', '-d', '--wait', '--wait-timeout', '120', 'realtime')
+    keys = stack.state['realtime']
+
+    def address(port):
+        return stack.compose('port', 'realtime', str(port), capture=True).stdout.decode().strip().rsplit(':', 1)[1]
+
+    public, internal = address(smoke_realtime.PUBLIC_PORT), address(smoke_realtime.INTERNAL_PORT)
+    smoke_realtime.check(f'ws://127.0.0.1:{public}/connection/websocket', f'http://127.0.0.1:{internal}',
+                         f'http://127.0.0.1:{public}', keys['api_key'], keys['private'], keys['other'])
+    script = ("fetch(process.env.REALTIME_API_URL+'/api/info',{method:'POST',headers:{'X-API-Key':process.env.REALTIME_API_KEY},"
+              "body:'{}'}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))")
+    stack.compose('exec', '-T', 'web', 'node', '-e', script)
 
 
 def exercise(stack, extension):
@@ -133,6 +176,11 @@ def exercise(stack, extension):
     # Standalone server: the build assets (.next/static) the first page references are served.
     asset = re.search(r'/_next/static/[^"\'\s]+\.(?:js|css)', bodies[0].decode()).group(0)
     assert stack.request(asset)[0]
+    # smoke.routes: an API file that fails to load answers 500 for all its routes, pages still fine.
+    for path in site.smoke_routes:
+        assert stack.status(path) != 500, path
+    if site.realtime:
+        exercise_realtime(stack)
     hook(extension, 'after_pages', stack)
     dump = compose('exec', '-T', 'postgres', 'pg_dump', '-U', site.db_user, '-d', site.db_name, '-Fc', capture=True).stdout
     assert dump.startswith(b'PGDMP')
@@ -148,6 +196,20 @@ def exercise(stack, extension):
     hook(extension, 'after_health', stack)
 
 
+def release_realtime_override(site):
+    """The web's realtime settings, exactly as deploy/release.py writes them (realtime_override)."""
+    spec = importlib.util.spec_from_file_location('release_for_smoke', Path(__file__).resolve().parent / 'release.py')
+    release = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(release)
+    return release.realtime_override({'TRAEFIK_HOST': site.default_host})
+
+
+def site_compose_args(site):
+    """The site's own Compose files (deploy.composeFiles), after the kit's and the realtime
+    override, in the order deploy/release.py gives them in production."""
+    return [arg for name in site.compose_files for arg in ('-f', name)]
+
+
 def main(site=SITE):
     extension = load_extension(site)
     project = f'{site.slug}-ci-' + uuid.uuid4().hex[:12]
@@ -158,7 +220,22 @@ def main(site=SITE):
            'DATABASE_URL': site_config.database_url(site, password), 'APP_URL': TEST_ORIGIN, 'TRAEFIK_HOST': site.default_host}
     # Other required secrets (deploy.requiredSecrets), random: the stack never outlives this run.
     env.update({key: secrets.token_hex(32) for key in site.required_secrets if key != 'POSTGRES_PASSWORD'})
-    rendered = subprocess.check_output(['docker', 'compose', '--env-file', '/dev/null', '-f', 'docker-compose.prod.yml', '--profile', 'operations', 'config', '--format', 'json'], env=env)
+    files = ['-f', 'docker-compose.prod.yml']
+    keys_directory = tempfile.TemporaryDirectory(prefix=project + '-keys')
+    realtime = {}
+    if site.realtime:
+        # Throwaway keys for this run, as release.py would give them (its own override for the web).
+        private, public = smoke_realtime.generate_keys(keys_directory.name)
+        other_directory = Path(keys_directory.name) / 'other'
+        other_directory.mkdir()
+        realtime = {'api_key': secrets.token_hex(24), 'private': private, 'other': smoke_realtime.generate_keys(other_directory)[0]}
+        env.update({'REALTIME_API_KEY': realtime['api_key'], 'REALTIME_TOKEN_PRIVATE_KEY': base64.b64encode(private.read_bytes()).decode(),
+                    'REALTIME_TOKEN_PUBLIC_KEY_PEM': base64.b64decode(public).decode()})
+        override = Path(keys_directory.name) / 'realtime.compose.json'
+        override.write_text(release_realtime_override(site))
+        files += ['-f', str(override), '--profile', 'realtime']
+    files += site_compose_args(site)
+    rendered = subprocess.check_output(['docker', 'compose', '--env-file', '/dev/null', *files, '--profile', 'operations', 'config', '--format', 'json'], env=env)
     config = json.loads(rendered)
     check_config(config, site, image, ops_image)
     hook(extension, 'check_config', config, image, ops_image)
@@ -168,6 +245,7 @@ def main(site=SITE):
         file.write_text(json.dumps(config))
         file.chmod(0o600)
         stack = Stack(site, ['docker', 'compose', '--env-file', '/dev/null', '-p', project, '-f', str(file)], password, image, ops_image)
+        stack.state['realtime'] = realtime
         try:
             exercise(stack, extension)
             print(getattr(extension, 'SUMMARY', SUMMARY))
@@ -175,6 +253,7 @@ def main(site=SITE):
             # This file only ever uses a freshly generated <slug>-ci-* project and volume names.
             assert project.startswith(f'{site.slug}-ci-') and all(v['name'].startswith(project + '-') for v in config['volumes'].values())
             stack.compose('down', '--volumes', '--remove-orphans')
+            keys_directory.cleanup()
 
 
 if __name__ == '__main__':

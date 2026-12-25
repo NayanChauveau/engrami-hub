@@ -1,6 +1,7 @@
 // Git access for scripts/starter-update.mjs: the starter cloned into a temporary directory, files
 // read at any version. Standard library and the git CLI only.
 import { execFileSync, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -38,13 +39,31 @@ export function fetchStarter(repository) {
   return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) }
 }
 
-/** @param {string} dir @param {string} ref @returns {string} the full commit SHA */
+/**
+ * The full commit SHA of `ref`. A branch of a starter cloned from a local folder (`prochaine`)
+ * exists there as `origin/<branch>`: read that way too.
+ * @param {string} dir @param {string} ref @returns {string}
+ */
 export function resolveRef(dir, ref) {
-  try {
-    return run(dir, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]).trim()
-  } catch {
-    throw new Error(`Version du starter introuvable : ${ref}`)
-  }
+  for (const candidate of [ref, `origin/${ref}`])
+    try {
+      return run(dir, ['rev-parse', '--verify', '--quiet', `${candidate}^{commit}`]).trim()
+    } catch {
+      // the next spelling
+    }
+  throw new Error(`Version du starter introuvable : ${ref}`)
+}
+
+/** Whether `ancestor` is `rev` or one of its ancestors. */
+export function isAncestor(dir, ancestor, rev) {
+  return spawnSync('git', ['merge-base', '--is-ancestor', ancestor, rev], { cwd: dir }).status === 0
+}
+
+/** @returns {string[]} the commits after `base` up to `tip`, newest first */
+export function commitsAfter(dir, base, tip) {
+  return run(dir, ['rev-list', `${base}..${tip}`])
+    .split('\n')
+    .filter(Boolean)
 }
 
 /** Whether `path` exists at `rev`. */
@@ -73,10 +92,54 @@ export function executables(dir, rev) {
   )
 }
 
+/**
+ * Every file path at `rev`, with its blob id: one process for all.
+ * @param {string} dir @param {string} rev @returns {Map<string, string>}
+ */
+export function blobIds(dir, rev) {
+  const ids = new Map()
+  for (const entry of run(dir, ['ls-tree', '-r', '-z', rev]).split('\0')) {
+    const tab = entry.indexOf('\t')
+    if (tab < 0) continue
+    const [, type, id] = entry.slice(0, tab).split(' ')
+    if (type === 'blob' && id) ids.set(entry.slice(tab + 1), id)
+  }
+  return ids
+}
+
+/**
+ * Git's id of these bytes as a blob, as `git hash-object` gives it in a SHA-1 repository.
+ * @param {Buffer} content @returns {string}
+ */
+export const blobId = (content) =>
+  createHash('sha1').update(`blob ${content.length}\0`).update(content).digest('hex')
+
 /** @returns {string[]} every file path at `rev` */
 export function listFiles(dir, rev) {
   return run(dir, ['ls-tree', '-r', '--name-only', '-z', rev]).split('\0').filter(Boolean)
 }
+
+/**
+ * The starter's named releases (`kit-AAAA-MM-JJ` tags) reached by `target` and not by `base`,
+ * oldest first: the releases an update from `base` to `target` crosses.
+ * @returns {string[]}
+ */
+export function releasesBetween(dir, base, target) {
+  return run(dir, ['tag', '--list', 'kit-*', '--merged', target, '--no-merged', base])
+    .split('\n')
+    .filter(Boolean)
+    .sort()
+}
+
+/** @returns {string[]} the paths a commit changed */
+export const changedFiles = (dir, rev) =>
+  run(dir, ['show', '--name-only', '--format=', rev]).split('\n').filter(Boolean)
+
+/** @returns {string[]} `<sha7>` of the commits after `base` up to `target`, merges left out, oldest first */
+export const commitsBetween = (dir, base, target) =>
+  run(dir, ['log', '--no-merges', '--reverse', '--format=%h', `${base}..${target}`])
+    .split('\n')
+    .filter(Boolean)
 
 /** @returns {string[]} `<sha7> <subject>` of the commits after `base` up to `target` */
 export function log(dir, base, target) {

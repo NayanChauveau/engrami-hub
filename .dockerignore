@@ -1,6 +1,6 @@
 .git
 .github
-node_modules
+**/node_modules
 .next
 .env*
 !.env.example
@@ -18,4 +18,9 @@ README.md
 restore-work/
 
 .test-build/
+# Performance measures of pnpm audits --avec …; the report goes to docs/audits/outils.
+.audit/
 .test-tsconfig-*.json
+# The app a site added: only its manifest, which the lockfile names (Dockerfile).
+mobile/*
+!mobile/package.json

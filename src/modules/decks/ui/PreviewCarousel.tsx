@@ -2,7 +2,7 @@
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { Locale } from '@/core/i18n/locales'
-import { Button } from '@/core/ui/button'
+import { Button } from '@ds/primitives/button'
 import { previewFrameHeight } from '../application/preview-height'
 import { catalogueMessages } from '../catalogue-messages'
 
@@ -91,7 +91,7 @@ export function PreviewCarousel({
                 title={t.frameTitle(index + 1, label)}
                 loading="lazy"
                 referrerPolicy="no-referrer"
-                className="block h-96 w-full rounded-md border border-border-strong bg-white [color-scheme:light]"
+                className="block h-96 w-full rounded-md border border-border-strong bg-preview-paper [color-scheme:light]"
               />
             </figure>
           )

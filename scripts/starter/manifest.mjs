@@ -4,8 +4,9 @@
 // in the starter.
 
 /**
- * @typedef {{ requires?: string[], files: string[], dependencies?: string[], module?: string, secrets?: string[], migrations?: string[] }} Piece
- * @typedef {{ pieces: Record<string, Piece>, perSite: string[] }} Manifest
+ * @typedef {{ requires?: string[], files: string[], dependencies?: string[], module?: string, secrets?: string[], rateLimitedPaths?: string[], migrations?: string[] }} Piece
+ * @typedef {string | { reason: string, to?: string }} HandedOver
+ * @typedef {{ pieces: Record<string, Piece>, perSite: string[], handedOver?: Record<string, HandedOver>, cededPieces?: Record<string, string> }} Manifest
  */
 
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -46,7 +47,50 @@ export function parseManifest(json) {
         throw new Error(`starter.json : ${name} requiert ${required}, qui n’existe pas.`)
   }
   for (const name of Object.keys(manifest.pieces)) withRequired(manifest, [name])
+  const handedOver = manifest.handedOver ?? {}
+  if (typeof handedOver !== 'object' || Array.isArray(handedOver))
+    throw new Error('starter.json : « handedOver » attendu comme { motif: raison }.')
+  for (const [glob, entry] of Object.entries(handedOver)) {
+    const reason = typeof entry === 'string' ? entry : entry?.reason
+    if (typeof reason !== 'string' || !reason.trim())
+      throw new Error(`starter.json : handedOver.${glob} sans raison.`)
+    if (typeof entry === 'object' && entry.to !== undefined && typeof entry.to !== 'string')
+      throw new Error(`starter.json : handedOver.${glob}.to attendu comme un chemin.`)
+  }
+  // K7: the bricks the kit ceded to its sites, each with its reason; never still one of its own.
+  const cededPieces = manifest.cededPieces ?? {}
+  if (typeof cededPieces !== 'object' || Array.isArray(cededPieces))
+    throw new Error('starter.json : « cededPieces » attendu comme { brique: raison }.')
+  for (const [name, reason] of Object.entries(cededPieces)) {
+    if (typeof reason !== 'string' || !reason.trim())
+      throw new Error(`starter.json : cededPieces.${name} sans raison.`)
+    if (name in manifest.pieces)
+      throw new Error(`starter.json : cededPieces.${name} est encore une brique du kit.`)
+  }
   return manifest
+}
+
+/**
+ * Whether the starter handed `path` over to its sites: the file left the starter but stays in each
+ * site that has it, as the site's own (`handedOver` of starter.json, a pattern and its reason). An
+ * update keeps it instead of deleting it.
+ * @param {Manifest} manifest @param {string} path @returns {string | null} the reason, or null
+ */
+export function handedOverReason(manifest, path) {
+  for (const [glob, entry] of Object.entries(manifest.handedOver ?? {}))
+    if (matches(glob, path)) return typeof entry === 'string' ? entry : entry.reason
+  return null
+}
+
+/**
+ * Where the starter put the new version of a handed-over file (`to` of its entry, a file the site
+ * owns): a site that never changed the file receives that version there. Null: none.
+ * @param {Manifest} manifest @param {string} path @returns {string | null}
+ */
+export function handedOverTo(manifest, path) {
+  for (const [glob, entry] of Object.entries(manifest.handedOver ?? {}))
+    if (matches(glob, path)) return typeof entry === 'object' && entry.to ? entry.to : null
+  return null
 }
 
 /**
@@ -66,8 +110,16 @@ export function withRequired(manifest, names) {
   return ordered
 }
 
-/** @public @param {Manifest} manifest @param {string} path */
-export const isPerSite = (manifest, path) => manifest.perSite.some((glob) => matches(glob, path))
+/**
+ * Whether `path` is the site's own: it matches a pattern of `perSite` and none of its exceptions,
+ * the patterns written `!motif` (`mobile/**` with `!mobile/src/core/**`: the app is the site's,
+ * its socle the starter's).
+ * @public
+ * @param {Manifest} manifest @param {string} path
+ */
+export const isPerSite = (manifest, path) =>
+  manifest.perSite.some((glob) => !glob.startsWith('!') && matches(glob, path)) &&
+  !manifest.perSite.some((glob) => glob.startsWith('!') && matches(glob.slice(1), path))
 
 /**
  * The piece a file belongs to; null for a per-site file or a file of no piece.

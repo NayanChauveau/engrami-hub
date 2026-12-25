@@ -1,5 +1,6 @@
+import { textes } from './textes'
 /** Interface texts of the core (errors, 404, maintenance, navigation, legal pages), FR and EN. */
-export const messages = {
+export const messages = textes({
   fr: {
     skip: 'Aller au contenu',
     navigation: 'Navigation principale',
@@ -36,4 +37,4 @@ export const messages = {
     maintenanceBanner:
       'Maintenance mode: only people signed in to the administration see this site. Visitors see the “opening soon” page.',
   },
-} as const
+} as const)

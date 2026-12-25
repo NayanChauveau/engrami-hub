@@ -1,6 +1,6 @@
 'use client'
 import { useState } from 'react'
-import { Button } from '@/core/ui/button'
+import { Button } from '@ds/primitives/button'
 
 /**
  * Copies `value` to the clipboard and says whether it worked, in a polite live region. Without a

@@ -4,7 +4,7 @@ import { BookOpenIcon, UserRoundIcon } from 'lucide-react'
 import { guidePath } from '@/core/i18n/guide'
 import type { Locale } from '@/core/i18n/locales'
 import type { AccountLink } from '../extension'
-import { accountMessages } from '../messages'
+import { siteAccountMessages as accountMessages } from '../site/messages'
 import { accountPath } from '../paths'
 
 const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'

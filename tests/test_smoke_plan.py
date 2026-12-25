@@ -75,6 +75,18 @@ class SmokePlanTest(unittest.TestCase):
 
     def test_smoke_runs_exactly_as_recorded(self):
         steps, compose_file, output = smoke_harness.trace(pages=SITE.smoke_pages)
+        # The site's own routes (smoke.routes) are not in the fixture: each is called once, with a
+        # GET, right after the build asset and before the extension's checks.
+        routes = [i for i, step in enumerate(steps) if step.get('request') in SITE.smoke_routes]
+        self.assertEqual([steps[i]['request'] for i in routes], list(SITE.smoke_routes))
+        self.assertTrue(all(steps[i]['method'] == 'GET' for i in routes))
+        requests = [step['request'] for step in steps if 'request' in step]
+        if routes:
+            first = requests.index(SITE.smoke_routes[0])
+            self.assertTrue(requests[first - 1].startswith('/_next/static/'))
+            self.assertEqual(requests[first:first + len(routes)], list(SITE.smoke_routes))
+        # Each request asks compose for the web port first: that call goes with its route.
+        steps = [step for i, step in enumerate(steps) if i not in routes and i + 1 not in routes]
         plan = {'steps': steps, 'compose': compose_file, 'output': output}
         if os.environ.get('UPDATE_SMOKE_PLAN') == '1':
             values = [SITE.slug, SITE.db_name, SITE.db_user]

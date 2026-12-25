@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { accessibilityViolations, guardEveryPage } from './support'
+import { accessibilityViolations, guardEveryPage } from './site-support'
 
 guardEveryPage()
 

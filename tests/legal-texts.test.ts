@@ -14,9 +14,10 @@ import {
 import { legalPlaceholders } from '../src/site/legal-placeholders'
 
 void test('legal: terms of use, not terms of sale', () => {
-  assert.equal(legalSlugs.fr.terms, 'conditions-d-utilisation')
+  // legal.terms: 'use' of site.config.json.
+  assert.equal(legalSlugs.fr.terms, 'conditions-generales-d-utilisation')
   assert.equal(legalSlugs.en.terms, 'terms-of-use')
-  assert.equal(legalLabels.fr.terms, 'Conditions d’utilisation')
+  assert.equal(legalLabels.fr.terms, 'Conditions générales d’utilisation')
   assert.equal(legalLabels.en.terms, 'Terms of use')
 })
 

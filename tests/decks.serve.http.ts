@@ -36,7 +36,7 @@ async function author(handle: string, deckId: string) {
 }
 
 async function publish(edition: string, body: Buffer, token: string) {
-  const response = await fetch(`${origin}/api/publish/${encodeURIComponent(edition)}`, {
+  const response = await fetch(`${origin}/api/envois/publish/${encodeURIComponent(edition)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/gzip', Authorization: `Bearer ${token}` },
     body: new Uint8Array(body),

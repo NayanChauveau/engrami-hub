@@ -3,6 +3,7 @@ import type { ReadableStream as NodeReadableStream } from 'node:stream/web'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { privateHeaders } from '@/core/http/request-guards'
+import { uploadRoute } from '@/core/http/upload-route'
 import { logger } from '@/core/logger'
 import type { PublishBody } from '../../application/publish'
 import { UploadAborted } from '../files/workspace'
@@ -39,7 +40,7 @@ const serverError = (): PublishBody => ({
  * deck's publish token. Always answers JSON in the shape the Engrami Action reads, never a stack
  * or a server path. Not subject to the site's maintenance: authors publish before the site opens.
  */
-export async function POST(
+async function publish(
   request: Request,
   context: { params: Promise<{ edition: string }> },
 ): Promise<Response> {
@@ -80,3 +81,10 @@ export async function POST(
     return Response.json(serverError(), { status: 500, headers: headers() })
   }
 }
+
+/**
+ * Served at /api/envois/publish/<edition> (requests.streamRoutes of site.config.json), the public
+ * /api/publish/<edition> rewritten there by Traefik: the body is never buffered by Next.js nor the
+ * proxy, and uploadRoute counts it as it is read, within the declared limit.
+ */
+export const POST = uploadRoute(publish)

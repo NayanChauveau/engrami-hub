@@ -1,0 +1,27 @@
+# Engrami hub: what the hub adds to docker-compose.prod.yml (site.config.json, deploy.composeFiles;
+# deploy/release.py adds it after the kit's file). Compose merges it into the kit's services:
+# environment and labels by key, volumes by target.
+services:
+  web:
+    environment:
+      # Uploaded decks and their checked editions (hub-files volume below).
+      HUB_DATA_DIR: /data/hub
+    # The web container stays read-only (kit): writable only on the media volume (kit's x-app
+    # anchor), the hub's files (/data/hub) and the kit's tmpfs mounts.
+    volumes:
+      - media:/app/storage/media
+      - hub-files:/data/hub
+    labels:
+      # Deck publishing from authors' CI (POST /api/publish/<edition>), the costliest call (archive,
+      # checker): its own per-IP bucket, not the auth one, as a CI run publishes several editions in
+      # a row from one runner. The app also limits per deck token. The kit's stream router applies it
+      # on both addresses (site.config.json requests.streamMiddlewares), so the address under
+      # /api/envois/ does not skip it.
+      - 'traefik.http.middlewares.${SITE_TRAEFIK_NAME}-publish-ratelimit.ratelimit.average=30'
+      - 'traefik.http.middlewares.${SITE_TRAEFIK_NAME}-publish-ratelimit.ratelimit.period=1m'
+      - 'traefik.http.middlewares.${SITE_TRAEFIK_NAME}-publish-ratelimit.ratelimit.burst=10'
+
+volumes:
+  # Uploaded decks (HUB_DATA_DIR). Managed by compose (<project>_hub-files), outside the deploy kit's
+  # volume list: see README, « Écarts avec l’image du starter ».
+  hub-files:

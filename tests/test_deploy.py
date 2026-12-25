@@ -1,5 +1,7 @@
 import ast
+import base64
 import contextlib
+import email.message
 import dataclasses
 import datetime
 import importlib.util
@@ -12,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
 from unittest import mock
 
 
@@ -36,9 +39,15 @@ dispatch = module('dispatch')
 preflight = module('preflight')
 admin_reset = module('admin_reset')
 IMAGE = SITE.image_repository + ':' + 'a' * 40
+# deploy.realtime (read only by a site that sets it): stand-ins, checked for their PEM header only.
+REALTIME_STAND_INS = {
+    'REALTIME_API_KEY': 'r' * 40,
+    'REALTIME_TOKEN_PRIVATE_KEY': base64.b64encode(b'-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----\n').decode(),  # gitleaks:allow (fausse valeur de test)
+    'REALTIME_TOKEN_PUBLIC_KEY': base64.b64encode(b'-----BEGIN PUBLIC KEY-----\nx\n-----END PUBLIC KEY-----\n').decode(),
+}
 VALUES = {'WEB_IMAGE': IMAGE, 'OPS_IMAGE': IMAGE + '-ops', 'TRAEFIK_HOST': SITE.default_host,
           'POSTGRES_PASSWORD': 'p@ss:$ complex' * 3, 'PAYLOAD_SECRET': 's' * 48,
-          'BETTER_AUTH_SECRET': 'b' * 48}
+          'BETTER_AUTH_SECRET': 'b' * 48, **REALTIME_STAND_INS}
 
 
 class SiteGuards(unittest.TestCase):
@@ -105,7 +114,7 @@ class DeploymentGuards(unittest.TestCase):
 
     def test_both_images_are_pulled_before_the_backup(self):
         source = (Path(__file__).parents[1] / 'deploy' / 'release.py').read_text()
-        pull = source.index("compose('pull', 'web', *SITE.ops_jobs[:1], 'postgres')")
+        pull = source.index("compose('pull', 'web', *SITE.ops_jobs[:1], 'postgres'")
         self.assertLess(pull, source.index("backup.mkdir("))
         self.assertLess(pull, source.index("compose('run', '--rm', '-T', '--no-deps', job)"))
 
@@ -133,6 +142,17 @@ class DeploymentGuards(unittest.TestCase):
                 release.runtime_config({**self.values, **keys, **change})
         with self.assertRaises(ValueError):
             release.runtime_config({**self.values, 'STRIPE_MODE': 'live'})
+
+    def test_stripe_publishable_key_is_optional_and_of_the_active_mode(self):
+        patch = mock.patch.object(release, 'SITE', dataclasses.replace(release.SITE, payments=True))
+        patch.start()
+        self.addCleanup(patch.stop)
+        keys = {'STRIPE_TEST_SECRET_KEY': 'sk_test_dummy', 'STRIPE_TEST_WEBHOOK_SECRET': 'whsec_test'}
+        self.assertEqual(release.runtime_config({**self.values, **keys})['STRIPE_TEST_PUBLISHABLE_KEY'], '')
+        given = release.runtime_config({**self.values, **keys, 'STRIPE_TEST_PUBLISHABLE_KEY': ' pk_test_dummy '})
+        self.assertEqual(given['STRIPE_TEST_PUBLISHABLE_KEY'], 'pk_test_dummy')
+        with self.assertRaises(ValueError):
+            release.runtime_config({**self.values, **keys, 'STRIPE_TEST_PUBLISHABLE_KEY': 'pk_live_dummy'})
 
     def test_email_settings_are_validated_and_smtp_requires_a_sender(self):
         smtp = {'SMTP_URL': 'smtps://resend:re_dummy@smtp.resend.com:465', 'EMAIL_FROM': 'Boutique <commandes@shop.example.fr>'}
@@ -390,6 +410,51 @@ class Retention(unittest.TestCase):
         images = [i for i, names in enumerate(statements) if 'prune_images' in names]
         self.assertEqual(images, [pruned[0] + 1])
         self.assertTrue(all(names == ['print'] for names in statements[images[0] + 1:]))
+
+
+class RouteChecks(unittest.TestCase):
+    """smoke.routes after the swap (release.check_routes): a 500 stops the deploy, any other answer passes."""
+
+    def answers(self, statuses):
+        seen = []
+
+        @contextlib.contextmanager
+        def open_url(request, timeout):
+            seen.append((request.full_url, request.get_header('X-stage-access')))
+            status = statuses[request.full_url.rsplit('/', 1)[1]]
+            if status >= 400:
+                raise urllib.error.HTTPError(request.full_url, status, 'x', email.message.Message(), None)
+            yield mock.Mock(status=status)
+        return open_url, seen
+
+    def test_a_500_stops_the_deploy_and_names_the_path(self):
+        open_url, seen = self.answers({'a': 200, 'b': 500, 'c': 404})
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(RuntimeError):
+            release.check_routes('https://x.test', ['/a', '/b', '/c'], '', open_url)
+        self.assertEqual([url for url, _ in seen], ['https://x.test/a', 'https://x.test/b'])
+        self.assertIn('/b répond 500', err.getvalue())
+
+    def test_other_answers_pass_and_the_stage_code_goes_in_the_header(self):
+        open_url, seen = self.answers({'a': 200, 'b': 404, 'c': 503, 'd': 401})
+        release.check_routes('https://x.test', ['/a', '/b', '/c', '/d'], '1234', open_url)
+        self.assertEqual(seen, [(f'https://x.test/{p}', '1234') for p in 'abcd'])
+
+    def test_production_sends_no_code_and_no_routes_calls_nothing(self):
+        open_url, seen = self.answers({'a': 200})
+        release.check_routes('https://x.test', ['/a'], '', open_url)
+        self.assertEqual(seen, [('https://x.test/a', None)])
+        release.check_routes('https://x.test', [], '', None)
+
+    def test_main_checks_the_routes_after_the_health_checks(self):
+        tree = ast.parse((Path(__file__).parents[1] / 'deploy' / 'release.py').read_text())
+        main = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == 'main')
+        names = [[getattr(c.func, 'id', getattr(c.func, 'attr', '')) for c in ast.walk(node) if isinstance(c, ast.Call)]
+                 for node in main.body]
+        routes = [i for i, found in enumerate(names) if 'check_routes' in found]
+        health = [i for i, found in enumerate(names) if 'wait_for_health' in found]
+        self.assertEqual(len(routes), 1)
+        self.assertGreater(routes[0], health[0])
 
 
 class FakeImages:

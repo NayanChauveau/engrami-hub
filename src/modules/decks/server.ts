@@ -30,7 +30,7 @@ import {
   serveDeps,
   statsDeps,
 } from './composition'
-import type { PreviewLabels } from './application/preview'
+import type { PreviewLabels } from './application/catalogue'
 import type { Author, Deck, EditionHistory, PendingDeck, RecordId } from './domain/model'
 
 export { DecksError, type DecksErrorCode } from './domain/errors'

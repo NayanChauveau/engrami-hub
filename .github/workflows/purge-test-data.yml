@@ -1,6 +1,7 @@
 name: Purge test data
-# Deletes test orders, customer photos, Stripe events, order emails and rate limits after a database dump.
-# Keeps content, prices, settings, legal pages, production breaks and accounts. Refused once the site is open.
+# Deletes the site's own collections (@slot/purge), then test orders, customer photos, Stripe events,
+# order emails and rate limits, after a database dump. Keeps content, prices, settings, legal pages,
+# production breaks and administrators. Refused once the site is open.
 on:
   workflow_dispatch:
     inputs:

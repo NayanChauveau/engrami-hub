@@ -7,6 +7,7 @@ import { modules } from '../src/modules'
 
 interface RawConfig {
   app: { port: number }
+  modules: Record<string, unknown>
   deploy: {
     directory: string
     composeProject: string
@@ -51,6 +52,12 @@ void test('a configuration edited only in part is refused', () => {
     (config) => {
       config.app.port = 80
     },
+    (config) => {
+      Object.assign(config.modules, { accounts: { mobileScheme: 'Mon App' } })
+    },
+    (config) => {
+      Object.assign(config.modules, { accounts: { mobileScheme: 'https' } })
+    },
   ]
   for (const change of changes) {
     const copy = structuredClone(rawConfig)
@@ -70,6 +77,9 @@ void test('every secret and variable used by the workflows is listed, and nothin
       if (!name || name === 'GITHUB_TOKEN') continue
       ;(kind === 'secrets' ? secrets : variables).add(name)
     }
+  // Every secret is named, the site's own included (scripts/workflow-secrets.mjs): a stage's
+  // production-only ones are named with an empty value, so they count here too.
+  for (const name of site.deploy.optionalSecrets ?? []) secrets.add(name)
   assert.deepEqual([...secrets].sort(), [...site.github.secrets].sort())
   assert.deepEqual([...variables].sort(), [...site.github.variables].sort())
 })
@@ -93,4 +103,10 @@ void test('the secrets and migrations of each kept module are configured and pre
       assert.ok(migrations.includes(`name: '${name}'`), name)
     }
   }
+})
+
+void test('a mobile app scheme is optional, lowercase letters and digits', () => {
+  const copy = structuredClone(rawConfig)
+  Object.assign(copy.modules, { accounts: { mobileScheme: 'monapp2' } })
+  assert.equal(parseSite(copy).modules.accounts?.mobileScheme, 'monapp2')
 })

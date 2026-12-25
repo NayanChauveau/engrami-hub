@@ -11,9 +11,10 @@
 // Runs under tsx (the manifests are TypeScript): see the module:remove script of package.json.
 import { existsSync } from 'node:fs'
 import { readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, normalize, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { jobPurgeStatements, taskSlugs } from './module-removal.mjs'
+import { importsOf } from './starter/step-helpers.mjs'
 
 const fail = (message, code = 1) => {
   console.error(message)
@@ -36,10 +37,30 @@ const names = [...new Set(args.filter((arg) => !arg.startsWith('--')))]
 if (!names.length) fail('Usage : pnpm module:remove [--delete-migrations] <module> [<module>…]', 2)
 
 const load = (path) => import(pathToFileURL(resolve(path)).href)
+
+/** Where a specifier of `from` points, from the root, as tests/support/architecture.ts resolves it. */
+function targetOf(from, specifier) {
+  if (specifier.startsWith('@/')) return normalize(join('src', specifier.slice(2)))
+  if (specifier.startsWith('@ds/')) return normalize(join('src/site/ui', specifier.slice(4)))
+  if (specifier.startsWith('@slot/')) return normalize(join('src/site/slots', specifier.slice(6)))
+  if (specifier === '@payload-config') return 'src/payload.config.ts'
+  if (specifier.startsWith('.')) return normalize(join(dirname(from), specifier))
+  return null
+}
+/**
+ * The repository paths a file imports. A site set up without its tests (init-site, the starter's
+ * trials) has no tests/support/architecture.ts: the update tool's own reader then, which always
+ * ships with scripts/ (seen when init-site began removing realtime, K8, 25 December 2026).
+ */
+const fallbackImportedPaths = (path, source) =>
+  importsOf(source).flatMap(({ specifier }) => targetOf(path, specifier) ?? [])
+
 let modules, importedPaths
 try {
   ;({ modules } = await load('src/modules/index.ts'))
-  ;({ importedPaths } = await load('tests/support/architecture.ts'))
+  ;({ importedPaths } = existsSync('tests/support/architecture.ts')
+    ? await load('tests/support/architecture.ts')
+    : { importedPaths: fallbackImportedPaths })
 } catch (error) {
   fail(`Registre des modules illisible (lancer avec pnpm module:remove) : ${error.message}`)
 }
@@ -107,7 +128,9 @@ for (const name of names) {
   const line = new RegExp(`^import \\{ (\\w+) \\} from '\\./${name}/module'\\n`, 'm')
   const identifier = line.exec(registry)?.[1]
   if (!identifier) fail(`src/modules/index.ts : import de ${name} introuvable`)
-  registry = registry.replace(line, '').replace(new RegExp(`^\\s*${identifier},?\\n`, 'm'), '')
+  // The array entry, on its own line or within a list prettier kept on one line (a short registry,
+  // as init-site leaves it); prettier rewrites the list below.
+  registry = registry.replace(line, '').replace(new RegExp(`\\s*\\b${identifier}\\b,?`, 'g'), '')
   if (registry.includes(identifier))
     fail(`src/modules/index.ts : ${identifier} encore présent, retirer la ligne à la main`)
 }
@@ -292,6 +315,35 @@ if (existsSync('.starter.json')) {
   await writeFile('.starter.json', `${JSON.stringify(record, null, 2)}\n`)
 }
 
+// The architecture breaches frozen by the site (architecture-ecarts.json, tests/module-boundaries.test.ts):
+// those of the removed code go with it, or the ratchet would ask for a fix nobody made. An entry
+// goes when the file it names goes, or when it names a removed module's table (`→ slug (module)`).
+const breachList = 'architecture-ecarts.json'
+const breachesDropped = []
+if (existsSync(breachList)) {
+  const breaches = JSON.parse(await readFile(breachList, 'utf8'))
+  const stale = (entry) =>
+    goes(entry.split(' → ')[0]) || names.some((name) => entry.endsWith(` (${name})`))
+  for (const [kind, value] of Object.entries(breaches)) {
+    if (Array.isArray(value)) {
+      breachesDropped.push(...value.filter(stale))
+      breaches[kind] = value.filter((entry) => !stale(entry))
+    } else if (value && typeof value === 'object') {
+      // envoisPermis: file → reason.
+      breachesDropped.push(...Object.keys(value).filter(stale))
+      breaches[kind] = Object.fromEntries(Object.entries(value).filter(([path]) => !stale(path)))
+    }
+  }
+  if (breachesDropped.length)
+    await writeFile(
+      breachList,
+      await prettier.format(JSON.stringify(breaches, null, 2), {
+        ...(await prettier.resolveConfig(breachList)),
+        filepath: breachList,
+      }),
+    )
+}
+
 // Package scripts: deleted files leave their command; a command left without any file goes.
 const packageJson = JSON.parse(await readFile('package.json', 'utf8'))
 const changedScripts = []
@@ -369,7 +421,7 @@ const notes = {
 }
 const traefik = {
   accounts:
-    'docker-compose.prod.yml : retirer du routeur -auth (limite de débit) Path(`/api/auth/sign-in/magic-link`), Path(`/api/auth/magic-link/verify`) et PathPrefix(`/api/auth/delete-user`).',
+    'docker-compose.prod.yml : retirer du routeur -auth (limite de débit) PathPrefix(`/api/auth/delete-user`).',
 }
 // A removal migration is still needed for the tables of a module that lists no migration of its
 // own (they came with another migration, such as the initial one).
@@ -385,7 +437,7 @@ const steps = [
   ...(!removalMigration
     ? []
     : [
-        `pnpm db:start && pnpm db:migrate:create retrait-${names.join('-')}   (supprime les tables du module ; relire la migration)`,
+        `pnpm db:migrate:create retrait-${names.join('-')}   (sans base ; supprime les tables du module ; relire la migration)`,
       ]),
   ...(purged.length
     ? [
@@ -427,6 +479,9 @@ console.log(
           ]
         : []),
     ...(existsSync('.starter.json') ? ['.starter.json : briques retirées.'] : []),
+    ...(breachesDropped.length
+      ? [`${breachList} : écarts du code retiré sortis (${breachesDropped.join(', ')}).`]
+      : []),
     ...(changedScripts.length
       ? [`Scripts package.json modifiés : ${changedScripts.join(', ')}.`]
       : []),

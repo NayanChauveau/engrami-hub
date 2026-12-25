@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { repositoryFiles } from '../scripts/repository-files.mjs'
-import { isAllowed, siteValueOffenders } from '../scripts/site-values.mjs'
+import { isAllowed, siteValueOffenders, wordOffenders } from '../scripts/site-values.mjs'
 import { site } from '../src/core/site'
 
 // Values come from the configuration, so the same test protects any site made from this one. The
@@ -21,6 +21,44 @@ void test('no per-site value is written outside the site configuration', () => {
     ({ path, line, value }) => `${path}:${line} (${value})`,
   )
   assert.deepEqual(offenders, [])
+})
+
+/**
+ * The sites made from this starter. Their names stay in their own repositories: a comment or a
+ * value of the starter that names one would land in every other site. Listed here, in an allowed
+ * fixture file, so a site that runs this test does not find its own name in a shared script.
+ * The first site, the one the starter came from, is guarded by tests/no-manon-data.test.ts.
+ */
+export const starterSites = [
+  'Telasora',
+  'plateforme-art',
+  'deckdock',
+  'deckdock-hub',
+  'eau-robinet',
+  'engrami',
+]
+
+void test('the starter never names a site made from it', (t) => {
+  // In a site, its own name is everywhere and its check above already covers it.
+  if (!site.identity.domain.endsWith('.invalid')) {
+    t.skip('initialised site')
+    return
+  }
+  const entries = files
+    .filter((path) => !isAllowed(path))
+    .map((path): [string, string] => [path, readFileSync(path, 'utf8')])
+  const offenders = wordOffenders(starterSites, entries).map(
+    ({ path, line, value }) => `${path}:${line} (${value})`,
+  )
+  assert.deepEqual(offenders, [])
+})
+
+void test('a tools report may name the site it measures, and nothing else beside it', () => {
+  // Release of 10 December 2026: the report's .json held the development base's name.
+  assert.ok(isAllowed('docs/audits/outils/2026-12-10.json'))
+  assert.ok(isAllowed('docs/audits/outils/2026-12-10.md'))
+  assert.equal(isAllowed('docs/audits/autre.json'), false)
+  assert.equal(isAllowed('docs/audits/outils/lire.mjs'), false)
 })
 
 void test('per-site values are matched as whole words, case-insensitively', () => {

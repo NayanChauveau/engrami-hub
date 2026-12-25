@@ -1,3 +1,9 @@
+import {
+  assertDeletable,
+  cleanAfterDeletion,
+  type AccountDeletionExtension,
+  type DeletionAccount,
+} from './deletion-guard'
 import { callbackLocale, type AccountEmails, type LocaleSettings } from './sign-in-link'
 
 /**
@@ -23,7 +29,7 @@ export interface AccountRecords {
 
 /** Port: one line for the operator. It names the Better Auth id, never the address. */
 export type DeletionReport = (event: {
-  step: 'before-user-deleted' | 'after-user-deleted' | 'orphan-sweep'
+  step: 'before-user-deleted' | 'after-user-deleted' | 'after-user-deleted-clean' | 'orphan-sweep'
   authUserId: string
   error: unknown
 }) => void
@@ -44,18 +50,34 @@ async function removeCustomerOrReport(
 }
 
 /**
- * The visitor's own deletion, around Better Auth's deletion of the user. The customer goes first:
- * if that fails, Better Auth deletes nothing and the visitor, still signed in, can ask for a new
- * link. Once the user is gone, the customer is removed again, in case a request that read the
- * session just before recreated it. What is still left after a failure there is an orphan, which
- * the sweep removes.
+ * The visitor's own deletion, around Better Auth's deletion of the user. Nothing may still stop it
+ * (the site's modules say what, `deletion-guard.ts`): checked again here, since the state may have
+ * changed since the request. Then the customer goes first: if that fails, Better Auth deletes
+ * nothing and the visitor, still signed in, can ask for a new link. Once the user is gone, the
+ * customer is removed again, in case a request that read the session just before recreated it,
+ * then the modules clean what still holds the address. What is still left after a failure there
+ * is an orphan, which the sweep removes.
  */
-export function visitorDeletion(records: AccountRecords, report: DeletionReport) {
+export function visitorDeletion(
+  records: AccountRecords,
+  report: DeletionReport,
+  extensions: readonly AccountDeletionExtension[] = [],
+  locale = 'fr',
+) {
   return {
-    beforeUserDeleted: (authUserId: string) =>
-      removeCustomerOrReport(authUserId, 'before-user-deleted', records, report),
-    afterUserDeleted: (authUserId: string) =>
-      removeCustomerOrReport(authUserId, 'after-user-deleted', records, report),
+    beforeUserDeleted: async (account: DeletionAccount) => {
+      await assertDeletable(extensions, account, locale)
+      await removeCustomerOrReport(account.authUserId, 'before-user-deleted', records, report)
+    },
+    afterUserDeleted: async (account: DeletionAccount) => {
+      await removeCustomerOrReport(account.authUserId, 'after-user-deleted', records, report)
+      try {
+        await cleanAfterDeletion(extensions, account)
+      } catch (error) {
+        report({ step: 'after-user-deleted-clean', authUserId: account.authUserId, error })
+        throw error
+      }
+    },
   }
 }
 

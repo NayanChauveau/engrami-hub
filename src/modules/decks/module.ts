@@ -73,7 +73,7 @@ export const decksModule: SiteModule = {
     'src/app/(frontend)/api/anki/follows/route.ts',
 
     'src/app/(frontend)/[locale]/page.tsx',
-    'src/app/(frontend)/api/publish/[edition]/route.ts',
+    'src/app/(frontend)/api/envois/publish/[edition]/route.ts',
     'src/app/(frontend)/d/[[...path]]/route.ts',
     'src/app/(frontend)/[locale]/compte/decks/page.tsx',
     'src/app/(frontend)/[locale]/compte/decks/[deckId]/page.tsx',

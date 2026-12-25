@@ -1,16 +1,23 @@
 import { appendFile } from 'node:fs/promises'
-import { emailButton, emailLayout, emailParagraph } from '@/core/email/layout'
-import { mailSettings, parseSender, smtpTransport } from '@/core/email/smtp'
+import { renderEmailHtml } from '@/core/email/layout'
+import { mailSettings } from '@/core/email/smtp'
+import { sendEmailNow } from '@/core/email/send'
 import { logger } from '@/core/logger'
 import { site } from '@/core/site'
-import type { AccountEmails, AccountLinkMessage } from '../../application/sign-in-link'
+import type {
+  AccountCodeMessage,
+  AccountEmails,
+  AccountLinkMessage,
+} from '../../application/sign-in-link'
 import { accountLocale, accountMessages } from '../../messages'
 
 type Environment = Record<string, string | undefined>
 
 type EmailKind = 'signInEmail' | 'deletionEmail'
 
-/** A visitor email, plain text and an HTML version in the site's look, with one button. */
+const brandOf = (siteName: string) => ({ name: siteName, domain: site.identity.domain })
+
+/** A visitor email, plain text and the site's HTML envelope with one button. */
 function renderLinkEmail(kind: EmailKind, message: AccountLinkMessage, siteName: string) {
   const locale = accountLocale(message.locale)
   const t = accountMessages[locale][kind]
@@ -22,17 +29,40 @@ function renderLinkEmail(kind: EmailKind, message: AccountLinkMessage, siteName:
     t.ignore,
     siteName,
   ].join('\n\n')
-  const html = emailLayout({
-    lang: locale,
-    title: t.title,
-    siteName,
-    body: [
-      emailParagraph(t.intro),
-      emailButton(message.url, t.action),
-      emailParagraph(t.validity, { small: true }),
-      emailParagraph(t.ignore, { small: true }),
-    ].join('\n'),
-  })
+  const html = renderEmailHtml(
+    {
+      locale,
+      preheader: t.intro,
+      eyebrow: '',
+      title: t.title,
+      intro: t.intro,
+      sections: [],
+      action: { label: t.action, url: message.url },
+      notes: [{ text: t.validity }, { text: t.ignore }],
+    },
+    brandOf(siteName),
+  )
+  return { subject: t.subject(siteName), text, html }
+}
+
+/** The sign-in code email: the 6 digits in large type, no link, valid 10 minutes. */
+export function renderSignInCodeEmail(message: AccountCodeMessage, siteName: string) {
+  const locale = accountLocale(message.locale)
+  const t = accountMessages[locale].signInCode
+  const text = [t.intro, message.code, t.validity, t.ignore, siteName].join('\n\n')
+  const html = renderEmailHtml(
+    {
+      locale,
+      preheader: t.intro,
+      eyebrow: '',
+      title: t.title,
+      intro: t.intro,
+      code: message.code,
+      sections: [],
+      notes: [{ text: t.validity }, { text: t.ignore }],
+    },
+    brandOf(siteName),
+  )
   return { subject: t.subject(siteName), text, html }
 }
 
@@ -73,7 +103,12 @@ export function testMailboxFile(environment: Environment): string | undefined {
  * the address nor the link: a sign-in link is a login, a deletion link deletes the account.
  */
 export function accountEmails(
-  options: { environment?: Environment; log?: (line: string) => void } = {},
+  options: {
+    environment?: Environment
+    log?: (line: string) => void
+    /** The site's Payload, for the journal of emails (opened on use); none: not journaled. */
+    journal?: () => Promise<{ config: { custom?: Record<string, unknown> } }>
+  } = {},
 ): AccountEmails {
   const environment = options.environment ?? process.env
   const log =
@@ -83,7 +118,24 @@ export function accountEmails(
     })
   // Only the EMAIL_* and SMTP_* entries are read.
   const settings = mailSettings(environment as NodeJS.ProcessEnv)
-  const sender = parseSender(settings.from || 'no-reply@localhost')
+  /** Through the site's one sender, journaled without its words: a code or a link is a login. */
+  const sendNow = async (
+    kind: string,
+    to: string,
+    email: { subject: string; text: string; html: string },
+  ) => {
+    const payload = await options.journal?.()
+    await sendEmailNow(
+      { kind, to, subject: email.subject, text: email.text, html: email.html, secret: true },
+      {
+        environment,
+        ...(payload ? { payload } : {}),
+        log: (err) => {
+          logger.warn({ err }, 'Journal des emails : email de compte non noté.')
+        },
+      },
+    )
+  }
   const mailbox = testMailboxFile(environment)
   const send = async (kind: EmailKind, message: AccountLinkMessage) => {
     const email = renderLinkEmail(kind, message, site.identity.displayName)
@@ -100,21 +152,30 @@ export function accountEmails(
       )
       return
     }
-    const transport = smtpTransport(settings.smtp)
-    try {
-      await transport.sendMail({
-        from: { name: sender.name, address: sender.address },
-        ...(settings.replyTo ? { replyTo: settings.replyTo } : {}),
-        to: message.to,
+    await sendNow(kind, message.to, email)
+  }
+  const sendCode = async (message: AccountCodeMessage) => {
+    const email = renderSignInCodeEmail(message, site.identity.displayName)
+    if (mailbox) {
+      const { to, locale, code } = message
+      const entry = {
+        kind: 'signInCode',
+        to,
+        locale,
+        code,
         subject: email.subject,
         text: email.text,
-        html: email.html,
-      })
-    } finally {
-      transport.close()
+      }
+      await appendFile(mailbox, `${JSON.stringify(entry)}\n`, { mode: 0o600 })
     }
+    if (!settings.smtp) {
+      log('E-mail de code de connexion simulé : aucun envoi (EMAIL_MODE=smtp requis).')
+      return
+    }
+    await sendNow('signInCode', message.to, email)
   }
   return {
+    sendSignInCode: sendCode,
     sendSignInLink: (message) => send('signInEmail', message),
     sendDeletionLink: (message) => send('deletionEmail', message),
   }

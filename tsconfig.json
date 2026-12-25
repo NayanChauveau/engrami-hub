@@ -6,6 +6,7 @@
     "skipLibCheck": true,
     "strict": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "esModuleInterop": true,
     "module": "esnext",
     "moduleResolution": "bundler",
@@ -20,7 +21,10 @@
     ],
     "paths": {
       "@/*": ["./src/*"],
-      "@payload-config": ["./src/payload.config.ts"]
+      "@slot/*": ["./src/site/slots/*", "./src/core/slots/*"],
+      "@ds/*": ["./src/site/ui/*"],
+      "@payload-config": ["./src/payload.config.ts"],
+      "@packages/*": ["./packages/*"]
     },
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
@@ -40,5 +44,5 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"
   ],
-  "exclude": ["node_modules", ".test-build"]
+  "exclude": ["node_modules", ".test-build", "mobile", "packages"]
 }

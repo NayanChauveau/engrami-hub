@@ -30,6 +30,8 @@
   /* The workflow excerpt of the homepage: a dark code block in both themes. */
   --code: #1b1a2e;
   --code-foreground: #e0e7ff;
+  /* A card preview's page (decks module): the card's own document assumes white, in both themes. */
+  --preview-paper: #ffffff;
   --initial-foreground: #ffffff;
   --initial-1: #4f46e5;
   --initial-2: #be185d;
@@ -77,12 +79,13 @@
   --ring: #6366f1;
   --brand: #a5b4fc;
   --selection: #3b3a7a;
-  --border-strong: #6f6d92;
+  --border-strong: #737196;
   --gradient-from: #818cf8;
   --gradient-to: #f472b6;
   --shadow-card: 0 0 0 1px #24223a;
   --code: #0a0914;
   --code-foreground: #e0e7ff;
+  --preview-paper: #ffffff;
   --chart-2: #f472b6;
   --initial-foreground: #ffffff;
   --initial-1: #5c5ff0;
@@ -101,6 +104,7 @@
   --color-brand: var(--brand);
   --color-code: var(--code);
   --color-code-foreground: var(--code-foreground);
+  --color-preview-paper: var(--preview-paper);
   --font-heading: var(--font-display);
   --font-sans: var(--font-body);
   --color-sidebar-ring: var(--sidebar-ring);

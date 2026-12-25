@@ -106,3 +106,13 @@ void test('dashboard panels of the modules reach the built Payload config, in mo
     })
   }
 })
+
+void test('a module extends a part of the core without depending on it; no module takes its name', () => {
+  const check = { openingRefusal: () => null }
+  const resolved = resolveModules([
+    a,
+    { name: 'c', dependsOn: ['a'], extensions: { a: 1, 'site-settings': check } },
+  ])
+  assert.deepEqual(resolved.extensions['site-settings'], [check])
+  assert.throws(() => resolveModules([{ name: 'site-settings', dependsOn: [] }]), /site-settings/)
+})

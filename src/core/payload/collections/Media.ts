@@ -2,12 +2,15 @@ import path from 'node:path'
 import type { CollectionConfig } from 'payload'
 import { translationStatusField } from '@/core/payload/fields/translation-status'
 import { adminOnly } from '@/core/payload/access'
+import { ORIGINAL_MAX, RESPONSIVE_QUALITY, RESPONSIVE_SIZES } from '@/core/media/responsive'
 
 export const Media: CollectionConfig = {
   slug: 'media',
   labels: { singular: 'Image publique', plural: 'Images publiques' },
   admin: {
+    group: 'Site',
     useAsTitle: 'alt',
+    defaultColumns: ['filename', 'alt', 'createdAt'],
     description: 'Uniquement les images publiques du site. Ne pas importer de photos clients.',
   },
   // A Where constraint makes Payload verify that the static file belongs to this
@@ -26,8 +29,23 @@ export const Media: CollectionConfig = {
       /* turbopackIgnore: true */ process.env['MEDIA_DIR'] || 'storage/media',
     ),
     mimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+    adminThumbnail: 'thumbnail',
+    // A phone photo of several MB is kept at most ORIGINAL_MAX px and re-encoded (sharp).
+    resizeOptions: {
+      width: ORIGINAL_MAX,
+      height: ORIGINAL_MAX,
+      fit: 'inside',
+      withoutEnlargement: true,
+    },
+    // The widths the public pages offer (srcset, src/core/media/responsive.ts), in WebP.
     imageSizes: [
       { name: 'thumbnail', width: 400, height: 400, fit: 'inside', withoutEnlargement: true },
+      ...RESPONSIVE_SIZES.map((size) => ({
+        name: size.name,
+        width: size.width,
+        withoutEnlargement: true,
+        formatOptions: { format: 'webp' as const, options: { quality: RESPONSIVE_QUALITY } },
+      })),
     ],
   },
   fields: [

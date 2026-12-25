@@ -67,21 +67,48 @@ export async function customersCreatedBefore(
  * document is an orphan that a new attempt, or the orphan sweep, removes.
  */
 const deleteAuthUserAfter =
-  (getAuth: () => Auth): CollectionAfterDeleteHook =>
+  (getAuth: () => Auth, deletion?: AdminDeletion): CollectionAfterDeleteHook =>
   async ({ doc, req }) => {
     if (req.context[ACCOUNTS_DELETING] === true) return
-    const authUserId: unknown = Reflect.get(Object(doc), 'authUserId')
-    if (typeof authUserId === 'string' && authUserId) await deleteAuthUser(getAuth(), authUserId)
+    const account = accountOf(doc)
+    if (!account) return
+    await deleteAuthUser(getAuth(), account.authUserId)
+    await deletion?.after(account)
   }
 
-/** Hands the deleted customer's id to `beforeDelete`, with the deletion's request (transaction). */
-const beforeDeleteWith =
-  (
-    beforeDelete?: (args: { req: PayloadRequest; customerId: number }) => Promise<void>,
-  ): CollectionBeforeDeleteHook =>
+/** What the site adds to a deletion from the administration: the same guard and clean-up. */
+export interface AdminDeletion {
+  /** Throws while something still stops the deletion of this account. */
+  before(account: { authUserId: string; email: string }): Promise<void>
+  /** Once the account is gone: what still holds its address. */
+  after(account: { authUserId: string; email: string }): Promise<void>
+}
+
+function accountOf(doc: unknown): { authUserId: string; email: string } | null {
+  const authUserId: unknown = Reflect.get(Object(doc), 'authUserId')
+  const email: unknown = Reflect.get(Object(doc), 'email')
+  return typeof authUserId === 'string' && authUserId
+    ? { authUserId, email: typeof email === 'string' ? email : '' }
+    : null
+}
+
+/**
+ * The administration deletes an account as the visitor would: refused while something still stops
+ * it (an order in progress, money due…). A visitor's own deletion has already checked.
+ */
+const guardAdminDeletion =
+  (deletion: AdminDeletion): CollectionBeforeDeleteHook =>
   async ({ id, req }) => {
-    const customerId = Number(id)
-    if (beforeDelete && Number.isSafeInteger(customerId)) await beforeDelete({ req, customerId })
+    if (req.context[ACCOUNTS_DELETING] === true) return
+    const doc = await req.payload.findByID({
+      collection: 'customers',
+      id,
+      depth: 0,
+      overrideAccess: true,
+      req,
+    })
+    const account = accountOf(doc)
+    if (account) await deletion.before(account)
   }
 
 const never = () => false
@@ -117,18 +144,19 @@ const ownDocument: Access = ({ req }) => {
 export const customersCollection = (options: {
   isAdmin: (req: PayloadRequest) => boolean
   getAuth: () => Auth
-  /** Other modules' work before a customer is deleted, in the same transaction. */
-  beforeDelete?: (args: { req: PayloadRequest; customerId: number }) => Promise<void>
+  /** The site's guard and clean-up for a deletion from the administration; none by default. */
+  deletion?: AdminDeletion
 }): CollectionConfig => ({
   slug: 'customers',
   labels: { singular: 'Client', plural: 'Clients' },
   auth: { disableLocalStrategy: true, strategies: [betterAuthStrategy(options.getAuth)] },
   endpoints: refusedAuthEndpoints,
   hooks: {
-    beforeDelete: [beforeDeleteWith(options.beforeDelete)],
-    afterDelete: [deleteAuthUserAfter(options.getAuth)],
+    beforeDelete: options.deletion ? [guardAdminDeletion(options.deletion)] : [],
+    afterDelete: [deleteAuthUserAfter(options.getAuth, options.deletion)],
   },
   admin: {
+    group: 'Comptes',
     useAsTitle: 'email',
     defaultColumns: ['email', 'createdAt'],
     description: 'Comptes visiteurs, créés à leur première connexion. Lecture et suppression.',
@@ -158,6 +186,8 @@ export const customersCollection = (options: {
       label: 'Adresse e-mail',
       type: 'text',
       required: true,
+      // Indexed: a message to several customers, the purge and an account deletion read by address.
+      index: true,
       access: { update: never },
     },
   ],

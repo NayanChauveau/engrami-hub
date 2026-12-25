@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  handedOverReason,
+  isPerSite,
   matches,
   parseManifest,
   pieceOf,
@@ -136,4 +138,40 @@ void test('the starter repository: a path, a URL or owner/name on GitHub', async
   )
   assert.equal(repositoryUrl('git@github.com:o/n.git'), 'git@github.com:o/n.git')
   assert.equal(repositoryUrl('https://example.test/o/n.git'), 'https://example.test/o/n.git')
+})
+
+void test('handedOver: a pattern and its reason; a pattern without reason is refused', () => {
+  const pieces = { core: { files: ['src/core/**'] } }
+  const handed = parseManifest(
+    JSON.stringify({ pieces, perSite: [], handedOver: { 'src/core/ui/**': 'rendu au site' } }),
+  )
+  assert.equal(handedOverReason(handed, 'src/core/ui/button.tsx'), 'rendu au site')
+  assert.equal(handedOverReason(handed, 'src/core/site.ts'), null)
+  assert.equal(handedOverReason(manifest, 'src/core/ui/button.tsx'), null)
+  assert.throws(
+    () => parseManifest(JSON.stringify({ pieces, perSite: [], handedOver: { 'src/x.ts': '' } })),
+    /handedOver\.src\/x\.ts sans raison/,
+  )
+  assert.throws(
+    () => parseManifest(JSON.stringify({ pieces, perSite: [], handedOver: ['src/x.ts'] })),
+    /handedOver/,
+  )
+})
+
+void test('perSite: a pattern written !motif is an exception, its files go back to their piece', () => {
+  const split = parseManifest(
+    JSON.stringify({
+      pieces: { core: { files: ['src/**'] }, app: { files: ['mobile/src/core/**'] } },
+      perSite: ['mobile/**', '!mobile/src/core/**', 'src/site/**'],
+    }),
+  )
+  assert.ok(isPerSite(split, 'mobile/src/app/index.tsx'))
+  assert.ok(isPerSite(split, 'mobile/package.json'))
+  assert.ok(!isPerSite(split, 'mobile/src/core/http.ts'))
+  assert.equal(pieceOf(split, 'mobile/src/core/http.ts'), 'app')
+  assert.equal(pieceOf(split, 'mobile/src/app/index.tsx'), null)
+  assert.ok(isPerSite(split, 'src/site/page.tsx'))
+  // An exception alone makes nothing per site.
+  const alone = parseManifest(JSON.stringify({ pieces: {}, perSite: ['!src/x/**'] }))
+  assert.ok(!isPerSite(alone, 'src/x/a.ts'))
 })
