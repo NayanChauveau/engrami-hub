@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import {
   isAccountCreationExtension,
   sweepOpenings,
+  refusedByModules,
   welcomeAccount,
   type AccountCreationExtension,
 } from '../src/modules/accounts/application/account-creation'
@@ -149,4 +150,20 @@ void test('CPT-049: with no address waiting, the sweep reads no account', async 
   })
   assert.equal(opened, 0)
   assert.equal(read, false)
+})
+
+void test('an address a module refuses opens no account: no code nor link, nor by Google or Apple', async () => {
+  const closed = { refuses: (email: string) => Promise.resolve(email === 'clara@exemple.fr') }
+  assert.equal(await refusedByModules([], 'clara@exemple.fr'), false)
+  assert.equal(await refusedByModules([{}, closed], 'clara@exemple.fr'), true)
+  assert.equal(await refusedByModules([{}, closed], 'lea@exemple.fr'), false)
+  const hooks = accountHooks({ refusesNewAccount: closed.refuses })
+  await assert.rejects(
+    hooks.user.create.before({ email: 'Clara@Exemple.fr ' }),
+    (error: unknown) =>
+      Reflect.get(Object(Reflect.get(Object(error), 'body')), 'code') === 'ACCOUNT_REFUSED',
+  )
+  await hooks.user.create.before({ email: 'lea@exemple.fr' })
+  // Without the sender, every address may open an account.
+  await accountHooks({}).user.create.before({ email: 'clara@exemple.fr' })
 })

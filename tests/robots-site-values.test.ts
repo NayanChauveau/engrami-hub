@@ -7,6 +7,7 @@ import robots from '../src/app/robots'
 import { modules } from '../src/modules'
 import { siteValues } from '../scripts/site-values.mjs'
 import { parseSite } from '../src/core/site'
+import { sitemapURLs } from '../src/core/http/seo'
 
 void test('robots.txt: the order pages are private only with the orders module', () => {
   const before = { ...process.env }
@@ -30,6 +31,35 @@ void test('robots.disallow takes paths, refuses anything else', () => {
   })
   assert.throws(() => parseSite({ ...raw, robots: { disallow: ['d/'] } }))
   assert.throws(() => parseSite({ ...raw, robots: { disallow: ['/d/*?x'] } }))
+})
+
+void test('robots.sitemaps: the site’s sitemaps after the kit’s, plain paths only', () => {
+  const raw = JSON.parse(readFileSync('site.config.json', 'utf8')) as Record<string, unknown>
+  const sitemaps = ['/decks-sitemap.xml', '/fr/plan']
+  assert.deepEqual(parseSite({ ...raw, robots: { sitemaps } }).robots, { sitemaps })
+  for (const wrong of [
+    ['decks-sitemap.xml'],
+    ['https://example.test/plan.xml'],
+    ['/../plan.xml'],
+    ['//example.test/plan.xml'],
+    ['/plan.xml?x=1'],
+    ['/plan/'],
+    ['/sitemap.xml'],
+    ['/plan.xml', '/plan.xml'],
+  ])
+    assert.throws(() => parseSite({ ...raw, robots: { sitemaps: wrong } }), String(wrong))
+  const before = { ...process.env }
+  process.env['APP_URL'] = 'https://example.test'
+  try {
+    assert.deepEqual(sitemapURLs(), ['https://example.test/sitemap.xml'])
+    assert.deepEqual(sitemapURLs(sitemaps), [
+      'https://example.test/sitemap.xml',
+      'https://example.test/decks-sitemap.xml',
+      'https://example.test/fr/plan',
+    ])
+  } finally {
+    process.env = before
+  }
 })
 
 void test('a value the site shares with generic code is left out of the check, any case', () => {

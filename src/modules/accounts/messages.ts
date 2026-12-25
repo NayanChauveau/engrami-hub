@@ -43,6 +43,7 @@ export const accountMessages = textes({
       invalidEmail: 'Indiquez une adresse email valide.',
       wrongCode: 'Ce code n’est pas bon.',
       newCode: 'Ce code n’est plus valable. Demandez-en un nouveau.',
+      refused: 'Ce compte ne peut pas être créé. Écrivez-nous.',
       error: 'Connexion impossible. Réessayez.',
     },
     providers: {
@@ -81,6 +82,7 @@ export const accountMessages = textes({
       sent: 'Si cette adresse est correcte, un lien de connexion vient de lui être envoyé. Il est valable 15 minutes.',
       invalidEmail: 'Saisissez une adresse e-mail valide, par exemple nom@exemple.fr.',
       tooMany: 'Trop de demandes. Réessayez dans une minute.',
+      refused: 'Ce compte ne peut pas être créé. Écrivez-nous.',
       error: 'Impossible d’envoyer le lien pour le moment. Réessayez dans quelques instants.',
       linkError:
         'Ce lien de connexion n’est plus valable : il a expiré ou a déjà servi. Demandez-en un nouveau ci-dessous.',
@@ -157,6 +159,7 @@ export const accountMessages = textes({
       invalidEmail: 'Enter a valid email address.',
       wrongCode: 'This code is not right.',
       newCode: 'This code no longer works. Ask for a new one.',
+      refused: 'This account cannot be created. Write to us.',
       error: 'Sign-in failed. Please try again.',
     },
     providers: {
@@ -194,6 +197,7 @@ export const accountMessages = textes({
       sent: 'If this address is correct, a sign-in link has just been sent to it. It is valid for 15 minutes.',
       invalidEmail: 'Enter a valid email address, for example name@example.com.',
       tooMany: 'Too many requests. Try again in a minute.',
+      refused: 'This account cannot be created. Write to us.',
       error: 'The link cannot be sent right now. Please try again in a few moments.',
       linkError:
         'This sign-in link no longer works: it has expired or was already used. Ask for a new one below.',

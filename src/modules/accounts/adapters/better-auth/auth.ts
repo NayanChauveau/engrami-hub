@@ -92,17 +92,33 @@ export interface AuthSenders {
   afterRelayLinked?: (link: { from: string; to: string }) => Promise<void>
   /** The review account, if the site has one configured. */
   reviewAccount?: ReviewAccountGate
+  /**
+   * An address the site will not open an account for (a closed one): no code, no link, and no
+   * account by Google or Apple either. Asked only for an address that has no account. None: every
+   * address may open one.
+   */
+  refusesNewAccount?: (email: string) => Promise<boolean>
 }
+
+/** The code of the refusal of a new account: the clients word it (« Ce compte ne peut pas être créé »). */
+export const ACCOUNT_REFUSED = 'ACCOUNT_REFUSED'
+const accountRefused = () =>
+  new APIError('FORBIDDEN', { message: 'This account cannot be created', code: ACCOUNT_REFUSED })
 
 /**
  * Better Auth's hooks on its users: once a user is created (its first sign-in), the site's modules
  * join to it what they kept for its email (extension `creation`). A site without a sender for it
  * runs nothing.
  */
-export function accountHooks(senders: Pick<AuthSenders, 'afterUserCreated'>) {
+export function accountHooks(senders: Pick<AuthSenders, 'afterUserCreated' | 'refusesNewAccount'>) {
   return {
     user: {
       create: {
+        // An address the site refuses opens no account, whatever the way in (Google, Apple).
+        before: async (user: { email: string }) => {
+          if (await senders.refusesNewAccount?.(user.email.trim().toLowerCase()))
+            throw accountRefused()
+        },
         after: async (user: { id: string; email: string }) => {
           await senders.afterUserCreated?.({ id: user.id, email: user.email })
         },
@@ -279,6 +295,13 @@ export function getAuthOptions(
           if (limited === 'verify' && (await codesBlocked(getPool(), email, Date.now())))
             throw new APIError('TOO_MANY_REQUESTS', { message: 'Too many wrong codes' })
         }
+        // An address the site refuses gets no code nor link, when it has no account (closed).
+        if (limited === 'send' && email && senders.refusesNewAccount)
+          if (
+            !(await ctx.context.internalAdapter.findUserByEmail(email)) &&
+            (await senders.refusesNewAccount(email))
+          )
+            throw accountRefused()
         // The review account's code, checked after the limits: a blocked address stays blocked.
         const code: unknown = ctx.body ? Reflect.get(Object(ctx.body), 'otp') : undefined
         if (ctx.path === '/sign-in/email-otp' && email && typeof code === 'string')

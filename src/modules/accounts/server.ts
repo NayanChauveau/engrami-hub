@@ -52,6 +52,7 @@ import {
 import { accountFacts, isAccountPageExtension, type AccountFacts } from './application/account-page'
 import {
   isAccountCreationExtension,
+  refusedByModules,
   sweepOpenings,
   welcomeAccount,
   type AccountCreationExtension,
@@ -335,6 +336,9 @@ export function getAuth(): Auth {
       afterUserDeleted: async (user) =>
         (await deletion()).afterUserDeleted({ authUserId: user.id, email: user.email }),
       afterUserCreated: (user) => accountOpened({ authUserId: user.id, email: user.email }),
+      // An address a module refuses (a closed account) opens nothing.
+      refusesNewAccount: async (email) =>
+        refusedByModules(creationExtensions(await sitePayload()), email),
       // The relay account of Apple, joined to the one of the real address: its customer goes (CPT-073).
       afterRelayLinked: async ({ from }) => deleteCustomer(await sitePayload(), from),
       reviewAccount: reviewAccountOn(site) ? reviewAccountGate : noReviewAccount,

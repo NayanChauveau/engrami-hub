@@ -30,12 +30,15 @@ void test('Better Auth’s refusals of a code, as the page tells them', async ()
   assert.equal(await signInProblemOf(answer(403, { code: 'TOO_MANY_ATTEMPTS' }), 'code'), 'newCode')
   assert.equal(await signInProblemOf(answer(400, { code: 'OTP_EXPIRED' }), 'code'), 'newCode')
   assert.equal(await signInProblemOf(answer(500), 'code'), 'error')
+  // An address the site refuses (a closed account): said, never as a wrong address.
+  assert.equal(await signInProblemOf(answer(403, { code: 'ACCOUNT_REFUSED' }), 'email'), 'refused')
 })
 
 void test('a magic link’s answer: sent whatever the address, too many, or an error', () => {
   assert.equal(magicLinkOutcomeOf(200), 'sent')
   assert.equal(magicLinkOutcomeOf(429), 'tooMany')
   assert.equal(magicLinkOutcomeOf(500), 'error')
+  assert.equal(magicLinkOutcomeOf(403), 'refused')
 })
 
 void test('the sign-in page’s notice follows the address’s error', () => {

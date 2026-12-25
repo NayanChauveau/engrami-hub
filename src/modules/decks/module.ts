@@ -84,6 +84,12 @@ export const decksModule: SiteModule = {
     },
   ],
   queues: ['decks'],
+  // The catalogue's read models (migration 20261228_000100_catalogue_read_model): plain tables
+  // rebuilt from the collections, outside Payload's schema, ignored by its schema comparisons.
+  readModels: {
+    tables: ['catalogue_entries', 'tag_counts', 'catalogue_meta'],
+    extensions: ['pg_trgm'],
+  },
   migrations: [
     '20261228_000100_catalogue_read_model',
     '20261228_000000_tags',

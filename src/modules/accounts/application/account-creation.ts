@@ -18,6 +18,11 @@ export interface AccountCreationExtension {
    * row written for the address while its account opened. Without it, the module is not swept.
    */
   waitingEmails?(page: EmailPage): Promise<readonly string[]>
+  /**
+   * Whether the site refuses to open an account for this address (lowercase), one that has none:
+   * no code, no link, no account by a provider. A failure throws, and the sign-in fails with it.
+   */
+  refuses?(email: string): Promise<boolean>
 }
 
 /** A page of addresses: those after `after` (null: from the first), `limit` at most. */
@@ -36,6 +41,15 @@ export function isAccountCreationExtension(
   if (typeof value !== 'object' || value === null) return false
   const creation: unknown = Reflect.get(value, 'creation')
   return typeof creation === 'object' && creation !== null
+}
+
+/** Whether one module refuses to open an account for this address (a closed one). */
+export async function refusedByModules(
+  extensions: readonly AccountCreationExtension[],
+  email: string,
+): Promise<boolean> {
+  for (const extension of extensions) if (await extension.refuses?.(email)) return true
+  return false
 }
 
 /**
