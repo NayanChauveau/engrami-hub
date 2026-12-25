@@ -12,13 +12,13 @@ import {
   validateAuthorTags,
   type TagSlug,
 } from '../domain/tags'
-import type { CatalogueIndex } from './catalogue-index'
+import type { CatalogueWrites } from './catalogue-index'
 import type { DecksStore, ShownTag, Tag, TagsStore } from './ports'
 
 export interface TagsDeps {
   store: TagsStore
   decks: DecksStore
-  index: CatalogueIndex
+  index: CatalogueWrites
   /** Counts one tag proposal of the customer: null if allowed, else the seconds to wait. */
   proposalRate: (customerId: RecordId) => number | null
 }

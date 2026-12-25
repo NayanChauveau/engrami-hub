@@ -1,6 +1,6 @@
 import type { DeckId, Handle } from '../domain/handle'
 import type { TagSlug } from '../domain/tags'
-import type { CatalogueIndex } from './catalogue-index'
+import type { CatalogueWrites } from './catalogue-index'
 import type { Author, Deck, EditionHistory, PendingDeck, RecordId } from '../domain/model'
 import type { DeckStatus } from '../domain/status'
 import type { TokenHasher } from '../domain/token'
@@ -50,7 +50,7 @@ export interface DecksDeps {
   clock: () => Date
   /** Where a new deck's author tags go. */
   tags: TagsStore
-  index: CatalogueIndex
+  index: CatalogueWrites
 }
 
 /** A tag as the module sees it. A merged tag is never returned: `resolve` gives its target. */

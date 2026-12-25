@@ -129,6 +129,7 @@ export const decksModule: SiteModule = {
     'tests/decks.tags.test.ts',
     'tests/decks.tags-usecases.test.ts',
     'tests/decks.tags.integration.ts',
+    'tests/decks.catalogue-index.integration.ts',
     'tests/support/in-memory-tags.ts',
     'tests/decks.ranking.test.ts',
     'tests/decks.ratings.test.ts',
