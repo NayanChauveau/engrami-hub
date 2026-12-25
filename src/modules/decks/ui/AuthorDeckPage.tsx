@@ -1,12 +1,13 @@
 import { notFound, redirect } from 'next/navigation'
 import { signInPath } from '@/modules/accounts/paths'
 import { deckMessages } from '../messages'
-import { authorDeck, authorDeckSummaries, DecksError } from '../server'
+import { authorDeck, authorDeckStats, authorDeckSummaries, DecksError } from '../server'
 import { regenerateTokenAction, revokeTokenAction } from './actions'
 import { AuthorDeckView } from './AuthorDeckView'
 import { AuthorShell } from './AuthorShell'
 import { accountPage, authorMetadata } from './page-shell'
 import { displayedCustomer, sitePayload } from './session'
+import { statsOrNull } from './stats-or-null'
 
 export const generateMetadata = authorMetadata<{ deckId: string }>(
   (locale, { deckId }) => `${deckId} · ${deckMessages[locale].space.title}`,
@@ -35,6 +36,10 @@ export default async function AuthorDeckPage(props: Props) {
     )
     const [summary] = await authorDeckSummaries(payload, [deck], locale)
     if (!summary) notFound()
+    const stats =
+      deck.status !== 'hidden' && editions.some((edition) => edition.versions.length > 0)
+        ? await statsOrNull(() => authorDeckStats(payload, customerId, deck.deckId))
+        : null
     return (
       <AuthorShell locale={locale} current="decks">
         <AuthorDeckView
@@ -45,6 +50,7 @@ export default async function AuthorDeckPage(props: Props) {
           deck={deck}
           summary={summary}
           editions={editions}
+          stats={stats}
           regenerate={regenerateTokenAction}
           revoke={revokeTokenAction}
         />

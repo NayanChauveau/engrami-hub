@@ -22,7 +22,7 @@ type LegalTexts = Record<Locale, Record<LegalPageKey, { title: string; body: Leg
  * the owner: a non-professional publisher, Nayan Chauveau; host Hostinger (as for the owner's other
  * sites). The migration `20261130_200000_legal_texts` loads them over untouched placeholders only.
  * These are the texts of 2026-11-30, kept to recognise a page that still holds them (see
- * `replacePlaceholderLegalPages`); `reviewsLegalTexts` and `keptDecksLegalTexts` build on them.
+ * `replacePlaceholderLegalPages`); `reviewsLegalTexts`, `keptDecksLegalTexts` and `statsLegalTexts` build on them.
  */
 export const previousLegalTexts: LegalTexts = {
   fr: {
@@ -258,11 +258,37 @@ export const keptDecksLegalTexts: LegalTexts = {
   },
 }
 
+/** The kept decks texts plus the deck statistics, in the privacy policy only (the terms, unchanged, stay 2026-12-26). */
+export const statsLegalTexts: LegalTexts = {
+  fr: {
+    ...keptDecksLegalTexts.fr,
+    privacy: {
+      ...keptDecksLegalTexts.fr.privacy,
+      body: insertAfter(keptDecksLegalTexts.fr.privacy.body, 'Decks suivis :', [
+        'Statistiques des decks : Engrami compte, par jour, les téléchargements et les vérifications de mise à jour de chaque deck par l’extension, et les suivis de chaque deck. Ces comptes ne contiennent rien qui permette d’identifier une personne : ni adresse IP, ni appareil, ni compte. Le nombre de personnes qui suivent un deck est public.',
+      ]),
+    },
+  },
+  en: {
+    ...keptDecksLegalTexts.en,
+    privacy: {
+      ...keptDecksLegalTexts.en.privacy,
+      body: insertAfter(keptDecksLegalTexts.en.privacy.body, 'Followed decks:', [
+        'Deck statistics: Engrami counts, per day, the add-on’s downloads and update checks of each deck, and the follows of each deck. These counts hold nothing that identifies a person: no IP address, device or account. The number of people following a deck is public.',
+      ]),
+    },
+  },
+}
+
 /** Every version a page may still hold, oldest first (see `replacePlaceholderLegalPages`). */
-export const earlierLegalTexts: readonly LegalTexts[] = [previousLegalTexts, reviewsLegalTexts]
+export const earlierLegalTexts: readonly LegalTexts[] = [
+  previousLegalTexts,
+  reviewsLegalTexts,
+  keptDecksLegalTexts,
+]
 
 /** The texts the site carries: always the newest. */
-export const engramiLegalTexts: LegalTexts = keptDecksLegalTexts
+export const engramiLegalTexts: LegalTexts = statsLegalTexts
 
 const node = { direction: 'ltr' as const, format: '' as const, indent: 0, version: 1 }
 const text = (value: string) => ({

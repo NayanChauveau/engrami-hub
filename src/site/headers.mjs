@@ -6,13 +6,18 @@
 
 /**
  * A card preview (/preview/…, src/modules/decks/adapters/http/preview-route.ts): its own document,
- * whose author's template runs only in a sandbox without allow-same-origin (an opaque origin), and
- * loads nothing but the hub's media, inline styles, no base URL, no form target. The document also
+ * in a sandbox without allow-same-origin (an opaque origin). Only the hub's height script runs,
+ * pinned by its hash (PREVIEW_HEIGHT_SCRIPT of src/modules/decks/application/preview-height.ts;
+ * tests/decks.catalogue.http.ts checks it against the script); the card's own scripts stay
+ * blocked. It loads nothing but the hub's media, inline styles, no base URL, no form target. The document also
  * carries the same directives in a `<meta>` with the edition's own media path (previewMetaCSP);
  * the browser enforces both, so a preview reaches only its edition's media, as before.
  */
+export const PREVIEW_SCRIPT_HASH = 'sha256-RHeJVU52G99u4RX0OIlrOfyfcypbNTjesYUO+gEHfAI='
+
 export const PREVIEW_POLICY = [
   "default-src 'none'",
+  `script-src '${PREVIEW_SCRIPT_HASH}'`,
   "img-src 'self'",
   "media-src 'self'",
   "style-src 'unsafe-inline'",

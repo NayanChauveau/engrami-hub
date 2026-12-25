@@ -1,15 +1,18 @@
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { visitorHeaders } from '@/core/http/visitor-cookies'
+import { isLocale, locales } from '@/core/i18n/locales'
 import { logger } from '@/core/logger'
+import { catalogueMessages } from '../../catalogue-messages'
 import { previewCard } from '../../server'
 import { customerIdOf, moderatorFrom } from '../payload/access'
 
 /**
  * `GET /preview/<handle>/<deck-id>/<edition>/<note>/<side>`: one side of a preview card, as its own
- * HTML document. The author's template runs here only, under previewCSP: `sandbox allow-scripts`
- * without allow-same-origin gives it an opaque origin (no cookie, no access to the site's pages),
- * and it loads nothing but the deck's media from the hub. The deck page frames it in
+ * HTML document. The author's template is shown here only, under previewCSP: `sandbox
+ * allow-scripts` without allow-same-origin gives it an opaque origin (no cookie, no access to the
+ * site's pages), and it loads nothing but the deck's media from the hub. Only the hub's height
+ * script runs (pinned by its hash); the card's own scripts are blocked. The deck page frames it in
  * `<iframe sandbox="allow-scripts">`. Next.js sends a configured header over this route's: the
  * site's rule for /preview/ (src/site/headers.mjs) gives the same directives with the hub's origin,
  * and the document's own policy (previewMetaCSP) narrows the media to the edition's.
@@ -41,6 +44,10 @@ export async function GET(request: Request): Promise<Response> {
   const parts = segments(request)
   if (!parts) return missing()
   const [handle = '', deckId = '', edition = '', index = '', side = ''] = parts
+  // The placeholders' language: the deck page's locale, French when it is missing or unknown.
+  const asked = new URL(request.url).searchParams.get('locale') ?? ''
+  const locale = isLocale(asked) ? asked : locales[0]
+  const labels = { lang: locale, ...catalogueMessages[locale].deck.externalMedia }
   try {
     const payload = await getPayload({ config })
     // Read only for a pending deck, which its author alone may preview. As on the deck page, the
@@ -54,6 +61,7 @@ export async function GET(request: Request): Promise<Response> {
       edition,
       index,
       side,
+      labels,
       viewer,
       moderator,
     })

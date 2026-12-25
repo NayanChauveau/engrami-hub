@@ -97,6 +97,7 @@ export function DeckView({
   const notes = Array.from({ length: shown.previews }, (_, i) => ({
     front: page.preview(i, 'front'),
     back: page.preview(i, 'back'),
+    script: page.scripts[i] ?? false,
   }))
 
   return (
@@ -139,6 +140,13 @@ export function DeckView({
             <span aria-hidden="true"> · </span>
             <span className="sr-only">, </span>
             <span>{updated}</span>
+            {page.followers >= 1 ? (
+              <>
+                <span aria-hidden="true"> · </span>
+                <span className="sr-only">, </span>
+                <span>{t.followers(page.followers)}</span>
+              </>
+            ) : null}
           </p>
         </div>
       </header>

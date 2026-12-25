@@ -306,3 +306,15 @@ export function parsePreview(value: unknown): DeckPreview | null {
     ...(isString(language) ? { language } : {}),
   }
 }
+
+const SCRIPT_TAG = /<script\b/i
+
+/**
+ * Whether the card `previewCard` renders for `note` relies on a script: a `<script` in the front
+ * or back of the notetype's first template, or in any field value. The preview never runs it.
+ */
+export function usesScript(notetype: Notetype, note: Note): boolean {
+  const template = notetype.templates[0]
+  const texts = [template?.front ?? '', template?.back ?? '', ...Object.values(note.fields)]
+  return texts.some((text) => SCRIPT_TAG.test(text))
+}

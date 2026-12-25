@@ -80,6 +80,7 @@ export interface Config {
     'device-authorizations': DeviceAuthorization;
     'device-tokens': DeviceToken;
     follows: Follow;
+    'deck-stats': DeckStat;
     'totp-attempts': TotpAttempt;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
@@ -101,6 +102,7 @@ export interface Config {
     'device-authorizations': DeviceAuthorizationsSelect<false> | DeviceAuthorizationsSelect<true>;
     'device-tokens': DeviceTokensSelect<false> | DeviceTokensSelect<true>;
     follows: FollowsSelect<false> | FollowsSelect<true>;
+    'deck-stats': DeckStatsSelect<false> | DeckStatsSelect<true>;
     'totp-attempts': TotpAttemptsSelect<false> | TotpAttemptsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
@@ -132,6 +134,7 @@ export interface Config {
   jobs: {
     tasks: {
       'accounts-orphan-sweep': TaskAccountsOrphanSweep;
+      'decks-follows-snapshot': TaskDecksFollowsSnapshot;
       inline: {
         input: unknown;
         output: unknown;
@@ -437,6 +440,20 @@ export interface Follow {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "deck-stats".
+ */
+export interface DeckStat {
+  id: number;
+  deck: number | Deck;
+  edition: number | Edition;
+  day: string;
+  metric: 'install' | 'update' | 'unknown' | 'check' | 'follows';
+  count: number;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "totp-attempts".
  */
 export interface TotpAttempt {
@@ -513,7 +530,7 @@ export interface PayloadJob {
     | {
         executedAt: string;
         completedAt: string;
-        taskSlug: 'inline' | 'accounts-orphan-sweep';
+        taskSlug: 'inline' | 'accounts-orphan-sweep' | 'decks-follows-snapshot';
         taskID: string;
         input?:
           | {
@@ -546,7 +563,7 @@ export interface PayloadJob {
         id?: string | null;
       }[]
     | null;
-  taskSlug?: ('inline' | 'accounts-orphan-sweep') | null;
+  taskSlug?: ('inline' | 'accounts-orphan-sweep' | 'decks-follows-snapshot') | null;
   queue?: string | null;
   waitUntil?: string | null;
   processing?: boolean | null;
@@ -616,6 +633,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'follows';
         value: number | Follow;
+      } | null)
+    | ({
+        relationTo: 'deck-stats';
+        value: number | DeckStat;
       } | null);
   globalSlug?: string | null;
   user:
@@ -884,6 +905,19 @@ export interface DeviceTokensSelect<T extends boolean = true> {
 export interface FollowsSelect<T extends boolean = true> {
   customer?: T;
   edition?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "deck-stats_select".
+ */
+export interface DeckStatsSelect<T extends boolean = true> {
+  deck?: T;
+  edition?: T;
+  day?: T;
+  metric?: T;
+  count?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -1192,6 +1226,14 @@ export interface CollectionsWidget {
  * via the `definition` "TaskAccounts-orphan-sweep".
  */
 export interface TaskAccountsOrphanSweep {
+  input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskDecks-follows-snapshot".
+ */
+export interface TaskDecksFollowsSnapshot {
   input?: unknown;
   output?: unknown;
 }

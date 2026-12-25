@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { test } from 'node:test'
+import vm from 'node:vm'
 import {
   catalogue,
   CATALOGUE_SORTS,
@@ -14,10 +16,17 @@ import {
 } from '../src/modules/decks/application/catalogue'
 import {
   cardDocument,
+  placeholdExternalMedia,
   previewCSP,
+  type PreviewLabels,
   previewMetaCSP,
   renderCard,
 } from '../src/modules/decks/application/preview'
+import {
+  PREVIEW_HEIGHT_MESSAGE,
+  PREVIEW_HEIGHT_SCRIPT,
+  previewFrameHeight,
+} from '../src/modules/decks/application/preview-height'
 import {
   MAX_DESCRIPTION_CHARS,
   MAX_SUMMARY_SOURCE_CHARS,
@@ -33,6 +42,7 @@ import {
   previewOf,
   type Note,
   type Notetype,
+  usesScript,
 } from '../src/modules/decks/domain/preview'
 import { foldSearch, searchText } from '../src/modules/decks/domain/search'
 import { present } from './support/present'
@@ -176,18 +186,34 @@ void test('renderCard: media references become the hub URLs; unknown names are d
 })
 
 const MEDIA_BASE = 'https://hub.test/d/alice/verbs/en/media/'
+const HASH = `sha256-${createHash('sha256').update(PREVIEW_HEIGHT_SCRIPT, 'utf8').digest('base64')}`
+const FR: PreviewLabels = {
+  lang: 'fr',
+  image: 'Image externe, visible dans Anki',
+  audio: 'Son externe, disponible dans Anki',
+  video: 'Vidéo externe, visible dans Anki',
+}
+const M = MEDIA_BASE
+const STYLE =
+  'display:inline-block;box-sizing:border-box;max-width:100%;min-width:10em;margin:2px;padding:.75em 1em;border:1px dashed #9a98b0;border-radius:6px;background:#f6f6f9;color:#4a4960;font:13px/1.4 system-ui,sans-serif;text-align:center;vertical-align:middle'
+const placeholder = (kind: 'image' | 'audio' | 'video', text: string) =>
+  `<span lang="fr" data-engrami-placeholder="${kind}" style="${STYLE}">${text}</span>`
+const place = (html: string) => placeholdExternalMedia(html, M, FR)
+const sha = (text: string) => `sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}`
 
 void test('cardDocument: the notetype CSS (media rewritten) and the card in one document', () => {
   const doc = cardDocument(basic, '<p>go</p>', media, {
     mediaBase: MEDIA_BASE,
     lang: 'en-GB',
     title: 'Basic <1>',
+    scriptHash: HASH,
+    labels: FR,
   })
   // The policy (without sandbox, which a meta cannot set) is the head's first element: scripts stay
   // blocked even if the header were lost.
   assert.ok(
     doc.startsWith(
-      `<!doctype html><html lang="en-GB"><head><meta http-equiv="Content-Security-Policy" content="${previewMetaCSP(MEDIA_BASE)}">`,
+      `<!doctype html><html lang="en-GB"><head><meta http-equiv="Content-Security-Policy" content="${previewMetaCSP(MEDIA_BASE, HASH)}">`,
     ),
     doc.slice(0, 300),
   )
@@ -201,24 +227,220 @@ void test('cardDocument: the notetype CSS (media rewritten) and the card in one 
     { ...basic, css: 'a { content: "</STYLE><script>x()</script>" }' },
     '',
     media,
-    { mediaBase: MEDIA_BASE, lang: 'en" onload="x', title: 't' },
+    { mediaBase: MEDIA_BASE, lang: 'en" onload="x', title: 't', scriptHash: HASH, labels: FR },
   )
   assert.ok(odd.startsWith('<!doctype html><html><head>'))
   assert.equal((odd.match(/<\/style/gi) ?? []).length, 1, 'only the real closing tag')
   assert.ok(odd.includes('<\\/STYLE>'))
 })
 
-void test('previewCSP: the brief policy tightened, sandboxed scripts without allow-same-origin', () => {
-  const policy = previewCSP(MEDIA_BASE)
+void test('previewCSP: the brief policy tightened, the hub’s script only, sandboxed without allow-same-origin', () => {
+  const policy = previewCSP(MEDIA_BASE, HASH)
   assert.equal(
     policy,
-    "default-src 'none'; img-src https://hub.test/d/alice/verbs/en/media/; media-src https://hub.test/d/alice/verbs/en/media/; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; sandbox allow-scripts; frame-ancestors 'self'",
+    `default-src 'none'; script-src '${HASH}'; img-src ${MEDIA_BASE}; media-src ${MEDIA_BASE}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; sandbox allow-scripts; frame-ancestors 'self'`,
   )
   assert.ok(!policy.includes('allow-same-origin'))
   assert.equal(
-    previewMetaCSP(MEDIA_BASE),
-    "default-src 'none'; img-src https://hub.test/d/alice/verbs/en/media/; media-src https://hub.test/d/alice/verbs/en/media/; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
+    previewMetaCSP(MEDIA_BASE, HASH),
+    `default-src 'none'; script-src '${HASH}'; img-src ${MEDIA_BASE}; media-src ${MEDIA_BASE}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'`,
   )
+  const scripts = /script-src ([^;]*)/.exec(policy)?.[1]
+  assert.equal(scripts, `'${HASH}'`) // one token: no 'unsafe-inline', no origin
+})
+
+void test('cardDocument: the hub’s height script alone in the head, before the card’s CSS and markup, pinned by its hash', () => {
+  const doc = cardDocument(basic, '<form name="body"></form><script>alert(1)</script>', media, {
+    mediaBase: MEDIA_BASE,
+    title: 't',
+    scriptHash: HASH,
+    labels: FR,
+  })
+  const at = doc.indexOf(`<script>${PREVIEW_HEIGHT_SCRIPT}</script>`)
+  assert.ok(at > doc.indexOf('<title>'))
+  assert.ok(at < doc.indexOf('<style>'))
+  assert.ok(at < doc.indexOf('<body'))
+  const scripts = [...doc.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1] ?? '')
+  assert.equal(sha(scripts[0] ?? ''), HASH)
+  const meta = /Content-Security-Policy" content="([^"]*)"/.exec(doc)?.[1] ?? ''
+  assert.ok(meta.includes(`script-src '${HASH}'`))
+  assert.deepEqual(scripts.slice(1), ['alert(1)'], 'the card’s script stays in the body')
+  assert.notEqual(sha('alert(1)'), HASH)
+})
+
+void test('placeholdExternalMedia: the edition’s media are kept as they are', () => {
+  for (const html of [
+    `<img src="${M}a.png" alt="a">`,
+    `<audio controls src="${M}s.mp3"></audio>`,
+    `<video src="${M}v.mp4"></video>`,
+    '<img src="">',
+    '<img alt="x">',
+  ])
+    assert.equal(place(html), html)
+})
+
+void test('placeholdExternalMedia: a media base written with an upper-case host or default port still matches', () => {
+  const html = `<img src="${M}a.png" alt="a">`
+  assert.equal(
+    placeholdExternalMedia(html, 'https://HUB.test:443/d/alice/verbs/en/media/', FR),
+    html,
+  )
+  // An unparsable base keeps nothing: everything is external.
+  assert.match(placeholdExternalMedia(html, 'not a url', FR), /data-engrami-placeholder="image"/)
+})
+
+void test('placeholdExternalMedia: an external image becomes a placeholder keeping its alt text', () => {
+  const out = place('<p><img src="https://elsewhere.test/x.png" alt="Carte &amp; légende"></p>')
+  assert.equal(
+    out,
+    `<p>${placeholder('image', 'Carte &amp; légende<br>Image externe, visible dans Anki')}</p>`,
+  )
+  assert.ok(!out.includes('elsewhere.test'))
+})
+
+void test('placeholdExternalMedia: relative, rooted, protocol-relative, data: and look-alike sources are external', () => {
+  for (const src of [
+    'img/x.png',
+    '../x.png',
+    '/x.png',
+    '//cdn.test/x.png',
+    'data:image/png;base64,AAAA',
+    `${M.replace('media/', 'media-evil/')}x.png`,
+    `${M}../x.png`,
+  ])
+    assert.ok(place(`<img src="${src}">`).includes('data-engrami-placeholder="image"'), src)
+})
+
+void test('placeholdExternalMedia: srcset and sizes dropped; picture sources removed', () => {
+  assert.equal(
+    place(`<img src="${M}a.png" srcset="https://elsewhere.test/2x.png 2x" sizes="50vw">`),
+    `<img src="${M}a.png">`,
+  )
+  assert.equal(
+    place('<img srcset="https://elsewhere.test/x.png">'),
+    placeholder('image', 'Image externe, visible dans Anki'),
+  )
+  assert.equal(
+    place(
+      `<picture><source srcset="https://elsewhere.test/x.webp"><img src="${M}a.png"></picture>`,
+    ),
+    `<picture><img src="${M}a.png"></picture>`,
+  )
+})
+
+void test('placeholdExternalMedia: audio and video outside the media become placeholders', () => {
+  assert.equal(
+    place('<audio controls src="https://elsewhere.test/a.mp3"></audio>'),
+    placeholder('audio', 'Son externe, disponible dans Anki'),
+  )
+  assert.equal(
+    place(
+      `<video controls><source src="https://elsewhere.test/v.mp4"><source src="${M}v.mp4"></video>`,
+    ),
+    `<video controls><source src="${M}v.mp4"></video>`,
+  )
+  assert.equal(
+    place('<video><source src="https://elsewhere.test/v.mp4">Fallback</video>'),
+    placeholder('video', 'Vidéo externe, visible dans Anki'),
+  )
+  assert.equal(
+    place(`<video src="${M}v.mp4" poster="https://elsewhere.test/p.png"></video>`),
+    `<video src="${M}v.mp4"></video>`,
+  )
+})
+
+void test('placeholdExternalMedia: audio and video edge cases', () => {
+  // An external own `src` is dropped when an internal source is kept (the browser prefers `src`).
+  assert.equal(
+    place(`<video src="https://elsewhere.test/v.mp4"><source src="${M}v.mp4"></video>`),
+    `<video><source src="${M}v.mp4"></video>`,
+  )
+  // A `</video` inside a child's attribute does not close the element.
+  const quoted = `<video><source title="</video>" src="${M}v.mp4"></video>`
+  assert.equal(place(quoted), quoted)
+  // No closing tag: the opening tag alone is replaced, its content still processed.
+  assert.equal(
+    place(
+      `<video src="https://elsewhere.test/v.mp4">x<source src="https://elsewhere.test/w.mp4"><img src="${M}a.png">`,
+    ),
+    `${placeholder('video', 'Vidéo externe, visible dans Anki')}x<img src="${M}a.png">`,
+  )
+  // A nested media element is fallback content: dropped with an external `src`.
+  assert.equal(
+    place(`<video src="${M}v.mp4"><audio src="https://elsewhere.test/a.mp3"></video>`),
+    `<video src="${M}v.mp4"></video>`,
+  )
+  // An empty `src` (a file missing from the edition) and no source at all are not external.
+  for (const html of ['<audio src=""></audio>', '<video></video>', '<audio controls></audio>'])
+    assert.equal(place(html), html)
+})
+
+void test('placeholdExternalMedia: tag spellings', () => {
+  const image = 'Image externe, visible dans Anki'
+  assert.equal(
+    place('<IMG SRC=https://elsewhere.test/x.png ALT=x>'),
+    placeholder('image', `x<br>${image}`),
+  )
+  assert.equal(
+    place('<img alt="a > b" src="https://elsewhere.test/x.png">'),
+    placeholder('image', `a &gt; b<br>${image}`),
+  )
+  assert.equal(place('<img src="https://elsewhere.test/x.png"/>'), placeholder('image', image))
+  assert.equal(
+    place('<imgx src="https://elsewhere.test/x.png">'),
+    '<imgx src="https://elsewhere.test/x.png">',
+  )
+})
+
+void test('cardDocument: an external image in the body comes out as the placeholder', () => {
+  const doc = cardDocument(basic, '<img src="https://elsewhere.test/x.png">', media, {
+    mediaBase: MEDIA_BASE,
+    title: 't',
+    scriptHash: HASH,
+    labels: FR,
+  })
+  assert.ok(
+    doc.includes(
+      `<body class="card">${placeholder('image', 'Image externe, visible dans Anki')}</body>`,
+    ),
+  )
+  assert.ok(!doc.includes('elsewhere.test'))
+})
+
+void test('height script: posts { type, height } to the parent once per height', () => {
+  let height = 320.2
+  const posted: unknown[] = []
+  const listeners: [string, () => void][] = []
+  const observers: (() => void)[] = []
+  const context = {
+    document: { documentElement: { getBoundingClientRect: () => ({ height }) } },
+    window: {
+      parent: {
+        postMessage: (message: unknown, origin: unknown) => posted.push([message, origin]),
+      },
+      addEventListener: (type: string, listener: () => void) => listeners.push([type, listener]),
+    },
+    ResizeObserver: class {
+      constructor(callback: () => void) {
+        observers.push(callback)
+      }
+      observe() {
+        /* the callback is fired by the test */
+      }
+    },
+  }
+  vm.runInNewContext(PREVIEW_HEIGHT_SCRIPT, context)
+  assert.equal(listeners[0]?.[0], 'load')
+  observers[0]?.()
+  const message = { type: PREVIEW_HEIGHT_MESSAGE, height: 321 }
+  // Through JSON: the objects come from the script's own realm.
+  const sent = () => JSON.parse(JSON.stringify(posted)) as unknown
+  assert.deepEqual(sent(), [[message, '*']])
+  observers[0]?.()
+  assert.equal(posted.length, 1, 'the same height is not posted twice')
+  height = 700
+  for (const [type, listener] of listeners) if (type === 'load') listener()
+  assert.deepEqual((sent() as unknown[])[1], [{ type: 'engrami-preview-height', height: 700 }, '*'])
 })
 
 void test('previewOf: an oversized notetype (CSS or template) is left out with its notes', () => {
@@ -386,8 +608,16 @@ function fakeStore(
 ) {
   const calls: string[] = []
   const preview = previewOf({
-    notetypes: [basic],
+    notetypes: [
+      {
+        ...basic,
+        id: 'scripted',
+        templates: [{ name: 'Card 1', front: '<script>x</script>{{Front}}', back: '{{Back}}' }],
+      },
+      basic,
+    ],
     notes: [
+      { notetype: 'scripted', fields: { Front: 'zero', Back: 'b', Extra: '' }, tags: [] },
       { notetype: 'basic', fields: { Front: '<img src="a.png">', Back: 'b', Extra: '' }, tags: [] },
       { notetype: 'basic', fields: { Front: 'two', Back: 'b', Extra: '' }, tags: [] },
     ],
@@ -405,6 +635,7 @@ function fakeStore(
             updatedAt: new Date('2026-11-26T10:00:00Z'),
             rating: null,
             authorDeleted: false,
+            followers: 3,
             editions: [
               {
                 code: 'en',
@@ -436,9 +667,10 @@ function fakeStore(
       return decks[`${handle}/${deckId}`] ?? null
     },
     editions: async () => [edition('zh', ['zh']), edition('en', ['en-GB']), edition('fr', ['fr'])],
+    followers: async () => 2,
     preview: async (_deck, code) => (code === 'en' ? preview : null),
   }
-  const deps: CatalogueDeps = { store, origin: 'https://hub.test' }
+  const deps: CatalogueDeps = { store, origin: 'https://hub.test', previewScriptHash: HASH }
   return { deps, calls }
 }
 
@@ -467,6 +699,8 @@ void test('catalogue: 20 per page, query folded, language checked, edition of th
   )
   // The French edition has no icon of its own: the card shows none (initial), not the English one.
   assert.equal(card.icon, null)
+  // The entry's follower count reaches its card.
+  assert.equal(card.followers, 3)
   assert.deepEqual(card.editions, ['en', 'fr'])
   assert.equal(card.authorDeleted, false)
   assert.equal(card.href, '/fr/d/alice/verbs')
@@ -537,6 +771,45 @@ void test('default edition: the visitor’s language, otherwise the first by cod
   assert.equal(defaultEdition([], 'fr'), null)
 })
 
+void test('usesScript: a <script> in the shown template or a field, any case', () => {
+  const withTemplates = (front: string, back: string, second = ''): Notetype => ({
+    ...basic,
+    templates: [
+      { name: 'Card 1', front, back },
+      { name: 'Card 2', front: second, back: second },
+    ],
+  })
+  const plain = note({ Front: 'a', Back: 'b', Extra: '' })
+  for (const [notetype, n] of [
+    [withTemplates('<SCRIPT>x</SCRIPT>', ''), plain],
+    [withTemplates('', '<script type="module">'), plain],
+    [basic, note({ Front: '<script>x</script>', Back: '', Extra: '' })],
+  ] as const)
+    assert.equal(usesScript(notetype, n), true)
+  for (const [notetype, n] of [
+    [withTemplates('<noscript>x</noscript>', ''), plain],
+    [withTemplates('<scripts>', ''), plain],
+    [basic, note({ Front: '&lt;script&gt;', Back: '', Extra: '' })],
+    [withTemplates('', '', '<script>x</script>'), plain],
+  ] as const)
+    assert.equal(usesScript(notetype, n), false)
+})
+
+void test('deck page: scripts flags the preview notes whose card uses a script', async () => {
+  const { deps } = fakeStore({ 'alice/verbs': { id: 1, status: 'approved', customerId: 7 } })
+  const input = {
+    handle: 'alice',
+    deckId: 'verbs',
+    locale: 'en' as const,
+    viewer: async () => null,
+  }
+  const en = await deckPage(deps, { ...input, edition: 'en' })
+  assert.equal(en.kind === 'found' && en.scripts[0], true)
+  assert.equal(en.kind === 'found' && en.scripts[1], false)
+  const fr = await deckPage(deps, { ...input, edition: 'fr' })
+  assert.deepEqual(fr.kind === 'found' && fr.scripts, [])
+})
+
 void test('deck page: approved for all, pending for its author only, hidden is gone', async () => {
   const { deps } = fakeStore({
     'alice/verbs': { id: 1, status: 'approved', customerId: 7 },
@@ -560,7 +833,10 @@ void test('deck page: approved for all, pending for its author only, hidden is g
   )
   assert.equal(page.address('en'), 'https://hub.test/d/alice/verbs/en/')
   assert.equal(page.status, 'approved')
+  // The preview documents carry the visitor's locale, for their placeholders.
+  assert.equal(page.preview(0, 'front'), '/preview/alice/verbs/en/0/front?locale=en')
   assert.equal(page.authorDeleted, false)
+  assert.equal(page.followers, 2)
   // An edition chosen by the address, and an unknown one falls back to the default.
   const fr = await deckPage(deps, {
     handle: 'alice',
@@ -625,8 +901,9 @@ void test('preview card: an approved deck’s card in its document, public; othe
     handle: 'alice',
     deckId: 'verbs',
     edition: 'en',
-    index: '0',
+    index: '1',
     side: 'back',
+    labels: FR,
     viewer: anonymous,
   })
   assert.equal(card.kind, 'card')
@@ -636,18 +913,21 @@ void test('preview card: an approved deck’s card in its document, public; othe
       '<div><img src="https://hub.test/d/alice/verbs/en/media/a.png"></div><hr id=answer>b',
     ),
   )
-  assert.equal(card.csp, previewCSP(MEDIA_BASE))
-  assert.ok(card.html.includes(previewMetaCSP(MEDIA_BASE)))
+  assert.equal(card.csp, previewCSP(MEDIA_BASE, HASH))
+  assert.ok(card.html.includes(previewMetaCSP(MEDIA_BASE, HASH)))
+  const first = /<script>([\s\S]*?)<\/script>/.exec(card.html)?.[1] ?? ''
+  assert.ok(card.csp.includes(`'${sha(first)}'`), 'the first script is the one the policy pins')
   const base = {
     handle: 'alice',
     deckId: 'verbs',
     edition: 'en',
-    index: '0',
+    index: '1',
     side: 'front',
+    labels: FR,
     viewer: anonymous,
   }
   for (const wrong of [
-    { index: '2' },
+    { index: '3' },
     { index: '-1' },
     { index: '01' },
     { side: 'middle' },
@@ -694,6 +974,7 @@ void test('pending deck: administrators see its page and preview to review it, n
       edition: 'en',
       index: '0',
       side: 'front',
+      labels: FR,
       viewer: someone,
       moderator,
     })
@@ -899,6 +1180,8 @@ void test('preview scanners: same results as the reference patterns', () => {
     const doc = cardDocument({ ...basic, css: text }, '', cssMedia, {
       mediaBase: 'https://hub.test/m/',
       title: 't',
+      scriptHash: HASH,
+      labels: FR,
     })
     const css = doc.slice(doc.indexOf('<style>') + 7, doc.lastIndexOf('</style>'))
     assert.equal(css, expectedCss, text)
@@ -935,8 +1218,27 @@ void test('preview: adversarial inputs render in linear time', () => {
         renderCard(basic, note({ Front: text }), 0, 'front', media),
       )
       time(`${unit} x ${size} (stylesheet)`, () =>
-        cardDocument({ ...basic, css: text }, '', media, { mediaBase: 'https://h/', title: 't' }),
+        cardDocument({ ...basic, css: text }, '', media, {
+          mediaBase: 'https://h/',
+          title: 't',
+          scriptHash: HASH,
+          labels: FR,
+        }),
       )
+    }
+    for (const unit of [
+      '<img ',
+      '<img alt="',
+      '<video>',
+      '<audio src=x>',
+      '<source ',
+      '<video><source src="',
+      '<video></video',
+      '<video><source title="</video>">',
+      '<audio><img ',
+    ]) {
+      const text = repeat(unit)
+      time(`${unit} x ${size} (placeholders)`, () => placeholdExternalMedia(text, M, FR))
     }
   }
 })
@@ -1001,4 +1303,18 @@ void test('icon: the visitor’s edition, otherwise the first by code (catalogue
   })
   assert.equal(en.kind === 'found' && en.edition.icon, '📘')
   assert.equal(en.kind === 'found' && en.icon, '🇩🇪')
+})
+
+void test("previewFrameHeight: the hub's message, clamped to 160–1200; anything else ignored", () => {
+  const message = (height: unknown, type: unknown = PREVIEW_HEIGHT_MESSAGE) => ({ type, height })
+  assert.equal(previewFrameHeight(message(500)), 500)
+  assert.equal(previewFrameHeight(message(500.2)), 501)
+  assert.equal(previewFrameHeight(message(50)), 160)
+  assert.equal(previewFrameHeight(message(5000)), 1200)
+  for (const height of ['900', Number.NaN, Number.POSITIVE_INFINITY, 0, -3]) {
+    assert.equal(previewFrameHeight(message(height)), null, String(height))
+  }
+  assert.equal(previewFrameHeight(message(500, 'other')), null)
+  assert.equal(previewFrameHeight(null), null)
+  assert.equal(previewFrameHeight('engrami-preview-height'), null)
 })

@@ -1,6 +1,8 @@
+import { PREVIEW_HEIGHT_SCRIPT } from './preview-height'
 import {
   mediaName,
   soundReferences,
+  unescapeHtml,
   urlReferences,
   type Note,
   type Notetype,
@@ -11,7 +13,8 @@ import {
  *
  * The output is the author's HTML and JavaScript, untrusted: it is only ever served as the
  * preview route's own document (previewCSP, sandboxed without allow-same-origin) and shown in a
- * sandboxed iframe, never inserted into a page of the site.
+ * sandboxed iframe, never inserted into a page of the site. Only the hub's own height script runs
+ * there, pinned by its hash; the card's scripts stay blocked.
  */
 
 /** A media file's URL on the hub, or `''` when the name is not a file of the edition. */
@@ -19,10 +22,12 @@ export type MediaURL = (name: string) => string
 
 /**
  * The directives a `<meta>` can carry: nothing but the edition's media files (`mediaBase` is
- * `<origin>/d/<handle>/<deck>/<edition>/media/`), inline styles, no base URL, no form target.
+ * `<origin>/d/<handle>/<deck>/<edition>/media/`), inline styles, no base URL, no form target, and
+ * one script: the hub's, by its hash (`scriptHash`, a CSP source without quotes).
  */
-const directives = (mediaBase: string): string[] => [
+const directives = (mediaBase: string, scriptHash: string): string[] => [
   "default-src 'none'",
+  `script-src '${scriptHash}'`,
   `img-src ${mediaBase}`,
   `media-src ${mediaBase}`,
   "style-src 'unsafe-inline'",
@@ -32,14 +37,17 @@ const directives = (mediaBase: string): string[] => [
 
 /**
  * The preview response's policy: the brief's, tightened (media path instead of the whole origin,
- * `base-uri` and `form-action`, `frame-ancestors 'self'`), with scripts in a sandbox without
- * allow-same-origin.
+ * `base-uri` and `form-action`, `frame-ancestors 'self'`), with the hub's script alone in a sandbox
+ * without allow-same-origin.
  */
-export const previewCSP = (mediaBase: string): string =>
-  [...directives(mediaBase), 'sandbox allow-scripts', "frame-ancestors 'self'"].join('; ')
+export const previewCSP = (mediaBase: string, scriptHash: string): string =>
+  [...directives(mediaBase, scriptHash), 'sandbox allow-scripts', "frame-ancestors 'self'"].join(
+    '; ',
+  )
 
 /** The same policy in the document itself, should the header ever be lost (no sandbox in a meta). */
-export const previewMetaCSP = (mediaBase: string): string => directives(mediaBase).join('; ')
+export const previewMetaCSP = (mediaBase: string, scriptHash: string): string =>
+  directives(mediaBase, scriptHash).join('; ')
 
 type Node =
   | { kind: 'text'; text: string }
@@ -283,8 +291,252 @@ const escapeText = (value: string) =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const LANGUAGE_TAG = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/
 
+/** The placeholders' copy, in the visitor's language (`lang`, a language tag). */
+export interface PreviewLabels {
+  lang: string
+  image: string
+  audio: string
+  video: string
+}
+
 /**
- * The preview route's document: the policy as the head's first element, the notetype's CSS (media
+ * Whether a media reference (as written in an attribute) is a file of the edition: a whole URL
+ * under `mediaBase`, nothing but a file name after it, as rewriteMedia writes them. Relative and
+ * rooted paths, other origins, look-alike directories and `..` (normalised by `URL`) are not.
+ */
+function isInternal(value: string, mediaBase: string | null): boolean {
+  if (mediaBase === null) return false
+  let href: string
+  try {
+    href = new URL(unescapeHtml(value)).href
+  } catch {
+    return false
+  }
+  if (!href.startsWith(mediaBase)) return false
+  const rest = href.slice(mediaBase.length)
+  const cut = rest.search(/[?#]/)
+  return !(cut === -1 ? rest : rest.slice(0, cut)).includes('/')
+}
+
+interface Attribute {
+  name: string
+  value: string
+  /** From the separator before the name (so that dropping it leaves no gap) to the value's end. */
+  start: number
+  end: number
+}
+
+type MediaTag = 'img' | 'audio' | 'video' | 'source'
+
+interface Tag {
+  name: MediaTag
+  start: number
+  /** Just after the `>`; `-1` when no `>` closes it (it runs to the end of the text). */
+  end: number
+  attributes: Attribute[]
+}
+
+const isSpace = (c: string | undefined) =>
+  c === ' ' || c === '\t' || c === '\n' || c === '\f' || c === '\r'
+
+/**
+ * The attributes of a tag from `from` (just after its name) to its `>`, read as HTML's tokenizer
+ * reads them: a `>` inside a quoted value does not end the tag. `null` when nothing ends it.
+ */
+function readAttributes(
+  html: string,
+  from: number,
+): { attributes: Attribute[]; end: number } | null {
+  const attributes: Attribute[] = []
+  let at = from
+  for (;;) {
+    const start = at
+    while (isSpace(html[at]) || html[at] === '/') at++
+    if (at >= html.length) return null
+    if (html[at] === '>') return { attributes, end: at + 1 }
+    const nameStart = at
+    at++ // a leading `=` belongs to the name
+    while (at < html.length && !isSpace(html[at]) && !'/>='.includes(html[at] ?? '')) at++
+    const name = html.slice(nameStart, at).toLowerCase()
+    let next = at
+    while (isSpace(html[next])) next++
+    let value = ''
+    if (html[next] === '=') {
+      next++
+      while (isSpace(html[next])) next++
+      const quote = html[next]
+      if (quote === '"' || quote === "'") {
+        const close = html.indexOf(quote, next + 1)
+        if (close === -1) return null
+        value = html.slice(next + 1, close)
+        at = close + 1
+      } else {
+        const valueStart = next
+        while (next < html.length && !isSpace(html[next]) && html[next] !== '>') next++
+        value = html.slice(valueStart, next)
+        at = next
+      }
+    }
+    attributes.push({ name, value, start, end: at })
+  }
+}
+
+const PLACEHOLDER_STYLE =
+  'display:inline-block;box-sizing:border-box;max-width:100%;min-width:10em;margin:2px;padding:.75em 1em;border:1px dashed #9a98b0;border-radius:6px;background:#f6f6f9;color:#4a4960;font:13px/1.4 system-ui,sans-serif;text-align:center;vertical-align:middle'
+
+/**
+ * External images, sounds and videos of a card replaced by a placeholder, in the visitor's
+ * language: the preview never loads them (previewCSP blocks them anyway; this says why they are
+ * missing). The edition's media files, and an empty `src` (a file missing from the edition), are
+ * kept. One pass over the text, in linear time.
+ *
+ * - `<img>`: `srcset` and `sizes` always dropped (publishing never lists the names they hold); a
+ *   placeholder (with its alt text) when its `src` is external, or when it only has a `srcset`.
+ * - `<audio>`, `<video>`: an external `poster` or `src` dropped, and each `<source>` of the element
+ *   (up to its first `</audio` or `</video`) that is not internal; the whole element replaced by a
+ *   placeholder when it named a source and no internal one is left.
+ * - `<source>` elsewhere (`<picture>`): removed unless its `src` is internal.
+ *
+ * Best effort, on these tags only: matches inside other tags' attribute values, comments or
+ * raw-text elements (`<script>`, `<style>`…) may be rewritten too, and `<track>` is not handled.
+ * Nothing external loads either way: previewCSP blocks it.
+ */
+export function placeholdExternalMedia(
+  html: string,
+  mediaBase: string,
+  labels: PreviewLabels,
+): string {
+  // Compared as `URL` writes it (lower-case host, no default port); unparsable: all external.
+  const base = ((): string | null => {
+    try {
+      return new URL(mediaBase).href
+    } catch {
+      return null
+    }
+  })()
+  const finder = /<(img|audio|video|source)(?=[\t\n\f\r />])/gi
+  const closers = {
+    audio: /<\/audio(?=[\t\n\f\r />])/gi,
+    video: /<\/video(?=[\t\n\f\r />])/gi,
+  }
+  // The next closing tag of each kind: searched again only once the scan has passed it, never
+  // once none lies ahead.
+  const closes: Partial<Record<'audio' | 'video', number>> = {}
+  const closeAt = (kind: 'audio' | 'video', from: number): number => {
+    const known = closes[kind]
+    if (known !== undefined && (known === -1 || known >= from)) return known
+    const closer = closers[kind]
+    closer.lastIndex = from
+    const found = closer.exec(html)?.index ?? -1
+    closes[kind] = found
+    return found
+  }
+  const next = (from: number): Tag | null => {
+    finder.lastIndex = from
+    const match = finder.exec(html)
+    if (!match) return null
+    const name = (match[1] ?? '').toLowerCase() as MediaTag
+    const read = readAttributes(html, match.index + 1 + name.length)
+    return read
+      ? { name, start: match.index, ...read }
+      : { name, start: match.index, end: -1, attributes: [] }
+  }
+  const attribute = (tag: Tag, name: string) => tag.attributes.find((a) => a.name === name)
+  const external = (a: Attribute | undefined) =>
+    a !== undefined && unescapeHtml(a.value).trim() !== '' && !isInternal(a.value, base)
+  const internal = (a: Attribute | undefined) => a !== undefined && isInternal(a.value, base)
+  /** Whether the tag's `src` is a file of the edition, or empty (missing from the edition). */
+  const kept = (tag: Tag) => {
+    const src = attribute(tag, 'src')
+    return src !== undefined && !external(src)
+  }
+  /** The tag without `srcset`, `sizes`, or an external `src` or `poster`. */
+  const clean = (tag: Tag) => {
+    let out = ''
+    let last = tag.start
+    for (const a of tag.attributes) {
+      const drop =
+        a.name === 'srcset' ||
+        a.name === 'sizes' ||
+        ((a.name === 'src' || a.name === 'poster') && external(a))
+      if (!drop) continue
+      out += html.slice(last, a.start)
+      last = a.end
+    }
+    return out + html.slice(last, tag.end)
+  }
+  const placeholder = (kind: 'image' | 'audio' | 'video', alt = '') =>
+    `<span lang="${escapeAttribute(labels.lang)}" data-engrami-placeholder="${kind}" style="${PLACEHOLDER_STYLE}">${alt ? `${escapeText(alt)}<br>` : ''}${escapeText(labels[kind])}</span>`
+  const image = (tag: Tag) => {
+    const src = attribute(tag, 'src')
+    if (!external(src) && (internal(src) || !attribute(tag, 'srcset'))) return clean(tag)
+    const alt = Array.from(unescapeHtml(attribute(tag, 'alt')?.value ?? '').trim())
+    return placeholder('image', alt.slice(0, 200).join(''))
+  }
+
+  let out = ''
+  let pos = 0
+  for (;;) {
+    const tag = next(pos)
+    // No tag ahead, or one that nothing closes: no later tag can close either.
+    if (!tag || tag.end === -1) break
+    out += html.slice(pos, tag.start)
+    pos = tag.end
+    if (tag.name === 'img') {
+      out += image(tag)
+      continue
+    }
+    if (tag.name === 'source') {
+      out += internal(attribute(tag, 'src')) ? clean(tag) : ''
+      continue
+    }
+    const kind = tag.name
+    let close = closeAt(kind, tag.end)
+    let inner = ''
+    let playable = kept(tag)
+    // An element that names no source at all (no `src`, no `<source>`) is left as it is.
+    let referenced = attribute(tag, 'src') !== undefined
+    let at = tag.end
+    while (close !== -1) {
+      const child = next(at)
+      if (!child || child.start >= close) break
+      if (child.end === -1) {
+        close = -1
+        break
+      }
+      inner += html.slice(at, child.start)
+      at = child.end
+      if (child.name === 'img') inner += image(child)
+      else if (child.name === 'source') {
+        referenced = true
+        if (internal(attribute(child, 'src'))) {
+          inner += clean(child)
+          playable = true
+        }
+      }
+      // A media element inside another is fallback content: kept only without an external `src`.
+      else inner += external(attribute(child, 'src')) ? '' : clean(child)
+      // A `</video` inside the child's attributes does not close the element.
+      if (child.end > close) close = closeAt(kind, child.end)
+    }
+    const keep = playable || !referenced
+    const shown = keep ? clean(tag) : placeholder(kind)
+    if (close === -1) {
+      // No closing tag: the opening tag alone is replaced.
+      out += shown + inner
+      pos = at
+      continue
+    }
+    const closeEnd = readAttributes(html, close + 2 + kind.length)?.end ?? html.length
+    out += keep ? shown + inner + html.slice(at, closeEnd) : shown
+    pos = closeEnd
+  }
+  return out + html.slice(pos)
+}
+
+/**
+ * The preview route's document: the policy as the head's first element, the hub's height script
+ * (before any card markup, so the card cannot shadow what it reads), the notetype's CSS (media
  * rewritten, `</style` escaped so it cannot close the element) and the rendered card. `lang` is
  * set only when it is a language tag.
  */
@@ -292,7 +544,13 @@ export function cardDocument(
   notetype: Notetype,
   html: string,
   media: MediaURL,
-  options: { mediaBase: string; lang?: string | undefined; title: string },
+  options: {
+    mediaBase: string
+    lang?: string | undefined
+    title: string
+    scriptHash: string
+    labels: PreviewLabels
+  },
 ): string {
   const lang = options.lang && LANGUAGE_TAG.test(options.lang) ? ` lang="${options.lang}"` : ''
   const css = rewriteCssMedia(notetype.css, media).replace(
@@ -301,12 +559,13 @@ export function cardDocument(
   )
   return [
     `<!doctype html><html${lang}><head>`,
-    `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(previewMetaCSP(options.mediaBase))}">`,
+    `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(previewMetaCSP(options.mediaBase, options.scriptHash))}">`,
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<meta name="robots" content="noindex">',
     `<title>${escapeText(options.title)}</title>`,
+    `<script>${PREVIEW_HEIGHT_SCRIPT}</script>`,
     `<style>${css}</style>`,
-    `</head><body class="card">${html}</body></html>`,
+    `</head><body class="card">${placeholdExternalMedia(html, options.mediaBase, options.labels)}</body></html>`,
   ].join('')
 }
