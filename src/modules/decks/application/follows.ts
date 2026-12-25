@@ -1,3 +1,5 @@
+import type { CatalogueWrites } from './catalogue-index'
+import type { RecordId } from '../domain/model'
 import { editionAddress, parseEditionAddress } from '../domain/serving'
 import type { DeckStatus } from '../domain/status'
 
@@ -5,6 +7,8 @@ import type { DeckStatus } from '../domain/status'
 export interface FollowedEdition {
   editionId: number
   handle: string
+  /** The deck's record id. */
+  deck: RecordId
   deckId: string
   edition: string
   deckStatus: DeckStatus
@@ -59,6 +63,8 @@ export interface FollowsDeps {
   /** sha256 hex of a string's UTF-8 bytes (the list's revision). */
   hash: (text: string) => string
   now: () => Date
+  /** The catalogue's row of the deck, rewritten after each follow and unfollow. */
+  index: CatalogueWrites
 }
 
 /** Hex characters of the list's sha256 kept as its revision. */
@@ -79,7 +85,7 @@ const visibleTo = (edition: FollowedEdition, customerId: number): boolean =>
  * listed `withdrawn`, never removed.
  */
 export function followsUseCases(deps: FollowsDeps) {
-  const { store, origin, hash, now } = deps
+  const { store, origin, hash, now, index } = deps
   const find = async (address: unknown) => {
     const parts = parseEditionAddress(origin, address)
     return parts ? store.edition(parts.handle, parts.deckId, parts.edition) : null
@@ -99,12 +105,16 @@ export function followsUseCases(deps: FollowsDeps) {
     async follow(customerId: number, address: unknown): Promise<FollowView | 'not_found'> {
       const edition = await find(address)
       if (!edition || !visibleTo(edition, customerId)) return 'not_found'
-      return view(edition, customerId, await store.add(customerId, edition.editionId, now()))
+      const followedAt = await store.add(customerId, edition.editionId, now())
+      await index.upsertDeck(edition.deck)
+      return view(edition, customerId, followedAt)
     },
     /** Stops following the edition at `address`; nothing to do if it was not followed. */
     async unfollow(customerId: number, address: unknown): Promise<void> {
       const edition = await find(address)
-      if (edition) await store.remove(customerId, edition.editionId)
+      if (!edition) return
+      await store.remove(customerId, edition.editionId)
+      await index.upsertDeck(edition.deck)
     },
     /**
      * The customer's follows sorted by address, and the list's revision: a truncated sha256 of

@@ -1,10 +1,17 @@
-import { APIError, type CollectionBeforeChangeHook, type CollectionConfig } from 'payload'
+import {
+  APIError,
+  type CollectionAfterChangeHook,
+  type CollectionBeforeChangeHook,
+  type CollectionConfig,
+} from 'payload'
 import { isVerifiedAdmin } from '@/core/payload/access'
+import { catalogueIndex } from '../../composition'
 import { reviewDeck } from '../../domain/review'
 import { isDeckStatus, type DeckStatus } from '../../domain/status'
 import { adminOrOwner, never } from './access'
 import { reviewEndpoints } from './review-endpoints'
 import { reviewMessages } from './review-messages'
+import { payloadTagsStore } from './tags-store'
 
 const verifiedAdmin = ({ req }: { req: Parameters<typeof isVerifiedAdmin>[0] }) =>
   isVerifiedAdmin(req)
@@ -16,7 +23,7 @@ const text = (value: unknown): string | null => (typeof value === 'string' ? val
  * whoever writes it: the review endpoints, the admin's edit form, the use cases. Hiding needs a
  * reason; an approval records its date.
  */
-const reviewRules: CollectionBeforeChangeHook = ({ data, originalDoc, operation }) => {
+const reviewRules: CollectionBeforeChangeHook = async ({ data, originalDoc, operation, req }) => {
   if (operation !== 'update') return data
   if (data['status'] === undefined && data['hiddenReason'] === undefined) return data
   const original: unknown = Object(originalDoc)
@@ -35,11 +42,35 @@ const reviewRules: CollectionBeforeChangeHook = ({ data, originalDoc, operation 
   }
   const decision = reviewDeck({ status: from }, to, reason)
   if (!decision.ok) throw new APIError(reviewMessages[decision.error], 400)
+  if (to === 'approved') {
+    // As in the review use case: no deck enters the catalogue without a tag of its author.
+    const id: unknown = Reflect.get(Object(original), 'id')
+    const shown =
+      typeof id === 'number' ? await payloadTagsStore(req.payload, req).shownTags(id) : []
+    if (!shown.some((one) => one.source === 'author'))
+      throw new APIError(reviewMessages.missing_tags, 400)
+  }
   return {
     ...data,
     ...decision.value,
     ...(to === 'approved' ? { approvedAt: new Date().toISOString() } : {}),
   }
+}
+
+/**
+ * The catalogue's row follows the deck's status, whoever changes it (the review endpoints, the
+ * administration's edit form), in the same transaction: approved decks have a row, the others none.
+ */
+const keepCatalogueCurrent: CollectionAfterChangeHook = async ({
+  doc,
+  previousDoc,
+  operation,
+  req,
+}) => {
+  if (operation !== 'update') return
+  if (Reflect.get(Object(doc), 'status') === Reflect.get(Object(previousDoc), 'status')) return
+  const id: unknown = Reflect.get(Object(doc), 'id')
+  if (typeof id === 'number') await catalogueIndex(req.payload, req).upsertDeck(id)
 }
 
 /**
@@ -61,7 +92,7 @@ export const Decks: CollectionConfig = {
     delete: never,
   },
   endpoints: reviewEndpoints,
-  hooks: { beforeChange: [reviewRules] },
+  hooks: { beforeChange: [reviewRules], afterChange: [keepCatalogueCurrent] },
   indexes: [{ fields: ['author', 'deckId'], unique: true }],
   fields: [
     {

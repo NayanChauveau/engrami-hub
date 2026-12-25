@@ -1,9 +1,20 @@
 import type { CollectionConfig, Field } from 'payload'
 import { isAdmin } from '@/core/payload/access'
+import { catalogueIndex } from '../../composition'
 import { never } from './access'
 import { ratingsEndpoints } from './ratings-endpoints'
 
 const locked = { update: never }
+
+/** Rewrites the catalogue's row of the rated deck (`subject` is an id, or a document at depth). */
+async function keepCatalogueCurrent(
+  req: Parameters<typeof catalogueIndex>[1],
+  rating: unknown,
+): Promise<void> {
+  const subject: unknown = Reflect.get(Object(rating), 'subject')
+  const id: unknown = typeof subject === 'object' ? Reflect.get(Object(subject), 'id') : subject
+  if (typeof id === 'number' && req?.payload) await catalogueIndex(req.payload, req).upsertDeck(id)
+}
 
 /** An integer from 1 to 5: a custom `validate` replaces Payload's own min and max checks. */
 export const starsValidate = (value: number | null | undefined) =>
@@ -37,7 +48,11 @@ export const Ratings: CollectionConfig = {
     afterChange: [
       async ({ req, doc, previousDoc, operation }) => {
         const flag = (value: unknown): unknown => Reflect.get(Object(value), 'hidden')
-        if (operation !== 'update' || flag(doc) !== true || flag(previousDoc) === true) return
+        if (operation !== 'update' || (flag(doc) === true) === (flag(previousDoc) === true)) return
+        // Hidden or shown again: the deck's average and count change (the row is written with
+        // the rating, in the same transaction).
+        await keepCatalogueCurrent(req, doc)
+        if (flag(doc) !== true) return
         await req.payload.update({
           collection: 'rating-reports',
           where: {
@@ -50,6 +65,8 @@ export const Ratings: CollectionConfig = {
         })
       },
     ],
+    // A deleted rating leaves the deck's average and count.
+    afterDelete: [({ req, doc }) => keepCatalogueCurrent(req, doc)],
     // The reports' foreign key to the rating is not null: they go first, in the same transaction.
     beforeDelete: [
       async ({ req, id }) => {

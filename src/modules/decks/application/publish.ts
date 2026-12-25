@@ -363,8 +363,11 @@ export async function publishEdition<Archive>(
         deckJsonSha256,
         expectedLatest: edition?.latest?.id ?? null,
       })
-      if (outcome === 'created')
+      if (outcome === 'created') {
+        // The new version changes what the catalogue shows (the display edition, name, languages).
+        await deps.decks.index.upsertDeck(deck.id)
         return accepted(deck.status === 'pending' ? 'pending_review' : 'published', facts, warnings)
+      }
       if (outcome === 'exists') {
         // A concurrent publish of the same version won: judged as a re-run.
         const winner = await deps.store.edition(deck.id, input.edition)

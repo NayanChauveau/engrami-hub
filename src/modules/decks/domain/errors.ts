@@ -11,6 +11,7 @@ export type DecksErrorCode =
   | 'transition_refused'
   | 'reason_required'
   | 'invalid_tags'
+  | 'missing_tags'
   | 'tags_full'
   | 'tag_banned'
   | 'tag_blocked'

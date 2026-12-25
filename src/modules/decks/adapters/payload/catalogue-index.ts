@@ -785,9 +785,19 @@ export function payloadCatalogueIndex(
     async upsertDeck(deck) {
       const db = await database()
       const now = clock()
-      const [facts] = await factsOf(db, [deck], now)
-      const entry = facts ? entryOf(facts, await storedMean(db), now) : null
-      await writeRows(db, [deck], entry ? [entry] : [])
+      // In a request's transaction, a failed statement would abort it: the work is fenced by a
+      // savepoint, so that the caller can go on (the row is repaired later) and commit.
+      const fenced = req?.transactionID !== undefined
+      if (fenced) await db.execute(sql`SAVEPOINT catalogue_upsert`)
+      try {
+        const [facts] = await factsOf(db, [deck], now)
+        const entry = facts ? entryOf(facts, await storedMean(db), now) : null
+        await writeRows(db, [deck], entry ? [entry] : [])
+        if (fenced) await db.execute(sql`RELEASE SAVEPOINT catalogue_upsert`)
+      } catch (error) {
+        if (fenced) await db.execute(sql`ROLLBACK TO SAVEPOINT catalogue_upsert`)
+        throw error
+      }
     },
 
     async removeDeck(deck) {
