@@ -118,5 +118,9 @@
       "VPS_IPV4"
     ]
   },
-  "requests": { "bodyLimits": [{ "path": "/api/publish", "maxBytes": 52428800 }] }
+  "requests": {
+    "streamRoutes": [
+      { "path": "/api/envois/publish", "maxBytes": 104857600, "public": "/api/publish" }
+    ]
+  }
 }

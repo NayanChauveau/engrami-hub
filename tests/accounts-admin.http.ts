@@ -13,6 +13,7 @@ import { openPath } from '../src/core/http/maintenance-paths'
 import { newTotpSecret, totpCode } from './support/totp'
 import { site as siteConfig } from '../src/core/site'
 import { reviewAccountOn } from '../src/modules/accounts/review-account-switch'
+import { modules } from '../src/modules'
 
 const origin = present(process.env['TEST_ORIGIN'])
 if (!['localhost', '127.0.0.1'].includes(new URL(origin).hostname))
@@ -348,7 +349,13 @@ assert.equal(verify.status === 404, mode === 'bypassed', `payload-totp ${mode}`)
     assert.ok(hidden(await site(visitorCookie)), 'the visitor sees the maintenance page')
     // What the site opens during maintenance stays open (the starter: signing in, an order's pages
     // and the legal pages); what it does not, a site kept closed for instance, shows maintenance.
-    for (const path of ['/fr/compte/connexion', '/fr/commande/acces', '/fr/mentions-legales']) {
+    // An order's page exists only with the orders module (a site without it answers 404 there).
+    const withOrders = modules.some((entry) => entry.name === 'orders')
+    for (const path of [
+      '/fr/compte/connexion',
+      ...(withOrders ? ['/fr/commande/acces'] : []),
+      '/fr/mentions-legales',
+    ]) {
       const page = await visit(path, '')
       if (!openPath(path)) {
         assert.ok(hidden(page.html), `${path} closed, as the site says`)

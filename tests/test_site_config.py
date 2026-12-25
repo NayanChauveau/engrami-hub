@@ -43,6 +43,8 @@ class SiteConfigTest(unittest.TestCase):
         self.assertEqual(set(site_config.compose_env(site)), {
             'SITE_TRAEFIK_NAME', 'SITE_PORT', 'SITE_DB_NAME', 'SITE_DB_USER',
             'SITE_VOLUME_DATABASE', 'SITE_VOLUME_MEDIA', 'SITE_STAGE',
+            # Traefik's cap on /api/ leaves the routes that receive files out (audit B9).
+            'API_BODY_EXCEPT',
         })
 
     def test_a_configuration_edited_only_in_part_is_refused(self):

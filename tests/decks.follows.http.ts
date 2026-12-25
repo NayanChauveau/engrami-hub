@@ -67,7 +67,7 @@ try {
   await chooseHandle(payload, author.id, handle)
   const { deck, token: publishToken } = await createDeck(payload, author.id, 'verbes')
   for (const edition of ['fr', 'en'] as const) {
-    const response = await fetch(`${origin}/api/publish/${edition}`, {
+    const response = await fetch(`${origin}/api/envois/publish/${edition}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/gzip', Authorization: `Bearer ${publishToken}` },
       body: new Uint8Array(

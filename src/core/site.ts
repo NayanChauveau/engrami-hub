@@ -221,7 +221,32 @@ const schema = z.object({
             })
             .strict(),
         )
-        .max(20),
+        .max(20)
+        .optional(),
+      // The routes that read their own body, under /api/envois/ (src/core/http/upload-route.ts):
+      // each its limit in bytes, counted as the body arrives, with no cap above; `public`, an
+      // address under /api/ that Traefik rewrites to the route (/api/publish → /api/envois/publish).
+      streamRoutes: z
+        .array(
+          z
+            .object({
+              path: z.string().regex(/^\/api\/envois\/[A-Za-z0-9/._~-]+$/),
+              maxBytes: z.number().int().min(1),
+              public: z
+                .string()
+                .regex(/^\/api\/(?!envois\/)[A-Za-z0-9/._~-]+$/)
+                .optional(),
+            })
+            .strict()
+            .refine(
+              (route) => !route.public || route.path === `/api/envois/${route.public.slice(5)}`,
+              {
+                message: 'public: /api/<x> se réécrit en /api/envois/<x>, le path de la route',
+              },
+            ),
+        )
+        .max(50)
+        .optional(),
     })
     .strict()
     .optional(),

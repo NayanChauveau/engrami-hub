@@ -147,7 +147,7 @@
       ],
       "files": [
         "src/modules/decks/**",
-        "src/app/(frontend)/api/publish/[edition]/route.ts",
+        "src/app/(frontend)/api/envois/publish/[edition]/route.ts",
         "src/app/(frontend)/d/[[...path]]/route.ts",
         "src/app/(frontend)/[locale]/page.tsx",
         "src/app/(frontend)/[locale]/compte/decks/page.tsx",

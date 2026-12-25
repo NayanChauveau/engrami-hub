@@ -39,9 +39,11 @@ try {
     locale: 'fr',
     data: { siteName: 'Atelier de test', footerText: 'Pied de page français' },
   })
-  // The placeholder legal texts of src/site, as `pnpm db:seed` loads them; never overwritten.
-  assert.equal(await fillEmptyLegalPages(payload), true)
-  assert.equal(await fillEmptyLegalPages(payload), false)
+  // The placeholder legal texts of src/site, as `pnpm db:seed` loads them; never overwritten. A site
+  // whose own migrations already wrote its legal pages has nothing to fill: false from the first
+  // call; otherwise true, then false.
+  await fillEmptyLegalPages(payload)
+  assert.equal(await fillEmptyLegalPages(payload), false, 'never twice, never over a written page')
   const orderApi = () =>
     fetch(`${origin}/api/commerce/access`, {
       method: 'POST',
@@ -51,7 +53,11 @@ try {
 
   // A page every site has, and a sentence of it that only the real page shows.
   const notice = legalPath('fr', 'legalNotice')
-  const real = `<h1>${legalPlaceholders.fr.legalNotice.title}</h1>`
+  // The title the page really has: the placeholder, or the site's own text written by its migrations.
+  const stored = (await payload.findGlobal({ slug: 'legal-pages', locale: 'fr', depth: 0 })) as {
+    legalNotice?: { title?: string | null }
+  }
+  const real = `<h1>${stored.legalNotice?.title || legalPlaceholders.fr.legalNotice.title}</h1>`
   const read = async (path: string, cookie?: string) =>
     (await fetch(origin + path, cookie ? { headers: { Cookie: cookie } } : {})).text()
 

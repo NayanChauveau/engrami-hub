@@ -24,7 +24,7 @@ const customer = await payload.create({
 })
 await chooseHandle(payload, customer.id, 'statsy')
 const { deck, token } = await createDeck(payload, customer.id, 'verbs')
-const published = await fetch(`${origin}/api/publish/fr`, {
+const published = await fetch(`${origin}/api/envois/publish/fr`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/gzip', Authorization: `Bearer ${token}` },
   body: new Uint8Array(
