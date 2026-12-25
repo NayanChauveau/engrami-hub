@@ -8,7 +8,7 @@ export type LegalBlock = string | { h: string }
 
 const CONTACT = 'bonjour@engrami.app'
 /** The version of the terms these texts are (shown on the page, kept with what refers to them). */
-export const LEGAL_TEXTS_VERSION = '2026-12-24'
+export const LEGAL_TEXTS_VERSION = '2026-12-26'
 const HOST_FR =
   'Hostinger International Ltd., 61 Lordou Vironos Street, 6023 Larnaca, Chypre. Le serveur est situé à Paris (France).'
 const HOST_EN =
@@ -22,7 +22,7 @@ type LegalTexts = Record<Locale, Record<LegalPageKey, { title: string; body: Leg
  * the owner: a non-professional publisher, Nayan Chauveau; host Hostinger (as for the owner's other
  * sites). The migration `20261130_200000_legal_texts` loads them over untouched placeholders only.
  * These are the texts of 2026-11-30, kept to recognise a page that still holds them (see
- * `replacePlaceholderLegalPages`); `engramiLegalTexts` adds the deck reviews to them.
+ * `replacePlaceholderLegalPages`); `reviewsLegalTexts`, `keptDecksLegalTexts` and `statsLegalTexts` build on them.
  */
 export const previousLegalTexts: LegalTexts = {
   fr: {
@@ -162,8 +162,8 @@ function insertAfter(body: LegalBlock[], anchor: string, blocks: LegalBlock[]): 
   return [...body.slice(0, at + 1), ...blocks, ...body.slice(at + 1)]
 }
 
-/** Engrami's legal texts of 2026-12-24: the 2026-11-30 ones plus the deck reviews (« Avis »). */
-export const engramiLegalTexts: LegalTexts = {
+/** 2026-12-24: the 2026-11-30 texts plus the deck reviews (« Avis »). */
+export const reviewsLegalTexts: LegalTexts = {
   fr: {
     ...previousLegalTexts.fr,
     terms: {
@@ -216,6 +216,80 @@ export const engramiLegalTexts: LegalTexts = {
   },
 }
 
+/** 2026-12-26: the reviews texts plus the decks that stay published after an account is deleted. */
+export const keptDecksLegalTexts: LegalTexts = {
+  fr: {
+    ...reviewsLegalTexts.fr,
+    terms: {
+      ...reviewsLegalTexts.fr.terms,
+      body: insertAfter(reviewsLegalTexts.fr.terms.body, 'L’auteur autorise Engrami', [
+        `Un deck publié reste disponible après la suppression du compte de son auteur, pour les personnes qui le suivent, sous son pseudo marqué « compte supprimé ». Son retrait peut être demandé à ${CONTACT}.`,
+      ]),
+    },
+    privacy: {
+      ...reviewsLegalTexts.fr.privacy,
+      body: insertAfter(
+        reviewsLegalTexts.fr.privacy.body,
+        'Un avis et une réponse restent publiés',
+        [
+          `Votre pseudo et les decks que vous avez publiés restent après la suppression du compte, le pseudo marqué « compte supprimé », et leurs jetons de publication sont révoqués. Vous pouvez demander le retrait d’un deck à ${CONTACT}.`,
+        ],
+      ),
+    },
+  },
+  en: {
+    ...reviewsLegalTexts.en,
+    terms: {
+      ...reviewsLegalTexts.en.terms,
+      body: insertAfter(reviewsLegalTexts.en.terms.body, 'The author allows Engrami', [
+        `A published deck stays available after its author’s account is deleted, for the people who follow it, under the handle marked “account deleted”. Its removal can be asked for at ${CONTACT}.`,
+      ]),
+    },
+    privacy: {
+      ...reviewsLegalTexts.en.privacy,
+      body: insertAfter(
+        reviewsLegalTexts.en.privacy.body,
+        'A review and an answer stay published',
+        [
+          `Your handle and the decks you published stay after the account is deleted, the handle marked “account deleted”, and their publish tokens are revoked. You can ask for a deck to be removed at ${CONTACT}.`,
+        ],
+      ),
+    },
+  },
+}
+
+/** The kept decks texts plus the deck statistics, in the privacy policy only (the terms, unchanged, stay 2026-12-26). */
+export const statsLegalTexts: LegalTexts = {
+  fr: {
+    ...keptDecksLegalTexts.fr,
+    privacy: {
+      ...keptDecksLegalTexts.fr.privacy,
+      body: insertAfter(keptDecksLegalTexts.fr.privacy.body, 'Decks suivis :', [
+        'Statistiques des decks : Engrami compte, par jour, les téléchargements et les vérifications de mise à jour de chaque deck par l’extension, et les suivis de chaque deck. Ces comptes ne contiennent rien qui permette d’identifier une personne : ni adresse IP, ni appareil, ni compte. Le nombre de personnes qui suivent un deck est public.',
+      ]),
+    },
+  },
+  en: {
+    ...keptDecksLegalTexts.en,
+    privacy: {
+      ...keptDecksLegalTexts.en.privacy,
+      body: insertAfter(keptDecksLegalTexts.en.privacy.body, 'Followed decks:', [
+        'Deck statistics: Engrami counts, per day, the add-on’s downloads and update checks of each deck, and the follows of each deck. These counts hold nothing that identifies a person: no IP address, device or account. The number of people following a deck is public.',
+      ]),
+    },
+  },
+}
+
+/** Every version a page may still hold, oldest first (see `replacePlaceholderLegalPages`). */
+export const earlierLegalTexts: readonly LegalTexts[] = [
+  previousLegalTexts,
+  reviewsLegalTexts,
+  keptDecksLegalTexts,
+]
+
+/** The texts the site carries: always the newest. */
+export const engramiLegalTexts: LegalTexts = statsLegalTexts
+
 const node = { direction: 'ltr' as const, format: '' as const, indent: 0, version: 1 }
 const text = (value: string) => ({
   type: 'text',
@@ -260,7 +334,7 @@ export function plainText(body: unknown): string {
 
 /**
  * Puts Engrami's texts in the legal pages that are empty or still hold the starter's placeholder
- * (same text, read as plain text) or the previous texts (same rule); a page edited in the
+ * (same text, read as plain text) or any earlier version of the texts (same rule); a page edited in the
  * administration is never touched. Returns the pages replaced, as `locale:key`.
  */
 export async function replacePlaceholderLegalPages(
@@ -280,27 +354,31 @@ export async function replacePlaceholderLegalPages(
     for (const key of ['legalNotice', 'terms', 'privacy'] as const) {
       const placeholder = legalPlaceholders[locale][key].body.join('\n')
       const written = plainText(current[key].body).trim()
-      // Never written (empty), still the starter's placeholder, or still exactly the previous
-      // texts: the site's texts go in. Anything else was edited by hand and stays.
-      const previous = plainText(legalRichText(previousLegalTexts[locale][key].body))
-      const isPrevious = written === previous.trim()
-      if (written && written !== placeholder && !isPrevious) continue
+      // Never written (empty), still the starter's placeholder, or still exactly an earlier
+      // version of the texts: the site's texts go in. Anything else was edited by hand and stays.
+      const matched = earlierLegalTexts.find(
+        (version) => written === plainText(legalRichText(version[locale][key].body)).trim(),
+      )
+      const isEarlier = matched !== undefined
+      if (written && written !== placeholder && !isEarlier) continue
       const texts = engramiLegalTexts[locale][key]
-      // A page the reviews did not change (the legal notice) has nothing to upgrade.
-      if (isPrevious && previous === plainText(legalRichText(texts.body))) continue
-      // An upgraded page keeps a title the administrator changed; only the previous one moves on.
+      // A page the newer texts did not change (the legal notice) has nothing to upgrade.
+      if (
+        matched &&
+        plainText(legalRichText(matched[locale][key].body)) === plainText(legalRichText(texts.body))
+      )
+        continue
+      // An upgraded page keeps a title the administrator changed; only the matched one moves on.
       const keepsTitle =
-        isPrevious &&
-        current[key].title &&
-        current[key].title !== previousLegalTexts[locale][key].title
+        matched && current[key].title && current[key].title !== matched[locale][key].title
       const page: Record<string, unknown> = {
         ...current[key],
         title: keepsTitle ? current[key].title : texts.title,
         body: legalRichText(texts.body),
       }
       // The terms' version: these texts' own, unless the placeholder already had a real one (a
-      // page never written only has the default « brouillon »). Upgraded previous texts always move on.
-      if (key === 'terms' && (!written || !page['version'] || isPrevious))
+      // page never written only has the default « brouillon »). Upgraded earlier texts always move on.
+      if (key === 'terms' && (!written || !page['version'] || isEarlier))
         page['version'] = LEGAL_TEXTS_VERSION
       data[key] = page
       replaced.push(`${locale}:${key}`)

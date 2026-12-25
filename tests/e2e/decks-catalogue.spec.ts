@@ -143,6 +143,7 @@ test('catalogue à 390 px : nom, description et pseudo très longs ne débordent
     await expect(link).toBeVisible()
     const card = page.getByRole('listitem').filter({ has: link })
     await expect(card).toContainText(long.handle)
+    await expect(card).toContainText('2 suivis')
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     )
@@ -329,7 +330,11 @@ test('page de deck à 390 px : textes très longs, deck sans édition dans la la
     // The long deck has a French edition only: an English visitor sees it, with no gap.
     for (const locale of ['fr', 'en'] as const) {
       await page.goto(`/${locale}/d/${long.handle}/${long.deckId}`)
-      await expect(page.getByRole('heading', { level: 1, name: long.name })).toBeVisible()
+      const heading = page.getByRole('heading', { level: 1, name: long.name })
+      await expect(heading).toBeVisible()
+      await expect(page.locator('header', { has: heading })).toContainText(
+        locale === 'fr' ? '2 suivis' : '2 followers',
+      )
       // The long address, unfolded, must fit too.
       await page.locator('#deck-follow summary').click()
       await expect(page.getByTestId('address-fr')).toBeVisible()

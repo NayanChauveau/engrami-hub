@@ -1,5 +1,6 @@
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { site } from '@/core/site'
 import { asDeletionLinkError, signInPath } from '../paths'
 import { accountLinks, visitorSession } from '../server'
 import { AccountView } from './AccountView'
@@ -18,6 +19,7 @@ export default async function AccountPage(props: AccountPageProps) {
       <AccountView
         locale={locale}
         email={visitor.email}
+        contact={`bonjour@${site.identity.domain}`}
         linkError={linkError}
         links={await accountLinks(locale)}
       />

@@ -9,6 +9,7 @@ plain-HTTP test server instead, with the same path and headers. Nothing in the a
 
 from __future__ import annotations
 
+import inspect
 import json
 import sys
 from typing import cast
@@ -18,6 +19,13 @@ from urllib.request import Request, build_opener
 from engrami_addon import sources  # pyright: ignore[reportMissingImports]
 
 PUBLIC_HOST = "hub.engrami.test"
+
+
+def purpose(value: str) -> dict[str, str]:
+    """`purpose=` for add-ons that send X-Engrami-Fetch (1.2.0+); nothing for older ones."""
+    if "purpose" in inspect.signature(sources.fetch_deck).parameters:
+        return {"purpose": value}
+    return {}
 
 
 def main(origin: str, base_path: str, edition: str) -> int:
@@ -44,7 +52,9 @@ def main(origin: str, base_path: str, edition: str) -> int:
     base_url = sources.edition_base_url(source, edition)
     assert base_url == address, base_url
 
-    fetched = sources.fetch_deck(base_url, etag=None, transport=transport)
+    fetched = sources.fetch_deck(
+        base_url, etag=None, transport=transport, **purpose("install")
+    )
     assert fetched is not None
     deck = fetched.deck
     info = deck["deck"]
@@ -56,7 +66,12 @@ def main(origin: str, base_path: str, edition: str) -> int:
         _ = sources.fetch_media(base_url, entry, transport=transport)
 
     # Unchanged since the ETag the add-on stored: 304, nothing downloaded.
-    assert sources.fetch_deck(base_url, etag=fetched.etag, transport=transport) is None
+    assert (
+        sources.fetch_deck(
+            base_url, etag=fetched.etag, transport=transport, **purpose("check")
+        )
+        is None
+    )
 
     # index.json, parsed by the add-on's reader (a base source has no index of its own, so the
     # deck's `<base>/index.json` is given here), and byte for byte what make_index.py writes.

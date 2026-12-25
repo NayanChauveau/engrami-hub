@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import type { Locale } from '@/core/i18n/locales'
 import type { AuthorDeckSummary } from '../application/author-space'
+import type { DeckStats } from '../application/stats'
 import type { Deck, EditionHistory } from '../domain/model'
 import { deckMessages } from '../messages'
 import { authorSpacePath, deckPagePath, publishGuidePath } from '../paths'
@@ -9,6 +10,7 @@ import { DeckIcon } from './components/DeckIcon'
 import { Section } from './components/Section'
 import { StatusBadge } from './components/StatusBadge'
 import { DeckEditions } from './DeckEditions'
+import { DeckStatsSection } from './DeckStatsSection'
 import { formatDate, statusLabel } from './format'
 import type { RevokeResult, TokenResult } from './results'
 import { TokenPanel } from './TokenPanel'
@@ -31,6 +33,7 @@ export function AuthorDeckView({
   deck,
   summary,
   editions,
+  stats,
   regenerate,
   revoke,
 }: {
@@ -41,6 +44,8 @@ export function AuthorDeckView({
   deck: Deck
   summary: AuthorDeckSummary
   editions: readonly EditionHistory[]
+  /** The deck's statistics, once a version is received and the deck is not hidden. */
+  stats?: DeckStats | null | undefined
   regenerate: (deckId: string) => Promise<TokenResult>
   revoke: (deckId: string) => Promise<RevokeResult>
 }) {
@@ -148,6 +153,8 @@ export function AuthorDeckView({
           </div>
         </Section>
       )}
+
+      {stats && <DeckStatsSection locale={locale} stats={stats} />}
 
       <DeckEditions
         locale={locale}

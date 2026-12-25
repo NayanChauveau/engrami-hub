@@ -121,7 +121,15 @@ export function DeckView({
         <div className="flex min-w-0 flex-col gap-1">
           <h1 className="text-2xl font-bold tracking-tight wrap-anywhere sm:text-3xl">{name}</h1>
           <p className="text-sm wrap-anywhere text-muted-foreground">
-            {t.by} <strong className="font-semibold text-foreground">{page.handle}</strong>
+            {t.by}{' '}
+            {page.authorDeleted ? (
+              <>
+                <strong className="font-semibold text-muted-foreground">{page.handle}</strong>{' '}
+                <span>{`(${catalogueMessages[locale].ratings.deleted})`}</span>
+              </>
+            ) : (
+              <strong className="font-semibold text-foreground">{page.handle}</strong>
+            )}
             {shown.license ? (
               <>
                 <span aria-hidden="true"> · </span>
@@ -132,6 +140,13 @@ export function DeckView({
             <span aria-hidden="true"> · </span>
             <span className="sr-only">, </span>
             <span>{updated}</span>
+            {page.followers >= 1 ? (
+              <>
+                <span aria-hidden="true"> · </span>
+                <span className="sr-only">, </span>
+                <span>{t.followers(page.followers)}</span>
+              </>
+            ) : null}
           </p>
         </div>
       </header>

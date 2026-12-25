@@ -31,6 +31,8 @@ const card = (over: Partial<CatalogueCard> = {}): CatalogueCard => ({
   editions: ['en', 'fr'],
   notes: 80,
   rating: null,
+  authorDeleted: false,
+  followers: 0,
   updatedAt: new Date('2026-11-24T11:00:00Z'),
   ...over,
 })
@@ -111,6 +113,27 @@ void test('CatalogueDeckCard (catalogue and home): languages, notes, relative ti
   assert.match(description, /80 notes/)
   assert.match(description, /il y a 2 j/)
   assert.match(description, /par alice/)
+  assert.doesNotMatch(description, /compte supprimé/)
+})
+
+void test('CatalogueDeckCard: a deleted author’s handle is marked « (compte supprimé) », in English too', () => {
+  const describe = (locale: 'fr' | 'en') => {
+    const { unmount } = render(
+      <CatalogueDeckCard locale={locale} deck={card({ authorDeleted: true })} now={NOW} />,
+    )
+    const text = (
+      screen.getByRole('link', { name: 'Verbes irréguliers' }).getAttribute('aria-describedby') ??
+      ''
+    )
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent ?? '')
+      .join(' ')
+      .replace(/\s/g, ' ')
+    unmount()
+    return text
+  }
+  assert.match(describe('fr'), /par alice \(compte supprimé\)/)
+  assert.match(describe('en'), /by alice \(account deleted\)/)
 })
 
 void test('catalogue card: a rated deck shows the « 4,3/5 · 12 avis » pill', () => {
@@ -122,6 +145,26 @@ void test('catalogue card: a rated deck shows the « 4,3/5 · 12 avis » pill', 
     />,
   )
   assert.ok(screen.getByText('4,3/5 · 12 avis', { exact: false }))
+})
+
+// DeckCard renders pills as <span>s: order is read from the text
+void test('catalogue card: « 2 suivis » after the rating pill, from one follower up, nothing at 0', () => {
+  const { container } = render(
+    <CatalogueDeckCard
+      locale="fr"
+      deck={card({ followers: 2, rating: { average: 4.25, count: 12 } })}
+      now={NOW}
+    />,
+  )
+  const text = container.textContent
+  assert.ok(text.indexOf('4,3/5 · 12 avis') < text.indexOf('2 suivis'))
+  assert.ok(text.indexOf('2 suivis') < text.indexOf('il y a'))
+  cleanup()
+  render(<CatalogueDeckCard locale="fr" deck={card({ followers: 0 })} now={NOW} />)
+  assert.equal(screen.queryByText(/suivi/), null)
+  cleanup()
+  render(<CatalogueDeckCard locale="en" deck={card({ followers: 1 })} now={NOW} />)
+  assert.ok(screen.getByText('1 follower'))
 })
 
 void test('catalogue card: a deck without ratings shows no rating pill', () => {

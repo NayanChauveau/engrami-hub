@@ -1,6 +1,6 @@
 // Publishes the decks of tests/e2e/decks-catalogue.spec.ts before the browser stage's server starts
 // (tests/run.mjs): an approved deck with a French and an English edition (and three reviews, one
-// hidden), an approved deck with very long texts, and a pending deck.
+// hidden), an approved deck with very long texts (followed by two readers), and a pending deck.
 // Through the publish use case itself (checker, blobs, versions), not HTTP.
 import { randomBytes, randomUUID } from 'node:crypto'
 import { Readable } from 'node:stream'
@@ -70,6 +70,23 @@ async function reader(
   return customer
 }
 
+/** A reader who only follows the deck's French edition: no handle, no rating. */
+async function follower(deck: { handle: string; deckId: string }, label: string) {
+  const customer = await payload.create({
+    collection: 'customers',
+    data: {
+      authUserId: randomUUID(),
+      email: `${label}-${randomBytes(3).toString('hex')}@example.test`,
+    },
+    overrideAccess: true,
+  })
+  await followEdition(
+    payload,
+    customer.id,
+    editionAddress(payload.config.serverURL, deck.handle, deck.deckId, 'fr'),
+  )
+}
+
 try {
   const { approved, pending, long, ratings: reviews } = CATALOGUE_SEED
   const olivia = await author(approved.handle, approved.deckId)
@@ -99,6 +116,8 @@ try {
     }),
   )
   await approveDeck(payload, quentin.deck.id)
+  await follower(long, 'suiveur-un')
+  await follower(long, 'suiveur-deux')
   const peggy = await author(pending.handle, pending.deckId)
   await publish(
     peggy.token,
