@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { site } from '../site'
 import { activeAnalytics } from './analytics'
+import { DEFAULT_BODY_BYTES, bodyLimitFor } from './body-limits.mjs'
 import { activeErrorTracking } from '../errors/tracking'
 import {
   CSP_REPORT_PATH,
@@ -49,7 +50,7 @@ export function pageOrAction(pathname: string, headers: Headers): boolean {
  * The largest body the proxy lets through: `experimental.proxyClientMaxBodySize` of
  * next.config.mjs. Next.js would cut a longer one without a word; it is refused here instead.
  */
-export const PROXY_BODY_BYTES = 1024 * 1024
+export const PROXY_BODY_BYTES = DEFAULT_BODY_BYTES
 
 const noStore = { 'Cache-Control': 'no-store' }
 /** Why the access page shows again, and the time to try again when one must wait. */
@@ -151,7 +152,9 @@ export async function stageGate(
  * dressed as before (`proxy`); any other path goes on untouched.
  */
 export async function siteProxy(request: NextRequest) {
-  if (Number(request.headers.get('content-length') ?? 0) > PROXY_BODY_BYTES)
+  // 1 MB, or the path's own limit (site.config.json requests.bodyLimits).
+  const limit = bodyLimitFor(request.nextUrl.pathname, site.requests?.bodyLimits)
+  if (Number(request.headers.get('content-length') ?? 0) > limit)
     return new NextResponse(null, { status: 413, headers: noStore })
   const gate = await stageGate(request)
   if (gate) return gate

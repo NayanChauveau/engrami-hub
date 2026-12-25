@@ -6,6 +6,7 @@ import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import { getPayload } from 'payload'
 import config from '../src/payload.config'
 import { migrations } from '../src/migrations'
+import { modules } from '../src/modules'
 
 // Runs on a database where `payload migrate` applied every migration to an empty schema.
 if (!new URL(process.env['DATABASE_URL'] || '').pathname.endsWith('_test'))
@@ -76,66 +77,81 @@ try {
             ORDER BY indexname`,
       )
     ).rows.map((row) => row.name)
-  const expected = ['customers_email_idx', 'orders_payment_expires_at_idx', 'orders_payment_id_idx']
+  // Each index with its module: a site without orders (or accounts) removed its tables, and
+  // their indexes with them (third list of the sites going up to prochaine, 25 December 2026).
+  const has = (name: string) => modules.some((entry) => entry.name === name)
+  const expected = [
+    ...(has('accounts') ? ['customers_email_idx'] : []),
+    ...(has('orders') ? ['orders_payment_expires_at_idx', 'orders_payment_id_idx'] : []),
+  ]
   assert.deepEqual(await indexes(), expected)
-  const indexSteps = migrations.filter((migration) =>
-    /_(orders_payment_indexes|accounts_customer_email_index)$/.test(migration.name),
+  const indexSteps = migrations.filter(
+    (migration) =>
+      (has('orders') && migration.name.endsWith('_orders_payment_indexes')) ||
+      (has('accounts') && migration.name.endsWith('_accounts_customer_email_index')),
   )
-  assert.equal(indexSteps.length, 2, 'Migrations des index absentes')
+  assert.equal(
+    indexSteps.length,
+    Number(has('orders')) + Number(has('accounts')),
+    'Migrations des index absentes',
+  )
   const indexArgs = { db: db.drizzle, payload, req: {} as never }
   for (const migration of [...indexSteps].reverse()) await migration.down(indexArgs)
   assert.deepEqual(await indexes(), [])
   for (const migration of indexSteps) await migration.up(indexArgs)
   assert.deepEqual(await indexes(), expected)
 
-  // The delivery countries migration moves the countries opened in the old order settings (a
-  // select of FR and BE) into open records, and keeps the country of existing orders.
-  const step = migrations.find((migration) => migration.name.endsWith('_delivery_countries'))
-  assert.ok(step, 'Migration des pays de livraison absente')
-  const args = { db: db.drizzle, payload, req: {} as never }
-  await step.down(args)
-  await db.drizzle.execute(sql`
-    INSERT INTO order_settings (id, enabled) VALUES (1, true);
-    INSERT INTO order_settings_countries ("order", parent_id, value) VALUES (1, 1, 'FR'), (2, 1, 'BE');
-    INSERT INTO orders (customer_name, customer_email, customer_address, customer_postal_code,
-      customer_city, customer_country, reference, attempt_id, locale, kind, lines)
-    VALUES ('Test', 'test@example.test', '1 Test', '1000', 'Bruxelles', 'BE', 'MG-0000000000000001',
-      'attempt-migration', 'fr', 'plain', '[]'::jsonb)`)
-  await step.up(args)
-  const moved = await db.drizzle.execute<{ country: string; name: string; open: boolean }>(
-    sql`SELECT country::text AS country, name, open FROM delivery_countries ORDER BY id`,
-  )
-  assert.deepEqual(moved.rows, [
-    { country: 'FR', name: 'France', open: true },
-    { country: 'BE', name: 'Belgique', open: true },
-  ])
-  const gone = await db.drizzle.execute<{ name: string | null }>(
-    sql`SELECT to_regclass('public.order_settings_countries')::text AS name`,
-  )
-  assert.equal(gone.rows[0]?.name, null, 'Ancienne table des pays supprimée')
-  const kept = await db.drizzle.execute<{ customer_country: string }>(
-    sql`SELECT customer_country FROM orders WHERE reference = 'MG-0000000000000001'`,
-  )
-  assert.equal(kept.rows[0]?.customer_country, 'BE', 'Pays des commandes existantes conservé')
-  // Settings ticking one country twice open it once; settings never saved open France and
-  // Belgium, the old default.
-  for (const [rows, expected] of [
-    [
-      sql`INSERT INTO order_settings_countries ("order", parent_id, value) VALUES (1, 1, 'BE'), (2, 1, 'BE')`,
-      ['BE'],
-    ],
-    [sql`SELECT 1`, ['FR', 'BE']],
-  ] as const) {
+  // The delivery countries belong to orders: a site without it has neither the tables nor the step.
+  if (has('orders')) {
+    // The delivery countries migration moves the countries opened in the old order settings (a
+    // select of FR and BE) into open records, and keeps the country of existing orders.
+    const step = migrations.find((migration) => migration.name.endsWith('_delivery_countries'))
+    assert.ok(step, 'Migration des pays de livraison absente')
+    const args = { db: db.drizzle, payload, req: {} as never }
     await step.down(args)
-    await db.drizzle.execute(rows)
+    await db.drizzle.execute(sql`
+      INSERT INTO order_settings (id, enabled) VALUES (1, true);
+      INSERT INTO order_settings_countries ("order", parent_id, value) VALUES (1, 1, 'FR'), (2, 1, 'BE');
+      INSERT INTO orders (customer_name, customer_email, customer_address, customer_postal_code,
+        customer_city, customer_country, reference, attempt_id, locale, kind, lines)
+      VALUES ('Test', 'test@example.test', '1 Test', '1000', 'Bruxelles', 'BE', 'MG-0000000000000001',
+        'attempt-migration', 'fr', 'plain', '[]'::jsonb)`)
     await step.up(args)
-    const opened = await db.drizzle.execute<{ country: string }>(
-      sql`SELECT country::text AS country FROM delivery_countries WHERE open ORDER BY id`,
+    const moved = await db.drizzle.execute<{ country: string; name: string; open: boolean }>(
+      sql`SELECT country::text AS country, name, open FROM delivery_countries ORDER BY id`,
     )
-    assert.deepEqual(
-      opened.rows.map((row) => row.country),
-      expected,
+    assert.deepEqual(moved.rows, [
+      { country: 'FR', name: 'France', open: true },
+      { country: 'BE', name: 'Belgique', open: true },
+    ])
+    const gone = await db.drizzle.execute<{ name: string | null }>(
+      sql`SELECT to_regclass('public.order_settings_countries')::text AS name`,
     )
+    assert.equal(gone.rows[0]?.name, null, 'Ancienne table des pays supprimée')
+    const kept = await db.drizzle.execute<{ customer_country: string }>(
+      sql`SELECT customer_country FROM orders WHERE reference = 'MG-0000000000000001'`,
+    )
+    assert.equal(kept.rows[0]?.customer_country, 'BE', 'Pays des commandes existantes conservé')
+    // Settings ticking one country twice open it once; settings never saved open France and
+    // Belgium, the old default.
+    for (const [rows, expected] of [
+      [
+        sql`INSERT INTO order_settings_countries ("order", parent_id, value) VALUES (1, 1, 'BE'), (2, 1, 'BE')`,
+        ['BE'],
+      ],
+      [sql`SELECT 1`, ['FR', 'BE']],
+    ] as const) {
+      await step.down(args)
+      await db.drizzle.execute(rows)
+      await step.up(args)
+      const opened = await db.drizzle.execute<{ country: string }>(
+        sql`SELECT country::text AS country FROM delivery_countries WHERE open ORDER BY id`,
+      )
+      assert.deepEqual(
+        opened.rows.map((row) => row.country),
+        expected,
+      )
+    }
   }
   console.log(
     `Migrations : ${String(migrations.length)} appliquée(s) sur une base vide, aucune migration en attente.`,

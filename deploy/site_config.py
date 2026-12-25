@@ -44,7 +44,7 @@ STAGE_INPUTS = ('STAGE_ACCESS_CODE',)
 # Services the release manages itself: never an ops job.
 RESERVED_SERVICES = ('web', 'postgres', 'data-check', 'media-init', 'media-backup')
 # The kit's own files (deploy/KIT.sha256): byte-identical in every site, never a smoke extension.
-KIT_FILES = ('dispatch.py', 'preflight.py', 'release.py', 'scheduled.py', 'site_config.py', 'smoke.py', 'smoke_realtime.py', 'ssh_connection.py')
+KIT_FILES = ('dispatch.py', 'preflight.py', 'release.py', 'scheduled.py', 'site_config.py', 'smoke.py', 'smoke_realtime.py', 'ssh_connection.py', 'stripe_domains.py')
 # A site's own smoke checks (deploy/smoke.py loads it): a module of this repository's deploy/ folder.
 SMOKE_EXTENSION = re.compile(r'deploy/[a-z][a-z0-9_]*\.py')
 # smoke.routes: a path of this site (no host, no query, no `//` or `..`), called as is.

@@ -1,4 +1,5 @@
-import { PREVIEW_HEIGHT_SCRIPT } from './preview-height'
+import type { CardRenderer, MediaURL, PreviewLabels } from '../../application/catalogue'
+import { PREVIEW_HEIGHT_SCRIPT } from '../../application/preview-height'
 import {
   mediaName,
   soundReferences,
@@ -6,7 +7,7 @@ import {
   urlReferences,
   type Note,
   type Notetype,
-} from '../domain/preview'
+} from '../../domain/preview'
 
 /**
  * Card previews: a "best effort" rendering of Anki's template syntax, not an exact copy of Anki.
@@ -17,8 +18,7 @@ import {
  * there, pinned by its hash; the card's scripts stay blocked.
  */
 
-/** A media file's URL on the hub, or `''` when the name is not a file of the edition. */
-export type MediaURL = (name: string) => string
+export type { MediaURL, PreviewLabels }
 
 /**
  * The directives a `<meta>` can carry: nothing but the edition's media files (`mediaBase` is
@@ -291,14 +291,6 @@ const escapeText = (value: string) =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const LANGUAGE_TAG = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/
 
-/** The placeholders' copy, in the visitor's language (`lang`, a language tag). */
-export interface PreviewLabels {
-  lang: string
-  image: string
-  audio: string
-  video: string
-}
-
 /**
  * Whether a media reference (as written in an attribute) is a file of the edition: a whole URL
  * under `mediaBase`, nothing but a file name after it, as rewriteMedia writes them. Relative and
@@ -569,3 +561,25 @@ export function cardDocument(
     `</head><body class="card">${placeholdExternalMedia(html, options.mediaBase, options.labels)}</body></html>`,
   ].join('')
 }
+
+/**
+ * The card renderer of the catalogue (CatalogueDeps.renderCard): one side of a note as its own
+ * document, and the policy it is served under, with the hub's height script pinned by `scriptHash`.
+ */
+export const cardRenderer =
+  (scriptHash: string): CardRenderer =>
+  (input) => ({
+    html: cardDocument(
+      input.notetype,
+      renderCard(input.notetype, input.note, 0, input.side, input.media),
+      input.media,
+      {
+        mediaBase: input.mediaBase,
+        lang: input.lang,
+        title: input.title,
+        scriptHash,
+        labels: input.labels,
+      },
+    ),
+    csp: previewCSP(input.mediaBase, scriptHash),
+  })

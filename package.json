@@ -34,7 +34,8 @@
     "module:remove": "node --import tsx scripts/remove-module.mjs",
     "starter:update": "node scripts/starter-update.mjs update",
     "starter:add": "node scripts/starter-update.mjs add",
-    "securite": "node scripts/security-scan.mjs"
+    "securite": "node scripts/security-scan.mjs",
+    "audits": "node scripts/qualite/audits.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

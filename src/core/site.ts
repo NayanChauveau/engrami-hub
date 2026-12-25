@@ -204,6 +204,27 @@ const schema = z.object({
     .object({ openPaths: z.array(z.string().regex(/^\/api\/[a-z0-9-]+\/$/)).max(10) })
     .strict()
     .optional(),
+  // Request bodies over 1 MB, on the paths a site names (an upload of a large JSON, say): each its
+  // own limit, 50 MB at most (src/core/http/body-limits.mjs, read by the proxy and next.config.mjs).
+  requests: z
+    .object({
+      bodyLimits: z
+        .array(
+          z
+            .object({
+              path: z.string().regex(/^\/[^\s?#]*$/),
+              maxBytes: z
+                .number()
+                .int()
+                .min(1)
+                .max(50 * 1024 * 1024),
+            })
+            .strict(),
+        )
+        .max(20),
+    })
+    .strict()
+    .optional(),
   // The site's own permanent redirects (308), each an old path of the site to its new one: never
   // another domain (src/core/http/site-redirects.mjs, read by next.config.mjs).
   redirects: z
@@ -240,6 +261,8 @@ const schema = z.object({
   // locale (« /fr/compte/paiements »), its subpaths too. Absent: no page opens them, frames closed.
   // framePages: the pages that frame something of their own (a preview of a map, say), each with
   // the origins its frames may load: 'self' or an https origin, never a wildcard nor a keyword.
+  // A page reached by a client-side navigation keeps the policy of the page it started from: list
+  // every public page from which a visitor goes to a page that frames, not only that page.
   csp: z
     .object({
       stripeConnectPages: z.array(z.string().regex(/^\/[a-z0-9/-]+$/)).max(20),

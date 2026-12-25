@@ -16,12 +16,13 @@ import {
 } from '../src/modules/decks/application/catalogue'
 import {
   cardDocument,
+  cardRenderer,
   placeholdExternalMedia,
   previewCSP,
   type PreviewLabels,
   previewMetaCSP,
   renderCard,
-} from '../src/modules/decks/application/preview'
+} from '../src/modules/decks/adapters/preview/card-document'
 import {
   PREVIEW_HEIGHT_MESSAGE,
   PREVIEW_HEIGHT_SCRIPT,
@@ -670,7 +671,11 @@ function fakeStore(
     followers: async () => 2,
     preview: async (_deck, code) => (code === 'en' ? preview : null),
   }
-  const deps: CatalogueDeps = { store, origin: 'https://hub.test', previewScriptHash: HASH }
+  const deps: CatalogueDeps = {
+    store,
+    origin: 'https://hub.test',
+    renderCard: cardRenderer(HASH),
+  }
   return { deps, calls }
 }
 
