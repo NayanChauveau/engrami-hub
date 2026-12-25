@@ -10,6 +10,7 @@ import { CheckerOutOfMemory, type EngramiChecker } from '../python/checker'
 import { blobPath, putBlob } from './blob-store'
 import { declaredEdition } from './declared-edition'
 import { EDITION_LIMITS, ExtractError, extractEdition, type ExtractLimits } from './extract'
+import { drainBound } from '@/core/http/upload-route'
 
 /** The request body as received: its stream and its declared `Content-Length`, if any. */
 export interface Upload {
@@ -38,11 +39,10 @@ class TooLarge extends Error {}
 /** The client stopped sending the body (closed or reset the connection): nobody reads an answer. */
 /**
  * How much of a body over the limit is still read, and thrown away, before the 413: the client then
- * reads the answer instead of a connection closed while it writes. The same bound as the kit's
- * uploadRoute (STARTER.md, routes lues en flux): twice the limit, at most 16 MiB over it; past it
- * the body is cut.
+ * reads the answer instead of a connection closed while it writes. The kit's bound (drainBound of
+ * src/core/http/upload-route.ts, STARTER.md); past it the body is cut.
  */
-export const discardBound = (max: number): number => Math.min(2 * max, max + 16 * 1024 * 1024)
+export const discardBound = drainBound
 
 export class UploadAborted extends Error {
   /** The error code of the abort (no message: it could hold a path). */

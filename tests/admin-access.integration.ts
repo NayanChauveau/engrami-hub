@@ -33,6 +33,23 @@ const post = (path: string, cookie: string, body?: unknown) =>
 const secretOf = async (id: number) =>
   (await payload.findByID({ collection: 'users', id, showHiddenFields: true })).totpSecret ?? null
 
+/**
+ * A verified administrator's full access, read on the core alone (a site without orders has no
+ * order-settings): /api/users shows a verified administrator every account, a session held back
+ * without TOTP its own only, and a closed session nothing (403). With orders, its global too.
+ */
+const fullAccess = async (cookie: string) => {
+  const users = await get('/api/users', cookie)
+  const all = users.status === 200 && ((await users.json()) as { docs: unknown[] }).docs.length > 1
+  if (withOrders)
+    assert.equal(
+      (await get(ORDER_SETTINGS, cookie)).status === 200,
+      all,
+      'order-settings comme /api/users',
+    )
+  return all
+}
+
 try {
   const accounts = await Promise.all(
     ['a', 'b'].map(async (name) => {
@@ -167,8 +184,8 @@ try {
   assert.equal(recoveryBody.delivery, 'link', 'Mode simulé : lien remis à l’administrateur')
   assert.equal(await secretOf(b.id), null, 'Clé effacée')
   assert.equal(
-    (await get('/api/globals/order-settings', bSession.cookie)).status,
-    403,
+    await fullAccess(bSession.cookie),
+    false,
     'Les sessions de la personne réinitialisée sont fermées',
   )
   const oldPassword = await fetch(`${origin}/api/users/login`, {
@@ -190,7 +207,7 @@ try {
   // The old TOTP cookie over the fresh session: no secret any more, so it counts for nothing.
   const oldTotp = present(/payload-totp=[^;]+/.exec(bSession.cookie)?.[0])
   const replayed = `payload-token=${present(setCookie(chosen, 'payload-token'))}; ${oldTotp}`
-  assert.equal((await get('/api/globals/order-settings', replayed)).status, 403)
+  assert.equal(await fullAccess(replayed), false, 'L’ancien cookie TOTP ne compte plus')
   assert.equal(
     (await post('/api/users/invite', replayed, { email: 'replay@example.test', name: 'X' })).status,
     403,
@@ -245,9 +262,9 @@ try {
     (await get('/admin', inviteePassword)).headers.get('location') ?? '',
     /\/admin\/setup-totp/,
   )
-  assert.equal((await get('/api/globals/order-settings', inviteePassword)).status, 403)
+  assert.equal(await fullAccess(inviteePassword), false, 'Rien avant la double authentification')
   const invitee = await totpLogin(origin, 'invite.http@example.test', invitePassword)
-  assert.equal((await get('/api/globals/order-settings', invitee.cookie)).status, 200)
+  assert.equal(await fullAccess(invitee.cookie), true, 'Accès complet une fois vérifié')
 
   await payload.updateGlobal({ slug: 'site-settings', data: { maintenance: false } })
   console.log(
