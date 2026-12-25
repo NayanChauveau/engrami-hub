@@ -3,7 +3,10 @@ import { randomUUID } from 'node:crypto'
 import { sql } from '@payloadcms/db-postgres'
 import { getPayload } from 'payload'
 import config from '../src/payload.config'
-import { payloadCatalogueIndex } from '../src/modules/decks/adapters/payload/catalogue-index'
+import {
+  keysetSql,
+  payloadCatalogueIndex,
+} from '../src/modules/decks/adapters/payload/catalogue-index'
 import { payloadRatingsStore } from '../src/modules/decks/adapters/payload/ratings-store'
 import type { CatalogueQuery, CatalogueRow } from '../src/modules/decks/application/catalogue-index'
 import { bayesian, relevance, type CatalogueSortKey } from '../src/modules/decks/domain/ranking'
@@ -132,6 +135,10 @@ const ask = (input: Partial<CatalogueQuery>) =>
   })
 const decksOf = (list: readonly CatalogueRow[]) => list.map((row) => row.deck)
 
+const must = <T>(value: T | null | undefined): T => {
+  if (value === null || value === undefined) throw new Error('missing')
+  return value
+}
 const seeded: number[] = []
 try {
   // A known site-wide mean for the rows written by upsertDeck.
@@ -499,6 +506,41 @@ try {
   assert.equal(crowded.rows.length, 20)
   assert.ok(crowded.next)
   assert.equal((await ask({ tags: [MANY as TagSlug], text: 'many' })).total, 'many')
+
+  // A deep page inside a large tie group (10,001 rows with followers = 0): the keyset is an
+  // index condition on the whole (followers, deck) key, never a filter over the tie group.
+  await db.execute(sql`ANALYZE catalogue_entries`)
+  const deep = await rows(sql`
+    SELECT deck, followers FROM catalogue_entries c WHERE c.tags @> ARRAY[${MANY}]
+    ORDER BY ${must(keysetSql('followers', { deck: 1, value: 0 }, true)).order}
+    OFFSET 5000 LIMIT 1`)
+  const deepKey = { deck: Number(deep[0]?.['deck']), value: Number(deep[0]?.['followers']) }
+  for (const forward of [true, false]) {
+    const keyset = must(keysetSql('followers', deepKey, forward))
+    const [explained] = await rows(sql`EXPLAIN (FORMAT JSON) SELECT c.deck FROM catalogue_entries c
+      WHERE ${keyset.where} ORDER BY ${keyset.order} LIMIT 21`)
+    const plan = JSON.stringify(explained?.['QUERY PLAN'])
+    const nodes: Record<string, unknown>[] = []
+    const walk = (node: unknown) => {
+      if (typeof node !== 'object' || node === null) return
+      if (Array.isArray(node)) {
+        node.forEach(walk)
+        return
+      }
+      const record = node as Record<string, unknown>
+      if ('Node Type' in record) nodes.push(record)
+      Object.values(record).forEach(walk)
+    }
+    walk(explained?.['QUERY PLAN'])
+    const scan = nodes.find((node) => node['Index Name'] === 'catalogue_entries_followers_idx')
+    assert.ok(scan, `followers index used: ${plan}`)
+    assert.match(
+      String(scan['Index Cond']),
+      /deck/,
+      `row comparison in the index condition: ${plan}`,
+    )
+    assert.equal(scan['Filter'], undefined, `no filter over the tie group: ${plan}`)
+  }
   await db.execute(sql`DELETE FROM decks WHERE author_id = ${author?.['id']}`)
   console.log('decks.catalogue-index.integration: ok')
 } finally {
