@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises'
 import pg from 'pg'
 import { z } from 'zod'
 import { present } from './support/present'
+import { openPath } from '../src/core/http/maintenance-paths'
 import {
   NETWORK_LIMITS,
   networkLimitKeys,
@@ -271,9 +272,10 @@ try {
     assert.match(present(response.headers.get('cache-control')), /no-store/)
   }
 
-  // during maintenance signing in stays open (site.config.json `maintenance.openPaths`: /api/auth
-  // and /compte): an app or a buyer signs in as usual, and the account pages show themselves
-  {
+  // during maintenance signing in stays open when the site opens it (site.config.json
+  // `maintenance.openPaths`: /api/auth and /compte, the starter's): an app or a buyer signs in as
+  // usual, and the account pages show themselves. A site kept closed opens neither: skipped there.
+  if (openPath('/api/auth/sign-in/magic-link') && openPath('/fr/compte/connexion')) {
     const email = unique('maintenance')
     assert.equal((await signInRequest({ email, callbackURL: '/en/compte' })).status, 200)
     const mail = await lastMail(email)

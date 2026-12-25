@@ -130,6 +130,9 @@ jobs:
         run: python3 deploy/preflight.py
       - name: Deploy exact release through SSH
         run: python3 deploy/dispatch.py
+      # Choix 74, VER-097: Apple Pay and Google Pay show only on a domain Stripe knows.
+      - name: Register the domains for the express payment at Stripe
+        run: python3 deploy/stripe_domains.py
   task:
     # The input tache: the same systemd unit as the task's nightly timer (deploy/dispatch.py).
     if: >-

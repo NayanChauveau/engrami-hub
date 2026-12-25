@@ -27,6 +27,7 @@ import { payloadCatalogueStore } from './adapters/payload/catalogue-store'
 import { payloadPublishStore } from './adapters/payload/publish-store'
 import { payloadServeStore } from './adapters/payload/serve-store'
 import { payloadDecksStore } from './adapters/payload/store'
+import { cardRenderer } from './adapters/preview/card-document'
 import { pythonChecker } from './adapters/python/checker'
 import type { CatalogueDeps } from './application/catalogue'
 import { PREVIEW_HEIGHT_SCRIPT } from './application/preview-height'
@@ -186,7 +187,7 @@ export function deckFetchCounter(
 export const catalogueDeps = (payload: Payload): CatalogueDeps => ({
   store: payloadCatalogueStore(payload),
   origin: payload.config.serverURL,
-  previewScriptHash: PREVIEW_SCRIPT_HASH,
+  renderCard: cardRenderer(PREVIEW_SCRIPT_HASH),
 })
 
 /** Device grants and profile tokens; the account extension supplies the author's display name. */

@@ -117,5 +117,6 @@
       "STRIPE_TEST_PUBLISHABLE_KEY",
       "VPS_IPV4"
     ]
-  }
+  },
+  "requests": { "bodyLimits": [{ "path": "/api/publish", "maxBytes": 52428800 }] }
 }

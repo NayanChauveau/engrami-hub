@@ -7,6 +7,8 @@ import { NextRequest } from 'next/server'
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server'
 import nextConfig from '../next.config.mjs'
 import { PROXY_BODY_BYTES, pageOrAction, siteProxy, stageGate } from '../src/core/http/proxy'
+import { largestBodyLimit } from '../src/core/http/body-limits.mjs'
+import { site as siteConfig } from '../src/core/site'
 import { config as proxyConfig } from '../src/proxy'
 import { stageAccessMessage } from '../src/core/slots/StageAccessPage'
 import { stageAccessState } from '../src/core/http/stage-access-page'
@@ -327,10 +329,15 @@ void test('the proxy still dresses only the pages and actions it did before', ()
 
 void test('the proxy reads 1 MB at most, and refuses a longer body instead of cutting it', async () => {
   // Next.js buffers the body of every request the proxy sees, before the route, and hands a cut body
-  // on without an error: 1 MB, refused with 413 past it (a security audit, 8 December 2026).
-  const experimental = (nextConfig as { experimental?: { proxyClientMaxBodySize?: string } })
+  // on without an error: 1 MB, refused with 413 past it (a security audit, 8 December 2026). A site
+  // that names paths with a larger limit (requests.bodyLimits) lets Next.js buffer up to the largest,
+  // in bytes; the proxy keeps 1 MB everywhere else.
+  const experimental = (nextConfig as { experimental?: { proxyClientMaxBodySize?: number } })
     .experimental
-  assert.equal(experimental?.proxyClientMaxBodySize, '1mb')
+  assert.equal(
+    experimental?.proxyClientMaxBodySize,
+    largestBodyLimit(siteConfig.requests?.bodyLimits),
+  )
   assert.equal(PROXY_BODY_BYTES, 1024 * 1024)
   const post = (length: number) =>
     siteProxy(

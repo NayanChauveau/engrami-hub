@@ -1,8 +1,9 @@
 // K8: the migration step that makes the live updates a module in a site (scripts/starter/steps).
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
+  MANIFEST,
   registered,
   run,
   unregistered,
@@ -68,11 +69,11 @@ void test('K8: a site that uses the live updates follows the move, ticks the bri
     /import \{ realtimeModule \} from '\.\/realtime\/module'/,
   )
   assert.match(site.read('src/modules/index.ts') ?? '', / {2}realtimeModule,\n\]/)
-  // The manifest written is the starter's own.
-  assert.equal(
-    site.read('src/modules/realtime/module.ts'),
-    readFileSync('src/modules/realtime/module.ts', 'utf8'),
-  )
+  // The manifest written is the step's, which is the starter's own (compared where this repository
+  // still has the module: a site that removed it has no such file).
+  assert.equal(site.read('src/modules/realtime/module.ts'), MANIFEST)
+  if (existsSync('src/modules/realtime/module.ts'))
+    assert.equal(MANIFEST, readFileSync('src/modules/realtime/module.ts', 'utf8'))
   // Played again, nothing more.
   const before = new Map(site.tree)
   run(site)

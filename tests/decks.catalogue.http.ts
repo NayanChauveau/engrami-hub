@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { getPayload } from 'payload'
 import config from '../src/payload.config'
-import { previewCSP, previewMetaCSP } from '../src/modules/decks/application/preview'
+import { previewCSP, previewMetaCSP } from '../src/modules/decks/adapters/preview/card-document'
 import { PREVIEW_POLICY } from '../src/site/headers.mjs'
 import { PREVIEW_HEIGHT_SCRIPT } from '../src/modules/decks/application/preview-height'
 import { approveDeck, chooseHandle, createDeck, hideDeck } from '../src/modules/decks/server'
@@ -125,10 +125,11 @@ try {
     assert.ok(page.text.includes('href="/fr/d/ivan/verbes"'))
     assert.ok(!page.text.includes('Deck confidentiel'), 'pending deck not listed')
     assert.ok(!page.text.includes('Deck masqué'), 'hidden deck not listed')
-    // Frames stay closed on the catalogue; a deck page frames only the site's own documents, its
-    // card previews (csp.framePages of site.config.json).
+    // Every public page frames only the site's own documents (csp.framePages of site.config.json
+    // covers /fr and /en): a deck page reached from the catalogue by a client-side navigation keeps
+    // the catalogue's policy, and must still show its card previews.
     const policy = page.headers.get('content-security-policy') ?? ''
-    assert.ok(policy.includes("frame-src 'none'"), policy)
+    assert.ok(policy.includes("frame-src 'self'"), policy)
     const deckPolicy = (await get('/fr/d/ivan/verbes')).headers.get('content-security-policy') ?? ''
     assert.ok(deckPolicy.includes("frame-src 'self'"), deckPolicy)
     // The baseline policy still covers every other path (src/site/headers.mjs replaces it on /preview/… only).

@@ -10,8 +10,10 @@
         "deploy/smoke.py",
         "deploy/smoke_realtime.py",
         "deploy/ssh_connection.py",
+        "deploy/stripe_domains.py",
         "deploy/KIT.sha256",
         "tests/test_kit_parity.py",
+        "tests/test_stripe_domains.py",
         "scripts/starter-update.mjs",
         "scripts/starter/**"
       ]
@@ -90,7 +92,8 @@
         "src/app/(frontend)/api/commerce/retry/route.ts",
         "src/app/(frontend)/api/commerce/simulate/route.ts",
         "tests/payments-stripe.test.ts",
-        "tests/payments-stripe.recurring.test.ts"
+        "tests/payments-stripe.recurring.test.ts",
+        "tests/payments-stripe.express.test.ts"
       ]
     },
     "addresses": {

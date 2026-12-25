@@ -2,6 +2,7 @@ import { withPayload } from '@payloadcms/next/withPayload'
 import { readFileSync } from 'node:fs'
 import { readSiteHeaders } from './src/core/http/site-headers.mjs'
 import { siteRedirects } from './src/core/http/site-redirects.mjs'
+import { checkedBodyLimits, largestBodyLimit } from './src/core/http/body-limits.mjs'
 
 const noindex = { key: 'X-Robots-Tag', value: 'noindex, nofollow' }
 const security = [
@@ -26,9 +27,11 @@ const security = [
 // security baseline on every page.
 const siteHeaders = await readSiteHeaders(new URL('./src/site/headers.mjs', import.meta.url))
 // The site's own permanent redirects (site.config.json `redirects`), checked: 308, never elsewhere.
-const redirects = siteRedirects(
-  JSON.parse(readFileSync(new URL('./site.config.json', import.meta.url), 'utf8')).redirects,
-)
+const siteConfig = JSON.parse(readFileSync(new URL('./site.config.json', import.meta.url), 'utf8'))
+const redirects = siteRedirects(siteConfig.redirects)
+// The largest body Next.js buffers before the proxy: 1 MB, or the largest a site names for its
+// paths (requests.bodyLimits); the proxy refuses anything over a path's own limit.
+const proxyBodyBytes = largestBodyLimit(checkedBodyLimits(siteConfig.requests?.bodyLimits))
 
 const config = withPayload({
   // No "X-Powered-By: Next.js, Payload" (withPayload adds it unless this is false).
@@ -45,7 +48,7 @@ const config = withPayload({
     // passes a cut body on without an error. 1 MB, PROXY_BODY_BYTES of src/core/http/proxy.ts,
     // which refuses a longer one with 413; a form with files skips the proxy and is read by its
     // route within its own limit (a security audit, 8 December 2026: 64 MB per request, on any path).
-    proxyClientMaxBodySize: '1mb',
+    proxyClientMaxBodySize: proxyBodyBytes,
     // next dev's filesystem cache (Turbopack): kept by `pnpm dev`, off in the test suite
     // (NEXT_DEV_FILE_CACHE=off, tests/run.mjs), whose every run builds in a folder of its own: it
     // was never read again, and wrote and compacted it for a minute in the middle of the browser
