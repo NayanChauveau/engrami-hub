@@ -57,14 +57,35 @@ export interface ReviewAccountDependencies {
   closeSessions(email: string): Promise<void>
 }
 
+/**
+ * The global's reads and writes, typed by this file rather than by payload-types.ts: a site with
+ * `accounts.reviewAccount` off has no `review-account` global in its generated types, and this file
+ * must still compile there (bug seen by a site going up to prochaine, 25 December 2026).
+ */
+interface ReviewAccountStore {
+  findGlobal(args: {
+    slug: string
+    depth: number
+    overrideAccess: boolean
+    showHiddenFields: boolean
+  }): Promise<unknown>
+  updateGlobal(args: {
+    slug: string
+    data: Record<string, unknown>
+    overrideAccess: boolean
+    context: Record<string, unknown>
+  }): Promise<unknown>
+}
+const storeOf = (payload: Payload) => payload as unknown as ReviewAccountStore
+
 /** The settings as stored, read by the server only (the digest is closed to every API). */
 export async function readReviewAccount(payload: Payload): Promise<ReviewAccountSettings> {
-  return payload.findGlobal({
+  return (await storeOf(payload).findGlobal({
     slug: REVIEW_ACCOUNT_SLUG,
     depth: 0,
     overrideAccess: true,
     showHiddenFields: true,
-  })
+  })) as ReviewAccountSettings
 }
 
 const never: FieldAccess = () => false
@@ -79,7 +100,7 @@ async function writeCode(
   req: PayloadRequest,
   data: { codeDigest: string | null; expiresAt: string | null; codeIssuedAt: string | null },
 ) {
-  await req.payload.updateGlobal({
+  await storeOf(req.payload).updateGlobal({
     slug: REVIEW_ACCOUNT_SLUG,
     data,
     overrideAccess: true,

@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { test } from 'node:test'
 import ts from 'typescript'
 import sitemap from '../src/app/sitemap'
+import { modules } from '../src/modules'
 import { sitePages } from '@slot/sitemap'
 import { sourceFiles } from './support/architecture'
 
@@ -82,4 +83,27 @@ void test('the sitemap lists the site pages of the slot, then the legal pages', 
   } finally {
     process.env = before
   }
+})
+
+void test('the sitemap lists the order page only for a site with the orders module (publicPages)', () => {
+  const before = { ...process.env }
+  process.env['PUBLIC_INDEXING'] = 'true'
+  process.env['APP_URL'] = 'https://example.test'
+  try {
+    const urls = sitemap().map((entry) => entry.url)
+    const withOrders = modules.some((entry) => entry.name === 'orders')
+    assert.equal(urls.includes('https://example.test/fr/commande'), withOrders)
+    assert.equal(urls.includes('https://example.test/en/commande'), withOrders)
+  } finally {
+    process.env = before
+  }
+})
+
+void test('point 8: the 404 and the error page draw their content in the frames of their slots', () => {
+  const notFound = readFileSync('src/app/(frontend)/[locale]/not-found.tsx', 'utf8')
+  assert.match(notFound, /import \{ NotFoundFrame \} from '@slot\/NotFoundFrame'/)
+  assert.match(notFound, /<NotFoundFrame locale=\{locale\}>/)
+  const error = readFileSync('src/app/(frontend)/[locale]/error.tsx', 'utf8')
+  assert.match(error, /import \{ ErrorFrame \} from '@slot\/ErrorFrame'/)
+  assert.match(error, /<ErrorFrame locale=\{language\}>/)
 })

@@ -1,8 +1,9 @@
 import { ValidationError } from 'payload'
-import type { GlobalBeforeChangeHook, GlobalConfig, Payload } from 'payload'
+import type { GlobalBeforeChangeHook, GlobalConfig, Payload, PayloadRequest } from 'payload'
 import { translationStatusField } from '@/core/payload/fields/translation-status'
 import {
   adminOnly,
+  isAdmin,
   isVerifiedAdmin,
   publicRead,
   testerListProblem,
@@ -171,6 +172,17 @@ export const SiteSettings: GlobalConfig = {
     },
     { name: 'siteName', label: 'Nom du site', type: 'text', required: true },
     { name: 'contactEmail', label: 'Email public de contact', type: 'email' },
+    {
+      // K8c: the one address the site writes to its team; never public, though these settings are.
+      name: 'teamEmail',
+      label: 'Email de l’équipe',
+      type: 'email',
+      access: { read: ({ req }) => isAdmin(req) },
+      admin: {
+        description:
+          'Facultatif, jamais affiché aux visiteurs. Reçoit les alertes du site : chaque commande payée, et ce que les modules du site disent à l’équipe.',
+      },
+    },
     { name: 'footerText', label: 'Pied de page', type: 'textarea', localized: true },
     {
       name: 'favicon',
@@ -191,4 +203,20 @@ export const SiteSettings: GlobalConfig = {
       },
     },
   ],
+}
+
+/**
+ * K8c: the team's address, the only place it is read: the site settings' `teamEmail`. Orders (a paid
+ * order) and a site's own modules (alerts to the team) ask here, in the caller's transaction when
+ * it gives its request. Null when the site has none.
+ */
+export async function teamAddress(payload: Payload, req?: PayloadRequest): Promise<string | null> {
+  const settings: unknown = await payload.findGlobal({
+    slug: 'site-settings',
+    depth: 0,
+    ...(req ? { req } : {}),
+  })
+  const value: unknown =
+    typeof settings === 'object' && settings !== null ? Reflect.get(settings, 'teamEmail') : null
+  return typeof value === 'string' && value !== '' ? value : null
 }

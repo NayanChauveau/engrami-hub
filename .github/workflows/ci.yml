@@ -132,6 +132,12 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      # A site whose web tests run Python (its own .python-version, 3.13 for instance): that Python
+      # on the runner, for the groups that start the site (web, browser). Without the file, nothing.
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        if: hashFiles('.python-version') != '' && (startsWith(matrix.job, 'web') || startsWith(matrix.job, 'browser'))
+        with:
+          python-version-file: .python-version
       - run: pnpm install --frozen-lockfile --prefer-offline
       # Chromium itself comes from the cache, by Playwright version (about 180 MB, seconds).
       - id: playwright
@@ -199,10 +205,6 @@ jobs:
         include:
           - module: accounts
             remove: accounts
-          - module: addresses
-            remove: addresses
-          - module: customer-uploads
-            remove: customer-uploads
           - module: payments-stripe
             remove: payments-stripe
           # payments-stripe depends on orders: the removal names both, as the script requires.
@@ -210,7 +212,7 @@ jobs:
             remove: payments-stripe orders
           # A new site starts bare (init-site without --modules): every module removed.
           - module: aucun module
-            remove: accounts addresses customer-uploads payments-stripe orders
+            remove: accounts payments-stripe orders
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -290,6 +292,12 @@ jobs:
           # One cache scope per target: a shared scope would keep only the last build's manifest.
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
+      # A site's own additions to the production image (Dockerfile.site, a file of the site: FROM
+      # the kit's image given as BASE). Built by the local Docker engine, which sees app:ci; the
+      # image tested, scanned and published below is then the site's. Without the file, nothing.
+      - name: Site additions to the production image
+        if: hashFiles('Dockerfile.site') != ''
+        run: docker buildx build --builder default --load --file Dockerfile.site --build-arg BASE=app:ci --tag app:ci .
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .

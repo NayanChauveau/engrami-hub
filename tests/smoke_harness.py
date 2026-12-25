@@ -116,7 +116,7 @@ class Double:
             '/api/health': Response(b'{"status": "ok"}'),
             '/api/globals/site-content?locale=fr': Response(b'{"title": "Titre persistant CI"}'),
         }
-        if path == '/api/globals/order-settings':
+        if path == '/api/globals/site-content' and 'payload-totp' not in (request.get_header('Cookie') or ''):
             raise urllib.error.HTTPError(request.full_url, 403, 'Forbidden', email.message.Message(), None)
         if path in answers:
             return answers[path]

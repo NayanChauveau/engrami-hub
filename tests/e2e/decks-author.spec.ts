@@ -117,6 +117,11 @@ test('espace auteur : pseudo, deck, jeton copi√©, publication, validation par l‚
   expect(await accessibilityViolations(page)).toEqual([])
   await noOverflowAt390(page)
   await expect(page.getByRole('dialog', { name: t.token.newTitle })).toContainText(t.token.warning)
+  // Shown once: neither Escape nor a click beside the dialog closes it, the token would be lost.
+  await page.keyboard.press('Escape')
+  await page.mouse.click(4, 4)
+  await expect(page.getByRole('dialog', { name: t.token.newTitle })).toBeVisible()
+  await expect(tokenField).toHaveValue(token)
   await page.getByRole('button', { name: t.token.hide }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByRole('textbox', { name: t.token.label })).toHaveCount(0)

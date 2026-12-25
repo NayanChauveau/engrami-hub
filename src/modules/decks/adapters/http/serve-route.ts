@@ -10,7 +10,7 @@ import { contentDisposition, etagMatches, etagOf, mediaType } from './serve-head
 
 /**
  * Nothing served here may run, load or be framed, whatever its type (an SVG with a script). Also
- * set for `/d/:path*` in next.config.mjs, whose headers take precedence over a route's.
+ * set for `/d/:path*` by src/site/headers.mjs: configured headers take precedence over a route's.
  */
 const CSP = "default-src 'none'; frame-ancestors 'none'; sandbox"
 const SHORT = 'public, max-age=300'

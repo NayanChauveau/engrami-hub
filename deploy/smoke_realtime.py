@@ -7,7 +7,7 @@ stack when site.config.json sets deploy.realtime; `python3 deploy/smoke_realtime
 against a throwaway Centrifugo container (the image of docker-compose.prod.yml), as the kit's tests
 do (tests/test_realtime.py).
 
-What must hold (src/core/realtime/README.md):
+What must hold (src/modules/realtime/README.md):
 - a connection needs a token signed by the site's key: none, another key, `alg: none`, a changed
   `sub` or an expired token are refused;
 - a connection listens to its own personal channel only, which the token names: subscribing to
@@ -34,7 +34,7 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 # The namespace of every account's personal channel: `personal:#<account id>` (user-limited: only
-# that account's token may name it). Same name in src/core/realtime/channel.ts.
+# that account's token may name it). Same name in src/modules/realtime/channel.ts.
 NAMESPACE = 'personal'
 PUBLIC_PORT = 8000
 INTERNAL_PORT = 9000

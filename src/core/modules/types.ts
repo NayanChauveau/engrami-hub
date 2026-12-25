@@ -42,6 +42,16 @@ export interface SiteModule {
   /** Files under src/app that only re-export this module's handlers or pages. */
   routes?: readonly string[]
   /**
+   * The module's public pages, each with its address in every language, listed in the sitemap
+   * (src/app/sitemap.ts): a site without the module never lists them.
+   */
+  publicPages?: readonly Readonly<Record<'fr' | 'en', string>>[]
+  /**
+   * The module's private pages, never crawled (robots.txt disallow): a site without the module
+   * never names them.
+   */
+  privatePaths?: readonly string[]
+  /**
    * The other files outside src/modules that exist only for this module (pages, scripts, tests),
    * deleted with it by scripts/remove-module.mjs (tests/architecture.test.ts checks the list).
    */

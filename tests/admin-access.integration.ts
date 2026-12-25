@@ -7,6 +7,12 @@ import { newTotpSecret } from './support/totp'
 import { passwordLogin, sameOrigin, setCookie, totpLogin } from './support/admin-session'
 import { totpCode } from './support/totp'
 import { present } from './support/present'
+import { modules } from '../src/modules'
+
+// The orders' settings exist only with the orders module (a site without it, for
+// instance): their checks are skipped there; the second factor is checked by the writes below.
+const withOrders = modules.some((entry) => entry.name === 'orders')
+const ORDER_SETTINGS = '/api/globals/order-settings'
 
 // Against the production build with payload-totp active. This script only prepares and inspects
 // the database through the Local API (run with PAYLOAD_TOTP_DISABLED=true); every check below goes
@@ -54,7 +60,7 @@ try {
     '/api/media',
   ])
     assert.equal((await get(path)).status, 200, `${path} lisible anonymement`)
-  assert.equal((await get('/api/globals/order-settings')).status, 403)
+  if (withOrders) assert.equal((await get(ORDER_SETTINGS)).status, 403)
   assert.equal((await get('/api/users')).status, 403)
 
   // Password only, not enrolled: held back everywhere except its own account document.
@@ -65,7 +71,7 @@ try {
     [a.id],
     'Seul son propre compte pendant la configuration',
   )
-  for (const path of ['/api/globals/order-settings', '/api/orders', '/api/customer-photos'])
+  for (const path of withOrders ? [ORDER_SETTINGS, '/api/orders'] : [])
     assert.equal((await get(path, aPassword)).status, 403, `${path} refusé sans TOTP`)
   assert.equal(
     (await post('/api/globals/site-content', aPassword, { title: 'Interdit' })).status,
@@ -98,7 +104,7 @@ try {
   const aSession = await totpLogin(origin, a.email, a.password)
   assert.ok(await secretOf(a.id), 'Clé enregistrée côté serveur')
   assert.equal((await get('/api/users', aSession.cookie)).status, 200)
-  assert.equal((await get('/api/globals/order-settings', aSession.cookie)).status, 200)
+  if (withOrders) assert.equal((await get(ORDER_SETTINGS, aSession.cookie)).status, 200)
   assert.equal((await get('/api/payload-jobs/run?queue=commerce', aSession.cookie)).status, 200)
   assert.equal((await get('/admin', aSession.cookie)).status, 200)
   assert.ok(!isMaintenancePage(await (await get('/fr', aSession.cookie)).text()))
@@ -106,7 +112,7 @@ try {
   // Enrolled, new password session: verify view, wrong code refused, right code accepted.
   const bFirst = await totpLogin(origin, b.email, b.password)
   const bPassword = await passwordLogin(origin, b.email, b.password)
-  assert.equal((await get('/api/globals/order-settings', bPassword)).status, 403)
+  if (withOrders) assert.equal((await get(ORDER_SETTINGS, bPassword)).status, 403)
   const toVerify = await get('/admin', bPassword)
   assert.match(toVerify.headers.get('location') ?? '', /\/admin\/verify-totp/)
   const wrongCode = String((Number(totpCode(bFirst.secret)) + 500_000) % 1_000_000).padStart(6, '0')
@@ -119,7 +125,7 @@ try {
     false,
   )
   const bSession = await totpLogin(origin, b.email, b.password, bFirst.secret)
-  assert.equal((await get('/api/globals/order-settings', bSession.cookie)).status, 200)
+  if (withOrders) assert.equal((await get(ORDER_SETTINGS, bSession.cookie)).status, 200)
 
   // Enrolled account, password only: cannot enrol another device over the existing secret.
   const bSecret = await secretOf(b.id)

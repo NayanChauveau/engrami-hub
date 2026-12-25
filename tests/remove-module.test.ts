@@ -13,14 +13,7 @@ import { tidyMigration } from '../scripts/migration-create.mjs'
 const registered = new Set(modules.map((entry) => entry.name))
 // The cases are written for the starter's modules: a site with modules of its own (which may
 // depend on these) skips them; the script itself is the same everywhere.
-const starterModules = [
-  'accounts',
-  'addresses',
-  'orders',
-  'payments-stripe',
-  'customer-uploads',
-  'notifications',
-]
+const starterModules = ['accounts', 'orders', 'payments-stripe', 'notifications']
 const own = [...registered].filter((name) => !starterModules.includes(name))
 const unless = (...needed: string[]) => ({
   skip:
@@ -63,7 +56,7 @@ function registeredNames(cwd: string): string[] {
 
 void test(
   'a registry that prettier wrote on one line (after init-site) still loses its module',
-  unless('accounts', 'addresses', 'orders', 'payments-stripe', 'customer-uploads', 'notifications'),
+  unless('accounts', 'orders', 'payments-stripe', 'notifications'),
   async () => {
     const copy = await copyRepository()
     const registry = join(copy, 'src/modules/index.ts')
@@ -78,47 +71,36 @@ void test(
           .join(', ')}]`,
     )
     await writeFile(registry, oneLine)
-    const result = removeModule(copy, 'addresses')
+    const result = removeModule(copy, 'notifications')
     assert.equal(result.status, 0, result.stderr)
-    assert.doesNotMatch(await readFile(registry, 'utf8'), /addresses/i)
-    assert.deepEqual(registeredNames(copy), [
-      'accounts',
-      'customer-uploads',
-      'notifications',
-      'orders',
-      'payments-stripe',
-    ])
+    assert.doesNotMatch(await readFile(registry, 'utf8'), /notifications/i)
+    assert.deepEqual(registeredNames(copy), ['accounts', 'orders', 'payments-stripe'])
   },
 )
 
 void test(
-  'removing addresses deletes its folder, route, tests and registry line',
-  unless('accounts', 'addresses', 'orders', 'payments-stripe', 'customer-uploads', 'notifications'),
+  'removing notifications deletes its folder, tests and registry line',
+  unless('accounts', 'orders', 'payments-stripe', 'notifications'),
   async () => {
     const copy = await copyRepository()
-    const result = removeModule(copy, 'addresses')
+    const result = removeModule(copy, 'notifications')
     assert.equal(result.status, 0, result.stderr)
-    assert.ok(!existsSync(join(copy, 'src/modules/addresses')))
-    assert.ok(!existsSync(join(copy, 'src/app/(frontend)/api/addresses')))
-    assert.ok(!existsSync(join(copy, 'tests/addresses.test.ts')))
-    assert.ok(!existsSync(join(copy, 'tests/addresses.ui.test.tsx')))
+    assert.ok(!existsSync(join(copy, 'src/modules/notifications')))
+    assert.ok(!existsSync(join(copy, 'tests/notifications.test.ts')))
     assert.ok(existsSync(join(copy, 'src/modules/orders/module.ts')))
     assert.ok(existsSync(join(copy, 'src/app/(frontend)/api/commerce/access/route.ts')))
-    assert.doesNotMatch(await readFile(join(copy, 'src/modules/index.ts'), 'utf8'), /addresses/i)
-    assert.deepEqual(registeredNames(copy), [
-      'accounts',
-      'customer-uploads',
-      'notifications',
-      'orders',
-      'payments-stripe',
-    ])
+    assert.doesNotMatch(
+      await readFile(join(copy, 'src/modules/index.ts'), 'utf8'),
+      /notifications/i,
+    )
+    assert.deepEqual(registeredNames(copy), ['accounts', 'orders', 'payments-stripe'])
     assert.match(result.stdout, /pnpm db:migrate:create/)
   },
 )
 
 void test(
   'removing orders is refused while payments-stripe declares it',
-  unless('accounts', 'addresses', 'orders', 'payments-stripe', 'customer-uploads', 'notifications'),
+  unless('accounts', 'orders', 'payments-stripe', 'notifications'),
   async () => {
     const copy = await copyRepository()
     const result = removeModule(copy, 'orders')
@@ -127,8 +109,6 @@ void test(
     assert.ok(existsSync(join(copy, 'src/modules/orders/module.ts')))
     assert.deepEqual(registeredNames(copy), [
       'accounts',
-      'addresses',
-      'customer-uploads',
       'notifications',
       'orders',
       'payments-stripe',
@@ -138,17 +118,12 @@ void test(
 
 void test(
   'orders and payments-stripe removed together leave a registry that resolves',
-  unless('accounts', 'addresses', 'orders', 'payments-stripe', 'customer-uploads', 'notifications'),
+  unless('accounts', 'orders', 'payments-stripe', 'notifications'),
   async () => {
     const copy = await copyRepository()
     const result = removeModule(copy, 'orders', 'payments-stripe')
     assert.equal(result.status, 0, result.stderr)
-    assert.deepEqual(registeredNames(copy), [
-      'accounts',
-      'addresses',
-      'customer-uploads',
-      'notifications',
-    ])
+    assert.deepEqual(registeredNames(copy), ['accounts', 'notifications'])
     // The job purge is derived from the removed manifests' tasks, for every module.
     assert.match(
       result.stdout,
@@ -189,17 +164,17 @@ void test('a name that is not an optional module is refused', unless(), async ()
 
 void test(
   'a kept file that imports the module outside its manifest stops the removal',
-  unless('addresses'),
+  unless('notifications'),
   async () => {
     const copy = await copyRepository()
     await writeFile(
       join(copy, 'src/site/stray.ts'),
-      "export { addressMessages } from '@/modules/addresses/messages'\n",
+      "export { notify } from '@/modules/notifications/server'\n",
     )
-    const result = removeModule(copy, 'addresses')
+    const result = removeModule(copy, 'notifications')
     assert.notEqual(result.status, 0)
     assert.match(result.stderr, /src\/site\/stray\.ts/)
-    assert.ok(existsSync(join(copy, 'src/modules/addresses/module.ts')))
+    assert.ok(existsSync(join(copy, 'src/modules/notifications/module.ts')))
   },
 )
 
@@ -211,7 +186,7 @@ void test(
     const record = {
       repository: 'x/y',
       version: 'abc',
-      pieces: ['deploy', 'core', 'orders', 'payments-stripe', 'addresses'],
+      pieces: ['deploy', 'core', 'orders', 'payments-stripe', 'notifications'],
       ignore: [],
     }
     await writeFile(join(copy, '.starter.json'), JSON.stringify(record))
@@ -236,7 +211,7 @@ void test(
     const after = JSON.parse(await readFile(join(copy, '.starter.json'), 'utf8')) as {
       pieces: string[]
     }
-    assert.deepEqual(after.pieces, ['deploy', 'core', 'addresses'])
+    assert.deepEqual(after.pieces, ['deploy', 'core', 'notifications'])
   },
 )
 
@@ -317,8 +292,7 @@ void test(
 
 void test(
   '--delete-migrations also deletes the module migrations, for a site that never deployed it',
-  // The last case removes addresses too: a site without it skips the test.
-  unless('accounts', 'addresses'),
+  unless('accounts'),
   async () => {
     const copy = await copyRepository()
     const result = removeModule(copy, '--delete-migrations', 'accounts')
@@ -346,11 +320,7 @@ void test(
     const remaining = loaded.stdout.trim().split('\n').at(-1)?.split(',') ?? []
     assert.ok(remaining.includes('20261119_130809_initial'), remaining.join(','))
     assert.ok(!remaining.some((name) => name.includes('_accounts_')), remaining.join(','))
-    assert.notEqual(removeModule(copy, '--unknown', 'addresses').status, 0)
-    // A module whose tables came with another migration still needs a removal migration.
-    const other = removeModule(copy, '--delete-migrations', 'addresses')
-    assert.equal(other.status, 0, other.stderr)
-    assert.match(other.stdout, /db:migrate:create/)
+    assert.notEqual(removeModule(copy, '--unknown', 'notifications').status, 0)
   },
 )
 
@@ -406,10 +376,10 @@ void test(
 
 void test(
   'a site without architecture-ecarts.json gets none from a removal',
-  unless('addresses'),
+  unless('notifications'),
   async () => {
     const copy = await copyRepository()
-    const result = removeModule(copy, 'addresses')
+    const result = removeModule(copy, 'notifications')
     assert.equal(result.status, 0, result.stderr)
     assert.ok(!existsSync(join(copy, 'architecture-ecarts.json')))
   },
@@ -427,17 +397,10 @@ void test('a migration keeps the arguments it reads and imports its types as typ
 
 void test(
   'a site without any module writes its removal migration, and it passes the type check',
-  unless('accounts', 'addresses', 'customer-uploads', 'payments-stripe', 'orders'),
+  unless('accounts', 'notifications', 'payments-stripe', 'orders'),
   async () => {
     const copy = await copyRepository()
-    const removal = removeModule(
-      copy,
-      'accounts',
-      'addresses',
-      'customer-uploads',
-      'payments-stripe',
-      'orders',
-    )
+    const removal = removeModule(copy, 'accounts', 'notifications', 'payments-stripe', 'orders')
     assert.equal(removal.status, 0, removal.stderr)
     // pnpm db:migrate:create, as module:remove asks, without a database (as in the CI job).
     const created = spawnSync(

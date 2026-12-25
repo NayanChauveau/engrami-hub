@@ -204,6 +204,12 @@ def release_realtime_override(site):
     return release.realtime_override({'TRAEFIK_HOST': site.default_host})
 
 
+def site_compose_args(site):
+    """The site's own Compose files (deploy.composeFiles), after the kit's and the realtime
+    override, in the order deploy/release.py gives them in production."""
+    return [arg for name in site.compose_files for arg in ('-f', name)]
+
+
 def main(site=SITE):
     extension = load_extension(site)
     project = f'{site.slug}-ci-' + uuid.uuid4().hex[:12]
@@ -228,6 +234,7 @@ def main(site=SITE):
         override = Path(keys_directory.name) / 'realtime.compose.json'
         override.write_text(release_realtime_override(site))
         files += ['-f', str(override), '--profile', 'realtime']
+    files += site_compose_args(site)
     rendered = subprocess.check_output(['docker', 'compose', '--env-file', '/dev/null', *files, '--profile', 'operations', 'config', '--format', 'json'], env=env)
     config = json.loads(rendered)
     check_config(config, site, image, ops_image)

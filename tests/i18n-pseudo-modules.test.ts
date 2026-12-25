@@ -12,7 +12,7 @@ process.env.NEXT_PUBLIC_PSEUDO_LANGUE = '1'
 const files = [
   'src/core/i18n/messages.ts',
   'src/core/i18n/legal.ts',
-  ...['accounts', 'addresses', 'orders'].map((module) => `src/modules/${module}/messages.ts`),
+  ...['accounts', 'orders'].map((module) => `src/modules/${module}/messages.ts`),
 ].filter((file) => existsSync(file))
 
 /** Every string of a tree of texts with its path; text functions are given a sample value. */

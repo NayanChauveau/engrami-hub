@@ -8,6 +8,7 @@ import {
   CSP_REPORT_PATH,
   MONACO_CDN,
   contentSecurityPolicy,
+  framesFor,
   opensStripeConnect,
   createCspReportHandler,
   summarizeCspReports,
@@ -15,6 +16,7 @@ import {
 import { createLogger } from '../src/core/logger'
 import { proxy } from '../src/core/http/proxy'
 import { config as proxyConfig } from '../src/proxy'
+import { parseSite } from '../src/core/site'
 
 const directive = (policy: string, name: string) =>
   policy
@@ -264,4 +266,62 @@ void test('Stripe’s embedded components open only on the pages a site names, n
     assert.equal(directive(policy, 'img-src'), "img-src 'self' data: blob:")
     assert.ok(!policy.includes('stripe.com'))
   }
+})
+
+void test('point 1: the pages a site names open their frames to its origins, and only them', () => {
+  const pages = [
+    { path: '/fr/cartes', origins: ["'self'"] },
+    { path: '/en/cards', origins: ["'self'"] },
+    { path: '/fr/cartes/carte', origins: ['https://maps.example.test'] },
+  ]
+  assert.deepEqual(framesFor('/fr/cartes', pages), ["'self'"])
+  assert.deepEqual(framesFor('/fr/cartes/carte/12', pages), ["'self'", 'https://maps.example.test'])
+  assert.deepEqual(framesFor('/fr/cartesx', pages), [])
+  assert.deepEqual(framesFor('/fr/cartes'), [])
+  const open = contentSecurityPolicy({ nonce: 'abc', admin: false, dev: false, frames: ["'self'"] })
+  assert.equal(directive(open, 'frame-src'), "frame-src 'self'")
+  // With Stripe's components in the same page, both.
+  assert.equal(
+    directive(
+      contentSecurityPolicy({
+        nonce: 'abc',
+        admin: false,
+        dev: false,
+        stripeConnect: true,
+        frames: ['https://maps.example.test'],
+      }),
+      'frame-src',
+    ),
+    'frame-src https://connect-js.stripe.com https://js.stripe.com https://maps.example.test',
+  )
+  // Never in the administration.
+  assert.equal(
+    directive(
+      contentSecurityPolicy({ nonce: 'abc', admin: true, dev: false, frames: ["'self'"] }),
+      'frame-src',
+    ),
+    "frame-src 'none'",
+  )
+})
+
+void test('point 1: framePages accepts a path and its origins, refuses anything else', () => {
+  const raw = JSON.parse(readFileSync('site.config.json', 'utf8')) as Record<string, unknown>
+  const withFrames = (framePages: unknown) => ({
+    ...raw,
+    csp: { stripeConnectPages: [], framePages },
+  })
+  assert.deepEqual(
+    parseSite(
+      withFrames([{ path: '/fr/cartes', origins: ["'self'", 'https://maps.example.test'] }]),
+    ).csp?.framePages,
+    [{ path: '/fr/cartes', origins: ["'self'", 'https://maps.example.test'] }],
+  )
+  for (const bad of [
+    [{ path: 'fr/cartes', origins: ["'self'"] }],
+    [{ path: '/fr/cartes', origins: ['http://maps.example.test'] }],
+    [{ path: '/fr/cartes', origins: ['*'] }],
+    [{ path: '/fr/cartes', origins: ["'unsafe-inline'"] }],
+    [{ path: '/fr/cartes', origins: [] }],
+  ])
+    assert.throws(() => parseSite(withFrames(bad)), JSON.stringify(bad))
 })

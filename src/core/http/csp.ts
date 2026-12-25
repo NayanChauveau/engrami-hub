@@ -31,6 +31,20 @@ export function opensStripeConnect(pathname: string, pages: readonly string[] = 
   return pages.some((page) => pathname === page || pathname.startsWith(`${page}/`))
 }
 
+/** A page that frames something of its own, and the origins its frames may load (framePages). */
+export interface FramePage {
+  path: string
+  origins: readonly string[]
+}
+
+/** The origins the frames of this page may load (any locale prefix), each once; none elsewhere. */
+export function framesFor(pathname: string, pages: readonly FramePage[] = []): string[] {
+  const origins = pages
+    .filter(({ path }) => pathname === path || pathname.startsWith(`${path}/`))
+    .flatMap(({ origins: allowed }) => allowed)
+  return [...new Set(origins)]
+}
+
 export function contentSecurityPolicy({
   nonce,
   admin,
@@ -38,6 +52,7 @@ export function contentSecurityPolicy({
   analytics = null,
   errorTracking = null,
   stripeConnect = false,
+  frames = [],
 }: {
   nonce: string
   admin: boolean
@@ -48,11 +63,14 @@ export function contentSecurityPolicy({
   errorTracking?: string | null
   /** Stripe's embedded components open in this page (public pages only). */
   stripeConnect?: boolean
+  /** The origins this page's own frames may load (csp.framePages; public pages only). */
+  frames?: readonly string[]
 }): string {
   const cdn = admin ? [MONACO_CDN] : []
   const measurement = analytics && !admin ? [analytics] : []
   const reports = errorTracking && !admin ? [errorTracking] : []
   const stripe = stripeConnect && !admin ? STRIPE_CONNECT_ORIGINS : []
+  const framed = admin ? [] : [...stripe, ...frames.filter((origin) => !stripe.includes(origin))]
   // React rebuilds server error stacks with eval in development only.
   const evalInDev = dev ? ["'unsafe-eval'"] : []
   const scripts = admin
@@ -67,7 +85,7 @@ export function contentSecurityPolicy({
     `font-src ${["'self'", 'data:', ...cdn].join(' ')}`,
     `connect-src ${["'self'", ...measurement, ...reports].join(' ')}`,
     "worker-src 'self' blob:",
-    `frame-src ${stripe.length ? stripe.join(' ') : "'none'"}`,
+    `frame-src ${framed.length ? framed.join(' ') : "'none'"}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

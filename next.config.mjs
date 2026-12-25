@@ -1,4 +1,5 @@
 import { withPayload } from '@payloadcms/next/withPayload'
+import { readSiteHeaders } from './src/core/http/site-headers.mjs'
 
 const noindex = { key: 'X-Robots-Tag', value: 'noindex, nofollow' }
 const security = [
@@ -11,22 +12,23 @@ const security = [
     key: 'Permissions-Policy',
     value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
   },
+  // Baseline for every response. The HTML pages (site and administration) also get the full policy,
+  // with a nonce per request, from src/proxy.ts (src/core/http/csp.ts); browsers enforce both.
+  {
+    key: 'Content-Security-Policy',
+    value: "frame-ancestors 'self'; base-uri 'self'; object-src 'none'",
+  },
 ]
-// Baseline for every response but the card previews. The HTML pages (site and administration) also
-// get the full policy, with a nonce per request, from src/proxy.ts (src/core/http/csp.ts); browsers
-// enforce both.
-// Engrami hub (known in .starter.json, to carry into the starter as a site setting): a header set
-// here replaces the one a route sets, so the baseline skips the card previews (/preview/…, their
-// own sandboxed policy, src/modules/decks/adapters/http/preview-route.ts) and the decks' files
-// (/d/…) get their policy here (an SVG or HTML file of a deck never runs on the hub's origin).
-const baselinePolicy = {
-  key: 'Content-Security-Policy',
-  value: "frame-ancestors 'self'; base-uri 'self'; object-src 'none'",
-}
 
-export default withPayload({
+// The site's own header rules (src/site/headers.mjs), after the kit's: checked, never the kit's
+// security baseline on every page.
+const siteHeaders = await readSiteHeaders(new URL('./src/site/headers.mjs', import.meta.url))
+
+const config = withPayload({
   // No "X-Powered-By: Next.js, Payload" (withPayload adds it unless this is false).
   poweredByHeader: false,
+  // next dev never prints the one-time links (sign-in, set-password): their path holds the token.
+  logging: { incomingRequests: { ignore: [/\/api\/auth\//, /\/admin\/reset\//] } },
   experimental: {
     globalNotFound: true,
     // src/proxy.ts sees every path but a form with files (a stage's access code,
@@ -54,16 +56,6 @@ export default withPayload({
   async headers() {
     return [
       { source: '/:path*', headers: security },
-      { source: '/:path((?!preview/).*)', headers: [baselinePolicy] },
-      {
-        source: '/d/:path*',
-        headers: [
-          {
-            key: 'Content-Security-Policy',
-            value: "default-src 'none'; frame-ancestors 'none'; sandbox",
-          },
-        ],
-      },
       // Never indexed, whatever PUBLIC_INDEXING says.
       { source: '/admin/:path*', headers: [noindex] },
       { source: '/admin', headers: [noindex] },
@@ -99,6 +91,18 @@ export default withPayload({
           { key: 'Cache-Control', value: 'private, no-store' },
         ],
       },
+      ...siteHeaders,
     ]
   },
 })
+
+// Payload adds Critical-CH to every response: Chromium then replays a new browser's first
+// navigation to /api/auth, and a sign-in link is used twice (seen by a site of the kit, 25 December
+// 2026). An API call renders no theme: none there; the pages and the administration keep theirs.
+const payloadHeaders = config.headers
+config.headers = async () => [
+  ...((await payloadHeaders?.()) ?? []),
+  { source: '/api/:path*', headers: [{ key: 'Critical-CH', value: '' }] },
+]
+
+export default config

@@ -36,9 +36,12 @@ const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
  * The values to look for, in a stable order and without duplicates. The starter's own placeholders
  * (slug `example`, name `Example`, a `.invalid` domain) are the reserved example names every test
  * fixture uses: only its distinctive values are checked until the site is initialised.
+ * A site whose value is also an ordinary word of generic code (« deck », « atelier ») names it in
+ * `siteValues.shared` of site.config.json: that value is left out of the check.
  * @param {{ slug: string, identity: { displayName: string, domain: string },
  *   app: { port: number }, deploy: { directory: string, defaultHost: string },
- *   analytics?: { websiteId: string } | null | undefined }} config
+ *   analytics?: { websiteId: string } | null | undefined,
+ *   siteValues?: { shared: string[] } | undefined }} config
  * @returns {string[]}
  */
 export function siteValues(config) {
@@ -54,7 +57,8 @@ export function siteValues(config) {
     // The analytics website id is per site too (site.config.json `analytics`).
     ...(config.analytics ? [config.analytics.websiteId] : []),
   ]
-  return [...new Set(values.filter(Boolean))]
+  const shared = new Set((config.siteValues?.shared ?? []).map((word) => word.toLowerCase()))
+  return [...new Set(values.filter((value) => value && !shared.has(value.toLowerCase())))]
 }
 
 /**

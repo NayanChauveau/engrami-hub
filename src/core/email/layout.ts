@@ -48,6 +48,8 @@ export function renderEmailText(doc: EmailDocument) {
     blocks.push(
       `${doc.action.label}${colon.trimEnd()}\n${doc.action.url}${doc.action.note ? `\n${doc.action.note}` : ''}`,
     )
+  if (doc.action && doc.secondAction)
+    blocks.push(`${doc.secondAction.label}${colon.trimEnd()}\n${doc.secondAction.url}`)
   for (const note of doc.notes)
     blocks.push(note.link ? `${note.text}\n${note.link.url}` : note.text)
   if (doc.closing) blocks.push(doc.closing)
@@ -195,15 +197,22 @@ ${doc.card.image ? `<td width="52" style="padding:14px 0 14px 14px;vertical-alig
         '0 0 24px',
       )
     : ''
-  const secondary = doc.action?.variant === 'secondary'
-  const button = secondary
-    ? `border:1px solid ${colors.text};background:${colors.card};`
-    : `border:1px solid ${colors.button};background:${colors.button};`
+  const buttonHtml = (link: { label: string; url: string }, secondary: boolean) => {
+    const look = secondary
+      ? `border:1px solid ${colors.text};background:${colors.card};`
+      : `border:1px solid ${colors.button};background:${colors.button};`
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="${look}border-radius:${theme.radius}px;">
+<a href="${escapeHtml(link.url)}" style="display:block;padding:16px 24px;font-family:${sans};font-size:15px;line-height:20px;font-weight:bold;letter-spacing:0.3px;color:${secondary ? colors.text : colors.buttonText};text-decoration:none;">${escapeHtml(link.label)}</a>
+</td></tr></table>`
+  }
+  // K8b: the second answer, always quiet, 12 px under the first.
+  const second =
+    doc.action && doc.secondAction
+      ? `<div style="height:12px;line-height:12px;">&nbsp;</div>${buttonHtml(doc.secondAction, true)}`
+      : ''
   const action = doc.action
     ? row(
-        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="${button}border-radius:${theme.radius}px;">
-<a href="${escapeHtml(doc.action.url)}" style="display:block;padding:16px 24px;font-family:${sans};font-size:15px;line-height:20px;font-weight:bold;letter-spacing:0.3px;color:${secondary ? colors.text : colors.buttonText};text-decoration:none;">${escapeHtml(doc.action.label)}</a>
-</td></tr></table>${doc.action.note ? small(escapeHtml(doc.action.note), 'margin:10px 0 0;') : ''}`,
+        `${buttonHtml(doc.action, doc.action.variant === 'secondary')}${second}${doc.action.note ? small(escapeHtml(doc.action.note), 'margin:10px 0 0;') : ''}`,
         '4px 0 24px',
       )
     : ''

@@ -52,8 +52,14 @@ const textPairs = [
   ['muted-foreground', 'muted'],
   ['destructive', 'background'],
   ['brand', 'background'],
-  ['art-signature', 'art-paper'],
 ]
+/**
+ * Pairs a site may have, checked only when it defines both tokens: the starter's former home visual
+ * (--art-*) is a site's own, not every site's (point 7 of the sites going up to prochaine).
+ */
+const optionalTextPairs = [['art-signature', 'art-paper']]
+const defines = (tokens: Map<string, string>, names: readonly string[]) =>
+  names.every((name) => tokens.has(`--${name}`))
 /** The focus ring needs 3:1. Field and strong borders are below 3:1 in the (unchanged) light theme,
  *  so the dark theme must simply not be worse than the light one. */
 const focusPair = ['ring', 'background'] as const
@@ -77,7 +83,8 @@ void test('AA contrast in the light and the dark theme', () => {
     ['light', light],
     ['dark', dark],
   ] as const) {
-    for (const [front = '', back = ''] of textPairs) {
+    const pairs = [...textPairs, ...optionalTextPairs.filter((pair) => defines(tokens, pair))]
+    for (const [front = '', back = ''] of pairs) {
       const ratio = contrast(tokens, front, back)
       assert.ok(ratio >= 4.5, `${name}: ${front} on ${back} is ${ratio.toFixed(2)}:1, below 4.5:1`)
     }

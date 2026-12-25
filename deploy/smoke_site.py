@@ -58,9 +58,10 @@ def after_pages(stack):
     data, headers = request('/api/users/login', json.dumps({'email': 'smoke@example.test', 'password': password}).encode())
     assert 'Secure' in headers.get('Set-Cookie', '')
     password_session = 'payload-token=' + cookie(headers, 'payload-token')
-    # Second factor (payload-totp): a password session is refused until a code is entered.
+    # Second factor (payload-totp): a password session is refused until a code is entered. A write
+    # to site-content, which every site has (order-settings only with the orders module).
     try:
-        request('/api/globals/order-settings', session=password_session)
+        request('/api/globals/site-content', json.dumps({'title': 'Interdit'}).encode(), session=password_session)
         raise AssertionError('Session sans TOTP acceptée')
     except urllib.error.HTTPError as error:
         assert error.code == 403

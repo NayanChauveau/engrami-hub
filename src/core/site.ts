@@ -98,7 +98,7 @@ const schema = z.object({
     productionOnlySecrets: z.array(secretName).optional(),
     payments: z.boolean().optional(),
     email: z.boolean().optional(),
-    // The realtime server (src/core/realtime, service `realtime` of docker-compose.prod.yml): off
+    // The realtime server (src/modules/realtime, service `realtime` of docker-compose.prod.yml): off
     // when absent, as for every site that does not set it.
     realtime: z.boolean().optional(),
     quietWindow: z.boolean(),
@@ -133,7 +133,8 @@ const schema = z.object({
     .object({
       // What stays open while « Site en maintenance » is ticked (src/core/http/maintenance-paths.ts):
       // paths without the locale, each with everything under it, `*` for one segment. Absent or
-      // empty: every page is closed to visitors.
+      // empty: every page is closed to visitors, sign-in and legal pages included (a site kept
+      // closed; accountPaths may still open sign-out to a signed-in account).
       openPaths: z.array(z.string().regex(/^(?:\/(?:[a-z0-9-]+|\*))+$/)).optional(),
       // Open to any signed-in account, not to a visitor without one (an app's API: its accounts
       // reach it signed in), matched like openPaths. Absent: only openPaths, administrators and
@@ -203,10 +204,52 @@ const schema = z.object({
     .object({ openPaths: z.array(z.string().regex(/^\/api\/[a-z0-9-]+\/$/)).max(10) })
     .strict()
     .optional(),
+  // The site's terms: of sale (by default), or of use for a site that sells nothing (point 6 of
+  // the sites going up to prochaine): the page, its address and its name follow; the other
+  // address redirects to it.
+  legal: z
+    .object({ terms: z.enum(['sale', 'use']) })
+    .strict()
+    .optional(),
+  // Words a site's values share with generic code (its slug's first part is an ordinary word):
+  // left out of the site-values check (scripts/site-values.mjs).
+  siteValues: z
+    .object({ shared: z.array(z.string().min(2)).max(10) })
+    .strict()
+    .optional(),
+  // Paths search engines are asked not to crawl, besides the kit's and the modules' (robots.txt):
+  // each a path with or without its locale (« /d/ », « /preview/ »).
+  robots: z
+    .object({ disallow: z.array(z.string().regex(/^\/[a-z0-9/_-]*$/)).max(20) })
+    .strict()
+    .optional(),
   // The pages that open Stripe's embedded components (src/core/http/csp.ts): each path with its
   // locale (« /fr/compte/paiements »), its subpaths too. Absent: no page opens them, frames closed.
+  // framePages: the pages that frame something of their own (a preview of a map, say), each with
+  // the origins its frames may load: 'self' or an https origin, never a wildcard nor a keyword.
   csp: z
-    .object({ stripeConnectPages: z.array(z.string().regex(/^\/[a-z0-9/-]+$/)).max(20) })
+    .object({
+      stripeConnectPages: z.array(z.string().regex(/^\/[a-z0-9/-]+$/)).max(20),
+      framePages: z
+        .array(
+          z
+            .object({
+              path: z.string().regex(/^\/[a-z0-9/-]+$/),
+              origins: z
+                .array(
+                  z.union([
+                    z.literal("'self'"),
+                    z.string().regex(/^https:\/\/[a-z0-9.-]+(:\d+)?$/),
+                  ]),
+                )
+                .min(1)
+                .max(5),
+            })
+            .strict(),
+        )
+        .max(20)
+        .optional(),
+    })
     .strict()
     .optional(),
   // The design system's tools (scripts/design-system/, DESIGN_SYSTEM.md « Les outils du design

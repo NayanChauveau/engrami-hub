@@ -33,7 +33,7 @@ EMAIL_INPUTS = ('EMAIL_MODE', 'SMTP_URL', 'EMAIL_FROM', 'EMAIL_REPLY_TO', 'EMAIL
 # The bootstrap-admin ops job reads these; they reach its container only, never runtime.json.
 BOOTSTRAP_JOB = 'bootstrap-admin'
 BOOTSTRAP_INPUTS = ('BOOTSTRAP_ADMIN_EMAIL', 'BOOTSTRAP_ADMIN_NAME', 'BOOTSTRAP_ADMIN_PASSWORD')
-# The realtime server (deploy.realtime, src/core/realtime): its publish API key, the private key the
+# The realtime server (deploy.realtime, src/modules/realtime): its publish API key, the private key the
 # web signs the connection tokens with (a PEM, sent as base64 of the PEM: one line), and its public
 # key, which dispatch.py derives from the private one (Centrifugo only ever gets the public key).
 REALTIME_INPUTS = ('REALTIME_API_KEY', 'REALTIME_TOKEN_PRIVATE_KEY', 'REALTIME_TOKEN_PUBLIC_KEY')
