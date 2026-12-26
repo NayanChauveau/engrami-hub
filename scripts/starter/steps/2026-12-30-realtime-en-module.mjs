@@ -5,7 +5,9 @@
 // reçoit le manifeste du module et l'inscrit dans son registre ; un site dont rien n'importe le
 // direct (deploy.realtime ou non) perd ses fichiers, ses tests et sa ligne du registre. Rejouable.
 
-import { moveAndFollow } from '../step-helpers.mjs'
+import { posix } from 'node:path'
+
+import { importsOf, moveAndFollow } from '../step-helpers.mjs'
 
 export const why =
   'le direct devient le module realtime : les imports suivent, et un site qui s’en sert coche la brique et inscrit le module'
@@ -76,14 +78,25 @@ export function unregistered(text) {
     .join('\n')
 }
 
-/** Whether a file of the site, outside the module and its tests, imports the live updates. */
+/**
+ * Whether a file of the site, outside the module and its tests, imports the live updates: a real
+ * import only (importsOf), never a path cited in a string or a comment, such as this step's own
+ * test and its fixtures, which travel with the update tool (série 22, 26 December 2026).
+ */
 function importedBySite(site) {
   const own = new Set([...MOVES.map(({ to }) => to), ...TESTS, MODULE, REGISTRY])
-  const realtime = /['"][^'"\n]*(?:modules|core)\/realtime(?:\/[^'"\n]*)?['"]/
+  const realtime = /(?:^|\/)(?:modules|core)\/realtime(?:\/|$)/
+  // A relative specifier is read from its file (`../realtime/server` in src/modules/messages).
+  const target = (path, specifier) =>
+    specifier.startsWith('.') ? posix.join(posix.dirname(path), specifier) : specifier
   return site
     .files()
     .filter((path) => /\.(?:[cm]?[jt]sx?)$/.test(path) && !own.has(path))
-    .some((path) => realtime.test(site.read(path) ?? ''))
+    .some((path) =>
+      importsOf(site.read(path) ?? '').some(({ specifier }) =>
+        realtime.test(target(path, specifier)),
+      ),
+    )
 }
 
 export function run(site) {

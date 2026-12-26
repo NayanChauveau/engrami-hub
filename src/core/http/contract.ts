@@ -8,8 +8,10 @@ import { RequestError, boundedBody, privateHeaders } from './request-guards'
  * A route of the contract (packages/contract), answered by the site: its input read and checked
  * (query string for GET and DELETE, JSON body otherwise), its output typed at compile time and,
  * outside production, checked against its schema. A module's HTTP adapter writes
- * `export const GET = answerRoute(maRoute, async ({ input }) => ({ body: … }))`; the guards that
- * are the module's own (session, origin, rights, limits) stay in the handler.
+ * `export const POST = answerRoute(maRoute, async ({ input }) => { …guards…; const asked = await
+ * input(); return { body: … } })`. The guards that are the module's own (maintenance, session,
+ * origin, rights, limits) run first: the input is read only when the handler asks for it, so a
+ * request from another origin is refused as such (403), never for its body (400).
  */
 
 /** What a handler answers: its body, as its route's output describes it, and its status. */
@@ -20,7 +22,12 @@ export interface Answer<R extends Route> {
 }
 
 export interface Received<R extends Route> {
-  input: z.output<R['input']>
+  /**
+   * The input, read and checked once, when the handler asks (after its guards). A body too large,
+   * not JSON or outside the contract stops the handler there: 413, 400 `invalid_request`, or 400
+   * `invalid_input` naming the fields.
+   */
+  input: () => Promise<z.output<R['input']>>
   request: Request
   params: Record<string, string>
 }
@@ -55,6 +62,13 @@ async function bodyInput(request: Request, max: number): Promise<unknown> {
   }
 }
 
+/** An input outside its route's contract: a 400 naming its fields. */
+class InputRefused extends Error {
+  constructor(readonly issues: readonly z.core.$ZodIssue[]) {
+    super('invalid_input')
+  }
+}
+
 /** The route handler of Next.js for `route`. A Response returned by the handler goes as it is. */
 export function answerRoute<R extends Route>(
   route: R,
@@ -67,26 +81,33 @@ export function answerRoute<R extends Route>(
     request: Request,
     context: { params?: Promise<Record<string, string>> } = {},
   ): Promise<Response> => {
-    let raw: unknown
+    let read: Promise<z.output<R['input']>> | undefined
+    const input = () =>
+      (read ??= (async () => {
+        const raw = readsQuery(route) ? queryInput(request) : await bodyInput(request, maxBody)
+        const parsed = route.input.safeParse(raw)
+        if (!parsed.success) throw new InputRefused(parsed.error.issues)
+        // Parsed by the route's own schema: its output type, which Zod cannot name for a generic
+        // route.
+        return parsed.data as z.output<R['input']>
+      })())
+    const params = (await context.params) ?? {}
+    let answer: Answer<R> | Response
     try {
-      raw = readsQuery(route) ? queryInput(request) : await bodyInput(request, maxBody)
+      answer = await handler({ input, request, params })
     } catch (error) {
+      if (error instanceof InputRefused)
+        return json(400, {
+          error: 'invalid_input',
+          issues: error.issues.map((issue) => ({
+            path: issue.path.join('.'),
+            message: issue.message,
+          })),
+        })
       if (error instanceof RequestError)
         return json(error.code === 'too_large' ? 413 : 400, { error: error.code })
       throw error
     }
-    const input = route.input.safeParse(raw)
-    if (!input.success)
-      return json(400, {
-        error: 'invalid_input',
-        issues: input.error.issues.map((issue) => ({
-          path: issue.path.join('.'),
-          message: issue.message,
-        })),
-      })
-    const params = (await context.params) ?? {}
-    // Parsed by the route's own schema: its output type, which Zod cannot name for a generic route.
-    const answer = await handler({ input: input.data as z.output<R['input']>, request, params })
     if (answer instanceof Response) return answer
     const status = answer.status ?? 200
     if (checkOutput && status >= 200 && status <= 299) {

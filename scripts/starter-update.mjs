@@ -2,6 +2,7 @@
 // Keeps a site up to date with the starter, like a package it embeds. Run in the site:
 //
 //   node scripts/starter-update.mjs update [--to <ref>]      (pnpm starter:update)
+//   node scripts/starter-update.mjs update --site <dir>      (in the kit, for a site whose copy is too old)
 //   node scripts/starter-update.mjs add <piece>              (pnpm starter:add <piece>)
 //   node scripts/starter-update.mjs adopt <ref> <piece…> [--repository <owner/name|path>]
 //   node scripts/starter-update.mjs check [--repository <owner/name|path>]   (pnpm starter:check)
@@ -92,6 +93,16 @@ const readRecord = () => {
 const sourceOf = (record, repository) =>
   repository ?? process.env['SITE_STARTER_REPOSITORY'] ?? record.repository
 const writeRecord = (record) => writeFileSync(RECORD, `${JSON.stringify(record, null, 2)}\n`)
+
+/**
+ * The bricks a migration step ticked in .starter.json while it played (the realtime step's own):
+ * those on disk now and not in `before`, the pieces read before the steps. The record written after
+ * the steps keeps them, instead of the copy read before.
+ */
+const tickedBySteps = (before) => {
+  const now = existsSync(RECORD) ? (readRecord().pieces ?? []) : []
+  return now.filter((piece) => !before.includes(piece))
+}
 // The site's own configuration: its secrets fill the starter's deploy workflows (workflow-secrets.mjs).
 const siteConfig = () =>
   existsSync('site.config.json') ? JSON.parse(readFileSync('site.config.json', 'utf8')) : {}
@@ -184,7 +195,13 @@ async function finish() {
     return 1
   }
   const pending = record.pending
-  const steps = await stepsBetween(record, record.version, pending)
+  const before = [...record.pieces]
+  const ticked = []
+  const steps = await stepsBetween(record, record.version, pending, (dir) => {
+    ticked.push(...tickedBySteps(before))
+    addTickedPieces(manifestAt(dir, resolveRef(dir, pending)), ticked)
+  })
+  record.pieces = [...record.pieces, ...ticked]
   if (steps.length)
     console.log(
       ['Étapes de migration du kit jouées :', ...steps.map((line) => `  - ${line}`)].join('\n'),
@@ -269,11 +286,30 @@ function syncOwnManifest(baseManifest, manifest) {
   return changes
 }
 
+/**
+ * A brick a migration step ticked gets its piece in the site's own starter.json, as the starter's
+ * manifest has it at `target`: syncOwnManifest, before the steps, follows only the pieces the site
+ * already had. Without an own manifest, nothing.
+ */
+function addTickedPieces(manifest, ticked) {
+  if (!manifest || !ticked.length) return []
+  const own = readSite('starter.json')
+  if (own === null) return []
+  const site = JSON.parse(own.toString('utf8'))
+  if (!site?.pieces || !Array.isArray(site.perSite)) return []
+  const added = ticked.filter((name) => !(name in site.pieces) && name in manifest.pieces)
+  for (const name of added) site.pieces[name] = manifest.pieces[name]
+  if (added.length) writeSite('starter.json', `${JSON.stringify(site, null, 2)}\n`)
+  return added.map((name) => `brique ${name}`)
+}
+
 /** Plays the steps from `base` to `target` with a fresh clone of the starter (`--continue`). */
-async function stepsBetween(record, base, target) {
+async function stepsBetween(record, base, target, after = () => {}) {
   const starter = fetchStarter(sourceOf(record))
   try {
-    return await playOrExplain(starter.dir, base, target)
+    const steps = await playOrExplain(starter.dir, base, target)
+    after(starter.dir)
+    return steps
   } finally {
     starter.cleanup()
   }
@@ -338,6 +374,7 @@ async function update(options) {
   if (!isClean('.', [RECORD]))
     throw new Refusal('Modifications non commitées : la mise à jour doit pouvoir être relue seule.')
   const starter = fetchStarter(sourceOf(record, options.repository))
+  const recordedPieces = [...record.pieces]
   try {
     const base = resolveRef(starter.dir, record.version)
     // `branch` of .starter.json (« prochaine », the week's changes); the starter's main otherwise.
@@ -458,6 +495,9 @@ async function update(options) {
     }
     // The steps play on the merged files; with a conflict left, they wait for --continue.
     const steps = report.conflicts.length ? [] : await playOrExplain(starter.dir, base, target)
+    const ticked = tickedBySteps(recordedPieces)
+    record.pieces = [...record.pieces, ...ticked]
+    ownManifest.push(...addTickedPieces(manifest, ticked))
     const heldSteps = report.conflicts.length ? pendingSteps(starter.dir, base, target) : []
     const touched = [...report.updated, ...report.added, ...report.conflicts]
     // Payload collections and globals live in the application code (src/), typed with these names.
@@ -886,6 +926,22 @@ function effects({ depuis = 'origin/main', jusqua = 'HEAD', sites } = {}) {
   return 0
 }
 
+/**
+ * `--site <dossier>`: this tool works on that site instead of the current folder, and reads the kit
+ * from the clone it runs from when nothing else says where (--repository, SITE_STARTER_REPOSITORY).
+ * For a site whose own copy is too old to read the kit as it is now (série 22, 26 December 2026: a
+ * copy older than the relaunch, 23 December, stops at « Brique inconnue du starter : addresses »
+ * once a brick is ceded), run from the kit: node scripts/starter-update.mjs update --site <dossier>.
+ * The update gives the site the new copy, which does --continue and every later update.
+ */
+function onSite(dir) {
+  if (!existsSync(join(dir, RECORD)))
+    throw new Refusal(`--site ${dir} : pas de ${RECORD}, ce n’est pas un site du starter.`)
+  if (!process.env['SITE_STARTER_REPOSITORY'] && existsSync(join(TOOL_ROOT, '.git')))
+    process.env['SITE_STARTER_REPOSITORY'] = TOOL_ROOT
+  process.chdir(dir)
+}
+
 function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -896,8 +952,10 @@ function main() {
       depuis: { type: 'string' },
       jusqua: { type: 'string' },
       sites: { type: 'string' },
+      site: { type: 'string' },
     },
   })
+  if (values.site) onSite(values.site)
   const [command = 'update', ...rest] = positionals
   if (command === 'update' && rest.length === 0) return values.continue ? finish() : update(values)
   if (command === 'add' && rest.length === 1) return add(rest[0])
@@ -906,7 +964,7 @@ function main() {
   if (command === 'adopt' && rest.length >= 1)
     return adopt(rest[0], rest.slice(1), values.repository)
   throw new Refusal(
-    'Usage : node scripts/starter-update.mjs update [--to <version>] | add <brique> | adopt <version> <briques…> | check [--repository <dépôt>] | effets [--depuis <ref>] [--jusqua <ref>] [--sites <dossiers>]',
+    'Usage : node scripts/starter-update.mjs update [--to <version>] [--site <dossier>] | add <brique> | adopt <version> <briques…> | check [--repository <dépôt>] | effets [--depuis <ref>] [--jusqua <ref>] [--sites <dossiers>]',
   )
 }
 

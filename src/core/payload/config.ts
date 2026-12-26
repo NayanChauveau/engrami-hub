@@ -34,6 +34,7 @@ import { schemaComplements } from './schema-complements'
 import type { SiteModule } from '../modules/types'
 import { devOrigin, site } from '../site'
 import { instrumentTask } from './job-logs'
+import { withoutNeedlessLock } from './locks'
 
 /** « Anglais » for `en`: the name of a content language in the French administration. */
 export function languageName(code: string): string {
@@ -134,7 +135,10 @@ export function buildSiteConfig(options: {
       // the fr date-fns locale of the French admin language).
       dateFormat: 'd MMM yyyy, HH:mm',
     },
-    collections: [Users, Media, ...resolved.collections],
+    // Before payload-totp wraps the access rules: they still say who may write (locks.ts).
+    collections: [Users, Media, ...resolved.collections].map((collection) =>
+      withoutNeedlessLock(collection),
+    ),
     globals: [...(options.globals ?? []), ...resolved.globals, SiteSettings, LegalPages],
     upload: { limits: { fileSize: 10 * 1024 * 1024 } },
     // No route mounts it and the administration does not use it: off, so that adding the route by
@@ -186,9 +190,18 @@ export function buildSiteConfig(options: {
         ...config,
         collections: sortByAdminGroup(
           (config.collections ?? []).map((collection) =>
+            // Again for what plugins add: one they hide takes no lock either (access rules wrapped).
             withFrenchDates(
               withoutLoneEditTab(
-                descriptionInListOnly(withoutApiTab(placeInMenu(collection, 'collection', menu))),
+                descriptionInListOnly(
+                  withoutApiTab(
+                    placeInMenu(
+                      withoutNeedlessLock(collection, { hiddenOnly: true }),
+                      'collection',
+                      menu,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),

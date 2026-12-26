@@ -682,64 +682,16 @@ export interface PayloadLockedDocument {
         value: number | User;
       } | null)
     | ({
-        relationTo: 'customers';
-        value: number | Customer;
-      } | null)
-    | ({
-        relationTo: 'authors';
-        value: number | Author;
-      } | null)
-    | ({
         relationTo: 'decks';
         value: number | Deck;
-      } | null)
-    | ({
-        relationTo: 'editions';
-        value: number | Edition;
-      } | null)
-    | ({
-        relationTo: 'versions';
-        value: number | Version;
       } | null)
     | ({
         relationTo: 'ratings';
         value: number | Rating;
       } | null)
     | ({
-        relationTo: 'rating-reports';
-        value: number | RatingReport;
-      } | null)
-    | ({
         relationTo: 'tags';
         value: number | Tag;
-      } | null)
-    | ({
-        relationTo: 'deck-tags';
-        value: number | DeckTag;
-      } | null)
-    | ({
-        relationTo: 'tag-proposals';
-        value: number | TagProposal;
-      } | null)
-    | ({
-        relationTo: 'deck-tag-blocks';
-        value: number | DeckTagBlock;
-      } | null)
-    | ({
-        relationTo: 'device-authorizations';
-        value: number | DeviceAuthorization;
-      } | null)
-    | ({
-        relationTo: 'device-tokens';
-        value: number | DeviceToken;
-      } | null)
-    | ({
-        relationTo: 'follows';
-        value: number | Follow;
-      } | null)
-    | ({
-        relationTo: 'deck-stats';
-        value: number | DeckStat;
       } | null);
   globalSlug?: string | null;
   user:

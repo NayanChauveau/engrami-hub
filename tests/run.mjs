@@ -13,6 +13,7 @@ import { siteSuiteHooks } from './support/site-suite.mjs'
 import { withoutCredentials } from './support/suite-env.mjs'
 import { STAGE_TIMEOUT_MS, UNIT_STAGE_TIMEOUT_MS, stagePatience } from './support/stage-limits.mjs'
 import { allMode, errorExcerpt, failureSummary, suiteLogPath } from './support/suite-failures.mjs'
+import { teeOutput } from './support/server-log.mjs'
 import { NEAR_LIMIT, currentTest, nearLimitWarning, stagesSummary } from './support/ci-summary.mjs'
 import { AUDIT_EXTENSION_SQL, auditPostgresArgs } from '../scripts/audit/suite.mjs'
 import { acquireTestLock } from '../scripts/test-lock.mjs'
@@ -301,8 +302,14 @@ const stop = async (child) => {
   await exited
   clearTimeout(timer)
 }
-function launch(command, args, env = base) {
-  const child = spawn(command, args, { env, detached: true, stdio: ['ignore', log.fd, log.fd] })
+/** `ownLog`: the process's output goes to that file too (tests/support/server-log.mjs). */
+function launch(command, args, env = base, ownLog = undefined) {
+  const child = spawn(command, args, {
+    env,
+    detached: true,
+    stdio: ownLog ? ['ignore', 'pipe', 'pipe'] : ['ignore', log.fd, log.fd],
+  })
+  if (ownLog) teeOutput(child, log.fd, ownLog)
   children.add(child)
   child.once('exit', () => children.delete(child))
   return child
@@ -451,10 +458,13 @@ async function withServer(mode, env, action) {
     TEST_ORIGIN: origin,
     NODE_ENV: mode === 'start' ? 'production' : 'development',
   }
+  // Its own log too, for a test that checks what the server wrote (SERVER_LOG).
+  const serverLog = join(directory, `server-${String(port)}.log`)
   const server = launch(
     'node',
     ['node_modules/next/dist/bin/next', mode, '--hostname', '127.0.0.1', '--port', String(port)],
     serverEnv,
+    serverLog,
   )
   try {
     const deadline = Date.now() + 120000 * patience
@@ -468,7 +478,7 @@ async function withServer(mode, env, action) {
       if (Date.now() > deadline) throw new Error('Next.js indisponible après 120 s')
       await new Promise((done) => setTimeout(done, 400))
     }
-    await action({ ...serverEnv, NODE_ENV: 'test' })
+    await action({ ...serverEnv, NODE_ENV: 'test', SERVER_LOG: serverLog })
   } finally {
     await stop(server)
   }
@@ -778,6 +788,16 @@ try {
     })
     await stage(
       'web',
+      'Build : la trace de l’instrumentation sans outils de build (ni esbuild, ni drizzle-kit, ni TypeScript)',
+      () =>
+        run('node', ['--import', 'tsx', '--test', 'tests/server-trace.check.ts'], {
+          ...base,
+          NEXT_DIST_DIR: build,
+        }),
+      ['tests/server-trace.check.ts', 'src/instrumentation.ts'],
+    )
+    await stage(
+      'web',
       'Pages FR/EN et administration (double authentification) sur le build de production',
       () =>
         // KIT_UPLOAD_PROBE: the kit's probe of the routes read as a stream answers here, and only here.
@@ -789,6 +809,18 @@ try {
             await payload(['run', 'tests/site-home.integration.ts'], withoutTotp(env))
           await payload(['run', 'tests/admin-access.integration.ts'], withoutTotp(env))
         }),
+    )
+    await stage(
+      'web',
+      'Tâches : lancées au démarrage du serveur, sans visite de l’administration (build de production)',
+      async () => {
+        const env = await database('jobs')
+        await withServer('start', { ...env, JOBS_AUTORUN: 'true' }, (env) =>
+          // The test's own Payload never runs jobs: only the server's may.
+          payload(['run', 'tests/jobs-autorun.http.ts'], { ...env, JOBS_AUTORUN: 'false' }),
+        )
+      },
+      ['tests/jobs-autorun.http.ts', 'src/instrumentation.ts'],
     )
     await stage(
       'web',
@@ -824,15 +856,11 @@ try {
         await payload(['run', 'src/scripts/seed.ts'], withoutTotp(env))
         await payload(['run', 'tests/performance.setup.ts'], withoutTotp(env))
         await withServer('start', env, async (env) => {
-          await run('node', ['--import', 'tsx', 'tests/accounts.http.ts'], {
-            ...env,
-            SUITE_LOG: logPath,
-          })
+          await run('node', ['--import', 'tsx', 'tests/accounts.http.ts'], env)
           // A visitor on /admin, payload-totp active (spec, point 3).
           await run('node', ['--import', 'tsx', 'tests/accounts-admin.http.ts'], {
             ...env,
             ADMIN_TOTP: 'active',
-            SUITE_LOG: logPath,
           })
         })
       },

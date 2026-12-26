@@ -1,0 +1,17 @@
+{
+  "source": "Routes du site sans garde visible par l'inventaire (scripts/qualite/acces.mjs) : ce qui les contrôle, ou pourquoi elles sont ouvertes. Celles du kit sont dans KIT_DECLARED.",
+  "declarees": {
+    "POST /api/anki/device": "début de l'autorisation d'un appareil (flux d'appareil de l'extension Anki) : ouverte par nature, limite de débit, aucun compte lu ; le compte se donne ensuite sur /anki/autoriser, en session",
+    "POST /api/anki/token": "attente du jeton du flux d'appareil : le code d'appareil secret vérifié par devices.pollDeviceToken (service injecté), jeton remis seulement après l'accord donné en session ; limite de débit par code",
+    "GET /api/anki/me": "jeton d'appareil Bearer vérifié par devices.deviceIdentity (service injecté), limite de débit par jeton",
+    "POST /api/anki/revoke": "jeton d'appareil Bearer vérifié par devices.revokeDeviceToken (service injecté), limite de débit par jeton, corps borné",
+    "GET /api/anki/follows": "jeton d'appareil Bearer vérifié par devices.deviceIdentity (service injecté) : seuls les suivis de son compte",
+    "DELETE /api/anki/follows": "jeton d'appareil Bearer vérifié par devices.deviceIdentity (service injecté) : seuls les suivis de son compte",
+    "POST /api/envois/publish/[edition]": "jeton de publication du deck (Bearer) vérifié par publishEdition ; archive lue en flux, taille bornée",
+    "GET /api/tags/suggest": "suggestions publiques de tags par préfixe : lecture seule, limite de débit, fermée pendant la maintenance",
+    "GET /d/[[...path]]": "fichiers publiés des decks (index, deck, médias) : publics et en lecture seule, comme le format de publication le veut",
+    "HEAD /d/[[...path]]": "fichiers publiés des decks (index, deck, médias) : publics et en lecture seule, comme le format de publication le veut",
+    "GET /decks-sitemap.xml": "plan du site des decks publics : public, comme le sitemap du kit",
+    "GET /decks-sitemap/[page]": "page du plan du site des decks publics : public, comme le sitemap du kit"
+  }
+}

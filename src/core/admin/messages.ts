@@ -15,6 +15,8 @@ export const accessMessages = {
     linkWarning: (expiresAt: string) =>
       `Ce lien ne sera plus affiché. Il fonctionne une seule fois, jusqu’au ${expiresAt}.`,
     failed: 'Invitation impossible.',
+    emailInvalid: 'Saisir une adresse email valide.',
+    nameRequired: 'Indiquer un nom, 100 caractères au plus.',
     resetTitle: 'Double authentification',
     resetHelp:
       'Téléphone perdu ? Réinitialiser efface la clé de cette personne, ferme ses sessions et rend son mot de passe inutilisable : elle choisit un nouveau mot de passe avec un lien à usage unique (24 h), puis configure un nouvel appareil.',
@@ -50,6 +52,8 @@ export const accessMessages = {
     linkWarning: (expiresAt: string) =>
       `This link will not be shown again. It works once, until ${expiresAt}.`,
     failed: 'The invitation failed.',
+    emailInvalid: 'Enter a valid email address.',
+    nameRequired: 'Enter a name, 100 characters at most.',
     resetTitle: 'Two-factor authentication',
     resetHelp:
       'Phone lost? Resetting erases this person’s key, closes their sessions and makes their password unusable: they choose a new password with a single-use link (24 h), then set up a new device.',
