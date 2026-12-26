@@ -19,7 +19,12 @@ const db = payload.db.drizzle
 const rows = async (query: ReturnType<typeof sql>) =>
   ((await db.execute(query)) as { rows: Record<string, unknown>[] }).rows
 const run = () => up({ db, payload, req: {} as never, session: undefined } as never)
-const allSlugs = [...new Set(Object.values(BACKFILL_TAGS).flat()), 'chosen-by-author']
+const allSlugs = [
+  ...new Set(Object.values(BACKFILL_TAGS).flat()),
+  'chosen-by-author',
+  'flora',
+  'fauna-banned',
+]
 const handles = [OWNER_HANDLE, 'backfill-other']
 const slugList = sql.join(
   allSlugs.map((slug) => sql`${slug}`),
@@ -36,6 +41,8 @@ const cleanup = async () => {
   )
   await db.execute(sql`DELETE FROM "authors" WHERE "handle" IN (${handleList})`)
   await db.execute(sql`DELETE FROM "tags" WHERE "slug" IN (${slugList})`)
+  // The rebuild queued by the runs is this test's own: nothing waits for it.
+  await db.execute(sql`DELETE FROM "payload_jobs" WHERE "task_slug" = 'decks-catalogue-rebuild'`)
 }
 const tagsOf = async (author: string, deckId: string) =>
   (
@@ -94,11 +101,23 @@ try {
   )
   await db.execute(sql`INSERT INTO "deck_tags" ("deck_id", "tag_id", "source")
     SELECT ${chosen}, "id", 'author' FROM "tags" WHERE "slug" = 'chosen-by-author'`)
+  // The production-only states, on the owner's `nature` (nature, biology, plants, animals):
+  // `biology` is banned, `plants` was merged into `flora`, `animals` into a banned tag.
+  await db.execute(sql`INSERT INTO "tags" ("slug", "label", "banned_at")
+    VALUES ('biology', 'Biology', now()), ('fauna-banned', 'Fauna banned', now())`)
+  await db.execute(sql`INSERT INTO "tags" ("slug", "label") VALUES ('flora', 'Flora')`)
+  await db.execute(sql`INSERT INTO "tags" ("slug", "label", "merged_into_id")
+    SELECT 'plants', 'Plants', "id" FROM "tags" WHERE "slug" = 'flora'`)
+  await db.execute(sql`INSERT INTO "tags" ("slug", "label", "merged_into_id")
+    SELECT 'animals', 'Animals', "id" FROM "tags" WHERE "slug" = 'fauna-banned'`)
   await db.execute(sql`DELETE FROM "payload_jobs" WHERE "task_slug" = 'decks-catalogue-rebuild'`)
 
   await run()
-  for (const deckId of ['nature', 'wset3-wine', 'art-history'])
+  for (const deckId of ['wset3-wine', 'art-history'])
     assert.deepEqual(await tagsOf(OWNER_HANDLE, deckId), expected(deckId), deckId)
+  // banned `biology` skipped, `plants` attached as its target `flora`, `animals` (merged into a
+  // banned tag) skipped; the word itself is never attached when merged.
+  assert.deepEqual(await tagsOf(OWNER_HANDLE, 'nature'), ['flora:author', 'nature:author'])
   assert.deepEqual(await tagsOf(OWNER_HANDLE, 'french-geography'), ['chosen-by-author:author'])
   assert.deepEqual(await tagsOf('backfill-other', 'nature'), [], "another author's deck")
   assert.deepEqual(
