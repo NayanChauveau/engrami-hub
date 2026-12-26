@@ -387,7 +387,7 @@ montré par trois propositions), plus un deck en attente et un deck masqué, qui
 apparaître. Il passe par les cas d’usage du module (vérificateur de publication compris, d’où
 `HUB_PYTHON` et `PYTHONPATH` du fichier d’environnement), puis reconstruit le modèle de lecture
 (`catalogue_entries`, `tag_counts`). Il se relance sans rien dupliquer et refuse toute base autre
-qu’une base locale dont le nom finit par `_dev` (`src/scripts/seed-catalogue.ts`). Ses comptes
+qu’une base locale dont le nom finit par `_dev` (`tests/support/seed-catalogue.ts`). Ses comptes
 se connectent vraiment : un lien de connexion demandé pour `seed-catalogue-auteur-olivia@example.test`
 (l’autrice de « Verbes irréguliers anglais ») ou `seed-catalogue-lecteur-verbes-irreguliers-fr-0@example.test`
 (un abonné) arrive dans la boîte locale (`ACCOUNTS_TEST_MAILBOX`) et ouvre ce compte, ses decks et
