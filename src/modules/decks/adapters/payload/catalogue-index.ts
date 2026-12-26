@@ -63,6 +63,13 @@ const TRIGRAM_THRESHOLD = 0.3
 /** Decimals kept of `rating_bayes`, so that its value survives a round trip in a cursor. */
 const BAYES_DECIMALS = 6
 const DEFAULT_BATCH = 1000
+/**
+ * How far before the last repair's start its successor looks again for changed decks: a change
+ * whose transaction was still open then (its `updated_at` older than the start) is not missed.
+ */
+const REPAIR_OVERLAP_MS = 10 * 60 * 1000
+/** catalogue_meta key: when the last successful repair started (database time, ISO). */
+const REPAIRED_KEY = 'repaired_since'
 
 type SQL = ReturnType<typeof sql>
 
@@ -601,6 +608,81 @@ export function payloadCatalogueIndex(
         score = EXCLUDED.score, search = EXCLUDED.search, search_text = EXCLUDED.search_text`)
   }
 
+  /** Rewrites these decks' rows from the collections (or removes them); returns the rows kept. */
+  const reproject = async (
+    db: Db,
+    decks: number[],
+    mean: number | null,
+    now: Date,
+  ): Promise<EntryInput[]> => {
+    const entries = (await factsOf(db, decks, now))
+      .map((facts) => entryOf(facts, mean, now))
+      .filter((entry): entry is EntryInput => entry !== null)
+    await writeRows(db, decks, entries)
+    return entries
+  }
+
+  /** The database's clock: what the repair's watermark is measured against. */
+  const databaseNow = async (db: Db): Promise<string> => {
+    const [row] = await rowsOf(db, sql`SELECT statement_timestamp() AS now`)
+    return date(row?.['now']).toISOString()
+  }
+
+  /** Where the next repair starts looking for changes: the last start, minus the overlap. */
+  const repairFrom = async (db: Db): Promise<string> => {
+    const [row] = await rowsOf(
+      db,
+      sql`SELECT value FROM catalogue_meta WHERE key = ${REPAIRED_KEY}`,
+    )
+    const value = row?.['value']
+    const time = typeof value === 'string' ? Date.parse(value) : Number.NaN
+    return Number.isFinite(time) ? new Date(time - REPAIR_OVERLAP_MS).toISOString() : '-infinity'
+  }
+
+  /**
+   * The next `size` decks after `last` (by id) whose deck, edition or author row changed since
+   * `from`: each source read through its `updated_at` index.
+   */
+  const changedDecks = async (db: Db, from: string, last: number, size: number) =>
+    (
+      await rowsOf(
+        db,
+        sql`SELECT id FROM (
+          SELECT id FROM decks WHERE updated_at > ${from}::timestamptz
+          UNION SELECT deck_id AS id FROM editions WHERE updated_at > ${from}::timestamptz
+          UNION SELECT d.id FROM authors a JOIN decks d ON d.author_id = a.id
+            WHERE a.updated_at > ${from}::timestamptz) changed
+        WHERE id > ${last} ORDER BY id LIMIT ${size}`,
+      )
+    ).map((row) => count(row['id']))
+
+  /**
+   * Of these rows, the ones whose deck no longer qualifies (not approved, or gone) or whose shown
+   * tags differ from the deck's: a write path whose catalogue write failed left them stale.
+   */
+  const driftedRows = async (db: Db, batch: RawRow[]): Promise<Set<number>> => {
+    const ids = batch.map((row) => count(row['deck']))
+    const facts = await rowsOf(
+      db,
+      sql`SELECT d.id, d.status,
+          coalesce((SELECT array_agg(t.slug) FROM deck_tags dt JOIN tags t ON t.id = dt.tag_id
+            WHERE dt.deck_id = d.id AND t.merged_into_id IS NULL AND t.banned_at IS NULL), '{}')
+            AS tags
+        FROM decks d WHERE d.id = ANY(${pgArray(ids)}::int[])`,
+    )
+    const actual = new Map(facts.map((row) => [count(row['id']), row]))
+    const sameTags = (a: string[], b: string[]) =>
+      a.length === b.length && [...a].sort().every((tag, n) => tag === [...b].sort()[n])
+    const drifted = new Set<number>()
+    for (const row of batch) {
+      const deck = count(row['deck'])
+      const fact = actual.get(deck)
+      if (fact?.['status'] !== 'approved' || !sameTags(strings(fact['tags']), strings(row['tags'])))
+        drifted.add(deck)
+    }
+    return drifted
+  }
+
   /** The site-wide mean of visible ratings, summed `batchSize` ratings at a time; null if none. */
   const siteMean = async (db: Db, batchSize: number): Promise<number | null> => {
     let last = 0
@@ -872,6 +954,7 @@ export function payloadCatalogueIndex(
       const size = batchOf(batchSize)
       const db = await database()
       const now = clock()
+      const started = await databaseNow(db)
       const mean = await siteMean(db, size)
       if (mean !== null) await putMeta(db, 'mean', mean)
       const totals = aggregates()
@@ -881,23 +964,30 @@ export function payloadCatalogueIndex(
           await rowsOf(db, sql`SELECT id FROM decks WHERE id > ${last} ORDER BY id LIMIT ${size}`)
         ).map((row) => count(row['id']))
         if (ids.length === 0) break
-        const entries = (await factsOf(db, ids, now))
-          .map((facts) => entryOf(facts, mean, now))
-          .filter((entry): entry is EntryInput => entry !== null)
-        await writeRows(db, ids, entries)
-        for (const entry of entries) totals.add(entry)
+        for (const entry of await reproject(db, ids, mean, now)) totals.add(entry)
         last = ids[ids.length - 1] ?? last
       }
       await totals.write(size)
       await storeSitemapPlan(db, options.sitemapEntriesPerPage)
+      await putMeta(db, REPAIRED_KEY, started)
     },
 
     async refreshCounters(batchSize) {
       const size = batchOf(batchSize)
       const db = await database()
       const now = clock()
+      const started = await databaseNow(db)
       const mean = await siteMean(db, size)
       if (mean !== null) await putMeta(db, 'mean', mean)
+      // The repair: every deck whose own rows changed since the last run is rewritten (a write
+      // path's catalogue write may have failed), `size` decks per statement.
+      const from = await repairFrom(db)
+      for (let after = 0; ;) {
+        const ids = await changedDecks(db, from, after, size)
+        if (ids.length === 0) break
+        await reproject(db, ids, mean, now)
+        after = ids[ids.length - 1] ?? after
+      }
       const totals = aggregates()
       let last = 0
       for (;;) {
@@ -908,8 +998,19 @@ export function payloadCatalogueIndex(
         )
         if (batch.length === 0) break
         const ids = batch.map((row) => count(row['deck']))
-        const counters = await countersOf(db, ids, now)
-        const updates = batch.map((row) => {
+        last = ids[ids.length - 1] ?? last
+        // A row whose deck left the catalogue, or whose tags drifted, is rewritten from scratch.
+        const drifted = await driftedRows(db, batch)
+        if (drifted.size > 0)
+          for (const entry of await reproject(db, [...drifted], mean, now)) totals.add(entry)
+        const kept = batch.filter((row) => !drifted.has(count(row['deck'])))
+        if (kept.length === 0) continue
+        const counters = await countersOf(
+          db,
+          kept.map((row) => count(row['deck'])),
+          now,
+        )
+        const updates = kept.map((row) => {
           const deck = count(row['deck'])
           const c = counters.get(deck) ?? {
             followers: 0,
@@ -946,10 +1047,10 @@ export function payloadCatalogueIndex(
             followers integer, active_followers integer, rating_count integer,
             rating_avg numeric, rating_bayes numeric, score double precision)
           WHERE e.deck = r.deck`)
-        last = ids[ids.length - 1] ?? last
       }
       await totals.write(size)
       await storeSitemapPlan(db, options.sitemapEntriesPerPage)
+      await putMeta(db, REPAIRED_KEY, started)
     },
 
     async query(input) {
