@@ -408,11 +408,16 @@ export interface RatingReport {
   createdAt: string;
 }
 /**
+ * Fusionner une étiquette dans une autre y range tous ses decks (son adresse redirige) ; la bannir la retire de tous les decks. Une fusion est définitive.
+ *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "tags".
  */
 export interface Tag {
   id: number;
+  /**
+   * Lettres minuscules, chiffres et tirets : « jlpt-n5 ». Ne change plus ensuite.
+   */
   slug: string;
   label: string;
   /**

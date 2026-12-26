@@ -11,8 +11,10 @@ import { Section } from './components/Section'
 import { StatusBadge } from './components/StatusBadge'
 import { DeckEditions } from './DeckEditions'
 import { DeckStatsSection } from './DeckStatsSection'
+import { AuthorTagsForm } from './AuthorTagsForm'
 import { formatDate, statusLabel } from './format'
-import type { RevokeResult, TokenResult } from './results'
+import type { RevokeResult, TagResult, TokenResult } from './results'
+import type { AuthorTagsInput } from './tag-forms'
 import { TokenPanel } from './TokenPanel'
 
 const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
@@ -36,6 +38,7 @@ export function AuthorDeckView({
   stats,
   regenerate,
   revoke,
+  tags,
 }: {
   locale: Locale
   /** The hub's public address: `ENGRAMI_HUB_URL` and the editions' addresses. */
@@ -48,6 +51,13 @@ export function AuthorDeckView({
   stats?: DeckStats | null | undefined
   regenerate: (deckId: string) => Promise<TokenResult>
   revoke: (deckId: string) => Promise<RevokeResult>
+  /** The author's tags (labels) and how to save them (left out: no tag section). */
+  tags?:
+    | {
+        labels: readonly string[]
+        save: (deckId: string, input: AuthorTagsInput) => Promise<TagResult>
+      }
+    | undefined
 }) {
   const messages = deckMessages[locale]
   const t = messages.deck
@@ -150,6 +160,26 @@ export function AuthorDeckView({
               </li>
             </ol>
             {guideLink}
+          </div>
+        </Section>
+      )}
+
+      {tags && (
+        <Section id="deck-tags" title={t.tagsTitle}>
+          <div className="flex flex-col gap-4 text-sm">
+            <p className="text-muted-foreground">{t.tagsIntro}</p>
+            {tags.labels.length === 0 && (
+              <p role="note" className="rounded-lg border border-border bg-muted p-3">
+                {t.tagsMissing}
+              </p>
+            )}
+            <AuthorTagsForm
+              key={tags.labels.join('\n')}
+              locale={locale}
+              deckId={deck.deckId}
+              initial={tags.labels}
+              save={tags.save}
+            />
           </div>
         </Section>
       )}

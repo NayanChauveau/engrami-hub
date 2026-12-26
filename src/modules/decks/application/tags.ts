@@ -13,7 +13,7 @@ import {
   type TagSlug,
 } from '../domain/tags'
 import type { CatalogueWrites } from './catalogue-index'
-import type { DecksStore, ShownTag, Tag, TagsStore } from './ports'
+import type { DecksStore, ShownTag, Tag, TagSource, TagsStore } from './ports'
 
 export interface TagsDeps {
   store: TagsStore
@@ -28,6 +28,27 @@ export const PROPOSAL_RATE = { limit: 20, windowMs: 60 * 60 * 1000 }
 
 /** What a proposal did: the tag is `shown` on the deck now, or waits (`pending`). */
 export type ProposalResult = 'shown' | 'pending'
+
+/** A tag as a page shows it. */
+export interface TagLink {
+  slug: TagSlug
+  label: string
+}
+
+/**
+ * The tags of a deck page, and what the visitor may do with them: a signed-out `visitor` and a
+ * `reader` who follows none of its editions only see them; a `follower` (not the author) sees
+ * their own pending proposals and whether they may make another (`room`); the `author` sees every
+ * pending proposal, most proposed first.
+ */
+export interface DeckPageTags {
+  shown: (TagLink & { source: TagSource })[]
+  viewer:
+    | { role: 'visitor' }
+    | { role: 'reader' }
+    | { role: 'follower'; mine: TagLink[]; room: boolean }
+    | { role: 'author'; proposals: (TagLink & { proposers: number })[] }
+}
 
 interface AuthorTagLabel {
   slug: TagSlug
@@ -178,6 +199,44 @@ export function tagsUseCases(deps: TagsDeps) {
       if (!deck) throw new DecksError('not_found')
       const tag = await known(slug)
       await store.withdraw(deck.id, tag.id, customerId)
+    },
+
+    /** The shown tags of one of the author's decks (author's first), for the author space. */
+    async tagsOf(customerId: RecordId, deckId: string): Promise<ShownTag[]> {
+      return store.shownTags((await ownDeck(customerId, deckId)).id)
+    },
+
+    /** The tags of the deck at `/d/<handle>/<deckId>` for its page (null: no such deck). */
+    async deckPageTags(
+      viewer: RecordId | null,
+      handle: string,
+      deckId: string,
+    ): Promise<DeckPageTags | null> {
+      const deck = await store.deckByPath(handle, deckId)
+      if (!deck) return null
+      const link = (tag: Tag): TagLink => ({ slug: tag.slug, label: tag.label })
+      const shown = (await store.shownTags(deck.id)).map((one) => ({
+        ...link(one.tag),
+        source: one.source,
+      }))
+      if (viewer === null) return { shown, viewer: { role: 'visitor' } }
+      if (viewer === deck.ownerId) {
+        const proposals = (await store.proposalsOf(deck.id)).map((one) => ({
+          ...link(one.tag),
+          proposers: one.proposers,
+        }))
+        return { shown, viewer: { role: 'author', proposals } }
+      }
+      if (deck.status !== 'approved' || !(await store.isFollower(viewer, deck.id)))
+        return { shown, viewer: { role: 'reader' } }
+      const ids = await store.proposedBy(deck.id, viewer)
+      const mine = (await store.proposalsOf(deck.id))
+        .filter((one) => ids.includes(one.tag.id))
+        .map((one) => link(one.tag))
+      return {
+        shown,
+        viewer: { role: 'follower', mine, room: ids.length < MAX_PROPOSALS_PER_DECK },
+      }
     },
 
     /** The tags proposed for one of the author's decks, most proposed first. */

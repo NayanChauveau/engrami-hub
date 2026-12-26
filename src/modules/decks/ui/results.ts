@@ -23,3 +23,5 @@ export type TokenResult = { ok: true; token: string } | Failed
 export type RevokeResult = { ok: true } | Failed
 export type FollowResult = { ok: true } | Failed
 export type RatingResult = { ok: true } | Failed
+export type TagResult = { ok: true } | Failed
+export type ProposeTagResult = { ok: true; outcome: 'shown' | 'pending' } | Failed

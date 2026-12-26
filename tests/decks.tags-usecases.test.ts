@@ -376,3 +376,60 @@ void test('a refused proposal spends no rate-limit slot and creates no tag', asy
   assert.equal(s.spent(), spent)
   assert.equal(await s.deps.tags.resolve('fourth' as never), null)
 })
+
+void test('the deck page’s tags: shown to all, proposals to their author and to the deck’s author', async () => {
+  const s = await setup()
+  await s.propose(10, 'Idioms')
+  await s.propose(11, 'Idioms')
+  await s.propose(10, 'Grammar')
+  const visitor = await s.use.deckPageTags(null, 'alice', 'verbs')
+  assert.deepEqual(
+    visitor?.shown.map((one) => [one.slug, one.label, one.source]),
+    [
+      ['spanish', 'Spanish', 'author'],
+      ['verbes', 'Verbes', 'author'],
+    ],
+  )
+  assert.deepEqual(visitor.viewer, { role: 'visitor' })
+  // A signed-in reader who follows nothing: no form, nobody's proposals.
+  assert.deepEqual((await s.use.deckPageTags(99, 'alice', 'verbs'))?.viewer, { role: 'reader' })
+  // A follower sees their own proposals only, and whether they may propose another.
+  const follower = await s.use.deckPageTags(10, 'alice', 'verbs')
+  assert.deepEqual(follower?.viewer, {
+    role: 'follower',
+    mine: [
+      { slug: 'idioms', label: 'Idioms' },
+      { slug: 'grammar', label: 'Grammar' },
+    ],
+    room: true,
+  })
+  await s.propose(10, 'Third')
+  const full = await s.use.deckPageTags(10, 'alice', 'verbs')
+  assert.equal(full?.viewer.role === 'follower' && full.viewer.room, false)
+  // The author: every pending proposal, most proposed first, with its count.
+  const author = await s.use.deckPageTags(1, 'alice', 'verbs')
+  assert.deepEqual(author?.viewer, {
+    role: 'author',
+    proposals: [
+      { slug: 'idioms', label: 'Idioms', proposers: 2 },
+      { slug: 'grammar', label: 'Grammar', proposers: 1 },
+      { slug: 'third', label: 'Third', proposers: 1 },
+    ],
+  })
+  assert.equal(await s.use.deckPageTags(null, 'alice', 'nothing'), null)
+  assert.equal(await s.use.deckPageTags(null, 'nobody', 'verbs'), null)
+})
+
+void test('the author space reads its deck’s tags; another author’s deck is not found', async () => {
+  const s = await setup()
+  for (const customer of [10, 11, 12]) await s.propose(customer, 'Irregular')
+  assert.deepEqual(
+    (await s.use.tagsOf(1, 'verbs')).map((one) => [one.tag.slug, one.source]),
+    [
+      ['spanish', 'author'],
+      ['verbes', 'author'],
+      ['irregular', 'community'],
+    ],
+  )
+  assert.equal(await code(s.use.tagsOf(2, 'verbs')), 'not_found')
+})

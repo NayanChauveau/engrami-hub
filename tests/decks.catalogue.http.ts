@@ -5,7 +5,7 @@ import config from '../src/payload.config'
 import { previewCSP, previewMetaCSP } from '../src/modules/decks/adapters/preview/card-document'
 import { PREVIEW_POLICY } from '../src/site/headers.mjs'
 import { PREVIEW_HEIGHT_SCRIPT } from '../src/modules/decks/application/preview-height'
-import { catalogueMaintenance } from '../src/modules/decks/composition'
+import { catalogueMaintenance, tags } from '../src/modules/decks/composition'
 import { approveDeck, chooseHandle, createDeck, hideDeck } from '../src/modules/decks/server'
 import { catalogueArchive, catalogueDeck } from './support/catalogue-seed'
 import { present } from './support/present'
@@ -119,6 +119,10 @@ try {
     assert.ok(!page.text.includes('Verbes irréguliers'), 'catalogue hidden during maintenance')
     const home = await get('/fr')
     assert.ok(!home.text.includes('Verbes irréguliers'), 'no deck on the home during maintenance')
+    const suggestions = await get('/api/tags/suggest?q=te')
+    assert.equal(suggestions.status, 503, 'no tag read during maintenance')
+    assert.ok(!suggestions.text.includes('"test"'))
+    assert.ok(!(await get('/fr/decks/tag/test')).text.includes('Verbes irréguliers'))
   }
   await payload.updateGlobal({ slug: 'site-settings', data: { maintenance: false } })
 
@@ -223,6 +227,71 @@ try {
     const stray = await get('/fr/decks?sort=name&after=eyJzb3J0IjoibmFtZSJ9')
     assert.equal(stray.status, 200)
     assert.ok(stray.text.includes('href="/fr/d/ivan/verbes"'), 'first page')
+  }
+
+  // Tags: every deck here has the author tag « Test » (TEST_TAGS). The cards link to its page, which
+  // lists the decks under its label; a merged tag's page moves there for good (308, the filters
+  // kept), a banned or unknown one is not found. The tag field's suggestions: public, short-cached.
+  {
+    const catalogue = await get('/fr/decks')
+    assert.ok(catalogue.text.includes('href="/fr/decks/tag/test"'), 'card tag link')
+    const page = await get('/fr/decks/tag/test')
+    assert.equal(page.status, 200)
+    assert.match(page.text, /<h1[^>]*>Test<\/h1>/)
+    assert.ok(page.text.includes('href="/fr/d/ivan/verbes"'))
+    assert.ok(!page.text.includes('Deck confidentiel'), 'pending deck not listed')
+    assert.ok(page.text.includes('action="/fr/decks/tag/test"'), 'the form stays on the tag page')
+    assert.ok((await get('/en/decks/tag/test')).text.includes('Irregular verbs'))
+    assert.equal(
+      (await get('/fr/decks/tag/test?lang=de')).text.includes('/fr/d/ivan/verbes"'),
+      false,
+    )
+    const api = tags(payload)
+    await payload.create({
+      collection: 'tags',
+      data: { slug: 'essai', label: 'Essai' },
+      overrideAccess: true,
+    })
+    await api.merge(true, 'essai', 'test')
+    const moved = await get('/fr/decks/tag/essai?sort=name&lang=fr')
+    assert.equal(moved.status, 308)
+    assert.equal(
+      new URL(moved.headers.get('location') ?? '', origin).pathname +
+        new URL(moved.headers.get('location') ?? '', origin).search,
+      '/fr/decks/tag/test?sort=name&lang=fr',
+    )
+    await payload.create({
+      collection: 'tags',
+      data: { slug: 'interdit', label: 'Interdit' },
+      overrideAccess: true,
+    })
+    await api.ban(true, 'interdit')
+    for (const path of ['/fr/decks/tag/interdit', '/fr/decks/tag/inconnu', '/fr/decks/tag/A_B'])
+      assert.equal((await get(path)).status, 404, path)
+
+    const response = await fetch(`${origin}/api/tags/suggest?q=te`)
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('cache-control'), 'public, max-age=60')
+    assert.equal(response.headers.get('set-cookie'), null)
+    const body = (await response.json()) as { tags: { slug: string; label: string }[] }
+    assert.ok(
+      body.tags.some((one) => one.slug === 'test' && one.label === 'Test'),
+      JSON.stringify(body),
+    )
+    // Neither the merged nor the banned word is suggested.
+    for (const q of ['ess', 'inter']) {
+      const other = (await (await fetch(`${origin}/api/tags/suggest?q=${q}`)).json()) as typeof body
+      assert.deepEqual(other.tags, [], q)
+    }
+    assert.deepEqual(
+      ((await (await fetch(`${origin}/api/tags/suggest`)).json()) as typeof body).tags,
+      [],
+    )
+    // The `tags` collection's own REST address stays Payload's (the administration reads it; the
+    // kit closes the REST API to visitors): never the suggestions' answer.
+    const rest = await fetch(`${origin}/api/tags?q=te`)
+    const restBody: unknown = await rest.json()
+    assert.equal(Reflect.has(Object(restBody) as object, 'tags'), false, JSON.stringify(restBody))
   }
 
   // The homepage's « Decks récents »: approved decks only, each card leading to its page, in the

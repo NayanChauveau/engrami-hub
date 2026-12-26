@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { siteAccountMessages as accountMessages } from '../../src/modules/accounts/site/messages'
+import { catalogueMessages } from '../../src/modules/decks/catalogue-messages'
 import { deckMessages } from '../../src/modules/decks/messages'
 import { CATALOGUE_SEED } from '../support/catalogue-seed'
 import { deckJson, editionArchive } from '../support/deck-archive'
@@ -106,6 +107,10 @@ test('espace auteur : pseudo, deck, jeton copié, publication, validation par l�
   await expect(page.getByRole('button', { name: t.space.newSubmit })).toHaveCount(0)
   await page.getByRole('button', { name: t.space.newDeck }).click()
   await page.getByRole('dialog').getByRole('textbox', { name: t.space.deckIdLabel }).fill('verbs')
+  await page
+    .getByRole('dialog')
+    .getByRole('combobox', { name: catalogueMessages.fr.tags.inputLabel })
+    .fill('Test')
   await page.getByRole('dialog').getByRole('button', { name: t.space.newSubmit }).click()
   const tokenField = page.getByRole('textbox', { name: t.token.label })
   await expect(tokenField).toHaveValue(/^enk_[A-Za-z0-9_-]{43}$/)
@@ -322,6 +327,10 @@ test('un administrateur aussi connecté comme visiteur : son menu, puis son espa
   await expect(page.getByRole('main').getByText(handle, { exact: true })).toBeVisible()
   await page.getByRole('button', { name: t.space.newDeck }).click()
   await page.getByRole('dialog').getByRole('textbox', { name: t.space.deckIdLabel }).fill('verbs')
+  await page
+    .getByRole('dialog')
+    .getByRole('combobox', { name: catalogueMessages.fr.tags.inputLabel })
+    .fill('Test')
   await page.getByRole('dialog').getByRole('button', { name: t.space.newSubmit }).click()
   const token = await page.getByRole('textbox', { name: t.token.label }).inputValue()
   const published = await page.request.post('/api/envois/publish/en', {
@@ -435,6 +444,10 @@ test('espace auteur à 390 px : nom de 80 caractères, pseudo de 30, identifiant
   expect(deckId).toHaveLength(100)
   await page.getByRole('button', { name: t.space.newDeck }).click()
   await page.getByRole('dialog').getByRole('textbox', { name: t.space.deckIdLabel }).fill(deckId)
+  await page
+    .getByRole('dialog')
+    .getByRole('combobox', { name: catalogueMessages.fr.tags.inputLabel })
+    .fill('Test')
   await page.getByRole('dialog').getByRole('button', { name: t.space.newSubmit }).click()
   const token = await page.getByRole('textbox', { name: t.token.label }).inputValue()
   // An 80-character name, as the CI's deck.json gives it.
@@ -480,5 +493,135 @@ test('espace auteur à 390 px : nom de 80 caractères, pseudo de 30, identifiant
       ).toHaveCount(1)
       expect(await pageOverflow(page), `${path} ${scheme} menu`).toBeLessThanOrEqual(0)
     }
+  }
+})
+
+test('tags : l’auteur les choisit, un abonné en propose un, l’auteur l’accepte, l’administration fusionne', async ({
+  page,
+  browser,
+}) => {
+  const t = deckMessages.fr
+  const tags = catalogueMessages.fr.tags
+  const sfx = suffix()
+  const own = `Langue ${sfx}`
+  const proposed = `Conjugaison ${sfx}`
+  const slugOf = (label: string) => label.toLowerCase().replace(/\s+/g, '-')
+
+  // The author: a deck created with two tags, the second chosen among the suggestions.
+  await signIn(page, 'fr', `tags-author-${sfx}@example.test`)
+  await page.goto('/fr/compte/decks')
+  await page.waitForLoadState('networkidle')
+  const handle = `tags-${sfx}`
+  await page.getByRole('textbox', { name: t.space.handleLabel }).fill(handle)
+  await page.getByRole('button', { name: t.space.handleSubmit }).click()
+  await expect(page.getByRole('main').getByText(handle, { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: t.space.newDeck }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox', { name: t.space.deckIdLabel }).fill('grammaire')
+  const field = dialog.getByRole('combobox', { name: tags.inputLabel })
+  // Nothing typed: refused under the field, before any request.
+  await dialog.getByRole('button', { name: t.space.newSubmit }).click()
+  await expect(dialog.getByText(tags.errors.too_few)).toBeVisible()
+  await expect(field).toBeFocused()
+  await field.fill(own)
+  await field.press('Enter')
+  await expect(dialog.getByRole('list', { name: tags.chosen })).toContainText(own)
+  // « Test » exists (the other journeys' decks): suggested while typing.
+  await field.pressSequentially('Tes')
+  await dialog.getByRole('option', { name: 'Test', exact: true }).click()
+  await expect(dialog.getByRole('list', { name: tags.chosen })).toContainText('Test')
+  await page.mouse.move(0, 0)
+  expect(await accessibilityViolations(page)).toEqual([])
+  await dialog.getByRole('button', { name: t.space.newSubmit }).click()
+  const token = await page.getByRole('textbox', { name: t.token.label }).inputValue()
+  await page.getByRole('button', { name: t.token.hide }).click()
+  const published = await page.request.post('/api/envois/publish/fr', {
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/gzip' },
+    data: await editionArchive(
+      deckJson({ id: 'grammaire', edition: 'fr', version: '2026-12-26-tags', media: false }),
+    ),
+  })
+  expect(published.status(), await published.text()).toBe(200)
+
+  // The author space edits the author's own tags (1 to 5).
+  await page.goto('/fr/compte/decks/grammaire')
+  const own_tags = page.getByRole('region', { name: t.deck.tagsTitle })
+  await expect(own_tags.getByRole('list', { name: tags.chosen })).toContainText(own)
+  await own_tags.getByRole('button', { name: tags.removeChip('Test') }).click()
+  await own_tags.getByRole('button', { name: t.deck.tagsSave }).click()
+  await expect(own_tags.getByRole('status')).toHaveText(t.deck.tagsSaved)
+  // Measured without the pointer on a button (its hover shade is not its colour at rest).
+  await page.mouse.move(0, 0)
+  expect(await accessibilityViolations(page)).toEqual([])
+
+  const adminContext = await browser.newContext({ locale: 'fr-FR' })
+  const followerContext = await browser.newContext({ locale: 'fr-FR' })
+  try {
+    const admin = await adminContext.newPage()
+    await signInAdmin(admin)
+    await admin.goto('/admin')
+    await admin.waitForLoadState('networkidle')
+    const panel = admin.getByRole('region', { name: 'Decks en attente de validation' })
+    await panel.getByRole('button', { name: `Valider ${handle}/grammaire` }).click()
+    await expect(panel.getByRole('status').filter({ hasText: 'publié' })).toBeVisible()
+
+    // A follower suggests a tag: it waits for the author.
+    const follower = await followerContext.newPage()
+    await signIn(follower, 'fr', `tags-follower-${sfx}@example.test`)
+    const deckPath = `/fr/d/${handle}/grammaire`
+    await follower.goto(deckPath)
+    await follower.waitForLoadState('networkidle')
+    const region = follower.getByRole('region', { name: tags.title })
+    await expect(region.getByText(tags.followFirst)).toBeVisible()
+    await follower.getByRole('button', { name: catalogueMessages.fr.deck.follow }).click()
+    const suggestion = region.getByRole('textbox', { name: tags.suggestLabel })
+    await expect(suggestion).toBeVisible()
+    await suggestion.fill(proposed)
+    await region.getByRole('button', { name: tags.suggestSubmit }).click()
+    await expect(region.getByRole('status')).toHaveText(tags.proposedPending)
+    await expect(region.getByRole('button', { name: tags.withdrawLabel(proposed) })).toBeVisible()
+    await follower.mouse.move(0, 0)
+    expect(await accessibilityViolations(follower)).toEqual([])
+
+    // The author accepts it: the deck shows it, linked to its tag page.
+    await page.goto(deckPath)
+    await page.waitForLoadState('networkidle')
+    const authorRegion = page.getByRole('region', { name: tags.title })
+    await expect(authorRegion).toContainText(tags.proposers(1))
+    expect(await accessibilityViolations(page)).toEqual([])
+    await authorRegion
+      .getByRole('button', { name: tags.actionLabel(tags.accept, proposed) })
+      .click()
+    await expect(authorRegion.getByRole('status')).toHaveText(tags.accepted)
+    const shownList = page.getByRole('list', { name: tags.listLabel })
+    await expect(shownList.getByRole('link', { name: proposed })).toHaveAttribute(
+      'href',
+      `/fr/decks/tag/${slugOf(proposed)}`,
+    )
+    await noOverflowAt390(page)
+
+    // The administration merges the suggested tag into the author's: its page moves there.
+    await admin.goto(`/admin/collections/tags?search=${encodeURIComponent(proposed)}`)
+    await admin.getByRole('link', { name: proposed, exact: true }).click()
+    await admin.waitForLoadState('networkidle')
+    const merged = admin.locator('#field-mergedInto')
+    await merged.click()
+    await admin.keyboard.type(own)
+    await admin.locator('.rs__option', { hasText: own }).first().click()
+    await admin.getByRole('button', { name: 'Sauvegarder' }).click()
+    // Saved: the old address now moves for good (the hook ran the merge).
+    await expect(async () => {
+      const moved = await page.request.get(`/fr/decks/tag/${slugOf(proposed)}`, { maxRedirects: 0 })
+      expect(moved.status()).toBe(308)
+    }).toPass({ timeout: 10_000 })
+    await page.goto(`/fr/decks/tag/${slugOf(proposed)}`)
+    await expect(page).toHaveURL(new RegExp(`/fr/decks/tag/${slugOf(own)}$`))
+    await expect(page.getByRole('heading', { level: 1, name: own })).toBeVisible()
+    await page.goto(deckPath)
+    await expect(page.getByRole('list', { name: tags.listLabel })).not.toContainText(proposed)
+    await expect(page.getByRole('list', { name: tags.listLabel })).toContainText(own)
+  } finally {
+    await adminContext.close()
+    await followerContext.close()
   }
 })

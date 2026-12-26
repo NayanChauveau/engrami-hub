@@ -9,6 +9,8 @@ import { deckMessages } from '../messages'
 import { authorDeckPath } from '../paths'
 import { NewDeckForm } from './NewDeckForm'
 import type { CreateDeckResult } from './results'
+import type { NewDeckInput } from './tag-forms'
+import type { SuggestTags } from './TagInput'
 import { TokenReveal } from './TokenReveal'
 
 /**
@@ -19,9 +21,12 @@ import { TokenReveal } from './TokenReveal'
 export function NewDeckDialog({
   locale,
   create,
+  suggest,
 }: {
   locale: Locale
-  create: (deckId: string) => Promise<CreateDeckResult>
+  create: (input: NewDeckInput) => Promise<CreateDeckResult>
+  /** The tag field's suggestions (the hub's endpoint by default). */
+  suggest?: SuggestTags
 }) {
   const messages = deckMessages[locale]
   const t = messages.space
@@ -62,6 +67,7 @@ export function NewDeckDialog({
           <NewDeckForm
             locale={locale}
             create={create}
+            {...(suggest ? { suggest } : {})}
             onCreated={(deckId, token) => {
               // Closed while the server was answering: open again, the token is shown only here.
               setCreated({ deckId, token })

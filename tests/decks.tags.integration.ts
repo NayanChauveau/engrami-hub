@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { getPayload } from 'payload'
 import config from '../src/payload.config'
 import { tags } from '../src/modules/decks/composition'
@@ -213,7 +213,63 @@ try {
   // A tag the author was never proposed cannot be « accepted » into the community tags.
   await store.ensure(slugOf('arbitraire') as never, 'arbitraire')
   assert.equal(await code(api.accept(author.id, 'verbes', slugOf('arbitraire'))), 'not_found')
-  console.log('Tags: concurrency, cap, merge, ban and deletion passed.')
+  // The administration's edit form: setting « Fusionnée dans » or « Bannie le » runs the merge or
+  // the ban (the decks move, the catalogue follows); a merge is never undone, a slug never renamed.
+  {
+    const adminDoc = await payload.create({
+      collection: 'users',
+      data: {
+        email: `admin-${randomBytes(4).toString('hex')}@example.test`,
+        name: 'Admin',
+        role: 'admin',
+        password: `Pw-${randomUUID()}`,
+      },
+    })
+    const admin = { ...adminDoc, collection: 'users' as const }
+    const edit = (id: number, data: Record<string, unknown>) =>
+      payload.update({ collection: 'tags', id, data, user: admin, overrideAccess: false })
+    const { deck: target } = await createDeck(payload, author.id, 'admin-edit', [
+      slugOf('doublon'),
+      slugOf('garde'),
+    ])
+    const from = must(await store.resolve(slugOf('doublon') as never))
+    const into = must(await store.ensure(slugOf('canonique') as never, 'Canonique'))
+    await edit(from.id, { mergedInto: into.id })
+    assert.equal((await store.resolve(slugOf('doublon') as never))?.id, into.id)
+    assert.deepEqual(
+      await shown(target.id),
+      [`${slugOf('canonique')}:author`, `${slugOf('garde')}:author`].sort(),
+    )
+    const refused = async (work: Promise<unknown>) => {
+      try {
+        await work
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error)
+      }
+      return 'ok'
+    }
+    assert.match(await refused(edit(from.id, { mergedInto: null })), /fusion/i)
+    assert.match(await refused(edit(into.id, { mergedInto: into.id })), /fusion/i)
+    assert.match(await refused(edit(into.id, { slug: 'autre-nom' })), /identifiant/i)
+    // The ban: gone from the deck, and the date the administrator chose is kept.
+    const garde = must(await store.resolve(slugOf('garde') as never))
+    await edit(garde.id, { bannedAt: '2026-12-26T10:00:00.000Z' })
+    assert.deepEqual(await shown(target.id), [`${slugOf('canonique')}:author`])
+    assert.ok((await store.resolve(slugOf('garde') as never))?.bannedAt)
+    // A tag created in the administration needs a slug as the site writes it.
+    assert.match(
+      await refused(
+        payload.create({
+          collection: 'tags',
+          data: { slug: 'Pas Un Slug', label: 'x' },
+          user: admin,
+          overrideAccess: false,
+        }),
+      ),
+      /identifiant/i,
+    )
+  }
+  console.log('Tags: concurrency, cap, merge, ban, deletion and the admin edit passed.')
 } finally {
   await closeAuth()
   await payload.destroy()

@@ -20,6 +20,7 @@ import {
   reportRating,
   chooseHandle,
   createDeck,
+  deckTags,
   regenerateToken,
   revokeToken,
 } from '../server'
@@ -30,14 +31,26 @@ import type {
   FollowResult,
   HandleResult,
   RatingResult,
+  ProposeTagResult,
   RevokeResult,
+  TagResult,
   TokenResult,
 } from './results'
+import {
+  authorTagsSchema,
+  newDeckSchema,
+  proposeTagSchema,
+  type AuthorTagsInput,
+  type NewDeckInput,
+  type ProposeTagInput,
+} from './tag-forms'
 import { signedInCustomer, sitePayload } from './session'
 import { DecksError } from '../domain/errors'
 
 /** A Server Action's argument comes from the network: anything but a string counts as empty. */
 const asText = (value: unknown): string => (typeof value === 'string' ? value : '')
+/** Likewise, only `true` itself says yes. */
+const asYes = (value: unknown): boolean => value === true
 
 const env: AuthorActionEnv<Payload> = {
   visitorBlocked: async () => (await requestMaintenance()).visitorBlocked,
@@ -63,15 +76,110 @@ export async function chooseHandleAction(handle: string): Promise<HandleResult> 
   })
 }
 
-/** Creates a deck; its first token comes back once, to this page only. */
-export async function createDeckAction(
-  deckId: string,
-  tags: readonly string[] = [],
-): Promise<CreateDeckResult> {
-  return asAuthor('create-deck', async (payload, customerId) => {
-    const { deck, token } = await createDeck(payload, customerId, asText(deckId), tags)
+/**
+ * Creates a deck with its first tags (the form's schema, checked again here); its first token
+ * comes back once, to this page only.
+ */
+export async function createDeckAction(input: NewDeckInput): Promise<CreateDeckResult> {
+  return asAuthor<CreateDeckResult>('create-deck', async (payload, customerId) => {
+    const parsed = newDeckSchema.safeParse(input)
+    if (!parsed.success)
+      return {
+        ok: false,
+        error: parsed.error.issues.some((issue) => issue.path[0] === 'deckId')
+          ? 'invalid_deck_id'
+          : 'invalid_tags',
+      }
+    const { deckId, tags } = parsed.data
+    const { deck, token } = await createDeck(payload, customerId, deckId, tags)
     refresh()
     return { ok: true, deckId: deck.deckId, token }
+  })
+}
+
+/** Replaces the author's tags of one of their decks (1 to 5), then refreshes the page. */
+export async function setAuthorTagsAction(
+  deckId: string,
+  input: AuthorTagsInput,
+): Promise<TagResult> {
+  return asAuthor<TagResult>('set-author-tags', async (payload, customerId) => {
+    const parsed = authorTagsSchema.safeParse(input)
+    if (!parsed.success) return { ok: false, error: 'invalid_tags' }
+    await deckTags(payload).setAuthorTags(customerId, asText(deckId), parsed.data.tags)
+    refresh()
+    return { ok: true }
+  })
+}
+
+/** A follower suggests a tag for the deck at `/d/<handle>/<deckId>` (« Suggest a tag »). */
+export async function proposeTagAction(
+  handle: string,
+  deckId: string,
+  input: ProposeTagInput,
+): Promise<ProposeTagResult> {
+  return asAuthor<ProposeTagResult>('propose-tag', async (payload, customerId) => {
+    const parsed = proposeTagSchema.safeParse(input)
+    if (!parsed.success) return { ok: false, error: 'invalid_tags' }
+    const outcome = await deckTags(payload).propose(
+      customerId,
+      asText(handle),
+      asText(deckId),
+      parsed.data.label,
+    )
+    refresh()
+    return { ok: true, outcome }
+  })
+}
+
+/** A follower withdraws their own suggestion. */
+export async function withdrawTagAction(
+  handle: string,
+  deckId: string,
+  slug: string,
+): Promise<TagResult> {
+  return asAuthor('withdraw-tag', async (payload, customerId) => {
+    await deckTags(payload).withdraw(customerId, asText(handle), asText(deckId), asText(slug))
+    refresh()
+    return { ok: true }
+  })
+}
+
+/** The author shows a suggested tag on their deck. */
+export async function acceptTagAction(deckId: string, slug: string): Promise<TagResult> {
+  return asAuthor('accept-tag', async (payload, customerId) => {
+    await deckTags(payload).accept(customerId, asText(deckId), asText(slug))
+    refresh()
+    return { ok: true }
+  })
+}
+
+/** The author refuses a suggested tag, blocking it for the deck when `block` is true. */
+export async function rejectTagAction(
+  deckId: string,
+  slug: string,
+  block: boolean,
+): Promise<TagResult> {
+  return asAuthor('reject-tag', async (payload, customerId) => {
+    await deckTags(payload).reject(customerId, asText(deckId), asText(slug), {
+      block: asYes(block),
+    })
+    refresh()
+    return { ok: true }
+  })
+}
+
+/** The author removes a shown tag, blocking it for the deck when `block` is true. */
+export async function removeTagAction(
+  deckId: string,
+  slug: string,
+  block: boolean,
+): Promise<TagResult> {
+  return asAuthor('remove-tag', async (payload, customerId) => {
+    await deckTags(payload).remove(customerId, asText(deckId), asText(slug), {
+      block: asYes(block),
+    })
+    refresh()
+    return { ok: true }
   })
 }
 
