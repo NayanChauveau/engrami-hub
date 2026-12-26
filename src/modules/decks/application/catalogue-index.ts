@@ -122,8 +122,11 @@ export interface CatalogueIndex extends CatalogueWrites {
    */
   rebuildAll(batchSize?: number): Promise<void>
   /**
-   * Recomputes the counters that age or depend on the whole site (active followers, the mean `m`,
-   * ratings, score), then `tag_counts` and the languages list, `batchSize` rows per statement.
+   * The hourly repair and refresh, `batchSize` rows per statement: rewrites the rows of the decks
+   * whose deck, edition or author changed since the last successful run (a watermark), rewrites or
+   * removes the rows whose deck left the catalogue or whose tags drifted, recomputes the counters
+   * that age or depend on the whole site (active followers, the mean `m`, ratings, score), then
+   * `tag_counts` and the languages list. A failed write path's row is healed within one run.
    */
   refreshCounters(batchSize?: number): Promise<void>
   /** A page of the catalogue. Never throws on what a visitor can type or tamper with. */

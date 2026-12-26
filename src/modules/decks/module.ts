@@ -82,8 +82,9 @@ export const decksModule: SiteModule = {
         return { output: {} }
       },
     },
-    // The hourly repair of the catalogue's time-derived columns (counters, scores): a failure
-    // reaches Payload's job retry.
+    // The hourly repair of the catalogue: the rows of the decks changed since the last run, the
+    // rows that drifted, then the time-derived columns (counters, scores). A failure reaches
+    // Payload's job retry.
     {
       slug: 'decks-catalogue-refresh',
       retries: 2,
@@ -163,6 +164,7 @@ export const decksModule: SiteModule = {
     'tests/decks.tags.integration.ts',
     'tests/decks.catalogue-index.integration.ts',
     'tests/decks.backfill.integration.ts',
+    'tests/decks.catalogue-repair.integration.ts',
     'tests/decks.catalogue-scale.integration.ts',
     'tests/decks.sitemap.test.ts',
     'tests/support/in-memory-tags.ts',
