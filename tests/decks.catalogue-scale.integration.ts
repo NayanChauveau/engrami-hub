@@ -87,6 +87,8 @@ interface Node {
   'Index Cond'?: string
   Filter?: string
   Plans?: Node[]
+  /** 0 for a node the executor never ran (`EXPLAIN ANALYZE`). */
+  'Actual Loops'?: number
 }
 /** Every plan node of an `EXPLAIN (FORMAT JSON)` result. */
 function nodesOf(plan: unknown): Node[] {
@@ -185,10 +187,11 @@ interface Shape {
   /** The index whose condition holds the keyset's whole row comparison (deep pages). */
   keyset?: string
   /**
-   * The candidates walk this index in order under their LIMIT, the `<%` check as its filter,
-   * never a bitmap of every near match then a sort.
+   * The typo fallback's candidates: `walk`, the (score DESC, deck DESC) index read in order
+   * under a LIMIT, the near-match bitmap never run in the page; `bitmap`, the near matches from
+   * the trigram bitmap (then read by key), the score index never read.
    */
-  walk?: string
+  candidates?: 'walk' | 'bitmap'
   /** A budget of its own, instead of BUDGET_MS (see DENSE_TYPO_BUDGET_MS). */
   budget?: number
 }
@@ -202,6 +205,8 @@ interface Shape {
  * runs when no deck has the words. The bitmap-then-sort form rechecks every near match (174 ms).
  */
 const DENSE_TYPO_BUDGET_MS = 150
+// Since fix round 2 the walk only runs past SPARSE_NEAR (5,000) near matches, for at most
+// WALK_ROWS (15,000) rows; fewer near matches are all taken from the bitmap and sorted (50 ms).
 
 /**
  * The capped total (`count(*)` over at most 10,001 rows) may read the table in order: with a broad
@@ -370,16 +375,40 @@ try {
     {
       name: 'trigram fallback, rare word',
       query: { text: 'xylophnoe' },
-      page: ['catalogue_entries_search_text_trgm_idx'],
+      page: ['catalogue_entries_pkey'],
       total: 20,
+      candidates: 'bitmap',
     },
     {
       name: 'trigram fallback, common word',
       query: { text: 'anatomei' },
       page: ['catalogue_entries_score_idx'],
       total: 'over-cap',
-      walk: 'catalogue_entries_score_idx',
+      candidates: 'walk',
       budget: DENSE_TYPO_BUDGET_MS,
+    },
+    {
+      // About 1 entry in 20 of the broad tag (about 2,000) is near `anatomei`: past the cap,
+      // but too sparse along the score order to walk it.
+      name: 'broad tag + common typo',
+      query: { tags: [tag(0)], text: 'anatomei' },
+      page: ['catalogue_entries_pkey'],
+      total: 'over-cap',
+      candidates: 'bitmap',
+    },
+    {
+      // A typo common in the catalogue, rare within a narrow tag (about 1,000 entries).
+      name: 'narrow tag + common typo',
+      query: { tags: [tag(17)], text: 'anatomei' },
+      page: ['catalogue_entries_pkey'],
+      candidates: 'bitmap',
+    },
+    {
+      // A rare typo within a tag: `xylophone` is in entry 7's name, whose tag is t8.
+      name: 'tag + rare typo (sparse)',
+      query: { tags: [tag(8)], text: 'xylophnoe' },
+      page: ['catalogue_entries_pkey'],
+      candidates: 'bitmap',
     },
     {
       name: 'deep page, sort relevant (100,000th)',
@@ -428,17 +457,30 @@ try {
       if (!scan || !String(scan['Index Cond']).includes('deck') || scan.Filter !== undefined)
         failures.push(`${shape.name}: the keyset is not one index condition on ${shape.keyset}`)
     }
-    if (shape.walk) {
+    if (shape.candidates) {
+      const ran = (node: Node) => (node['Actual Loops'] ?? 0) > 0
+      const all = plans.flatMap((plan) => plan.nodes)
       const walked = page.nodes.some(
         (node) =>
           node['Node Type'] === 'Limit' &&
           node.Plans?.[0]?.['Node Type'] === 'Index Scan' &&
-          node.Plans[0]['Index Name'] === shape.walk &&
-          String(node.Plans[0].Filter).includes('<%'),
+          node.Plans[0]['Index Name'] === 'catalogue_entries_score_idx' &&
+          ran(node.Plans[0]),
       )
-      const bitmap = page.nodes.some((node) => node['Node Type'].startsWith('Bitmap'))
-      if (!walked || bitmap)
-        failures.push(`${shape.name}: the candidates do not walk ${shape.walk} under their LIMIT`)
+      const pageBitmap = page.nodes.some(
+        (node) => node['Node Type'].startsWith('Bitmap') && ran(node),
+      )
+      const trigramBitmap = all.some(
+        (node) =>
+          node['Index Name'] === 'catalogue_entries_search_text_trgm_idx' &&
+          node['Node Type'] === 'Bitmap Index Scan' &&
+          ran(node),
+      )
+      const scoreScan = all.some(
+        (node) => node['Index Name'] === 'catalogue_entries_score_idx' && ran(node),
+      )
+      if (shape.candidates === 'walk' ? !walked || pageBitmap : !trigramBitmap || scoreScan)
+        failures.push(`${shape.name}: the candidates are not read by ${shape.candidates}`)
     }
     // Warm, then the median of five runs of the whole page (its total and its rows).
     const first = await ask(shape.query)
@@ -480,10 +522,14 @@ try {
     await db.execute(sql`DELETE FROM decks WHERE author_id = ${author}`)
     await db.execute(sql`VACUUM (ANALYZE) catalogue_entries`)
     await db.execute(sql`VACUUM (ANALYZE) decks`)
-    await db.execute(sql`DELETE FROM authors WHERE id = ${author}`)
   }
-  if (customerId !== null)
-    await payload.delete({ collection: 'customers', id: customerId, overrideAccess: true })
-  await payload.destroy()
+  try {
+    if (author !== null && author !== undefined)
+      await db.execute(sql`DELETE FROM authors WHERE id = ${author}`)
+  } finally {
+    if (customerId !== null)
+      await payload.delete({ collection: 'customers', id: customerId, overrideAccess: true })
+    await payload.destroy()
+  }
 }
 process.exit(0)

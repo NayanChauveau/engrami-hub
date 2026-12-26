@@ -48,6 +48,16 @@ const ACTIVE_DAYS = 90
 const CANDIDATES = 1000
 /** Totals are exact up to this count, `'many'` above. */
 const EXACT_TOTAL = 10_000
+/**
+ * Typo fallback past the cap: the most rows of the (score DESC, deck DESC) order walked for the
+ * best near matches before the bitmap of every near match is sorted instead.
+ */
+const WALK_ROWS = 15_000
+/**
+ * Typo fallback: up to this many near matches, all of them are taken from the trigram bitmap
+ * and sorted by score; above, the score order is walked (WALK_ROWS).
+ */
+const SPARSE_NEAR = 5_000
 /** Trigram fallback: word similarity of the query to the searched text. */
 const TRIGRAM_THRESHOLD = 0.3
 /** Decimals kept of `rating_bayes`, so that its value survives a round trip in a cursor. */
@@ -434,8 +444,16 @@ const tagCountOf = (raw: RawRow): TagCount => ({
 export function payloadCatalogueIndex(
   payload: Payload,
   req?: Partial<PayloadRequest>,
-  options: { clock?: () => Date; sitemapEntriesPerPage?: number } = {},
+  options: {
+    clock?: () => Date
+    sitemapEntriesPerPage?: number
+    /** WALK_ROWS and SPARSE_NEAR, smaller in a test of the typo fallback's branches. */
+    typoWalkRows?: number
+    typoSparseNear?: number
+  } = {},
 ): CatalogueIndex {
+  const walkRows = options.typoWalkRows ?? WALK_ROWS
+  const sparseNear = options.typoSparseNear ?? SPARSE_NEAR
   const clock = options.clock ?? (() => new Date())
   const database = () => transactionDb(payload, req)
   type Db = Awaited<ReturnType<typeof database>>
@@ -735,10 +753,14 @@ export function payloadCatalogueIndex(
     let match = sql`c.search @@ ${tsquery}`
     let rank = sql`ts_rank(c.search, ${tsquery})`
     let total = await cappedTotal(db, sql`${filters} AND ${match}`, EXACT_TOTAL, 'many')
+    // The candidates in the (score DESC, deck DESC) index's order; ranks are computed over them
+    // only, in the outer query.
+    let candidates = sql`(SELECT c.* FROM catalogue_entries c
+      WHERE ${filters} AND ${match} ORDER BY c.score DESC, c.deck DESC LIMIT ${CANDIDATES}) c`
     if (total === 0) {
       // Nothing has these words: near spellings, by trigram word similarity (the GIN index
       // serves `<%` at the transaction's threshold). Every near match is rechecked on its whole
-      // text, so the total counts only to CANDIDATES (`'over-cap'` above: the page says to
+      // text, so the total shown counts only to CANDIDATES (`'over-cap'` above: the page says to
       // refine).
       // pg_trgm declares `<%` as cheap as `=`: with a broad typo the planner would read the
       // table in order and run word_similarity on every row it meets. Sequential scans are off
@@ -751,12 +773,37 @@ export function payloadCatalogueIndex(
       )
       match = sql`${q} <% c.search_text`
       rank = sql`word_similarity(${q}, c.search_text)`
-      total = await cappedTotal(db, sql`${filters} AND ${match}`, CANDIDATES, 'over-cap')
+      // The near matches, up to SPARSE_NEAR of them, from the trigram bitmap in no order (each
+      // is rechecked once), sorted here by score. Few enough: the best CANDIDATES of them are
+      // the candidates, by key, with no second recheck. The total shown stops at the cap.
+      const all = sql`SELECT c.* FROM catalogue_entries c WHERE ${filters} AND ${match}`
+      const found = (
+        await rowsOf(
+          db,
+          sql`SELECT deck FROM (SELECT c.deck, c.score FROM catalogue_entries c
+            WHERE ${filters} AND ${match} LIMIT ${sparseNear + 1}) x
+            ORDER BY score DESC, deck DESC`,
+        )
+      ).map((row) => count(row['deck']))
+      const near = found.length
+      total = near > CANDIDATES ? 'over-cap' : near
+      candidates = sql`(SELECT c.* FROM catalogue_entries c
+        WHERE c.deck = ANY(${pgArray(found.slice(0, CANDIDATES))}::integer[])) c`
+      if (near > sparseNear)
+        // Many: walk the score order (filters applied) for at most `walkRows` rows. When
+        // CANDIDATES near matches lie there, they are the best ones, since every other row comes
+        // later in that order. Otherwise they are sparse along it, and the bitmap of all of them
+        // is sorted instead (a CTE is only run when read, so one branch runs).
+        candidates = sql`(WITH walked AS MATERIALIZED (
+            SELECT c.* FROM (SELECT c.* FROM catalogue_entries c WHERE ${filters}
+              ORDER BY c.score DESC, c.deck DESC LIMIT ${walkRows}) c
+            WHERE ${match} ORDER BY c.score DESC, c.deck DESC LIMIT ${CANDIDATES}),
+          sparse AS MATERIALIZED (${all})
+          SELECT * FROM walked WHERE (SELECT count(*) FROM walked) >= ${CANDIDATES}
+          UNION ALL
+          (SELECT * FROM sparse WHERE (SELECT count(*) FROM walked) < ${CANDIDATES}
+            ORDER BY score DESC, deck DESC LIMIT ${CANDIDATES})) c`
     }
-    // The candidates in the (score DESC, deck DESC) index's order; ranks are computed over them
-    // only, in the outer query.
-    const candidates = sql`(SELECT c.* FROM catalogue_entries c
-      WHERE ${filters} AND ${match} ORDER BY c.score DESC, c.deck DESC LIMIT ${CANDIDATES}) c`
     if (input.sort !== 'relevant') return keysetQuery(db, input, limit, candidates, total)
 
     // Ranked by relevance: the cursor holds a position in the capped list.
