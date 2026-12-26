@@ -22,7 +22,7 @@ type LegalTexts = Record<Locale, Record<LegalPageKey, { title: string; body: Leg
  * the owner: a non-professional publisher, Nayan Chauveau; host Hostinger (as for the owner's other
  * sites). The migration `20261130_200000_legal_texts` loads them over untouched placeholders only.
  * These are the texts of 2026-11-30, kept to recognise a page that still holds them (see
- * `replacePlaceholderLegalPages`); `reviewsLegalTexts`, `keptDecksLegalTexts`, `statsLegalTexts`, `googleLegalTexts` and `tagsLegalTexts` build on them.
+ * `replacePlaceholderLegalPages`); `reviewsLegalTexts`, `keptDecksLegalTexts`, `statsLegalTexts`, `googleLegalTexts`, `tagsLegalTexts` and `analyticsLegalTexts` build on them.
  */
 export const previousLegalTexts: LegalTexts = {
   fr: {
@@ -160,6 +160,13 @@ function insertAfter(body: LegalBlock[], anchor: string, blocks: LegalBlock[]): 
   const at = body.findIndex((b) => (typeof b === 'string' ? b.startsWith(anchor) : b.h === anchor))
   if (at < 0) throw new Error(`Legal texts: anchor not found: ${anchor}`)
   return [...body.slice(0, at + 1), ...blocks, ...body.slice(at + 1)]
+}
+
+/** `body` with the block starting with `anchor` (a paragraph's start) replaced by `blocks`. Throws when no block matches. */
+function replaceBlock(body: LegalBlock[], anchor: string, blocks: LegalBlock[]): LegalBlock[] {
+  const at = body.findIndex((b) => typeof b === 'string' && b.startsWith(anchor))
+  if (at < 0) throw new Error(`Legal texts: anchor not found: ${anchor}`)
+  return [...body.slice(0, at), ...blocks, ...body.slice(at + 1)]
 }
 
 /** 2026-12-24: the 2026-11-30 texts plus the deck reviews (« Avis »). */
@@ -340,6 +347,54 @@ export const tagsLegalTexts: LegalTexts = {
   },
 }
 
+/**
+ * The tags texts plus the audience measurement (self-hosted Umami, cookieless; contract in
+ * infra-traefik's README, « Statistiques (Umami) »), in the privacy policy only: the terms,
+ * unchanged, stay 2026-12-28. The excluded pages are site.config.json `analytics.privatePaths`.
+ */
+export const analyticsLegalTexts: LegalTexts = {
+  fr: {
+    ...tagsLegalTexts.fr,
+    privacy: {
+      ...tagsLegalTexts.fr.privacy,
+      body: insertAfter(
+        replaceBlock(
+          replaceBlock(tagsLegalTexts.fr.privacy.body, 'Engrami n’utilise ni mesure d’audience', [
+            'Mesure d’audience : pour savoir quelles pages sont consultées et d’où viennent les visites, Engrami utilise Umami, installé sur le serveur de l’éditeur, sans cookie. Il ne produit que des statistiques globales : page vue, site d’origine, campagne (paramètres utm du lien suivi), navigateur, système, type d’appareil, taille d’écran, langue, pays et région. L’adresse IP sert seulement à déduire le pays et n’est pas conservée ; un visiteur n’est représenté que par un identifiant technique qui change chaque mois. Les pages du compte et celle qui relie un appareil ne sont pas mesurées, et le réglage « Ne pas suivre » (Do Not Track) du navigateur est respecté.',
+            'Engrami n’utilise ni publicité, ni cookie de suivi. Les seuls cookies sont ceux nécessaires à la connexion.',
+          ]),
+          'Ces données servent uniquement',
+          [
+            'Ces données servent uniquement à fournir le service décrit dans les conditions d’utilisation (exécution du contrat), à en assurer la sécurité et à mesurer sa fréquentation (intérêt légitime). Elles ne sont ni vendues ni cédées.',
+          ],
+        ),
+        'Votre pseudo et les decks que vous avez publiés',
+        ['Les statistiques de visite sont conservées 25 mois, puis supprimées automatiquement.'],
+      ),
+    },
+  },
+  en: {
+    ...tagsLegalTexts.en,
+    privacy: {
+      ...tagsLegalTexts.en.privacy,
+      body: insertAfter(
+        replaceBlock(
+          replaceBlock(tagsLegalTexts.en.privacy.body, 'Engrami uses no audience measurement', [
+            'Audience measurement: to know which pages are read and where visits come from, Engrami uses Umami, installed on the publisher’s own server, without cookies. It only produces overall statistics: page viewed, referring site, campaign (utm parameters of the link followed), browser, operating system, device type, screen size, language, country and region. The IP address is only used to infer the country and is not stored; a visitor is only represented by a technical identifier that changes every month. Account pages and the page that connects a device are not measured, and the browser’s “Do Not Track” setting is respected.',
+            'Engrami uses no advertising and no tracking cookie. The only cookies are those needed to stay signed in.',
+          ]),
+          'This data is used only',
+          [
+            'This data is used only to provide the service described in the terms of use (performance of the contract), and to keep it secure and measure its audience (legitimate interest). It is never sold or passed on.',
+          ],
+        ),
+        'Your handle and the decks you published',
+        ['Visit statistics are kept for 25 months, then deleted automatically.'],
+      ),
+    },
+  },
+}
+
 /** Every version a page may still hold, oldest first (see `replacePlaceholderLegalPages`). */
 export const earlierLegalTexts: readonly LegalTexts[] = [
   previousLegalTexts,
@@ -347,10 +402,11 @@ export const earlierLegalTexts: readonly LegalTexts[] = [
   keptDecksLegalTexts,
   statsLegalTexts,
   googleLegalTexts,
+  tagsLegalTexts,
 ]
 
 /** The texts the site carries: always the newest. */
-export const engramiLegalTexts: LegalTexts = tagsLegalTexts
+export const engramiLegalTexts: LegalTexts = analyticsLegalTexts
 
 const node = { direction: 'ltr' as const, format: '' as const, indent: 0, version: 1 }
 const text = (value: string) => ({
