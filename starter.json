@@ -180,6 +180,7 @@
         "tests/decks.catalogue-repair.integration.ts",
         "tests/decks.catalogue-scale.integration.ts",
         "tests/decks.catalogue-rebuild-migration.integration.ts",
+        "src/scripts/seed-catalogue.ts",
         "tests/decks.sitemap.test.ts",
         "tests/decks.catalogue-fence.test.ts",
         "tests/decks.backfill.test.ts",

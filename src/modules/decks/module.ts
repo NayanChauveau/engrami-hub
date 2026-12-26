@@ -165,6 +165,7 @@ export const decksModule: SiteModule = {
     'src/app/(frontend)/preview/[handle]/[deck]/[edition]/[note]/[side]/route.ts',
   ],
   files: [
+    'src/scripts/seed-catalogue.ts',
     // The catalogue rebuilt at deploy by migration 20261228_000400, without the autorun crons.
     'tests/decks.catalogue-rebuild-migration.integration.ts',
     'tests/decks.catalogue-fence.test.ts',

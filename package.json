@@ -22,6 +22,7 @@
     "admin:reset-password": "pnpm payload run src/scripts/reset-admin-password.ts",
     "admin:create": "pnpm payload run src/scripts/create-admin.ts",
     "db:seed": "pnpm payload run src/scripts/seed.ts",
+    "seed:catalogue": "pnpm payload run src/scripts/seed-catalogue.ts",
     "db:migrate": "pnpm payload migrate",
     "db:migrate:create": "pnpm payload migrate:create",
     "db:migrate:status": "pnpm payload migrate:status",

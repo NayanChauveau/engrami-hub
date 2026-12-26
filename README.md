@@ -380,6 +380,19 @@ arrête la base sans supprimer ses données ; éviter
 d’exemple de `src/site/legal-placeholders.ts`) et ne modifie jamais un contenu existant ; il ne
 crée aucun compte (l’administrateur local vient de `pnpm dev:setup`).
 
+**Catalogue de démonstration** (module `decks`). `pnpm seed:catalogue` remplit la base locale avec
+24 decks approuvés (25 éditions) : six langues, licences, tailles (petit, moyen, grand), dates,
+suivis, avis, tags d’auteur et tags de la communauté (un accepté par l’auteur, un en attente, un
+montré par trois propositions), plus un deck en attente et un deck masqué, qui ne doivent jamais
+apparaître. Il passe par les cas d’usage du module (vérificateur de publication compris, d’où
+`HUB_PYTHON` et `PYTHONPATH` du fichier d’environnement), puis reconstruit le modèle de lecture
+(`catalogue_entries`, `tag_counts`). Il se relance sans rien dupliquer et refuse toute base autre
+qu’une base locale dont le nom finit par `_dev` (`src/scripts/seed-catalogue.ts`). Ses comptes
+se connectent vraiment : un lien de connexion demandé pour `seed-catalogue-auteur-olivia@example.test`
+(l’autrice de « Verbes irréguliers anglais ») ou `seed-catalogue-lecteur-verbes-irreguliers-fr-0@example.test`
+(un abonné) arrive dans la boîte locale (`ACCOUNTS_TEST_MAILBOX`) et ouvre ce compte, ses decks et
+ses suivis.
+
 **Comptes visiteurs en local** (module `accounts`). Le mode email simulé n’envoie rien et n’écrit
 jamais un lien dans les journaux. Pour se connecter en local, ajouter au fichier d’environnement
 `ACCOUNTS_TEST_MAILBOX=storage/accounts-mailbox.jsonl` (ignoré en production) : chaque email
