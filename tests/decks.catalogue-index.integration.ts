@@ -342,6 +342,34 @@ try {
       [keys[1]],
     )
     assert.deepEqual(await source.tagsAfter(null, 1000), slugs)
+    // A stale plan: after the refresh, a deck and a tag go and a tag sorts into the middle of a
+    // page. Every page stays within the cap and no entry is on two pages.
+    {
+      const stored = await source.plan()
+      assert.ok(stored)
+      const victim = keys[Math.min(1, keys.length - 1)]
+      await db.execute(sql`DELETE FROM catalogue_entries WHERE deck = ${victim}`)
+      if (slugs[0]) await db.execute(sql`DELETE FROM tag_counts WHERE tag = ${slugs[0]}`)
+      for (const slug of ['aaa-mid', 'zzz-mid', `${slugs[1] ?? 'm'}-x`])
+        await db.execute(
+          sql`INSERT INTO tag_counts (tag, label, decks, followers) VALUES (${slug}, ${slug}, 1, 0)
+            ON CONFLICT (tag) DO NOTHING`,
+        )
+      const stale: string[] = []
+      for (let n = 1; n <= (await service.pageCount()); n++) {
+        const page = (await service.page(n)) ?? []
+        assert.ok(page.length <= 3, `page ${n} within the cap`)
+        stale.push(
+          ...page.map((entry) => (entry.kind === 'deck' ? `d${entry.key}` : `t${entry.slug}`)),
+        )
+      }
+      assert.equal(new Set(stale).size, stale.length, 'no entry on two pages')
+      assert.ok(!stale.includes(`d${victim}`))
+      await db.execute(
+        sql`DELETE FROM tag_counts WHERE tag IN ('aaa-mid', 'zzz-mid', ${`${slugs[1] ?? 'm'}-x`})`,
+      )
+      await small.refreshCounters()
+    }
     // The rebuild stores it too.
     await db.execute(sql`DELETE FROM catalogue_meta WHERE key = 'sitemap'`)
     await small.rebuildAll()

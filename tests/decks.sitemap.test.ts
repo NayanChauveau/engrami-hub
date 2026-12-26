@@ -37,13 +37,20 @@ function memory(deckKeys: number[], tagSlugs: string[], plan: SitemapPlan | null
       reads.push('plan')
       return plan
     },
-    decksAfter: async (after, limit) => {
-      reads.push(`decks>${after}`)
-      return decks.filter((deck) => after === null || deck.key > after).slice(0, limit)
+    decksAfter: async (after, limit, upTo) => {
+      reads.push(`decks>${after}<=${upTo}`)
+      return decks
+        .filter(
+          (deck) =>
+            (after === null || deck.key > after) && (upTo === undefined || deck.key <= upTo),
+        )
+        .slice(0, limit)
     },
-    tagsAfter: async (after, limit) => {
-      reads.push(`tags>${after}`)
-      return slugs.filter((slug) => after === null || slug > after).slice(0, limit)
+    tagsAfter: async (after, limit, upTo) => {
+      reads.push(`tags>${after}<=${upTo}`)
+      return slugs
+        .filter((slug) => (after === null || slug > after) && (upTo === undefined || slug <= upTo))
+        .slice(0, limit)
     },
   }
   return { source, reads }
@@ -70,13 +77,17 @@ void test('pages are one range read from the stored boundaries, decks then tags'
     )
   reads.length = 0
   assert.deepEqual(await labels(1), ['h3/d3', 'h5/d5', 'h8/d8'])
-  assert.deepEqual(reads, ['plan', 'decks>null'], 'the first page: the plan, one range')
+  assert.deepEqual(reads, ['plan', 'decks>null<=8'], 'the first page: the plan, one range')
   reads.length = 0
   assert.deepEqual(await labels(2), ['h13/d13', 'h21/d21', 'tag:alpha'])
-  assert.deepEqual(reads, ['plan', 'decks>8', 'tags>null'], 'starts after the stored key')
+  assert.deepEqual(
+    reads,
+    ['plan', 'decks>8<=undefined', 'tags>null<=alpha'],
+    'starts after the stored key',
+  )
   reads.length = 0
   assert.deepEqual(await labels(3), ['tag:beta', 'tag:gamma'])
-  assert.deepEqual(reads, ['plan', 'tags>alpha'])
+  assert.deepEqual(reads, ['plan', 'tags>alpha<=undefined'])
   assert.equal(await service.page(4), null)
   assert.equal(await service.page(0), null)
 })
@@ -94,6 +105,50 @@ void test('a page boundary inside the tags, tags alone, nothing at all', async (
   assert.equal(await empty.page(1), null)
 })
 
+/** Every page of a service over the live lists, as labels. */
+async function everyPage(service: ReturnType<typeof sitemapService>) {
+  const pages: string[][] = []
+  for (let n = 1; n <= (await service.pageCount()); n++)
+    pages.push(
+      ((await service.page(n)) ?? []).map((entry) =>
+        entry.kind === 'deck' ? `d${entry.key}` : `t${entry.slug}`,
+      ),
+    )
+  return pages
+}
+
+void test('a stale plan: a removed deck or tag does not make a page run into the next one', async () => {
+  const planned = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+  const plan = planOf(planned, ['a', 'c', 'e', 'g', 'i', 'k'], 3)
+  // Deck 5 and tag c are gone since the refresh.
+  const live = memory(
+    planned.filter((key) => key !== 5),
+    ['a', 'e', 'g', 'i', 'k'],
+    plan,
+  )
+  const pages = await everyPage(sitemapService(live.source))
+  assert.deepEqual(pages, [
+    ['d1', 'd2', 'd3'],
+    ['d4', 'd6'],
+    ['d7', 'd8', 'd9'],
+    ['ta', 'te'],
+    ['tg', 'ti', 'tk'],
+  ])
+})
+
+void test('a stale plan: tags added mid-range never push a page over the cap or into the next', async () => {
+  const plan = planOf([], ['a', 'c', 'e', 'g', 'i', 'k'], 3)
+  const live = memory([], ['a', 'b', 'c', 'd', 'e', 'g', 'i', 'j', 'k'], plan)
+  const pages = await everyPage(sitemapService(live.source))
+  assert.ok(
+    pages.every((page) => page.length <= 3),
+    JSON.stringify(pages),
+  )
+  const all = pages.flat()
+  assert.equal(new Set(all).size, all.length, 'no entry twice')
+  assert.deepEqual(pages[1], ['tg', 'ti', 'tj'], 'the second range, capped')
+})
+
 void test('before the first refresh: one page of the first decks, no count, no offset', async () => {
   const keys = Array.from({ length: 30_000 }, (_, at) => at + 1)
   const { source, reads } = memory(keys, ['alpha'], null)
@@ -101,7 +156,7 @@ void test('before the first refresh: one page of the first decks, no count, no o
   assert.equal(await service.pageCount(), 1)
   const first = await service.page(1)
   assert.equal(first?.length, 25_000)
-  assert.deepEqual(reads, ['plan', 'plan', 'decks>null'])
+  assert.deepEqual(reads, ['plan', 'plan', 'decks>null<=undefined'])
   assert.equal(await service.page(2), null)
 })
 

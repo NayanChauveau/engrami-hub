@@ -38,10 +38,13 @@ export interface SitemapPlan {
 export interface SitemapSource {
   /** The plan the last refresh stored; null before the first one. */
   plan(): Promise<SitemapPlan | null>
-  /** The decks after this key (null: from the first), in key order: one range read. */
-  decksAfter(after: number | null, limit: number): Promise<SitemapDeck[]>
-  /** The slugs of the tags holding at least one deck, after this slug, in slug order. */
-  tagsAfter(after: string | null, limit: number): Promise<string[]>
+  /**
+   * The decks in the range (after, upTo] (null / undefined: open), in key order, at most `limit`:
+   * one range read.
+   */
+  decksAfter(after: number | null, limit: number, upTo?: number): Promise<SitemapDeck[]>
+  /** The slugs of the tags holding at least one deck in (after, upTo], in slug order. */
+  tagsAfter(after: string | null, limit: number, upTo?: string): Promise<string[]>
 }
 
 export function sitemapService(source: SitemapSource) {
@@ -68,18 +71,26 @@ export function sitemapService(source: SitemapSource) {
     if (start >= decks + tags) return null
     const before = page === 1 ? null : (plan.ends[page - 2] ?? null)
     if (page > 1 && before === null) return null
+    // The page is the range (before, end]: its own stored end key, so that a deck or tag removed
+    // since the refresh never makes it run into the next page; the last page has no end. The limit
+    // stays, so a tag added in the range cannot take the page past the cap (what does not fit
+    // waits for the next refresh).
+    const end = plan.ends[page - 1]
     const entries: SitemapEntry[] = []
     if (start < decks) {
       const rows = await source.decksAfter(
         typeof before === 'number' ? before : null,
         Math.min(perPage, decks - start),
+        typeof end === 'number' ? end : undefined,
       )
       for (const row of rows) entries.push({ kind: 'deck', ...row })
     }
     const room = Math.min(perPage - entries.length, decks + tags - Math.max(start, decks))
-    if (room > 0 && (start >= decks || entries.length === decks - start)) {
+    // Tags are in the range unless it closes on a deck.
+    if (room > 0 && typeof end !== 'number') {
       const after = start >= decks && typeof before === 'string' ? before : null
-      for (const slug of await source.tagsAfter(after, room)) entries.push({ kind: 'tag', slug })
+      const rows = await source.tagsAfter(after, room, typeof end === 'string' ? end : undefined)
+      for (const slug of rows) entries.push({ kind: 'tag', slug })
     }
     return entries
   }
