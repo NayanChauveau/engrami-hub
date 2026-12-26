@@ -3,6 +3,7 @@ import { isAdmin } from '@/core/payload/access'
 import { tags } from '../../composition'
 import { DecksError } from '../../domain/errors'
 import { tagSlug } from '../../domain/tags'
+import { never } from './access'
 
 /** What the administration says when a tag edit is refused (the admin is in French only). */
 const tagAdminMessages = {
@@ -88,7 +89,9 @@ export const Tags: CollectionConfig = {
     read: () => true,
     create: ({ req }) => isAdmin(req),
     update: ({ req }) => isAdmin(req),
-    delete: ({ req }) => isAdmin(req),
+    // Never deleted: the foreign keys would drop its rows behind the use cases' back (and turn its
+    // merged aliases back into live tags). Ban it or merge it instead.
+    delete: never,
   },
   hooks: { beforeChange: [moderation] },
   fields: [
