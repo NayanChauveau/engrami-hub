@@ -11,9 +11,9 @@
 import { Readable } from 'node:stream'
 import { sql } from '@payloadcms/db-postgres'
 import { getPayload, type Payload } from 'payload'
-import { isLocalDevDatabase } from '../core/admin/totp'
-import config from '../payload.config'
-import { catalogueMaintenance, tags } from '../modules/decks/composition'
+import { isLocalDevDatabase } from '../../src/core/admin/totp'
+import config from '../../src/payload.config'
+import { catalogueMaintenance, tags } from '../../src/modules/decks/composition'
 import {
   approveDeck,
   authorDeck,
@@ -26,8 +26,8 @@ import {
   publishEdition,
   regenerateToken,
   saveRating,
-} from '../modules/decks/server'
-import { catalogueArchive, catalogueDeck } from '../../tests/support/catalogue-seed'
+} from '../../src/modules/decks/server'
+import { catalogueArchive, catalogueDeck } from './catalogue-seed'
 
 if (!isLocalDevDatabase(process.env['DATABASE_URL'])) {
   console.error(
