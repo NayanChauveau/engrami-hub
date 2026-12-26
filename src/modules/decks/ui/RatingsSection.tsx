@@ -4,6 +4,8 @@ import { buttonVariants } from '@ds/primitives/button'
 import type { RatingsPage, RatingView } from '../application/ratings'
 import { catalogueMessages } from '../catalogue-messages'
 import { formatAverage, formatDate } from './format'
+import type { HandleInput } from './account-forms'
+import type { AnswerInput, RatingInput, ReportInput } from './rating-forms'
 import { HandleForm } from './HandleForm'
 import { RatingAnswerForm } from './RatingAnswerForm'
 import { OwnRating, RatingForm } from './RatingForm'
@@ -13,11 +15,11 @@ import type { HandleResult, RatingResult } from './results'
 import { Section } from './components/Section'
 
 export interface RatingActions {
-  save: (subject: number, stars: number, body: string) => Promise<RatingResult>
+  save: (subject: number, input: RatingInput) => Promise<RatingResult>
   remove: (rating: number) => Promise<RatingResult>
-  answer: (rating: number, text: string) => Promise<RatingResult>
+  answer: (rating: number, input: AnswerInput) => Promise<RatingResult>
   removeAnswer: (rating: number) => Promise<RatingResult>
-  report: (rating: number, reason: string, note: string) => Promise<RatingResult>
+  report: (rating: number, input: ReportInput) => Promise<RatingResult>
 }
 
 export interface RatingsProps {
@@ -26,7 +28,7 @@ export interface RatingsProps {
   /** The deck page with its edition, for « Avis plus anciens » links (`&avis=N#avis`). */
   pageHref: string
   actions: RatingActions
-  chooseHandle: (handle: string) => Promise<HandleResult>
+  chooseHandle: (input: HandleInput) => Promise<HandleResult>
 }
 
 const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'

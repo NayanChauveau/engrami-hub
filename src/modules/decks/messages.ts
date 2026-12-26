@@ -22,6 +22,9 @@ const fr = {
   devices: {
     title: 'Autoriser cet Anki ?',
     codeLabel: 'Code affiché dans Anki',
+    codeHint: '8 lettres et chiffres, par exemple ABCD-2345.',
+    codeInvalid:
+      'Ce code n’a pas le bon format : recopiez les 8 lettres et chiffres affichés dans Anki.',
     continue: 'Continuer',
     signInLead: 'Connectez-vous pour autoriser cet Anki',
     signIn: 'Se connecter',
@@ -229,6 +232,9 @@ const en: DeckMessages = {
   devices: {
     title: 'Authorize this Anki?',
     codeLabel: 'Code shown in Anki',
+    codeHint: '8 letters and digits, for example ABCD-2345.',
+    codeInvalid:
+      'This code is not in the right format: copy the 8 letters and digits shown in Anki.',
     continue: 'Continue',
     signInLead: 'Sign in to authorize this Anki',
     signIn: 'Sign in',
