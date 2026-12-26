@@ -7,6 +7,7 @@ import {
   keysetSql,
   payloadCatalogueIndex,
 } from '../src/modules/decks/adapters/payload/catalogue-index'
+import { payloadSitemapSource } from '../src/modules/decks/adapters/payload/sitemap-source'
 import { payloadRatingsStore } from '../src/modules/decks/adapters/payload/ratings-store'
 import type { CatalogueQuery, CatalogueRow } from '../src/modules/decks/application/catalogue-index'
 import { bayesian, relevance, type CatalogueSortKey } from '../src/modules/decks/domain/ranking'
@@ -283,6 +284,60 @@ try {
   await index.removeDeck(main.id)
   assert.equal(await entry(main.id), null, 'removeDeck')
   await index.upsertDeck(main.id)
+
+  // --- The sitemap's source reads this model: approved, visible decks only; tags holding a deck --
+  {
+    const source = payloadSitemapSource(payload)
+    const everyKey = async () => {
+      const total = (await source.counts()).decks
+      const keys: number[] = []
+      for (let after: number | null = null; keys.length < total;) {
+        const page = await source.decksAfter(after, 2)
+        if (page.length === 0) break
+        keys.push(...page.map((deck) => deck.key))
+        after = page.at(-1)?.key ?? null
+      }
+      return keys
+    }
+    await index.refreshCounters()
+    const listed = await everyKey()
+    assert.deepEqual(
+      listed,
+      [...listed].sort((a, b) => a - b),
+      'in key order',
+    )
+    assert.equal(new Set(listed).size, listed.length, 'each deck once')
+    assert.ok(listed.includes(main.id), 'an approved deck is listed')
+    assert.ok(!listed.includes(pending.id), 'a pending deck is not listed')
+    await hideDeck(payload, main.id, 'test')
+    await index.upsertDeck(main.id)
+    assert.ok(!(await everyKey()).includes(main.id), 'a hidden deck is not listed')
+    await approveDeck(payload, main.id)
+    await index.upsertDeck(main.id)
+    assert.ok((await everyKey()).includes(main.id), 'shown again')
+    const at = await source.deckKeyAt(1)
+    assert.equal(at, listed[1], 'the key at a position')
+    assert.equal(await source.deckKeyAt(listed.length), null)
+    assert.deepEqual(
+      (await source.decksAfter(at, 1)).map((deck) => deck.key),
+      [listed[2]],
+    )
+    await index.refreshCounters()
+    const slugs = await source.tagsAfter(null, 1000)
+    const stored = await rows(
+      sql`SELECT tag FROM tag_counts WHERE decks >= 1 ORDER BY tag COLLATE "C"`,
+    )
+    assert.deepEqual(
+      slugs,
+      stored.map((row) => String(row['tag'])),
+      'only tags with a deck',
+    )
+    assert.equal((await source.counts()).tags, slugs.length)
+    if (slugs.length > 1) {
+      assert.equal(await source.tagKeyAt(0), slugs[0])
+      assert.deepEqual(await source.tagsAfter(slugs[0] ?? null, 1), [slugs[1]])
+    }
+  }
 
   // --- Review Focus 4: every sort pages through ties ----------------------------------------
   // Seven more decks of MAIN: pairs share their name, size, approval, update and (no followers,
