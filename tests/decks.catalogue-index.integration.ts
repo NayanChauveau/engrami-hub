@@ -487,6 +487,14 @@ try {
 
   // --- Filters combine ------------------------------------------------------------------------
   assert.deepEqual(decksOf((await ask({ tags: [MAIN, OTHER] })).rows), [main.id])
+  // A page's rows carry each tag's label, in the order of its slugs, read from `tags` at query time.
+  await db.execute(sql`UPDATE tags SET label = ${'Idx deux'} WHERE slug = ${OTHER}`)
+  const [labelled] = (await ask({ tags: [MAIN, OTHER] })).rows
+  assert.ok(labelled)
+  assert.deepEqual(
+    labelled.tagLabels,
+    labelled.tags.map((tag) => (tag === OTHER ? 'Idx deux' : String(tag))),
+  )
   assert.deepEqual(decksOf((await ask({ languages: ['en'] })).rows), [main.id])
   assert.equal((await ask({ languages: ['de'] })).rows.length, 7)
   assert.equal((await ask({ languages: ['de', 'en'] })).rows.length, 8)

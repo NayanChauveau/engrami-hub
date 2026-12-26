@@ -52,6 +52,7 @@ const row = (over: Partial<CatalogueRow> = {}): CatalogueRow => ({
   ],
   languages: ['en', 'fr'],
   tags: [slug('grammar'), slug('verbs')],
+  tagLabels: ['Grammar', 'Verbs'],
   notes: 120,
   size: 1000,
   followers: 3,
@@ -143,7 +144,10 @@ void test('catalogue: the cards show the edition of the visitor, with tags and f
   )
   assert.equal(fr.icon, null)
   assert.equal(fr.followers, 3)
-  assert.deepEqual(fr.tags, ['grammar', 'verbs'])
+  assert.deepEqual(fr.tags, [
+    { slug: 'grammar', label: 'Grammar' },
+    { slug: 'verbs', label: 'Verbs' },
+  ])
   assert.deepEqual(fr.editions, ['en', 'fr'])
   assert.equal(fr.href, '/fr/d/alice/verbs')
   assert.equal(fr.handle, 'alice')

@@ -22,7 +22,7 @@ const isSuggestion = (value: unknown): value is TagSuggestion =>
   typeof Reflect.get(Object(value), 'label') === 'string'
 
 /** The endpoint's answer; nothing at all when it fails (the field works without suggestions). */
-const fetchTagSuggestions: SuggestTags = async (prefix, signal) => {
+export const fetchTagSuggestions: SuggestTags = async (prefix, signal) => {
   try {
     const response = await fetch(`/api/tags/suggest?q=${encodeURIComponent(prefix)}`, {
       signal,
