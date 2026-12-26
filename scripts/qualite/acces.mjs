@@ -45,6 +45,8 @@ const PAYLOAD =
 export const KIT_DECLARED = {
   'GET /api/health': 'sonde de santé du déploiement, ne dit rien du site',
   'GET /api/ready': 'sonde de disponibilité du déploiement',
+  'POST /api/envois/sonde-du-kit':
+    'sonde des routes lues en flux du kit : 404 hors de ses tests (KIT_UPLOAD_PROBE=1), ne lit ni n’écrit rien',
   'POST /api/csp-report':
     'rapports de la politique de contenu envoyés par les navigateurs, taille bornée',
   'GET /api/auth/[...all]': 'better-auth : il garde lui-même ses sessions et ses codes',

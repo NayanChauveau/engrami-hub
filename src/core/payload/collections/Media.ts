@@ -1,7 +1,7 @@
-import path from 'node:path'
 import type { CollectionConfig } from 'payload'
 import { translationStatusField } from '@/core/payload/fields/translation-status'
 import { adminOnly } from '@/core/payload/access'
+import { mediaDirectory } from '@/core/media/directory'
 import { ORIGINAL_MAX, RESPONSIVE_QUALITY, RESPONSIVE_SIZES } from '@/core/media/responsive'
 
 export const Media: CollectionConfig = {
@@ -24,10 +24,8 @@ export const Media: CollectionConfig = {
   // Public read without a session: excluded from the payload-totp wrapper (writes stay wrapped).
   custom: { totp: { disableAccessWrapper: { read: true } } },
   upload: {
-    // Runtime volume: do not include uploaded files in the application bundle.
-    staticDir: path.resolve(
-      /* turbopackIgnore: true */ process.env['MEDIA_DIR'] || 'storage/media',
-    ),
+    // Runtime volume (MEDIA_DIR), never in the application bundle.
+    staticDir: mediaDirectory(),
     mimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
     adminThumbnail: 'thumbnail',
     // A phone photo of several MB is kept at most ORIGINAL_MAX px and re-encoded (sharp).

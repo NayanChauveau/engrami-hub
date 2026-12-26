@@ -481,10 +481,11 @@ try {
     const asVisitor = { cookie, origin: appURL }
     assert.ok(await meUser('customers', asVisitor))
     const target = present((await customersOf(authUser.id))[0])
+    // An account an administrator edits: customers takes no lock, only code writes it (locks.ts).
     const lock = await payload.create({
       collection: 'payload-locked-documents',
       data: {
-        document: { relationTo: 'customers', value: target.id },
+        document: { relationTo: 'users', value: admin.id },
         user: { relationTo: 'users', value: admin.id },
       },
       req: asAdmin,
@@ -499,7 +500,7 @@ try {
     assert.equal(locks.totalDocs, 1, 'un administrateur lit ses verrous')
 
     const forged = {
-      document: { relationTo: 'customers', value: target.id },
+      document: { relationTo: 'users', value: admin.id },
       user: { relationTo: 'users', value: admin.id },
     }
     for (const [path, method, body] of [

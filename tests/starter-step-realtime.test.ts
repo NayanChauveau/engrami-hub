@@ -126,3 +126,55 @@ void test('K8: the registry loses the module once, and keeps the rest', () => {
   assert.equal(once, registry)
   assert.equal(unregistered(registry) as string, registry)
 })
+
+void test('K8: the step and its own test, which cite the live updates in strings, are not a use by the site', () => {
+  // Seen at a site going up (série 22, 26 December 2026): this very test and the step travel with
+  // the update tool, their fixtures cite '@/core/realtime/token' in strings, and the module stayed.
+  const site = siteOf({
+    ...moved,
+    'site.config.json': JSON.stringify({ deploy: {} }),
+    '.starter.json': JSON.stringify({ version: 'x', pieces: ['core'] }, null, 2),
+    'src/modules/index.ts': registry,
+    'tests/starter-step-realtime.test.ts': readFileSync(
+      'tests/starter-step-realtime.test.ts',
+      'utf8',
+    ),
+    'scripts/starter/steps/2026-12-30-realtime-en-module.mjs': readFileSync(
+      'scripts/starter/steps/2026-12-30-realtime-en-module.mjs',
+      'utf8',
+    ),
+  })
+  run(site)
+  for (const path of Object.keys(moved)) assert.equal(site.exists(path), false, path)
+  assert.deepEqual(
+    (JSON.parse(site.read('.starter.json') ?? '{}') as { pieces: string[] }).pieces,
+    ['core'],
+  )
+  assert.equal(site.read('src/modules/index.ts'), registry)
+})
+
+void test('K8: a real import of the module, even dynamic, is a use', () => {
+  const site = siteOf({
+    ...moved,
+    'site.config.json': JSON.stringify({ deploy: {} }),
+    '.starter.json': JSON.stringify({ version: 'x', pieces: ['core'] }, null, 2),
+    'src/modules/index.ts': registry,
+    'src/modules/chat/notify.ts':
+      "// '@/core/realtime/token' cited in a comment\nexport const load = () => import('@/modules/realtime/publisher')\n",
+  })
+  run(site)
+  assert.equal(site.exists('src/modules/realtime/publisher.ts'), true)
+  const sibling = siteOf({
+    ...moved,
+    'site.config.json': JSON.stringify({ deploy: {} }),
+    '.starter.json': JSON.stringify({ version: 'x', pieces: ['core'] }, null, 2),
+    'src/modules/index.ts': registry,
+    'src/modules/chat/live.ts': "export { personalChannel } from '../realtime/server'\n",
+  })
+  run(sibling)
+  assert.equal(sibling.exists('src/modules/realtime/channel.ts'), true)
+  assert.deepEqual(
+    (JSON.parse(site.read('.starter.json') ?? '{}') as { pieces: string[] }).pieces,
+    ['core', 'realtime'],
+  )
+})
