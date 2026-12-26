@@ -27,6 +27,8 @@ Trouvez un deck dans le [catalogue](/fr/decks), ouvrez sa page et cliquez sur **
 
 Le suivi vaut pour l’édition affichée : un deck peut exister en plusieurs éditions, souvent une par langue. Suivre l’édition en français et l’édition en anglais d’un même deck, ce sont deux suivis.
 
+Sur la page du deck, les tags permettent de retrouver les decks du même sujet. Une fois le deck suivi, vous pouvez **Proposer un tag** : il s’affiche quand l’auteur l’accepte, ou dès que 3 personnes l’ont proposé.
+
 ## Les mises à jour et votre progression
 
 Quand l’auteur publie une nouvelle version, l’extension l’applique. Une note corrigée reste la même note pour Anki : ses révisions, ses intervalles et ses statistiques sont conservés. Les notes que l’auteur retire ne sont jamais effacées chez vous sans que vous l’ayez choisi.

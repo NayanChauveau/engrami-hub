@@ -8,7 +8,7 @@ export type LegalBlock = string | { h: string }
 
 const CONTACT = 'bonjour@engrami.app'
 /** The version of the terms these texts are (shown on the page, kept with what refers to them). */
-export const LEGAL_TEXTS_VERSION = '2026-12-26'
+export const LEGAL_TEXTS_VERSION = '2026-12-28'
 const HOST_FR =
   'Hostinger International Ltd., 61 Lordou Vironos Street, 6023 Larnaca, Chypre. Le serveur est situé à Paris (France).'
 const HOST_EN =
@@ -22,7 +22,7 @@ type LegalTexts = Record<Locale, Record<LegalPageKey, { title: string; body: Leg
  * the owner: a non-professional publisher, Nayan Chauveau; host Hostinger (as for the owner's other
  * sites). The migration `20261130_200000_legal_texts` loads them over untouched placeholders only.
  * These are the texts of 2026-11-30, kept to recognise a page that still holds them (see
- * `replacePlaceholderLegalPages`); `reviewsLegalTexts`, `keptDecksLegalTexts`, `statsLegalTexts` and `googleLegalTexts` build on them.
+ * `replacePlaceholderLegalPages`); `reviewsLegalTexts`, `keptDecksLegalTexts`, `statsLegalTexts`, `googleLegalTexts` and `tagsLegalTexts` build on them.
  */
 export const previousLegalTexts: LegalTexts = {
   fr: {
@@ -302,16 +302,55 @@ export const googleLegalTexts: LegalTexts = {
   },
 }
 
+/** The Google texts plus the tags: a paragraph in the terms and one in the privacy policy. */
+export const tagsLegalTexts: LegalTexts = {
+  fr: {
+    ...googleLegalTexts.fr,
+    terms: {
+      ...googleLegalTexts.fr.terms,
+      body: insertAfter(
+        googleLegalTexts.fr.terms.body,
+        'Il est interdit de publier un contenu illicite',
+        [
+          'Les étiquettes d’un deck sont choisies par son auteur. Un utilisateur connecté qui suit un deck peut lui en proposer ; l’auteur les accepte ou les écarte, et une proposition apparaît aussi d’elle-même lorsque trois personnes différentes l’ont faite. Une étiquette porte sur le sujet du deck, sans propos illicites, injurieux ou sans rapport ; Engrami peut en retirer une qui ne respecte pas ces conditions.',
+        ],
+      ),
+    },
+    privacy: {
+      ...googleLegalTexts.fr.privacy,
+      body: insertAfter(googleLegalTexts.fr.privacy.body, 'Decks suivis :', [
+        'Propositions d’étiquettes : le compte qui propose une étiquette pour un deck est conservé avec la proposition, que seul l’éditeur voit ; l’auteur du deck ne voit que le nombre de personnes qui l’ont proposée. La proposition est effacée avec le compte ou avec le deck.',
+      ]),
+    },
+  },
+  en: {
+    ...googleLegalTexts.en,
+    terms: {
+      ...googleLegalTexts.en.terms,
+      body: insertAfter(googleLegalTexts.en.terms.body, 'Publishing content that is illegal', [
+        'A deck’s tags are chosen by its author. A signed-in user who follows a deck can propose tags for it; the author accepts or dismisses them, and a proposal also shows up by itself once three different people have made it. A tag is about the deck’s subject, with nothing illegal, abusive or off-topic; Engrami may remove a tag that does not follow these terms.',
+      ]),
+    },
+    privacy: {
+      ...googleLegalTexts.en.privacy,
+      body: insertAfter(googleLegalTexts.en.privacy.body, 'Followed decks:', [
+        'Tag proposals: the account that proposes a tag for a deck is kept with the proposal, which only the publisher sees; the deck’s author sees only how many people proposed it. The proposal is erased with the account or the deck.',
+      ]),
+    },
+  },
+}
+
 /** Every version a page may still hold, oldest first (see `replacePlaceholderLegalPages`). */
 export const earlierLegalTexts: readonly LegalTexts[] = [
   previousLegalTexts,
   reviewsLegalTexts,
   keptDecksLegalTexts,
   statsLegalTexts,
+  googleLegalTexts,
 ]
 
 /** The texts the site carries: always the newest. */
-export const engramiLegalTexts: LegalTexts = googleLegalTexts
+export const engramiLegalTexts: LegalTexts = tagsLegalTexts
 
 const node = { direction: 'ltr' as const, format: '' as const, indent: 0, version: 1 }
 const text = (value: string) => ({

@@ -27,6 +27,8 @@ Find a deck in the [catalogue](/en/decks), open its page and click **Follow in A
 
 Following applies to the edition shown: a deck can come in several editions, often one per language. Following the French and the English edition of the same deck makes two follows.
 
+On a deck’s page, the tags lead to the other decks on the same subject. Once you follow a deck, you can **Suggest a tag** for it: it shows up when the author accepts it, or as soon as 3 people have suggested it.
+
 ## Updates and your progress
 
 When the author publishes a new version, the add-on applies it. A corrected note stays the same note for Anki: its reviews, intervals and statistics are kept. Notes the author removes are never deleted on your side unless you choose to.
