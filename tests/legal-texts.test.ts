@@ -236,7 +236,7 @@ void test('legal: a privacy page still holding the 2026-12-26 texts gets the sta
     'en:terms',
   ])
   assert.match(plainText(wrote('fr', 'privacy')?.body), /Statistiques des decks/)
-  assert.match(plainText(wrote('fr', 'terms')?.body), /Les étiquettes d’un deck/)
+  assert.match(plainText(wrote('fr', 'terms')?.body), /Les tags d’un deck/)
   assert.equal(wrote('en', 'privacy'), undefined)
 
   // The EN privacy page, back to the 2026-12-26 text, is upgraded too.
@@ -442,19 +442,66 @@ void test('legal: a privacy page still holding the 2026-12-27 texts gets the Goo
 void test('legal: tag proposals, in the terms and the privacy policy, FR and EN', () => {
   const read = (l: 'fr' | 'en', k: 'terms' | 'privacy') =>
     plainText(legalRichText(engramiLegalTexts[l][k].body))
-  assert.match(read('fr', 'terms'), /Les étiquettes d’un deck sont choisies par son auteur/)
+  assert.match(read('fr', 'terms'), /Les tags d’un deck sont choisis par son auteur/)
   assert.match(read('fr', 'terms'), /trois personnes différentes/)
-  assert.match(read('fr', 'privacy'), /Propositions d’étiquettes/)
+  assert.match(read('fr', 'privacy'), /Propositions de tags/)
   assert.match(read('en', 'terms'), /A deck’s tags are chosen by its author/)
   assert.match(read('en', 'terms'), /three different people/)
   assert.match(read('en', 'privacy'), /Tag proposals/)
+  // French says « tags », as the site and the guide do.
+  for (const k of ['terms', 'privacy'] as const) assert.doesNotMatch(read('fr', k), /étiquette/i, k)
   // In the deck section, before the reviews; the Google paragraph is still there.
   const terms = engramiLegalTexts.fr.terms.body
-  const tags = terms.findIndex((b) => typeof b === 'string' && b.startsWith('Les étiquettes'))
+  const tags = terms.findIndex((b) => typeof b === 'string' && b.startsWith('Les tags d’un deck'))
   const reviews = terms.findIndex((b) => typeof b === 'object' && b.h === 'Avis sur les decks')
   assert.ok(tags > 0 && tags < reviews)
   assert.match(read('fr', 'privacy'), /Connexion avec Google/)
-  assert.doesNotMatch(plainText(legalRichText(googleLegalTexts.fr.terms.body)), /étiquettes/)
+  assert.doesNotMatch(
+    plainText(legalRichText(googleLegalTexts.fr.terms.body)),
+    /Les tags d’un deck/,
+  )
+})
+
+void test('legal: the tags sentences say exactly what the site does', () => {
+  const read = (l: 'fr' | 'en', k: 'terms' | 'privacy') =>
+    plainText(legalRichText(engramiLegalTexts[l][k].body))
+  // The author's choice uses the button's word (« Refuser », "Reject"), and the block.
+  assert.match(
+    read('fr', 'terms'),
+    /l’auteur les accepte ou les refuse, et peut bloquer un tag pour son deck/,
+  )
+  assert.match(
+    read('en', 'terms'),
+    /the author accepts or rejects them, and can block a tag for their deck/,
+  )
+  assert.doesNotMatch(read('en', 'terms'), /dismiss/)
+  // A proposal shows by itself at three proposers, unless blocked or banned; a full deck waits.
+  assert.match(
+    read('fr', 'terms'),
+    /lorsque trois personnes différentes l’ont faite, sauf si l’auteur a bloqué ce tag pour son deck ou si Engrami l’a banni ; tant que le deck affiche déjà 10 tags, elle attend qu’une place se libère/,
+  )
+  assert.match(
+    read('en', 'terms'),
+    /once three different people have made it, unless the author blocked that tag for the deck or Engrami banned it; while the deck already shows 10 tags, it waits for a free place/,
+  )
+  // Moderation: removed from a deck, merged, banned.
+  assert.match(
+    read('fr', 'terms'),
+    /Engrami peut retirer un tag d’un deck, fusionner deux tags ou bannir un tag/,
+  )
+  assert.match(
+    read('en', 'terms'),
+    /Engrami may remove a tag from a deck, merge two tags or ban a tag/,
+  )
+  // When a proposal is erased: once settled, with a ban, with the account or the deck.
+  assert.match(
+    read('fr', 'privacy'),
+    /La proposition est effacée dès qu’elle est réglée \(le tag s’affiche, l’auteur la refuse ou la personne la retire\), quand le tag est banni, ou avec le compte ou le deck\./,
+  )
+  assert.match(
+    read('en', 'privacy'),
+    /The proposal is erased once it is settled \(the tag shows, the author rejects it or the person withdraws it\), when the tag is banned, or with the account or the deck\./,
+  )
 })
 
 void test('legal: a page still holding the Google texts gets the tags paragraphs and the new terms version', async () => {
@@ -489,7 +536,7 @@ void test('legal: a page still holding the Google texts gets the tags paragraphs
     'en:privacy',
   ])
   assert.equal(written['fr']?.['terms']?.version, LEGAL_TEXTS_VERSION)
-  assert.match(plainText(written['fr']['terms'].body), /Les étiquettes d’un deck/)
+  assert.match(plainText(written['fr']['terms'].body), /Les tags d’un deck/)
   assert.match(plainText(written['en']?.['privacy']?.body), /Tag proposals/)
   assert.match(plainText(written['en']?.['privacy']?.body), /Sign-in with Google/)
 })
