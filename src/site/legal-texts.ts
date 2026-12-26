@@ -312,14 +312,14 @@ export const tagsLegalTexts: LegalTexts = {
         googleLegalTexts.fr.terms.body,
         'Il est interdit de publier un contenu illicite',
         [
-          'Les étiquettes d’un deck sont choisies par son auteur. Un utilisateur connecté qui suit un deck peut lui en proposer ; l’auteur les accepte ou les écarte, et une proposition apparaît aussi d’elle-même lorsque trois personnes différentes l’ont faite. Une étiquette porte sur le sujet du deck, sans propos illicites, injurieux ou sans rapport ; Engrami peut en retirer une qui ne respecte pas ces conditions.',
+          'Les tags d’un deck sont choisis par son auteur. Un utilisateur connecté qui suit un deck peut lui en proposer ; l’auteur les accepte ou les refuse, et peut bloquer un tag pour son deck. Une proposition s’affiche aussi d’elle-même lorsque trois personnes différentes l’ont faite, sauf si l’auteur a bloqué ce tag pour son deck ou si Engrami l’a banni ; tant que le deck affiche déjà 10 tags, elle attend qu’une place se libère. Un tag porte sur le sujet du deck, sans propos illicites, injurieux ou sans rapport ; Engrami peut retirer un tag d’un deck, fusionner deux tags ou bannir un tag qui ne respecte pas ces conditions.',
         ],
       ),
     },
     privacy: {
       ...googleLegalTexts.fr.privacy,
       body: insertAfter(googleLegalTexts.fr.privacy.body, 'Decks suivis :', [
-        'Propositions d’étiquettes : le compte qui propose une étiquette pour un deck est conservé avec la proposition, que seul l’éditeur voit ; l’auteur du deck ne voit que le nombre de personnes qui l’ont proposée. La proposition est effacée avec le compte ou avec le deck.',
+        'Propositions de tags : le compte qui propose un tag pour un deck est conservé avec la proposition, que seul l’éditeur voit ; l’auteur du deck ne voit que le nombre de personnes qui l’ont proposé. La proposition est effacée dès qu’elle est réglée (le tag s’affiche, l’auteur la refuse ou la personne la retire), quand le tag est banni, ou avec le compte ou le deck.',
       ]),
     },
   },
@@ -328,13 +328,13 @@ export const tagsLegalTexts: LegalTexts = {
     terms: {
       ...googleLegalTexts.en.terms,
       body: insertAfter(googleLegalTexts.en.terms.body, 'Publishing content that is illegal', [
-        'A deck’s tags are chosen by its author. A signed-in user who follows a deck can propose tags for it; the author accepts or dismisses them, and a proposal also shows up by itself once three different people have made it. A tag is about the deck’s subject, with nothing illegal, abusive or off-topic; Engrami may remove a tag that does not follow these terms.',
+        'A deck’s tags are chosen by its author. A signed-in user who follows a deck can propose tags for it; the author accepts or rejects them, and can block a tag for their deck. A proposal also shows up by itself once three different people have made it, unless the author blocked that tag for the deck or Engrami banned it; while the deck already shows 10 tags, it waits for a free place. A tag is about the deck’s subject, with nothing illegal, abusive or off-topic; Engrami may remove a tag from a deck, merge two tags or ban a tag that does not follow these terms.',
       ]),
     },
     privacy: {
       ...googleLegalTexts.en.privacy,
       body: insertAfter(googleLegalTexts.en.privacy.body, 'Followed decks:', [
-        'Tag proposals: the account that proposes a tag for a deck is kept with the proposal, which only the publisher sees; the deck’s author sees only how many people proposed it. The proposal is erased with the account or the deck.',
+        'Tag proposals: the account that proposes a tag for a deck is kept with the proposal, which only the publisher sees; the deck’s author sees only how many people proposed it. The proposal is erased once it is settled (the tag shows, the author rejects it or the person withdraws it), when the tag is banned, or with the account or the deck.',
       ]),
     },
   },
