@@ -185,7 +185,7 @@ export interface CataloguePage {
   license: string | null
   size: SizeBucket | null
   sort: CatalogueSort
-  /** Exact up to 10,000, `'many'` above. */
+  /** Exact up to 10,000, `'many'` above; a lower bound when `capped` (see `IndexPage.total`). */
   total: number | 'many'
   /** A text search matched more than `SEARCH_CAP` decks: only the best are ranked, refine it. */
   capped: boolean
