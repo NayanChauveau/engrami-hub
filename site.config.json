@@ -41,7 +41,11 @@
     "wwwRedirect": false,
     "composeFiles": ["deploy/compose.hub.yml"]
   },
-  "analytics": null,
+  "analytics": {
+    "host": "https://stats.fontus.fr",
+    "websiteId": "047962a2-d077-4047-8161-c9e2ad08a0b4",
+    "privatePaths": ["/{locale}/compte", "/{locale}/anki/autoriser"]
+  },
   "legal": { "terms": "use" },
   "redirects": [
     { "from": "/fr/conditions-d-utilisation", "to": "/fr/conditions-generales-d-utilisation" }

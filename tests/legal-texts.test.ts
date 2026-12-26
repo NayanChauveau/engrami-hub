@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { legalLabels, legalPageKeys, legalSlugs } from '../src/core/i18n/legal'
 import {
+  analyticsLegalTexts,
   earlierLegalTexts,
   engramiLegalTexts,
   googleLegalTexts,
@@ -12,6 +13,7 @@ import {
   previousLegalTexts,
   replacePlaceholderLegalPages,
   statsLegalTexts,
+  tagsLegalTexts,
 } from '../src/site/legal-texts'
 import { legalPlaceholders } from '../src/site/legal-placeholders'
 
@@ -539,4 +541,104 @@ void test('legal: a page still holding the Google texts gets the tags paragraphs
   assert.match(plainText(written['fr']['terms'].body), /Les tags d’un deck/)
   assert.match(plainText(written['en']?.['privacy']?.body), /Tag proposals/)
   assert.match(plainText(written['en']?.['privacy']?.body), /Sign-in with Google/)
+})
+
+void test('legal: the audience measurement (Umami), in the privacy policy, FR and EN; the terms do not change', () => {
+  const read = (l: 'fr' | 'en') => plainText(legalRichText(engramiLegalTexts[l].privacy.body))
+  const fr = read('fr')
+  const en = read('en')
+  // What the infra's Umami does (infra-traefik README, « Statistiques (Umami) »).
+  assert.match(fr, /Engrami utilise Umami, installé sur le serveur de l’éditeur, sans cookie/)
+  assert.match(
+    fr,
+    /page vue, site d’origine, campagne .*navigateur, système, type d’appareil, taille d’écran, langue, pays et région/,
+  )
+  assert.match(fr, /L’adresse IP sert seulement à déduire le pays et n’est pas conservée/)
+  assert.match(fr, /identifiant technique qui change chaque mois/)
+  assert.match(
+    fr,
+    /Les statistiques de visite sont conservées 25 mois, puis supprimées automatiquement\./,
+  )
+  assert.match(fr, /à en assurer la sécurité et à mesurer sa fréquentation \(intérêt légitime\)/)
+  assert.match(
+    fr,
+    /Engrami n’utilise ni publicité, ni cookie de suivi\. Les seuls cookies sont ceux nécessaires à la connexion\./,
+  )
+  assert.doesNotMatch(fr, /ni mesure d’audience/)
+  assert.match(en, /Engrami uses Umami, installed on the publisher’s own server, without cookies/)
+  assert.match(
+    en,
+    /page viewed, referring site, campaign .*browser, operating system, device type, screen size, language, country and region/,
+  )
+  assert.match(en, /The IP address is only used to infer the country and is not stored/)
+  assert.match(en, /technical identifier that changes every month/)
+  assert.match(en, /Visit statistics are kept for 25 months, then deleted automatically\./)
+  assert.match(en, /to keep it secure and measure its audience \(legitimate interest\)/)
+  assert.match(
+    en,
+    /Engrami uses no advertising and no tracking cookie\. The only cookies are those needed to stay signed in\./,
+  )
+  assert.doesNotMatch(en, /no audience measurement/)
+  // Each sentence once, in its section; nothing else of the tags texts lost.
+  for (const l of ['fr', 'en'] as const) {
+    const before = tagsLegalTexts[l].privacy.body
+    const after = analyticsLegalTexts[l].privacy.body
+    assert.equal(after.length, before.length + 2)
+    assert.deepEqual(analyticsLegalTexts[l].terms, tagsLegalTexts[l].terms)
+    assert.deepEqual(analyticsLegalTexts[l].legalNotice, tagsLegalTexts[l].legalNotice)
+  }
+  const section = (body: typeof analyticsLegalTexts.fr.privacy.body, start: string) => {
+    const at = body.findIndex((b) => typeof b === 'string' && b.startsWith(start))
+    const heading = body.slice(0, at).findLast((b) => typeof b !== 'string')
+    return heading && typeof heading !== 'string' ? heading.h : null
+  }
+  assert.equal(
+    section(analyticsLegalTexts.fr.privacy.body, 'Mesure d’audience'),
+    'Données traitées',
+  )
+  assert.equal(
+    section(analyticsLegalTexts.fr.privacy.body, 'Les statistiques de visite'),
+    'Durées de conservation',
+  )
+  assert.equal(
+    section(analyticsLegalTexts.en.privacy.body, 'Audience measurement'),
+    'Data processed',
+  )
+  assert.equal(section(analyticsLegalTexts.en.privacy.body, 'Visit statistics'), 'Retention')
+})
+
+void test('legal: a page still holding the tags texts gets the audience measurement in its privacy policy only; the terms keep their version', async () => {
+  const pages: Record<string, Record<string, unknown>> = {}
+  for (const locale of ['fr', 'en'] as const) {
+    pages[locale] = {}
+    for (const key of legalPageKeys)
+      pages[locale][key] = {
+        title: tagsLegalTexts[locale][key].title,
+        body: legalRichText(tagsLegalTexts[locale][key].body),
+        ...(key === 'terms' ? { version: LEGAL_TEXTS_VERSION } : {}),
+      }
+  }
+  const written: Record<string, Record<string, { body?: unknown; version?: unknown }>> = {}
+  const payload = {
+    findGlobal: async ({ locale }: { locale: 'fr' | 'en' }) => pages[locale],
+    updateGlobal: async ({
+      locale,
+      data,
+    }: {
+      locale: string
+      data: Record<string, { body?: unknown; version?: unknown }>
+    }) => {
+      written[locale] = data
+      return data
+    },
+  } as unknown as Parameters<typeof replacePlaceholderLegalPages>[0]
+  assert.equal(LEGAL_TEXTS_VERSION, '2026-12-28')
+  assert.deepEqual(await replacePlaceholderLegalPages(payload), ['fr:privacy', 'en:privacy'])
+  assert.equal(written['fr']?.['terms'], undefined)
+  assert.match(plainText(written['fr']?.['privacy']?.body), /Engrami utilise Umami/)
+  assert.match(plainText(written['en']?.['privacy']?.body), /Tag proposals/)
+  // A privacy page edited by hand is left alone.
+  const edited = pages['fr']?.['privacy'] as { body: unknown }
+  edited.body = JSON.parse(JSON.stringify(edited.body).replace('Auteurs', 'Autrices')) as unknown
+  assert.deepEqual(await replacePlaceholderLegalPages(payload), ['en:privacy'])
 })
