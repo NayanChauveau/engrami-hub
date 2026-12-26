@@ -519,7 +519,10 @@ try {
     assert.match(index.headers.get('content-type') ?? '', /^application\/xml/)
     assert.ok(index.text.includes('<sitemapindex'), index.text)
     assert.ok(!index.text.includes('<sitemap>'), 'nothing listed while indexing is off')
-    assert.equal((await get('/decks-sitemap/1')).status, 404)
+    const off = await get('/decks-sitemap/1')
+    assert.equal(off.status, 404)
+    assert.equal(off.headers.get('x-decks-sitemap'), 'indexing-off', 'our route, not a missing one')
+    assert.equal((await get('/decks-sitemap-absent/1')).headers.get('x-decks-sitemap'), null)
     assert.equal((await get('/robots.txt')).text.trim(), 'User-Agent: *\nDisallow: /')
   }
 
