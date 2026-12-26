@@ -1,36 +1,38 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { RETRY_MS, startJobRunner } from '../src/core/payload/job-autorun'
+import { FIRST_RETRY_MS, jobsAutorun, startJobRunner } from '../src/core/payload/job-autorun'
 
-const silent = { info: () => undefined, error: () => undefined }
-
-void test('the job runner starts once, and tries again while the database is not there', async () => {
+void test('the job runner starts once, and tries again soon, then every 30 s, until it can', async () => {
   const later: { again: () => void; ms: number }[] = []
+  const errors: string[] = []
   let tries = 0
   const deps = {
-    start: () => (++tries < 3 ? Promise.reject(new Error('base absente')) : Promise.resolve()),
-    log: silent,
+    start: () => (++tries < 7 ? Promise.reject(new Error('pas encore')) : Promise.resolve()),
+    log: { info: () => undefined, error: (_: object, message: string) => errors.push(message) },
     later: (again: () => void, ms: number) => later.push({ again, ms }),
   }
   await startJobRunner(deps)
-  assert.equal(tries, 1)
-  assert.deepEqual(
-    later.map(({ ms }) => ms),
-    [RETRY_MS],
-  )
-  later.shift()?.again()
-  await new Promise((done) => setImmediate(done))
-  assert.equal(tries, 2)
-  later.shift()?.again()
-  await new Promise((done) => setImmediate(done))
-  assert.equal(tries, 3)
-  assert.equal(later.length, 0, 'started: no more tries')
+  while (later.length) {
+    later.shift()?.again()
+    await new Promise((done) => setImmediate(done))
+  }
+  assert.equal(tries, 7)
+  // 2, 4, 8, 16 s while the server comes up, quiet; then every 30 s, said.
+  assert.equal(FIRST_RETRY_MS, 2_000)
+  assert.equal(errors.length, 2)
+  assert.match(errors[0] ?? '', /reprise dans 30 s/)
 })
 
-void test('the server starts the crons when JOBS_AUTORUN=true, with Payload’s cron option', () => {
+void test('the server starts the crons through its health check, never by loading Payload itself', () => {
+  assert.equal(jobsAutorun({ JOBS_AUTORUN: 'true' }), true)
+  assert.equal(jobsAutorun({}), false)
   const instrumentation = readFileSync('src/instrumentation.ts', 'utf8')
   assert.match(instrumentation, /JOBS_AUTORUN'\] === 'true'[\s\S]*startSiteJobRunner/)
   const runner = readFileSync('src/core/payload/job-autorun.ts', 'utf8')
-  assert.match(runner, /getPayload\(\{ config, cron: true \}\)/)
+  // Next.js traces the instrumentation's imports without withPayload's exclusions.
+  assert.doesNotMatch(runner, /from 'payload'|import\('payload'\)|@payload-config/)
+  assert.match(runner, /\/api\/health/)
+  const health = readFileSync('src/app/(frontend)/api/health/route.ts', 'utf8')
+  assert.match(health, /getPayload\(\{ config, cron: jobsAutorun\(\) \}\)/)
 })

@@ -788,6 +788,16 @@ try {
     })
     await stage(
       'web',
+      'Build : la trace de l’instrumentation sans outils de build (ni esbuild, ni drizzle-kit, ni TypeScript)',
+      () =>
+        run('node', ['--import', 'tsx', '--test', 'tests/server-trace.check.ts'], {
+          ...base,
+          NEXT_DIST_DIR: build,
+        }),
+      ['tests/server-trace.check.ts', 'src/instrumentation.ts'],
+    )
+    await stage(
+      'web',
       'Pages FR/EN et administration (double authentification) sur le build de production',
       () =>
         // KIT_UPLOAD_PROBE: the kit's probe of the routes read as a stream answers here, and only here.
