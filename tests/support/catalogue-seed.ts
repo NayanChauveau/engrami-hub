@@ -124,4 +124,15 @@ export const CATALOGUE_SEED = {
     name: 'Anatomie humaine : muscles, os, articulations et innervation du membre supérieur',
     description: `Description-${'sans-espace-'.repeat(165)}`.slice(0, 2_000),
   },
+  /**
+   * More approved decks than a page holds, all tagged « Série » (and nothing else): the tag page
+   * and its « next / previous » pages, browsed without JavaScript. Ten decks per author at most.
+   */
+  series: {
+    tag: { slug: 'serie', label: 'Série' },
+    handles: ['serie-a', 'serie-b', 'serie-c'],
+    count: 22,
+    deckId: (n: number) => `serie-${String(n).padStart(2, '0')}`,
+    name: (n: number) => `Série ${String(n).padStart(2, '0')}`,
+  },
 } as const

@@ -7,6 +7,7 @@ import { NewDeckDialog } from '../src/modules/decks/ui/NewDeckDialog'
 import { TokenPanel } from '../src/modules/decks/ui/TokenPanel'
 import { DeckEditions } from '../src/modules/decks/ui/DeckEditions'
 import { deckMessages } from '../src/modules/decks/messages'
+import { catalogueMessages } from '../src/modules/decks/catalogue-messages'
 import type { DeckId } from '../src/modules/decks/domain/handle'
 import type { Deck } from '../src/modules/decks/domain/model'
 import { summarizeDeck } from '../src/modules/decks/application/author-space'
@@ -95,8 +96,9 @@ void test('a new deck is created in a dialog that shows its token once, then clo
   render(
     <NewDeckDialog
       locale="fr"
-      create={async (deckId) => {
-        created.push(deckId)
+      suggest={async () => []}
+      create={async ({ deckId, tags }) => {
+        created.push(`${deckId} ${tags.join(',')}`)
         if (deckId === 'verbs') return { ok: true, deckId, token: TOKEN }
         return { ok: false, error: deckId === 'eleventh' ? 'deck_limit' : 'deck_exists' }
       }}
@@ -106,6 +108,9 @@ void test('a new deck is created in a dialog that shows its token once, then clo
   fireEvent.click(screen.getByRole('button', { name: t.space.newDeck }))
   const dialog = await screen.findByRole('dialog', { name: t.space.newTitle })
   const field = within(dialog).getByLabelText(t.space.deckIdLabel)
+  fireEvent.change(within(dialog).getByLabelText(catalogueMessages.fr.tags.inputLabel), {
+    target: { value: 'Verbes' },
+  })
   fireEvent.change(field, { target: { value: 'eleventh' } })
   fireEvent.click(within(dialog).getByRole('button', { name: t.space.newSubmit }))
   assert.ok(await within(dialog).findByText(t.space.createErrors.deck_limit))
@@ -138,7 +143,7 @@ void test('a new deck is created in a dialog that shows its token once, then clo
     assert.equal(screen.queryByRole('dialog'), null)
   })
   assert.ok(!document.body.innerHTML.includes(TOKEN), 'the token is gone from the page')
-  assert.deepEqual(created, ['eleventh', 'kanji', 'verbs'])
+  assert.deepEqual(created, ['eleventh Verbes', 'kanji Verbes', 'verbs Verbes'])
   // Opened again: a fresh form, no token.
   fireEvent.click(screen.getByRole('button', { name: t.space.newDeck }))
   const again = await screen.findByRole('dialog', { name: t.space.newTitle })
@@ -573,7 +578,14 @@ void test('closing the new deck dialog while the deck is being created still sho
   fireEvent.change(within(dialog).getByLabelText(t.space.deckIdLabel), {
     target: { value: 'verbs' },
   })
+  fireEvent.change(within(dialog).getByLabelText(catalogueMessages.fr.tags.inputLabel), {
+    target: { value: 'Verbes' },
+  })
   fireEvent.click(within(dialog).getByRole('button', { name: t.space.newSubmit }))
+  // The schema checks the form before the request leaves: wait for it to be sent.
+  await waitFor(() => {
+    assert.ok(within(dialog).getByRole('button', { name: t.common.busy }))
+  })
   fireEvent.keyDown(dialog, { key: 'Escape' })
   await waitFor(() => {
     assert.equal(screen.queryByRole('dialog'), null)

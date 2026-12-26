@@ -7,7 +7,7 @@ import { accessibilityViolations, guardEveryPage } from './site-support'
 // tests/e2e/decks-catalogue.setup.ts (tests/run.mjs, browser stage).
 guardEveryPage()
 
-const { approved, pending, long } = CATALOGUE_SEED
+const { approved, pending, long, series } = CATALOGUE_SEED
 const deckPath = (locale: 'fr' | 'en') => `/${locale}/d/${approved.handle}/${approved.deckId}`
 
 async function noOverflowAt390(page: Page) {
@@ -71,7 +71,11 @@ test('catalogue : recherche sans accents, pastilles de langue et tri', async ({ 
   await expect(deck).toHaveAttribute('href', deckPath('fr'))
   await expect(deck).toHaveText('Verbes irréguliers')
   const item = page.getByRole('listitem').filter({ has: deck })
-  await expect(item.getByRole('link')).toHaveCount(1)
+  // One link for the deck; its tags are links of their own, to their pages.
+  await expect(item.getByRole('link', { name: 'Verbes irréguliers' })).toHaveCount(1)
+  await expect(
+    item.getByRole('list', { name: t.cardTags }).getByRole('link', { name: 'test' }),
+  ).toHaveAttribute('href', '/fr/decks/tag/test')
   await expect(item).toContainText(`${t.by} ${approved.handle}`)
   await expect(item).toContainText(t.notes(2))
   // A pending deck is absent from the catalogue.
@@ -128,6 +132,88 @@ test('catalogue : recherche sans accents, pastilles de langue et tri', async ({ 
   const response = await page.goto('/fr/decks?after=nope')
   expect(response?.status()).toBe(200)
   await expect(deck).toBeVisible()
+
+  // A tag page with its filters open, in both themes.
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme })
+    await page.goto(`/fr/decks/tag/${series.tag.slug}?size=small&tag=test`)
+    await expect(page.getByRole('heading', { level: 1, name: series.tag.label })).toBeVisible()
+    await expect(page.getByRole('search').locator('details')).toHaveAttribute('open', '')
+    expect(await accessibilityViolations(page), scheme).toEqual([])
+    await noOverflowAt390(page)
+  }
+})
+
+test('catalogue sans JavaScript : tags les plus suivis, page de tag, filtres et pages suivantes', async ({
+  browser,
+}) => {
+  const t = catalogueMessages.fr.catalogue
+  const context = await browser.newContext({ javaScriptEnabled: false, locale: 'fr-FR' })
+  try {
+    const page = await context.newPage()
+    await page.goto('/fr/decks')
+    // The most followed tags lead to their page.
+    await page
+      .getByRole('navigation', { name: t.topTags })
+      .getByRole('link', { name: series.tag.label })
+      .click()
+    await expect(page).toHaveURL(new RegExp(`/fr/decks/tag/${series.tag.slug}$`))
+    await expect(page.getByRole('heading', { level: 1, name: series.tag.label })).toBeVisible()
+    await expect(page.getByTestId('catalogue-total')).toHaveText(t.results(series.count))
+    const results = page.getByRole('region', { name: t.results(series.count) })
+    const cards = results
+      .getByRole('listitem')
+      .filter({ has: page.getByRole('link', { name: /^Série / }) })
+    await expect(cards).toHaveCount(20)
+    // Each card's tags are links of their own.
+    await expect(
+      cards
+        .first()
+        .getByRole('list', { name: t.cardTags })
+        .getByRole('link', { name: series.tag.slug }),
+    ).toHaveAttribute('href', `/fr/decks/tag/${series.tag.slug}`)
+
+    // The next page by its cursor, then back.
+    const pages = page.getByRole('navigation', { name: t.pagination })
+    await pages.getByRole('link', { name: t.next }).click()
+    await expect(page).toHaveURL(/\/fr\/decks\/tag\/serie\?after=/)
+    await expect(cards).toHaveCount(series.count - 20)
+    await pages.getByRole('link', { name: t.previous }).click()
+    await expect(page).toHaveURL(/\/fr\/decks\/tag\/serie\?before=/)
+    await expect(cards).toHaveCount(20)
+
+    // The filters: a native disclosure and plain GET fields, sent by the search button.
+    const search = page.getByRole('search')
+    await search.getByText(t.filters).click()
+    await search.getByRole('combobox', { name: t.sizeLabel }).selectOption('small')
+    await search.getByRole('combobox', { name: t.languageLabel }).selectOption('fr')
+    await search.getByRole('combobox', { name: t.sortLabel }).selectOption('name')
+    await search.getByRole('button', { name: t.submit }).click()
+    await expect(page).toHaveURL(/\/fr\/decks\/tag\/serie\?.*size=small/)
+    await expect(page).toHaveURL(/lang=fr/)
+    await expect(page.getByTestId('catalogue-total')).toHaveText(t.results(series.count))
+    // By name: « Série 01 » first.
+    await expect(cards.first().getByRole('link', { name: series.name(1) })).toBeVisible()
+    // One more tag filter, typed: no deck has both.
+    await expect(page.getByRole('search').locator('details')).toHaveAttribute('open', '')
+    await page.getByRole('search').getByRole('textbox', { name: t.addTag }).fill('Test')
+    await page.getByRole('search').getByRole('button', { name: t.submit }).click()
+    // Sent as typed; the page reads it as its slug.
+    await expect(page).toHaveURL(/tag=Test/)
+    await expect(page.getByTestId('catalogue-total')).toHaveText(t.results(0))
+    // The chosen tag comes off with a link.
+    await page.getByRole('link', { name: t.removeTag('test') }).click()
+    await expect(page.getByTestId('catalogue-total')).toHaveText(t.results(series.count))
+
+    // The licence filter on the whole catalogue: every seeded deck is CC-BY-4.0.
+    await page.goto('/fr/decks?license=CC0-1.0')
+    await expect(page.getByTestId('catalogue-total')).toHaveText(t.results(0))
+    await page.goto('/fr/decks?license=CC-BY-4.0&tag=serie')
+    await expect(page.getByTestId('catalogue-total')).toHaveText(t.results(series.count))
+    await noOverflowAt390(page)
+  } finally {
+    await context.close()
+  }
 })
 
 test('catalogue à 390 px : nom, description et pseudo très longs ne débordent pas', async ({

@@ -3,8 +3,9 @@ import type { Locale } from '@/core/i18n/locales'
 import type { DeckPageResult } from '../application/catalogue'
 import { catalogueMessages } from '../catalogue-messages'
 import { truncateDescription } from '../domain/markdown'
-import { cataloguePath, deckPagePath } from '../paths'
+import { cataloguePath, deckPagePath, tagPath } from '../paths'
 import { CopyField } from './components/CopyField'
+import { DeckTags, type DeckTagsProps } from './DeckTags'
 import { DeckIcon } from './components/DeckIcon'
 import { FollowButton, type FollowStatus } from './FollowButton'
 import { Section } from './components/Section'
@@ -67,6 +68,7 @@ export function DeckView({
   now,
   follow,
   ratings,
+  tags,
 }: {
   locale: Locale
   page: Found
@@ -75,6 +77,8 @@ export function DeckView({
   follow?: FollowStatus | undefined
   /** The « Avis » section (left out: none). */
   ratings?: RatingsProps | undefined
+  /** The deck's tags (links to their pages) and what the visitor may do with them. */
+  tags?: DeckTagsProps | undefined
 }) {
   const t = catalogueMessages[locale].deck
   const shown = page.edition
@@ -150,6 +154,21 @@ export function DeckView({
           </p>
         </div>
       </header>
+
+      {tags && tags.tags.shown.length > 0 ? (
+        <ul
+          aria-label={catalogueMessages[locale].tags.listLabel}
+          className="-mt-2 flex min-w-0 flex-wrap gap-2"
+        >
+          {tags.tags.shown.map((tag) => (
+            <li key={tag.slug} className="max-w-full">
+              <Link href={tagPath(locale, tag.slug)} className={tabOff}>
+                {tag.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
 
       {page.status === 'pending' && (
         <p role="note" className="rounded-xl border border-border bg-muted p-4 text-sm">
@@ -251,6 +270,16 @@ export function DeckView({
               ) : null}
             </dl>
           </Section>
+
+          {tags && (
+            <DeckTags
+              locale={locale}
+              handle={page.handle}
+              deckId={page.deckId}
+              tags={tags.tags}
+              actions={tags.actions}
+            />
+          )}
         </div>
 
         <div className="flex min-w-0 flex-col gap-6 lg:col-start-1 lg:row-start-1">

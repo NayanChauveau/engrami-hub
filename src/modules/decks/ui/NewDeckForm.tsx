@@ -1,65 +1,82 @@
 'use client'
-import { useId, useState, type SyntheticEvent } from 'react'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useId, useState } from 'react'
+import { Controller, useForm } from 'react-hook-form'
 import type { Locale } from '@/core/i18n/locales'
 import { Button } from '@ds/primitives/button'
 import { Notice } from '@ds/primitives/feedback/Notice'
 import { TextField } from '@ds/primitives/forms/TextField'
+import { catalogueMessages } from '../catalogue-messages'
 import { deckMessages, failureText } from '../messages'
 import { failureOf, type ActionError, type CreateDeckResult, type Failure } from './results'
+import { tagErrorText } from './tag-errors'
+import { isTagError, newDeckSchema, type NewDeckInput } from './tag-forms'
+import { TagInput, type SuggestTags } from './TagInput'
 
-type FieldError = 'invalid_deck_id' | 'deck_exists' | 'deck_limit' | 'no_handle'
-const isFieldError = (error: ActionError): error is FieldError =>
+type DeckIdError = 'invalid_deck_id' | 'deck_exists' | 'deck_limit' | 'no_handle'
+const isDeckIdError = (error: unknown): error is DeckIdError =>
   error === 'invalid_deck_id' ||
   error === 'deck_exists' ||
   error === 'deck_limit' ||
   error === 'no_handle'
+const isTagsError = (error: ActionError) =>
+  error === 'invalid_tags' ||
+  error === 'missing_tags' ||
+  error === 'tag_banned' ||
+  error === 'tags_full'
 
-/** Creates a deck from its `deck.id`, then hands its first token to `onCreated` (shown once). */
+/**
+ * Creates a deck from its `deck.id` and its first tags (1 to 5), then hands its first token to
+ * `onCreated` (shown once). The schema is the server action's (tag-forms.ts): a field it refuses
+ * is marked and focused before any request; a refusal of the server is shown under its field.
+ */
 export function NewDeckForm({
   locale,
   create,
   onCreated,
+  suggest,
 }: {
   locale: Locale
-  create: (deckId: string) => Promise<CreateDeckResult>
+  create: (input: NewDeckInput) => Promise<CreateDeckResult>
   onCreated: (deckId: string, token: string) => void
+  /** The tag field's suggestions (the hub's endpoint by default). */
+  suggest?: SuggestTags
 }) {
   const messages = deckMessages[locale]
   const t = messages.space
+  const tags = catalogueMessages[locale].tags
   const id = useId()
-  const [deckId, setDeckId] = useState('')
-  const [fieldError, setFieldError] = useState<FieldError | null>(null)
   const [failure, setFailure] = useState<Failure | null>(null)
-  const [busy, setBusy] = useState(false)
+  const form = useForm<NewDeckInput>({
+    resolver: zodResolver(newDeckSchema),
+    defaultValues: { deckId: '', tags: [] },
+    shouldFocusError: true,
+  })
+  const { errors, isSubmitting } = form.formState
+  const deckIdError = errors.deckId?.message
+  const tagsError = errors.tags?.message
 
-  async function submit(event: SyntheticEvent<HTMLFormElement>) {
-    event.preventDefault()
+  const submit = form.handleSubmit(async (input) => {
     setFailure(null)
-    if (!deckId.trim()) {
-      setFieldError('invalid_deck_id')
-      return
-    }
-    setBusy(true)
     try {
-      const result = await create(deckId.trim())
+      const result = await create(input)
       if (result.ok) {
-        setFieldError(null)
-        setDeckId('')
+        form.reset()
         onCreated(result.deckId, result.token)
-      } else if (isFieldError(result.error)) setFieldError(result.error)
+      } else if (isDeckIdError(result.error))
+        form.setError('deckId', { type: 'server', message: result.error }, { shouldFocus: true })
+      else if (isTagsError(result.error))
+        form.setError('tags', { type: 'server', message: result.error }, { shouldFocus: true })
       else setFailure(failureOf(result.error))
     } catch {
       setFailure('error')
-    } finally {
-      setBusy(false)
     }
-  }
+  })
 
   return (
     <form className="flex flex-col gap-6" noValidate onSubmit={(event) => void submit(event)}>
       <TextField
         id={`${id}-deck`}
-        name="deckId"
         autoComplete="off"
         autoCapitalize="none"
         spellCheck={false}
@@ -67,15 +84,39 @@ export function NewDeckForm({
         maxLength={100}
         label={t.deckIdLabel}
         description={t.deckIdHint}
-        value={deckId}
-        {...(fieldError ? { error: t.createErrors[fieldError] } : {})}
-        onChange={(event) => {
-          setDeckId(event.target.value)
-        }}
+        {...(isDeckIdError(deckIdError) ? { error: t.createErrors[deckIdError] } : {})}
+        {...form.register('deckId')}
+      />
+      <Controller
+        control={form.control}
+        name="tags"
+        render={({ field }) => (
+          <TagInput
+            locale={locale}
+            id={`${id}-tags`}
+            name={field.name}
+            label={tags.inputLabel}
+            description={tags.inputHint}
+            error={
+              tagsError
+                ? tagErrorText(
+                    locale,
+                    isTagError(tagsError) ? tagsError : (tagsError as ActionError),
+                  )
+                : undefined
+            }
+            value={field.value}
+            onChange={field.onChange}
+            onBlur={field.onBlur}
+            inputRef={field.ref}
+            disabled={isSubmitting}
+            {...(suggest ? { suggest } : {})}
+          />
+        )}
       />
       <div>
-        <Button type="submit" disabled={busy}>
-          {busy ? messages.common.busy : t.newSubmit}
+        <Button type="submit" disabled={isSubmitting}>
+          {isSubmitting ? messages.common.busy : t.newSubmit}
         </Button>
       </div>
       {failure && <Notice tone="error">{failureText(messages, failure)}</Notice>}

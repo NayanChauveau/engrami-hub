@@ -1,8 +1,8 @@
 import { notFound, redirect } from 'next/navigation'
 import { signInPath } from '@/modules/accounts/paths'
 import { deckMessages } from '../messages'
-import { authorDeck, authorDeckStats, authorDeckSummaries, DecksError } from '../server'
-import { regenerateTokenAction, revokeTokenAction } from './actions'
+import { authorDeck, authorDeckStats, authorDeckSummaries, deckTags, DecksError } from '../server'
+import { regenerateTokenAction, revokeTokenAction, setAuthorTagsAction } from './actions'
 import { AuthorDeckView } from './AuthorDeckView'
 import { AuthorShell } from './AuthorShell'
 import { accountPage, authorMetadata } from './page-shell'
@@ -18,7 +18,7 @@ interface Props {
 }
 
 /**
- * One deck of the author: its status, the first-publish guide until a version is received, its
+ * One deck of the author: its status, its tags (1 to 5, editable), the first-publish guide until a version is received, its
  * editions and received versions with their test address, its token (regenerate, revoke) and the
  * CI settings. Another author's deck is a 404.
  */
@@ -40,6 +40,8 @@ export default async function AuthorDeckPage(props: Props) {
       deck.status !== 'hidden' && editions.some((edition) => edition.versions.length > 0)
         ? await statsOrNull(() => authorDeckStats(payload, customerId, deck.deckId))
         : null
+    const shown = await deckTags(payload).tagsOf(customerId, deck.deckId)
+    const labels = shown.filter((one) => one.source === 'author').map((one) => one.tag.label)
     return (
       <AuthorShell locale={locale} current="decks">
         <AuthorDeckView
@@ -53,6 +55,7 @@ export default async function AuthorDeckPage(props: Props) {
           stats={stats}
           regenerate={regenerateTokenAction}
           revoke={revokeTokenAction}
+          tags={{ labels, save: setAuthorTagsAction }}
         />
       </AuthorShell>
     )
