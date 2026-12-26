@@ -88,7 +88,9 @@ async function visit(path: string, cookie?: string) {
 async function reviewAccountChecks(admin: string, passwordOnly: string) {
   const db = new pg.Client({ connectionString: present(process.env['DATABASE_URL']) })
   await db.connect()
-  const suiteLog = present(process.env['SUITE_LOG'])
+  // The server's own log (tests/run.mjs, withServer): the suite's whole log has durations of six
+  // digits too, and a code drawn here matched one about once in a hundred runs.
+  const serverLog = present(process.env['SERVER_LOG'])
   const json = (cookie?: string) => ({
     ...headers(cookie),
     Origin: origin,
@@ -201,7 +203,7 @@ async function reviewAccountChecks(admin: string, passwordOnly: string) {
     assert.equal(sessionOf(blocked), undefined)
 
     // The server's log says who drew a code, never the code.
-    const output = await readFile(suiteLog, 'utf8')
+    const output = await readFile(serverLog, 'utf8')
     assert.ok(output.includes('Code du compte de démonstration tiré'), 'the draw is logged')
     for (const code of codes)
       assert.ok(!new RegExp(`(?<!\\d)${code}(?!\\d)`).test(output), 'a review code was logged')

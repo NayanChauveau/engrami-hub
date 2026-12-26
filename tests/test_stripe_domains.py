@@ -6,7 +6,7 @@ spec = importlib.util.spec_from_file_location('stripe_domains', Path(__file__).p
 domains = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(domains)
 
-# Choix 74, VER-097: the deploy registers each domain of the site at Stripe for the express
+# The deploy registers each domain of the site at Stripe for the express
 # payment, once, with the key it already has.
 
 

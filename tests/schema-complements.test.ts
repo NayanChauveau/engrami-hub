@@ -86,6 +86,62 @@ void test('SiteModule.schema: a unique index on part of the rows joins its table
   assert.deepEqual(index.config.where, sql.raw('"account" IS NOT NULL'))
 })
 
+void test('SiteModule.schema: an index Payload cannot pose, a GIN or a partial btree', () => {
+  const { follows: table } = run([
+    {
+      table: 'follows',
+      indexes: [
+        {
+          name: 'follows_email_trgm_idx',
+          using: 'gin',
+          on: { column: 'email', opclass: 'gin_trgm_ops' },
+        },
+        {
+          name: 'follows_email_lower_trgm_idx',
+          using: 'gin',
+          on: { expression: '(lower("email")) gin_trgm_ops' },
+        },
+        {
+          name: 'follows_waiting_idx',
+          using: 'btree',
+          on: { column: 'artist_id' },
+          where: '"account" IS NULL',
+        },
+      ],
+    },
+  ])
+  assert.ok(table)
+  const [column, expression, partial] = getTableConfig(table).indexes
+  assert.ok(column && expression && partial)
+  assert.deepEqual(
+    [column, expression, partial].map((index) => [
+      index.config.name,
+      index.config.method,
+      index.config.unique,
+    ]),
+    [
+      ['follows_email_trgm_idx', 'gin', false],
+      ['follows_email_lower_trgm_idx', 'gin', false],
+      ['follows_waiting_idx', 'btree', false],
+    ],
+  )
+  const [onColumn] = column.config.columns
+  assert.equal(Reflect.get(Object(onColumn), 'name'), 'email')
+  assert.equal(
+    Reflect.get(Object(Reflect.get(Object(onColumn), 'indexConfig')), 'opClass'),
+    'gin_trgm_ops',
+  )
+  assert.deepEqual(expression.config.columns, [sql.raw('(lower("email")) gin_trgm_ops')])
+  assert.equal(column.config.where, undefined)
+  assert.deepEqual(partial.config.where, sql.raw('"account" IS NULL'))
+  // A column that does not exist throws when the table's config is read, as for a unique index.
+  const { follows: wrong } = run([
+    { table: 'follows', indexes: [{ name: 'x', using: 'gin', on: { column: 'nope' } }] },
+  ])
+  assert.ok(wrong)
+  assert.throws(() => getTableConfig(wrong), /colonne follows\.nope introuvable/)
+})
+
 void test('SiteModule.schema: a foreign key takes the ON DELETE declared, the others stay', () => {
   const { places } = run([
     { table: 'places', onDelete: [{ column: 'follow_id', action: 'cascade' }] },

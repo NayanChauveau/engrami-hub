@@ -95,3 +95,17 @@ void test('proof: a route without a guard fails, then passes once declared; the 
   )
   assert.match(run().stderr, /GET \/gone n'existe plus/)
 })
+
+void test('every route of the kit itself has a control the inventory sees, or says what controls it', () => {
+  // The probe of the routes read as a stream (envois/sonde-du-kit) came in without a word here, and
+  // a site's inventory failed on it (27 December 2026): the kit's own routes are checked here first.
+  const out = join(mkdtempSync(join(tmpdir(), 'acces-kit-')), 'acces.json')
+  const result = spawnSync(
+    'node',
+    [script, '--racine', join(import.meta.dirname, '..'), '--json', out],
+    {
+      encoding: 'utf8',
+    },
+  )
+  assert.equal(result.status, 0, `${result.stdout}${result.stderr}`)
+})

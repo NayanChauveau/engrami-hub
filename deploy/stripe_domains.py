@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Register the site's domains at Stripe for Apple Pay and Google Pay (choix 74, VER-097).
+"""Register the site's domains at Stripe for Apple Pay and Google Pay (the express payment).
 
 The express payment's button shows only on a domain Stripe knows (payment method domains). Run by
 the deploy, after the release, with the Stripe secret key the deploy already has: no other secret.

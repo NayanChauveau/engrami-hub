@@ -8,6 +8,8 @@ import type { AuthStrategy } from 'payload'
 import { present } from './support/present'
 import { resolveAuthSecret } from '../src/modules/accounts/adapters/better-auth/secret'
 import {
+  authStanding,
+  authUserEmail,
   authRateLimit,
   getAuthOptions,
   isWebLinkTarget,
@@ -830,4 +832,73 @@ void test('review account: only for a site that asks for it (modules.accounts.re
   assert.equal(reviewAccountOn({ modules: {} }), false)
   assert.equal(reviewAccountOn({ modules: { accounts: {} } }), false)
   assert.equal(reviewAccountOn({ modules: { accounts: { reviewAccount: true } } }), true)
+})
+
+void test('accountEmail: the email of an account, read from its id each time it serves, null without one', async () => {
+  // Règle « une personne se range par son compte » : a module keeps the account id, never the
+  // address, and reads the address only when an email goes. Three modules of a site had each
+  // their own copy of this reader (série 23, 26 December 2026).
+  const users = new Map([['user-1', { id: 'user-1', email: 'ancienne@example.test' }]])
+  const asked: string[] = []
+  const auth = {
+    $context: Promise.resolve({
+      internalAdapter: {
+        findUserById: (id: string) => {
+          asked.push(id)
+          return Promise.resolve(users.get(id) ?? null)
+        },
+      },
+    }),
+  } as unknown as Parameters<typeof authUserEmail>[0]
+  assert.equal(await authUserEmail(auth, 'user-1'), 'ancienne@example.test')
+  // The address changed: the next read gives the new one, nothing is kept between two reads.
+  users.set('user-1', { id: 'user-1', email: 'nouvelle@example.test' })
+  assert.equal(await authUserEmail(auth, 'user-1'), 'nouvelle@example.test')
+  // A deleted account, or no id at all: no address (the caller decides), and no read for nothing.
+  assert.equal(await authUserEmail(auth, 'user-2'), null)
+  assert.equal(await authUserEmail(auth, ''), null)
+  assert.deepEqual(asked, ['user-1', 'user-1', 'user-2'])
+  // The module's server entry gives it to the other modules (import through accounts/server).
+  assert.match(
+    readFileSync('src/modules/accounts/server.ts', 'utf8'),
+    /export async function accountEmail\(authUserId: string\): Promise<string \| null>/,
+  )
+})
+
+void test('signedInStanding: the signed-in account as a guard reads it, its id, age and confirmed email; null signed out', async () => {
+  // Série 24: a guard before an action of a signed-in person (an account a week old, a confirmed
+  // email) reads the account here, never its address, and never extends the session.
+  const asked: unknown[] = []
+  const authWith = (session: unknown) =>
+    ({
+      api: {
+        getSession: (options: unknown) => {
+          asked.push(options)
+          return Promise.resolve(session)
+        },
+      },
+    }) as unknown as Parameters<typeof authStanding>[0]
+  const headers = new Headers({ cookie: 'session=1' })
+  const standing = await authStanding(
+    authWith({
+      user: {
+        id: 'user-1',
+        email: 'personne@example.test',
+        createdAt: '2026-12-01T10:00:00.000Z',
+        emailVerified: true,
+      },
+    }),
+    headers,
+  )
+  assert.deepEqual(standing, {
+    authUserId: 'user-1',
+    createdAt: new Date('2026-12-01T10:00:00.000Z'),
+    emailVerified: true,
+  })
+  assert.deepEqual(asked, [{ headers, query: { disableRefresh: true } }])
+  assert.equal(await authStanding(authWith(null), headers), null)
+  assert.match(
+    readFileSync('src/modules/accounts/server.ts', 'utf8'),
+    /export async function signedInStanding\(headers: Headers\): Promise<AccountStanding \| null>/,
+  )
 })

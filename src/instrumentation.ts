@@ -3,10 +3,13 @@ import type { NextErrorContext, NextRequestInfo } from './core/http/request-erro
 /**
  * Next.js instrumentation. At start, error tracking is switched on when this is the deployed site
  * (src/core/errors/tracking.ts): Sentry then receives every error line of the log, uncaught
- * exceptions and unhandled rejections.
+ * exceptions and unhandled rejections. With JOBS_AUTORUN=true, the job queues start too
+ * (src/core/payload/job-autorun.ts), without holding the server's start.
  */
 export async function register() {
   if (process.env['NEXT_RUNTIME'] !== 'nodejs') return
+  if (process.env['JOBS_AUTORUN'] === 'true')
+    void import('./core/payload/job-autorun').then(({ startSiteJobRunner }) => startSiteJobRunner())
   const [{ activeErrorTracking, sentryOptions }, { sentrySink, setErrorSink }, { site }] =
     await Promise.all([
       import('./core/errors/tracking'),
