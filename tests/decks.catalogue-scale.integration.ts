@@ -202,11 +202,13 @@ interface Shape {
  * catalogue's size: a probe that rechecks up to SPARSE_NEAR + 1 = 5,001 near matches from the
  * trigram bitmap (measured 41 ms), then, past 5,000, a walk of the (score DESC, deck DESC) index
  * for at most WALK_ROWS = 15,000 rows, stopping at the 1,000th near match (9,522 rows rechecked at
- * about 7.8 µs, measured 104 ms). Median 138 ms; 250 ms leaves room for a slower CI runner. The
+ * about 7.8 µs, measured 104 ms). Median 138 ms on a developer machine, 265 to 275 ms on GitHub's
+ * runners (two CI runs, 26 December 2026): the budget is 500 ms, and the plan check (`walk`) is what
+ * guards the shape. The
  * fallback only runs when no deck has the words; fewer near matches are all taken from the bitmap
  * and sorted, at 50 ms.
  */
-const DENSE_TYPO_BUDGET_MS = 250
+const DENSE_TYPO_BUDGET_MS = 500
 
 /**
  * The capped total (`count(*)` over at most 10,001 rows) may read the table in order: with a broad
