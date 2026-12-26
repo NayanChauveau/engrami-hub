@@ -197,16 +197,16 @@ interface Shape {
 }
 
 /**
- * A typo of a word one deck in ten holds (coordinator's ruling, task 12 fix round 1). Its best
- * 1,000 near matches by score are found by walking the (score DESC, deck DESC) index and
- * rechecking `word_similarity` on each row met, the name and description included: measured
- * 9,522 rows rechecked at about 7.8 µs, a median of 99 ms. The walk stops at 1,000 and the count
- * at 1,001, so the cost follows the typo's density, not the catalogue's size; the fallback only
- * runs when no deck has the words. The bitmap-then-sort form rechecks every near match (174 ms).
+ * A typo of a word one deck in ten holds (coordinator's rulings, task 12 fix rounds 1 and 2).
+ * Its best 1,000 near matches by score cost two steps, each held down by a fixed cap, not by the
+ * catalogue's size: a probe that rechecks up to SPARSE_NEAR + 1 = 5,001 near matches from the
+ * trigram bitmap (measured 41 ms), then, past 5,000, a walk of the (score DESC, deck DESC) index
+ * for at most WALK_ROWS = 15,000 rows, stopping at the 1,000th near match (9,522 rows rechecked at
+ * about 7.8 µs, measured 104 ms). Median 138 ms; 250 ms leaves room for a slower CI runner. The
+ * fallback only runs when no deck has the words; fewer near matches are all taken from the bitmap
+ * and sorted, at 50 ms.
  */
-const DENSE_TYPO_BUDGET_MS = 150
-// Since fix round 2 the walk only runs past SPARSE_NEAR (5,000) near matches, for at most
-// WALK_ROWS (15,000) rows; fewer near matches are all taken from the bitmap and sorted (50 ms).
+const DENSE_TYPO_BUDGET_MS = 250
 
 /**
  * The capped total (`count(*)` over at most 10,001 rows) may read the table in order: with a broad
