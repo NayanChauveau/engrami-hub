@@ -603,19 +603,26 @@ test('tags : l’auteur les choisit, un abonné en propose un, l’auteur l’ac
     await noOverflowAt390(page)
 
     // The administration merges the suggested tag into the author's: its page moves there.
+    // The list's link is followed by its address, not clicked: a click on it before Payload's list
+    // has settled is lost (no navigation, the next step waits until the test's timeout), which a
+    // slower browser shows (CI of 26 December 2026, reproduced with the CPU slowed 4 times).
     await admin.goto(`/admin/collections/tags?search=${encodeURIComponent(proposed)}`)
-    await admin.getByRole('link', { name: proposed, exact: true }).click()
+    const edit = await admin.getByRole('link', { name: proposed, exact: true }).getAttribute('href')
+    expect(edit).toMatch(/^\/admin\/collections\/tags\/\d+$/)
+    await admin.goto(edit ?? '')
     await admin.waitForLoadState('networkidle')
     const merged = admin.locator('#field-mergedInto')
     await merged.click()
     await admin.keyboard.type(own)
     await admin.locator('.rs__option', { hasText: own }).first().click()
     await admin.getByRole('button', { name: 'Sauvegarder' }).click()
-    // Saved: the old address now moves for good (the hook ran the merge).
+    // Saved: the old address now moves for good (the hook ran the merge). The first request may be
+    // the first visit of a tag page in the run: the test server compiles that route then (11.6 s
+    // locally, shard 3/3 on 26 December 2026), so the wait leaves room for it.
     await expect(async () => {
       const moved = await page.request.get(`/fr/decks/tag/${slugOf(proposed)}`, { maxRedirects: 0 })
       expect(moved.status()).toBe(308)
-    }).toPass({ timeout: 10_000 })
+    }).toPass({ timeout: 30_000 })
     await page.goto(`/fr/decks/tag/${slugOf(proposed)}`)
     await expect(page).toHaveURL(new RegExp(`/fr/decks/tag/${slugOf(own)}$`))
     await expect(page.getByRole('heading', { level: 1, name: own })).toBeVisible()
