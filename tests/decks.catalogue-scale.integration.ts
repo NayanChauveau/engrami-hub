@@ -14,8 +14,8 @@ import { chooseHandle } from '../src/modules/decks/server'
 // catalogue serves (each sort, tags, languages, text search, trigram fallback, deep keyset pages)
 // runs through the adapter itself. Each statement the adapter sends is explained: it reads
 // `catalogue_entries` through an index (a Seq Scan only for capping text-search candidates or a
-// capped total), and the page answers in under 50 ms, median of 5 runs (one shape has its own
-// budget: DENSE_TRIGRAM_BUDGET_MS). The rows are deleted at the end.
+// capped total), and the page answers in under 50 ms, median of 5 runs. The rows are deleted at
+// the end.
 if (!new URL(process.env['DATABASE_URL'] || '').pathname.endsWith('_test'))
   throw new Error('Base isolée _test requise')
 const payload = await getPayload({ config })
@@ -178,8 +178,6 @@ interface Shape {
   search?: boolean
   /** The index whose condition holds the keyset's whole row comparison (deep pages). */
   keyset?: string
-  /** A budget of its own, instead of BUDGET_MS (a Ruling of the task's report). */
-  budget?: number
 }
 
 /**
@@ -189,13 +187,6 @@ interface Shape {
  * the cap, not by the catalogue.
  */
 const CAPPED_TOTAL = /^\s*SELECT count\(\*\) AS n FROM \(SELECT 1 FROM catalogue_entries c WHERE /
-/**
- * A typo of a word that one deck in ten holds: every near match is rechecked with
- * `word_similarity` on its whole name and description, for the capped total and for the first
- * 1,000 in score order. Measured 162 ms here (73 ms total, 92 ms candidates); no index serves
- * that recheck (Ruling of task 12).
- */
-const DENSE_TRIGRAM_BUDGET_MS = 400
 
 const ask = (input: Partial<CatalogueQuery>) =>
   index.query({
@@ -360,7 +351,6 @@ try {
       query: { text: 'anatomei' },
       page: ['catalogue_entries_search_text_trgm_idx', 'catalogue_entries_score_idx'],
       search: true,
-      budget: DENSE_TRIGRAM_BUDGET_MS,
     },
     {
       name: 'deep page, sort relevant (100,000th)',
@@ -419,8 +409,7 @@ try {
       times.push(performance.now() - start)
     }
     const ms = median(times)
-    if (ms >= (shape.budget ?? BUDGET_MS))
-      failures.push(`${shape.name}: median ${ms.toFixed(1)} ms`)
+    if (ms >= BUDGET_MS) failures.push(`${shape.name}: median ${ms.toFixed(1)} ms`)
     const summary = plans
       .map((plan) =>
         own(plan.nodes)

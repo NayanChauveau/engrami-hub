@@ -294,7 +294,7 @@ export function CatalogueView({
             data-testid="catalogue-total"
             className="text-base font-semibold"
           >
-            {t.results(result.total)}
+            {result.capped ? t.overCap : t.results(result.total)}
           </h2>
         )}
 

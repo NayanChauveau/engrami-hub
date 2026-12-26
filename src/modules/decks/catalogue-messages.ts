@@ -38,6 +38,7 @@ const fr = {
             ? '1 deck'
             : `${countFr(total)} decks`,
     capped: 'Plus de 1 000 résultats : précisez votre recherche.',
+    overCap: 'Plus de 1 000 decks',
     topTags: 'Tags les plus suivis',
     filters: 'Filtres',
     tagsLabel: 'Tags',
@@ -289,6 +290,7 @@ const en: CatalogueMessages = {
             ? '1 deck'
             : `${countEn(total)} decks`,
     capped: 'More than 1,000 results: refine your search.',
+    overCap: 'More than 1,000 decks',
     topTags: 'Most followed tags',
     filters: 'Filters',
     tagsLabel: 'Tags',

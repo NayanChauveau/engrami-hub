@@ -7,6 +7,7 @@ import {
   keysetSql,
   payloadCatalogueIndex,
 } from '../src/modules/decks/adapters/payload/catalogue-index'
+import { SEARCH_CAP } from '../src/modules/decks/application/catalogue'
 import { sitemapService } from '../src/modules/decks/application/sitemap'
 import { payloadSitemapSource } from '../src/modules/decks/adapters/payload/sitemap-source'
 import { payloadRatingsStore } from '../src/modules/decks/adapters/payload/ratings-store'
@@ -703,6 +704,18 @@ try {
   assert.equal(crowded.rows.length, 20)
   assert.ok(crowded.next)
   assert.equal((await ask({ tags: [MANY as TagSlug], text: 'many' })).total, 'many')
+  // A typo with more near matches than the cap: the fallback counts only to the cap + 1 (the
+  // page then says to refine), and still gives a full first page of near matches.
+  await db.execute(sql`UPDATE catalogue_entries SET search_text = deck_id
+    WHERE tags @> ARRAY[${MANY}]`)
+  const typo = await ask({ tags: [MANY as TagSlug], text: 'manny' })
+  assert.equal(typo.total, SEARCH_CAP + 1, 'the near matches are counted up to the cap + 1')
+  assert.equal(typo.rows.length, 20)
+  assert.ok(typo.next)
+  assert.equal(
+    (await ask({ tags: [MANY as TagSlug], text: 'manny', sort: 'name' })).rows.length,
+    20,
+  )
 
   // A deep page inside a large tie group (10,001 rows with followers = 0): the keyset is an
   // index condition on the whole (followers, deck) key, never a filter over the tie group.

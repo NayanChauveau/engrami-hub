@@ -90,7 +90,10 @@ export interface CatalogueRow {
 
 export interface IndexPage {
   rows: CatalogueRow[]
-  /** Exact up to 10,000, `'many'` above. */
+  /**
+   * Exact up to 10,000, `'many'` above. A text search's near spellings (no deck has its words)
+   * are counted only up to 1,001: above `SEARCH_CAP`, a lower bound.
+   */
   total: number | 'many'
   next: CursorKey | null
   previous: CursorKey | null
