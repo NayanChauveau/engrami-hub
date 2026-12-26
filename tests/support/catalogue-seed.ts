@@ -14,8 +14,12 @@ export const PNG = Buffer.from(
  */
 export function catalogueDeck(options: {
   id: string
-  edition: 'fr' | 'en'
+  /** `fr` writes French texts, any other edition code English ones. */
+  edition: string
   version: string
+  /** The deck's languages (default: the edition code) and licence (default: CC-BY-4.0). */
+  language?: string[]
+  license?: string
   name?: string
   description?: string
   /** Basic notes added after the two usual ones (for the « notes » sort and pill). */
@@ -28,14 +32,14 @@ export function catalogueDeck(options: {
       id: options.id,
       edition: options.edition,
       name: options.name ?? (fr ? 'Verbes irréguliers' : 'Irregular verbs'),
-      language: [options.edition],
+      language: options.language ?? [options.edition],
       version: options.version,
       description:
         options.description ??
         (fr
           ? 'Les verbes **irréguliers** : Conjugaison, été comme hiver. <b>pas du HTML</b>'
           : 'The **irregular** verbs. <b>not HTML</b>'),
-      license: 'CC-BY-4.0',
+      license: options.license ?? 'CC-BY-4.0',
       homepage: 'https://example.test/verbes',
     },
     notetypes: [
