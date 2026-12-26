@@ -72,6 +72,8 @@ export interface CatalogueRow {
   /** Primary language subtags of all editions, sorted. */
   languages: string[]
   tags: TagSlug[]
+  /** The label of each of `tags`, in the same order (filled by the page's query). */
+  tagLabels: string[]
   notes: number
   /** Bytes of the display edition's latest version. */
   size: number

@@ -403,6 +403,12 @@ const ROW_COLUMNS = sql.raw(`c.deck, c.handle, c.deck_id, c.name, c.name_key, c.
   c.active_followers, c.rating_count, c.rating_avg, c.rating_bayes, c.created_at, c.updated_at,
   c.score`)
 
+/** The shown tags' labels, in the order of `c.tags` (a slug without its tag row shows as itself). */
+const TAG_LABELS =
+  sql.raw(`(SELECT coalesce(array_agg(coalesce(t.label, u.slug) ORDER BY u.n), '{}')
+  FROM unnest(c.tags) WITH ORDINALITY AS u(slug, n) LEFT JOIN tags t ON t.slug = u.slug)
+  AS tag_labels`)
+
 function rowOf(raw: RawRow): CatalogueRow {
   const ratingCount = count(raw['rating_count'])
   return {
@@ -424,6 +430,7 @@ function rowOf(raw: RawRow): CatalogueRow {
     })),
     languages: strings(raw['languages']),
     tags: strings(raw['tags']) as TagSlug[],
+    tagLabels: strings(raw['tag_labels']),
     notes: count(raw['notes']),
     size: num(raw['size']),
     followers: count(raw['followers']),
@@ -759,7 +766,7 @@ export function payloadCatalogueIndex(
     if (!condition) return null
     return rowsOf(
       db,
-      sql`SELECT ${ROW_COLUMNS}, a.customer_id IS NULL AS author_deleted
+      sql`SELECT ${ROW_COLUMNS}, ${TAG_LABELS}, a.customer_id IS NULL AS author_deleted
         FROM (SELECT c.* FROM ${from} WHERE ${filtersOf(input)} AND ${condition}
           ORDER BY ${orderBy(spec, forward, 'c')} LIMIT ${limit + 1}) c
         LEFT JOIN decks d ON d.id = c.deck LEFT JOIN authors a ON a.id = d.author_id
@@ -903,7 +910,7 @@ export function payloadCatalogueIndex(
     const read = (from: number, size: number) =>
       rowsOf(
         db,
-        sql`SELECT ${ROW_COLUMNS}, a.customer_id IS NULL AS author_deleted
+        sql`SELECT ${ROW_COLUMNS}, ${TAG_LABELS}, a.customer_id IS NULL AS author_deleted
           FROM ${candidates}
           LEFT JOIN decks d ON d.id = c.deck LEFT JOIN authors a ON a.id = d.author_id
           ORDER BY ${rank} DESC, c.score DESC, c.deck DESC LIMIT ${size + 1} OFFSET ${from}`,

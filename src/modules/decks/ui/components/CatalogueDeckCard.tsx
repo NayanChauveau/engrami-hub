@@ -49,7 +49,7 @@ export function CatalogueDeckCard({
       }`}
       tags={{
         listLabel: t.cardTags,
-        items: deck.tags.map((slug) => ({ label: slug, href: tagPath(locale, slug) })),
+        items: deck.tags.map((tag) => ({ label: tag.label, href: tagPath(locale, tag.slug) })),
       }}
     />
   )
