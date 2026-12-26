@@ -7,7 +7,6 @@ import {
   keysetSql,
   payloadCatalogueIndex,
 } from '../src/modules/decks/adapters/payload/catalogue-index'
-import { SEARCH_CAP } from '../src/modules/decks/application/catalogue'
 import { sitemapService } from '../src/modules/decks/application/sitemap'
 import { payloadSitemapSource } from '../src/modules/decks/adapters/payload/sitemap-source'
 import { payloadRatingsStore } from '../src/modules/decks/adapters/payload/ratings-store'
@@ -704,17 +703,38 @@ try {
   assert.equal(crowded.rows.length, 20)
   assert.ok(crowded.next)
   assert.equal((await ask({ tags: [MANY as TagSlug], text: 'many' })).total, 'many')
-  // A typo with more near matches than the cap: the fallback counts only to the cap + 1 (the
-  // page then says to refine), and still gives a full first page of near matches.
-  await db.execute(sql`UPDATE catalogue_entries SET search_text = deck_id
+  // A typo with more near matches than the cap: the fallback counts only to the cap
+  // (`'over-cap'`, the page says to refine) and ranks the best 1,000 by score. Every near match
+  // is as similar to `manny` as the others, so its pages follow (score DESC, deck DESC) exactly,
+  // and they neither repeat nor skip a deck.
+  await db.execute(sql`UPDATE catalogue_entries SET search_text = deck_id, score = (deck * 7919) % 1000
     WHERE tags @> ARRAY[${MANY}]`)
-  const typo = await ask({ tags: [MANY as TagSlug], text: 'manny' })
-  assert.equal(typo.total, SEARCH_CAP + 1, 'the near matches are counted up to the cap + 1')
-  assert.equal(typo.rows.length, 20)
-  assert.ok(typo.next)
-  assert.equal(
-    (await ask({ tags: [MANY as TagSlug], text: 'manny', sort: 'name' })).rows.length,
-    20,
+  const best = (
+    await rows(sql`SELECT deck FROM catalogue_entries WHERE tags @> ARRAY[${MANY}]
+      ORDER BY score DESC, deck DESC LIMIT 60`)
+  ).map((row) => Number(row['deck']))
+  const typoPages: number[] = []
+  let typoAfter: CatalogueQuery['after'] = null
+  for (let n = 0; n < 3; n++) {
+    const typo = await ask({ tags: [MANY as TagSlug], text: 'manny', after: typoAfter })
+    assert.equal(typo.total, 'over-cap', 'the near matches are counted up to the cap')
+    assert.equal(typo.rows.length, 20)
+    typoPages.push(...decksOf(typo.rows))
+    typoAfter = must(typo.next)
+  }
+  assert.deepEqual(typoPages, best, 'three pages: the best 60 by score, each deck once')
+  // Another sort pages within the same best 1,000.
+  const byName = await ask({ tags: [MANY as TagSlug], text: 'manny', sort: 'name' })
+  assert.equal(byName.rows.length, 20)
+  const bestThousand = new Set<number>(
+    (
+      await rows(sql`SELECT deck FROM catalogue_entries WHERE tags @> ARRAY[${MANY}]
+        ORDER BY score DESC, deck DESC LIMIT 1000`)
+    ).map((row) => Number(row['deck'])),
+  )
+  assert.ok(
+    decksOf(byName.rows).every((deck) => bestThousand.has(deck)),
+    'within the best 1,000',
   )
 
   // A deep page inside a large tie group (10,001 rows with followers = 0): the keyset is an

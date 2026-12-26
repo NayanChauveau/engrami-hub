@@ -5,7 +5,10 @@ import { sql } from '@payloadcms/db-postgres'
 import { getPayload } from 'payload'
 import config from '../src/payload.config'
 import { payloadCatalogueIndex } from '../src/modules/decks/adapters/payload/catalogue-index'
-import type { CatalogueQuery } from '../src/modules/decks/application/catalogue-index'
+import type {
+  CatalogueQuery,
+  CatalogueTotal,
+} from '../src/modules/decks/application/catalogue-index'
 import type { CatalogueSortKey, CursorKey } from '../src/modules/decks/domain/ranking'
 import type { TagSlug } from '../src/modules/decks/domain/tags'
 import { chooseHandle } from '../src/modules/decks/server'
@@ -14,8 +17,8 @@ import { chooseHandle } from '../src/modules/decks/server'
 // catalogue serves (each sort, tags, languages, text search, trigram fallback, deep keyset pages)
 // runs through the adapter itself. Each statement the adapter sends is explained: it reads
 // `catalogue_entries` through an index (a Seq Scan only for capping text-search candidates or a
-// capped total), and the page answers in under 50 ms, median of 5 runs. The rows are deleted at
-// the end.
+// capped total), and the page answers in under 50 ms, median of 5 runs (a typo of a common word:
+// DENSE_TYPO_BUDGET_MS). The rows are deleted at the end.
 if (!new URL(process.env['DATABASE_URL'] || '').pathname.endsWith('_test'))
   throw new Error('Base isolée _test requise')
 const payload = await getPayload({ config })
@@ -83,6 +86,7 @@ interface Node {
   'Index Name'?: string
   'Index Cond'?: string
   Filter?: string
+  Plans?: Node[]
 }
 /** Every plan node of an `EXPLAIN (FORMAT JSON)` result. */
 function nodesOf(plan: unknown): Node[] {
@@ -174,11 +178,30 @@ interface Shape {
   query: Partial<CatalogueQuery>
   /** The page statement reads `catalogue_entries` through one of these indexes. */
   page: string[]
-  /** A text search: its statements may cap their candidates with a Seq Scan. */
+  /** An exact text search: its statements may cap their candidates with a Seq Scan. */
   search?: boolean
+  /** The page's total, when the shape pins it. */
+  total?: CatalogueTotal
   /** The index whose condition holds the keyset's whole row comparison (deep pages). */
   keyset?: string
+  /**
+   * The candidates walk this index in order under their LIMIT, the `<%` check as its filter,
+   * never a bitmap of every near match then a sort.
+   */
+  walk?: string
+  /** A budget of its own, instead of BUDGET_MS (see DENSE_TYPO_BUDGET_MS). */
+  budget?: number
 }
+
+/**
+ * A typo of a word one deck in ten holds (coordinator's ruling, task 12 fix round 1). Its best
+ * 1,000 near matches by score are found by walking the (score DESC, deck DESC) index and
+ * rechecking `word_similarity` on each row met, the name and description included: measured
+ * 9,522 rows rechecked at about 7.8 µs, a median of 99 ms. The walk stops at 1,000 and the count
+ * at 1,001, so the cost follows the typo's density, not the catalogue's size; the fallback only
+ * runs when no deck has the words. The bitmap-then-sort form rechecks every near match (174 ms).
+ */
+const DENSE_TYPO_BUDGET_MS = 150
 
 /**
  * The capped total (`count(*)` over at most 10,001 rows) may read the table in order: with a broad
@@ -203,12 +226,14 @@ const ask = (input: Partial<CatalogueQuery>) =>
   })
 
 let author: unknown = null
+let customerId: number | null = null
 try {
   // --- Seed: one author, 200,000 approved decks and their catalogue entries -------------------
   const customer = await payload.create({
     collection: 'customers',
     data: { authUserId: randomUUID(), email: `scale-${u}@example.test` },
   })
+  customerId = customer.id
   await chooseHandle(payload, customer.id, `scale-${u}`)
   author = (await rows(sql`SELECT id FROM authors WHERE customer_id = ${customer.id}`))[0]?.['id']
   assert.ok(author)
@@ -333,24 +358,28 @@ try {
       query: { text: 'vocabulaire' },
       page: ['catalogue_entries_score_idx', 'catalogue_entries_search_idx'],
       search: true,
+      total: 'many',
     },
     {
       name: 'text, rare word',
       query: { text: 'xylophone' },
       page: ['catalogue_entries_search_idx'],
       search: true,
+      total: 20,
     },
     {
       name: 'trigram fallback, rare word',
       query: { text: 'xylophnoe' },
       page: ['catalogue_entries_search_text_trgm_idx'],
-      search: true,
+      total: 20,
     },
     {
       name: 'trigram fallback, common word',
       query: { text: 'anatomei' },
-      page: ['catalogue_entries_search_text_trgm_idx', 'catalogue_entries_score_idx'],
-      search: true,
+      page: ['catalogue_entries_score_idx'],
+      total: 'over-cap',
+      walk: 'catalogue_entries_score_idx',
+      budget: DENSE_TYPO_BUDGET_MS,
     },
     {
       name: 'deep page, sort relevant (100,000th)',
@@ -399,9 +428,22 @@ try {
       if (!scan || !String(scan['Index Cond']).includes('deck') || scan.Filter !== undefined)
         failures.push(`${shape.name}: the keyset is not one index condition on ${shape.keyset}`)
     }
+    if (shape.walk) {
+      const walked = page.nodes.some(
+        (node) =>
+          node['Node Type'] === 'Limit' &&
+          node.Plans?.[0]?.['Node Type'] === 'Index Scan' &&
+          node.Plans[0]['Index Name'] === shape.walk &&
+          String(node.Plans[0].Filter).includes('<%'),
+      )
+      const bitmap = page.nodes.some((node) => node['Node Type'].startsWith('Bitmap'))
+      if (!walked || bitmap)
+        failures.push(`${shape.name}: the candidates do not walk ${shape.walk} under their LIMIT`)
+    }
     // Warm, then the median of five runs of the whole page (its total and its rows).
     const first = await ask(shape.query)
     assert.ok(first.rows.length > 0, `${shape.name}: rows`)
+    if (shape.total !== undefined) assert.equal(first.total, shape.total, `${shape.name}: total`)
     const times: number[] = []
     for (let run = 0; run < RUNS; run++) {
       const start = performance.now()
@@ -409,7 +451,8 @@ try {
       times.push(performance.now() - start)
     }
     const ms = median(times)
-    if (ms >= BUDGET_MS) failures.push(`${shape.name}: median ${ms.toFixed(1)} ms`)
+    if (ms >= (shape.budget ?? BUDGET_MS))
+      failures.push(`${shape.name}: median ${ms.toFixed(1)} ms`)
     const summary = plans
       .map((plan) =>
         own(plan.nodes)
@@ -431,12 +474,16 @@ try {
   console.log('decks.catalogue-scale.integration: ok')
 } finally {
   // The seeded decks go, their entries with them (ON DELETE CASCADE), and the statistics follow,
-  // so that the next database tests plan on the table as it was.
+  // so that the next database tests plan on the table as it was; then the author and its
+  // account. (The runner creates the stage's database afresh for each run.)
   if (author !== null && author !== undefined) {
     await db.execute(sql`DELETE FROM decks WHERE author_id = ${author}`)
     await db.execute(sql`VACUUM (ANALYZE) catalogue_entries`)
     await db.execute(sql`VACUUM (ANALYZE) decks`)
+    await db.execute(sql`DELETE FROM authors WHERE id = ${author}`)
   }
+  if (customerId !== null)
+    await payload.delete({ collection: 'customers', id: customerId, overrideAccess: true })
   await payload.destroy()
 }
 process.exit(0)

@@ -16,6 +16,7 @@ import { tagSlug, type TagSlug } from '../domain/tags'
 import {
   SIZE_BUCKETS,
   type CatalogueIndex,
+  type CatalogueTotal,
   type CatalogueQuery,
   type CatalogueRow,
   type IndexPage,
@@ -185,8 +186,8 @@ export interface CataloguePage {
   license: string | null
   size: SizeBucket | null
   sort: CatalogueSort
-  /** Exact up to 10,000, `'many'` above; a lower bound when `capped` (see `IndexPage.total`). */
-  total: number | 'many'
+  /** Exact up to 10,000, `'many'` above; `'over-cap'` for more than 1,000 near spellings. */
+  total: CatalogueTotal
   /** A text search matched more than `SEARCH_CAP` decks: only the best are ranked, refine it. */
   capped: boolean
   /** `after=` and `before=` values for the links; `null` at either end. */
@@ -297,7 +298,9 @@ async function pageOf(
     size,
     sort,
     total: found.total,
-    capped: query !== '' && (found.total === 'many' || found.total > SEARCH_CAP),
+    capped:
+      query !== '' &&
+      (found.total === 'many' || found.total === 'over-cap' || found.total > SEARCH_CAP),
     next: cursor(found.next),
     previous: cursor(found.previous),
     languages,

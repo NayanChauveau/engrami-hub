@@ -324,18 +324,24 @@ void test('catalogue: pagination links are cursors that keep the search, tags, l
 void test('catalogue: a search past the cap says to refine it', () => {
   render(<CatalogueView locale="fr" result={page({ query: 'a', capped: true })} now={NOW} />)
   assert.ok(screen.getByText(t.capped))
-  // Only the first 1,000 matches are ranked: the total says « more than 1,000 », whatever the
-  // count (a typo's near matches are counted only to 1,001).
-  assert.equal(screen.getByTestId('catalogue-total').textContent, 'Plus de 1 000 decks')
-  cleanup()
-  render(
-    <CatalogueView
-      locale="en"
-      result={page({ query: 'a', total: 1001, capped: true })}
-      now={NOW}
-    />,
-  )
-  assert.equal(screen.getByTestId('catalogue-total').textContent, 'More than 1,000 decks')
+  // The heading keeps an exact search's count: exact below 10,000, « more than 10,000 » above;
+  // « more than 1,000 » only for near spellings, which are not counted further.
+  const heading = (total: CataloguePage['total'], locale: 'fr' | 'en' = 'fr') => {
+    cleanup()
+    render(
+      <CatalogueView
+        locale={locale}
+        result={page({ query: 'a', total, capped: true })}
+        now={NOW}
+      />,
+    )
+    assert.ok(screen.getByText(catalogueMessages[locale].catalogue.capped))
+    return screen.getByTestId('catalogue-total').textContent
+  }
+  assert.equal(heading(4200), '4 200 decks')
+  assert.equal(heading('many'), 'Plus de 10 000 decks')
+  assert.equal(heading('over-cap'), 'Plus de 1 000 decks')
+  assert.equal(heading('over-cap', 'en'), 'More than 1,000 decks')
 })
 
 void test('catalogue: no deck at all invites authors to publish the first one', () => {

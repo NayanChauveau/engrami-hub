@@ -88,13 +88,15 @@ export interface CatalogueRow {
   authorDeleted: boolean
 }
 
+/**
+ * How many decks a page's query matches: exact up to 10,000, `'many'` above. A text search's
+ * near spellings (no deck has its words) are counted only up to 1,000: `'over-cap'` above.
+ */
+export type CatalogueTotal = number | 'many' | 'over-cap'
+
 export interface IndexPage {
   rows: CatalogueRow[]
-  /**
-   * Exact up to 10,000, `'many'` above. A text search's near spellings (no deck has its words)
-   * are counted only up to 1,001: above `SEARCH_CAP`, a lower bound.
-   */
-  total: number | 'many'
+  total: CatalogueTotal
   next: CursorKey | null
   previous: CursorKey | null
 }
