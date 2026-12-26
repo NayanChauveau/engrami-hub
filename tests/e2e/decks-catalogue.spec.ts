@@ -74,7 +74,7 @@ test('catalogue : recherche sans accents, pastilles de langue et tri', async ({ 
   // One link for the deck; its tags are links of their own, to their pages.
   await expect(item.getByRole('link', { name: 'Verbes irréguliers' })).toHaveCount(1)
   await expect(
-    item.getByRole('list', { name: t.cardTags }).getByRole('link', { name: 'test' }),
+    item.getByRole('list', { name: t.cardTags, exact: true }).getByRole('link', { name: 'test' }),
   ).toHaveAttribute('href', '/fr/decks/tag/test')
   await expect(item).toContainText(`${t.by} ${approved.handle}`)
   await expect(item).toContainText(t.notes(2))
@@ -101,32 +101,58 @@ test('catalogue : recherche sans accents, pastilles de langue et tri', async ({ 
   await page.getByRole('link', { name: t.clear }).click()
   await expect(page).toHaveURL(/\/fr\/decks$/)
 
-  // Language pills are links (no JavaScript needed): English matches (the deck's English edition,
-  // "Irregular verbs", holds the words searched), and the pill keeps the search and the sort.
-  const languages = page.getByRole('navigation', { name: t.languageFilter })
-  await expect(languages.getByRole('link').first()).toHaveText(t.anyLanguage)
+  // The filters' button opens the panel under the row; the language is a menu of links there:
+  // English matches (the deck's English edition, "Irregular verbs", holds the words searched),
+  // and the choice keeps the search and the sort; the panel then stays open by itself.
+  await expect(page.getByRole('navigation', { name: t.languageFilter })).toHaveCount(0)
+  await page.goto('/fr/decks?q=verbs&sort=name')
+  const filtersPanel = page.locator('#catalogue-filters-panel')
+  await expect(filtersPanel).toBeHidden()
+  await page.getByText(t.filters, { exact: true }).click()
+  await expect(filtersPanel).toBeVisible()
+  const languageButton = filtersPanel.locator('summary', { hasText: t.languageLabel })
+  await languageButton.click()
+  const languages = page.getByRole('list', { name: t.languageLabel })
   await expect(languages.getByRole('link', { name: t.anyLanguage })).toHaveAttribute(
     'aria-current',
-    'page',
+    'true',
   )
-  await page.goto('/fr/decks?q=verbs&sort=name')
   await languages.getByRole('link', { name: 'English' }).click()
   await expect(page).toHaveURL(/\/fr\/decks\?q=verbs&lang=en&sort=name$/)
-  await expect(languages.getByRole('link', { name: 'English' })).toHaveAttribute(
-    'aria-current',
-    'page',
-  )
+  await expect(filtersPanel).toBeVisible()
+  await expect(filtersPanel.locator('summary', { hasText: 'English' })).toBeVisible()
   await expect(deck).toBeVisible()
   await page.goto('/fr/decks?lang=de')
   await expect(page.getByRole('heading', { level: 2, name: t.results(0) })).toBeVisible()
   expect(await accessibilityViolations(page)).toEqual([])
 
-  // The sort, a native select of the same GET form.
+  // The sort, a menu of links: chosen, it applies at once; Escape closes the menu.
+  await page.goto('/fr/decks?q=verbs')
+  const sortButton = page.getByRole('search').locator('summary', { hasText: t.sortLabel })
+  await sortButton.click()
+  const sorts = page.getByRole('list', { name: t.sortLabel })
+  await expect(sorts).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(sorts).toBeHidden()
+  await sortButton.click()
+  await sorts.getByRole('link', { name: t.sorts.name }).click()
+  await expect(page).toHaveURL(/\/fr\/decks\?q=verbs&sort=name$/)
+  await expect(sortButton).toContainText(t.sorts.name)
+
+  // The tag search suggests existing tags; choosing one adds it to the filters at once.
   await page.goto('/fr/decks')
-  await page.getByRole('combobox', { name: t.sortLabel }).selectOption('name')
-  await page.getByRole('button', { name: t.submit }).click()
-  await expect(page).toHaveURL(/sort=name/)
-  await expect(page.getByRole('combobox', { name: t.sortLabel })).toHaveValue('name')
+  await page.getByRole('search').getByText(t.filters, { exact: true }).click()
+  await page.getByRole('combobox', { name: t.addTag }).fill(series.tag.label.slice(0, 3))
+  await page
+    .getByRole('listbox', { name: t.tagSuggestions })
+    .getByRole('option', { name: series.tag.label })
+    .click()
+  await expect(page).toHaveURL(new RegExp(`tag=${series.tag.slug}`))
+  await expect(
+    page
+      .getByRole('list', { name: t.tagsLabel })
+      .getByRole('link', { name: t.removeTag(series.tag.label) }),
+  ).toBeVisible()
 
   // A cursor that is not one: the first page, not an error.
   const response = await page.goto('/fr/decks?after=nope')
@@ -138,23 +164,24 @@ test('catalogue : recherche sans accents, pastilles de langue et tri', async ({ 
     await page.emulateMedia({ colorScheme: scheme })
     await page.goto(`/fr/decks/tag/${series.tag.slug}?size=small&tag=test`)
     await expect(page.getByRole('heading', { level: 1, name: series.tag.label })).toBeVisible()
-    await expect(page.getByRole('search').locator('details')).toHaveAttribute('open', '')
+    await expect(page.locator('#catalogue-filters-panel')).toBeVisible()
     expect(await accessibilityViolations(page), scheme).toEqual([])
     await noOverflowAt390(page)
   }
 })
 
-test('catalogue sans JavaScript : tags les plus suivis, page de tag, filtres et pages suivantes', async ({
+test('catalogue sans JavaScript : tags des cartes, page de tag, filtres, tri et pages suivantes', async ({
   browser,
 }) => {
   const t = catalogueMessages.fr.catalogue
   const context = await browser.newContext({ javaScriptEnabled: false, locale: 'fr-FR' })
   try {
     const page = await context.newPage()
-    await page.goto('/fr/decks')
-    // The most followed tags lead to their page.
+    // A card's tag, by its label, leads to the tag's page.
+    await page.goto(`/fr/decks?tag=${series.tag.slug}`)
     await page
-      .getByRole('navigation', { name: t.topTags })
+      .getByRole('list', { name: t.cardTags, exact: true })
+      .first()
       .getByRole('link', { name: series.tag.label })
       .click()
     await expect(page).toHaveURL(new RegExp(`/fr/decks/tag/${series.tag.slug}$`))
@@ -169,8 +196,8 @@ test('catalogue sans JavaScript : tags les plus suivis, page de tag, filtres et 
     await expect(
       cards
         .first()
-        .getByRole('list', { name: t.cardTags })
-        .getByRole('link', { name: series.tag.slug }),
+        .getByRole('list', { name: t.cardTags, exact: true })
+        .getByRole('link', { name: series.tag.label }),
     ).toHaveAttribute('href', `/fr/decks/tag/${series.tag.slug}`)
 
     // The next page by its cursor, then back.
@@ -182,27 +209,43 @@ test('catalogue sans JavaScript : tags les plus suivis, page de tag, filtres et 
     await expect(page).toHaveURL(/\/fr\/decks\/tag\/serie\?before=/)
     await expect(cards).toHaveCount(20)
 
-    // The filters: a native disclosure and plain GET fields, sent by the search button.
+    // The filters' panel opens from its button (a checkbox), and the language and size menus are
+    // links in native disclosures: each applies at once, the panel then open by itself.
     const search = page.getByRole('search')
-    await search.getByText(t.filters).click()
-    await search.getByRole('combobox', { name: t.sizeLabel }).selectOption('small')
-    await search.getByRole('combobox', { name: t.languageLabel }).selectOption('fr')
-    await search.getByRole('combobox', { name: t.sortLabel }).selectOption('name')
-    await search.getByRole('button', { name: t.submit }).click()
+    await search.getByText(t.filters, { exact: true }).click()
+    const panel = page.locator('#catalogue-filters-panel')
+    await panel.locator('summary', { hasText: t.sizeLabel }).click()
+    await page
+      .getByRole('list', { name: t.sizeLabel })
+      .getByRole('link', { name: t.sizes.small })
+      .click()
+    await page.locator('#catalogue-filters-panel summary', { hasText: t.languageLabel }).click()
+    await page
+      .getByRole('list', { name: t.languageLabel })
+      .getByRole('link', { name: 'Français' })
+      .click()
     await expect(page).toHaveURL(/\/fr\/decks\/tag\/serie\?.*size=small/)
     await expect(page).toHaveURL(/lang=fr/)
     await expect(page.getByTestId('catalogue-total')).toHaveText(t.results(series.count))
+    // The sort menu opens and applies without JavaScript, the filters kept.
+    await search.locator('summary', { hasText: t.sortLabel }).click()
+    await page
+      .getByRole('list', { name: t.sortLabel })
+      .getByRole('link', { name: t.sorts.name })
+      .click()
+    await expect(page).toHaveURL(/size=small/)
+    await expect(page).toHaveURL(/sort=name/)
     // By name: « Série 01 » first.
     await expect(cards.first().getByRole('link', { name: series.name(1) })).toBeVisible()
     // One more tag filter, typed: no deck has both.
-    await expect(page.getByRole('search').locator('details')).toHaveAttribute('open', '')
-    await page.getByRole('search').getByRole('textbox', { name: t.addTag }).fill('Test')
+    await expect(page.locator('#catalogue-filters-panel')).toBeVisible()
+    await page.getByRole('search').getByRole('combobox', { name: t.addTag }).fill('Test')
     await page.getByRole('search').getByRole('button', { name: t.submit }).click()
     // Sent as typed; the page reads it as its slug.
     await expect(page).toHaveURL(/tag=Test/)
     await expect(page.getByTestId('catalogue-total')).toHaveText(t.results(0))
     // The chosen tag comes off with a link.
-    await page.getByRole('link', { name: t.removeTag('test') }).click()
+    await page.getByRole('list', { name: t.tagsLabel }).getByRole('link', { name: /test/i }).click()
     await expect(page.getByTestId('catalogue-total')).toHaveText(t.results(series.count))
 
     // The licence filter on the whole catalogue: every seeded deck is CC-BY-4.0.

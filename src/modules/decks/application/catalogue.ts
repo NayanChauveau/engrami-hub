@@ -163,7 +163,8 @@ export interface CatalogueCard {
   icon: string | null
   languages: string[]
   editions: string[]
-  tags: TagSlug[]
+  /** The shown tags, with the label the card shows. */
+  tags: { slug: TagSlug; label: string }[]
   /** The shown edition's notes. */
   notes: number
   /** Average and count of the visible ratings; `null` without any. */
@@ -181,6 +182,8 @@ export interface CataloguePage {
   query: string
   /** The canonical slugs filtering the page (merged tags resolved), at most `MAX_TAG_FILTERS`. */
   tags: TagSlug[]
+  /** The label of each of `tags`, in the same order (its slug for a tag nobody knows). */
+  tagLabels: string[]
   /** A primary language subtag, `''` for any. */
   language: string
   license: string | null
@@ -227,7 +230,7 @@ function cards(rows: readonly CatalogueRow[], locale: string): CatalogueCard[] {
         icon: shown.icon,
         languages: shown.languages,
         editions: byCode(row.editions).map((edition) => edition.code),
-        tags: row.tags,
+        tags: row.tags.map((slug, i) => ({ slug, label: row.tagLabels[i] ?? slug })),
         notes: shown.notes,
         rating: row.rating,
         authorDeleted: row.authorDeleted,
@@ -247,7 +250,7 @@ async function tagFilters(
   deps: CatalogueDeps,
   raw: string | readonly string[] | undefined,
   first: TagSlug[] = [],
-): Promise<TagSlug[]> {
+): Promise<TagFilter[]> {
   const values = raw === undefined ? [] : typeof raw === 'string' ? [raw] : raw
   const parsed: TagSlug[] = [...first]
   for (const value of values) {
@@ -256,16 +259,28 @@ async function tagFilters(
     if (parsed.length >= MAX_TAG_FILTERS) break
   }
   const canonical = await Promise.all(
-    parsed.map(async (slug) => (await deps.tags.resolve(slug))?.slug ?? slug),
+    parsed.map(async (slug): Promise<TagFilter> => {
+      const tag = await deps.tags.resolve(slug)
+      return tag ? { slug: tag.slug, label: tag.label } : { slug, label: slug }
+    }),
   )
-  return [...new Set(canonical)]
+  return canonical.filter(
+    (tag, index) => canonical.findIndex((other) => other.slug === tag.slug) === index,
+  )
+}
+
+/** A tag filtering the page, with the label its chip shows. */
+interface TagFilter {
+  slug: TagSlug
+  label: string
 }
 
 async function pageOf(
   deps: CatalogueDeps,
   input: CatalogueParams,
-  tags: TagSlug[],
+  filters: TagFilter[],
 ): Promise<CataloguePage> {
+  const tags = filters.map((tag) => tag.slug)
   const query = (input.q ?? '').trim().slice(0, MAX_QUERY_LENGTH)
   const lower = (input.lang ?? '').trim().toLowerCase()
   const language = LANGUAGE.test(lower) ? lower : ''
@@ -293,6 +308,7 @@ async function pageOf(
   return {
     query,
     tags,
+    tagLabels: filters.map((tag) => tag.label),
     language,
     license,
     size,
