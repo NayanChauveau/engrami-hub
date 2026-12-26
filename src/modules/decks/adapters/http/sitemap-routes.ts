@@ -1,5 +1,6 @@
 import { getPayload } from 'payload'
 import { publicIndexing, siteURL } from '@/core/http/seo'
+import { logger } from '@/core/logger'
 import { sitemapService, type SitemapEntry } from '../../application/sitemap'
 import { deckPagePath, tagPath } from '../../paths'
 import { payloadSitemapSource } from '../payload/sitemap-source'
@@ -35,6 +36,8 @@ const addressesOf = (entry: SitemapEntry): Record<(typeof LOCALES)[number], stri
 export function createSitemapRoutes(deps: {
   indexing: () => boolean
   origin: () => URL
+  /** A failure, reported with its cause (never in the answer). */
+  onError: (error: unknown) => void
   service: () => Promise<Pick<ReturnType<typeof sitemapService>, 'pageCount' | 'page'>>
 }) {
   const absolute = (path: string) => new URL(path, deps.origin()).toString()
@@ -49,7 +52,8 @@ export function createSitemapRoutes(deps: {
       return xml(
         `<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${items.join('')}</sitemapindex>`,
       )
-    } catch {
+    } catch (error) {
+      deps.onError(error)
       return new Response(null, { status: 500, headers: { 'Cache-Control': 'no-store' } })
     }
   }
@@ -57,10 +61,16 @@ export function createSitemapRoutes(deps: {
   async function page(_request: Request, context: { params: Promise<{ page: string }> }) {
     try {
       const { page: raw } = await context.params
-      const notFound = new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } })
-      if (!deps.indexing() || !/^[1-9][0-9]{0,6}$/.test(raw)) return notFound
+      // The header tells our 404 from a route that does not exist (Next's own).
+      const notFound = (why: string) =>
+        new Response(null, {
+          status: 404,
+          headers: { 'Cache-Control': 'no-store', 'X-Decks-Sitemap': why },
+        })
+      if (!deps.indexing()) return notFound('indexing-off')
+      if (!/^[1-9][0-9]{0,6}$/.test(raw)) return notFound('no-such-page')
       const entries = await (await deps.service()).page(Number(raw))
-      if (!entries) return notFound
+      if (!entries) return notFound('no-such-page')
       const urls = entries.flatMap((entry) => {
         const paths = addressesOf(entry)
         const links = [
@@ -80,7 +90,8 @@ export function createSitemapRoutes(deps: {
       return xml(
         `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls.join('')}</urlset>`,
       )
-    } catch {
+    } catch (error) {
+      deps.onError(error)
       return new Response(null, { status: 500, headers: { 'Cache-Control': 'no-store' } })
     }
   }
@@ -91,6 +102,9 @@ export function createSitemapRoutes(deps: {
 const routes = createSitemapRoutes({
   // Read at request time: indexing is switched by the deployment, not by a rebuild.
   indexing: publicIndexing,
+  onError: (err) => {
+    logger.error({ err }, 'decks_sitemap_failed')
+  },
   origin: siteURL,
   service: async () => {
     const { default: config } = await import('@payload-config')

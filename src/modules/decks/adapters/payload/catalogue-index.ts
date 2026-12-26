@@ -13,6 +13,7 @@ import type { RecordId } from '../../domain/model'
 import { bayesian, relevance, type CatalogueSortKey, type CursorKey } from '../../domain/ranking'
 import { foldSearch, MAX_QUERY_LENGTH, searchText } from '../../domain/search'
 import type { TagSlug } from '../../domain/tags'
+import { storeSitemapPlan } from './sitemap-source'
 import { transactionDb, transactionHandle } from './transaction-db'
 
 /*
@@ -431,7 +432,7 @@ const tagCountOf = (raw: RawRow): TagCount => ({
 export function payloadCatalogueIndex(
   payload: Payload,
   req?: Partial<PayloadRequest>,
-  options: { clock?: () => Date } = {},
+  options: { clock?: () => Date; sitemapEntriesPerPage?: number } = {},
 ): CatalogueIndex {
   const clock = options.clock ?? (() => new Date())
   const database = () => transactionDb(payload, req)
@@ -825,6 +826,7 @@ export function payloadCatalogueIndex(
         last = ids[ids.length - 1] ?? last
       }
       await totals.write(size)
+      await storeSitemapPlan(db, options.sitemapEntriesPerPage)
     },
 
     async refreshCounters(batchSize) {
@@ -884,6 +886,7 @@ export function payloadCatalogueIndex(
         last = ids[ids.length - 1] ?? last
       }
       await totals.write(size)
+      await storeSitemapPlan(db, options.sitemapEntriesPerPage)
     },
 
     async query(input) {
