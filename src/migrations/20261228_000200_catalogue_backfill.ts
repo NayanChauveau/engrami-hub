@@ -13,6 +13,9 @@ export const BACKFILL_TAGS: Readonly<Record<string, readonly string[]>> = {
   'diving-theory': ['diving', 'scuba', 'ffessm', 'french'],
 }
 
+/** The owner's public handle (engrami.app/d/nayan/<deck-id>): never given to anyone else. */
+export const OWNER_HANDLE = 'nayan'
+
 const UPPERCASE_WORDS = new Set(['wset', 'ffessm'])
 
 /** `art-history` -> `Art history`; the names of bodies stay in capitals (`WSET`, `FFESSM`). */
@@ -55,7 +58,8 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
   const found = await db.execute(sql`
   SELECT d."id" AS "id", d."deck_id" AS "deckId",
     EXISTS (SELECT 1 FROM "deck_tags" t WHERE t."deck_id" = d."id" AND t."source" = 'author') AS "hasAuthorTags"
-  FROM "decks" d WHERE d."status" = 'approved'`)
+  FROM "decks" d JOIN "authors" a ON a."id" = d."author_id"
+  WHERE d."status" = 'approved' AND a."handle" = ${OWNER_HANDLE}`)
   const decks = found.rows.map((row) => ({
     id: Number(row['id']),
     deckId: String(row['deckId']),

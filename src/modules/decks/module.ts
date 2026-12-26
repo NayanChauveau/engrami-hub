@@ -162,6 +162,7 @@ export const decksModule: SiteModule = {
     'tests/decks.tags.ui.test.tsx',
     'tests/decks.tags.integration.ts',
     'tests/decks.catalogue-index.integration.ts',
+    'tests/decks.backfill.integration.ts',
     'tests/decks.sitemap.test.ts',
     'tests/support/in-memory-tags.ts',
     'tests/decks.ranking.test.ts',
