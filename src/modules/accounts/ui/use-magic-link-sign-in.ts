@@ -8,11 +8,17 @@ import { isEmailAddress } from './use-code-sign-in'
  * Sign-in by a magic link, without any look (refonte du kit, K6a). The answer is the same
  * whether or not the address has an account, and so is the outcome a page shows.
  */
-export type MagicLinkOutcome = 'sent' | 'tooMany' | 'error' | null
+export type MagicLinkOutcome = 'sent' | 'tooMany' | 'refused' | 'error' | null
 
-/** Better Auth's answer to the link's request, as the page tells it. */
+/** Better Auth's answer to the link's request, as the page tells it (403: an address refused). */
 export const magicLinkOutcomeOf = (status: number): MagicLinkOutcome =>
-  status >= 200 && status <= 299 ? 'sent' : status === 429 ? 'tooMany' : 'error'
+  status >= 200 && status <= 299
+    ? 'sent'
+    : status === 429
+      ? 'tooMany'
+      : status === 403
+        ? 'refused'
+        : 'error'
 
 export interface MagicLinkSignIn {
   email: string

@@ -9,7 +9,14 @@ import { useHydrated } from './hydrated'
  */
 
 /** Why the form shows again: the email is not one, the code is wrong, a new code is needed. */
-export type CodeSignInProblem = 'invalidEmail' | 'wrongCode' | 'newCode' | 'error' | null
+export type CodeSignInProblem =
+  | 'invalidEmail'
+  | 'wrongCode'
+  | 'newCode'
+  /** An address the site will not open an account for (a closed one). */
+  | 'refused'
+  | 'error'
+  | null
 
 export const isEmailAddress = (text: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text.trim())
 
@@ -25,6 +32,7 @@ export async function signInProblemOf(
   const body: unknown = await response.json().catch(() => null)
   const code: unknown = typeof body === 'object' && body !== null ? Reflect.get(body, 'code') : null
   if (code === 'TOO_MANY_ATTEMPTS' || code === 'OTP_EXPIRED') return 'newCode'
+  if (code === 'ACCOUNT_REFUSED') return 'refused'
   if (response.status === 400) return step === 'email' ? 'invalidEmail' : 'wrongCode'
   return 'error'
 }

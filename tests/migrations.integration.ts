@@ -7,6 +7,13 @@ import { getPayload } from 'payload'
 import config from '../src/payload.config'
 import { migrations } from '../src/migrations'
 import { modules } from '../src/modules'
+import { resolveModules } from '../src/core/modules/resolve'
+import {
+  missingReadModels,
+  readModelSequences,
+  readModelTablesFilter,
+  withoutReadModelSequences,
+} from '../src/core/modules/read-models'
 
 // Runs on a database where `payload migrate` applied every migration to an empty schema.
 if (!new URL(process.env['DATABASE_URL'] || '').pathname.endsWith('_test'))
@@ -31,27 +38,67 @@ try {
 
   // The migrated database equals the schema Payload expects: nothing left to push.
   // drizzle-kit returns the statements it would run; Payload's typing leaves them out.
-  const push = (await pushSchema(
-    db.schema,
-    db.drizzle,
-    undefined,
-    db.tablesFilter,
-    undefined,
-  )) as unknown as {
-    statementsToExecute: string[]
+  // The modules' read models stay out of it (db.tablesFilter, src/core/modules/read-models.ts).
+  const query = async (text: string, values: readonly string[]) =>
+    (await db.pool.query<{ name: string }>(text, [...values])).rows
+  const pendingStatements = async (tables: readonly string[]) => {
+    const tablesFilter = readModelTablesFilter(tables)
+    const push = (await pushSchema(
+      db.schema,
+      db.drizzle,
+      undefined,
+      tablesFilter,
+      undefined,
+    )) as unknown as {
+      statementsToExecute: string[]
+    }
+    // drizzle-kit re-proposes `SET DEFAULT` on numeric columns whose default it reads back as text
+    // ('0' against 0): such a statement is dropped only when the database already has that default.
+    const defaults = await db.drizzle.execute<{ name: string; value: string | null }>(
+      sql`SELECT table_name || '.' || column_name AS name, column_default AS value
+          FROM information_schema.columns WHERE table_schema = 'public'`,
+    )
+    const current = new Map(defaults.rows.map((row) => [row.name, row.value]))
+    const owned = await readModelSequences(query, tables)
+    return withoutReadModelSequences(push.statementsToExecute, owned).filter((statement) => {
+      const match = /^ALTER TABLE "(\w+)" ALTER COLUMN "(\w+)" SET DEFAULT (.+);$/.exec(statement)
+      return !match || current.get(`${match[1] ?? ''}.${match[2] ?? ''}`) !== match[3]
+    })
   }
-  // drizzle-kit re-proposes `SET DEFAULT` on numeric columns whose default it reads back as text
-  // ('0' against 0): such a statement is dropped only when the database already has that default.
-  const defaults = await db.drizzle.execute<{ name: string; value: string | null }>(
-    sql`SELECT table_name || '.' || column_name AS name, column_default AS value
-        FROM information_schema.columns WHERE table_schema = 'public'`,
-  )
-  const current = new Map(defaults.rows.map((row) => [row.name, row.value]))
-  const pending = push.statementsToExecute.filter((statement) => {
-    const match = /^ALTER TABLE "(\w+)" ALTER COLUMN "(\w+)" SET DEFAULT (.+);$/.exec(statement)
-    return !match || current.get(`${match[1] ?? ''}.${match[2] ?? ''}`) !== match[3]
-  })
+  const readModels = resolveModules(modules).readModels
+  assert.deepEqual(db.tablesFilter, readModelTablesFilter(readModels.tables))
+  const pending = await pendingStatements(readModels.tables)
   assert.deepEqual(pending, [], 'Schéma de la base différent de la configuration')
+
+  // Each declared read model exists once migrated: a declaration never hides a drift.
+  assert.deepEqual(await missingReadModels(query, readModels), [], 'Tables de lecture absentes')
+
+  // The rule itself, on a probe table with an index and row security: seen as a drift, unless
+  // declared; declared but absent, it is said missing.
+  const probe = 'kit_read_model_probe'
+  await db.drizzle.execute(
+    sql.raw(`CREATE TABLE "${probe}" (id serial PRIMARY KEY, label text NOT NULL);
+      CREATE INDEX "${probe}_label_idx" ON "${probe}" (label);
+      ALTER TABLE "${probe}" ENABLE ROW LEVEL SECURITY;`),
+  )
+  try {
+    assert.ok(
+      (await pendingStatements(readModels.tables)).some((statement) => statement.includes(probe)),
+      'Une table inconnue est une dérive',
+    )
+    assert.deepEqual(
+      await pendingStatements([...readModels.tables, probe]),
+      [],
+      'Une table de lecture déclarée est laissée de côté',
+    )
+    assert.deepEqual(await missingReadModels(query, { tables: [probe], extensions: [] }), [])
+  } finally {
+    await db.drizzle.execute(sql.raw(`DROP TABLE "${probe}"`))
+  }
+  assert.deepEqual(
+    await missingReadModels(query, { tables: [probe], extensions: ['kit_absent'] }),
+    [`table ${probe}`, 'extension kit_absent'],
+  )
 
   // The latest snapshot equals the configuration: `pnpm db:migrate:create` would find no change.
   const directory = path.resolve('src/migrations')

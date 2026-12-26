@@ -7,6 +7,7 @@ import { NewDeckDialog } from '../src/modules/decks/ui/NewDeckDialog'
 import { TokenPanel } from '../src/modules/decks/ui/TokenPanel'
 import { DeckEditions } from '../src/modules/decks/ui/DeckEditions'
 import { deckMessages } from '../src/modules/decks/messages'
+import { catalogueMessages } from '../src/modules/decks/catalogue-messages'
 import type { DeckId } from '../src/modules/decks/domain/handle'
 import type { Deck } from '../src/modules/decks/domain/model'
 import { summarizeDeck } from '../src/modules/decks/application/author-space'
@@ -95,8 +96,9 @@ void test('a new deck is created in a dialog that shows its token once, then clo
   render(
     <NewDeckDialog
       locale="fr"
-      create={async (deckId) => {
-        created.push(deckId)
+      suggest={async () => []}
+      create={async ({ deckId, tags }) => {
+        created.push(`${deckId} ${tags.join(',')}`)
         if (deckId === 'verbs') return { ok: true, deckId, token: TOKEN }
         return { ok: false, error: deckId === 'eleventh' ? 'deck_limit' : 'deck_exists' }
       }}
@@ -106,6 +108,9 @@ void test('a new deck is created in a dialog that shows its token once, then clo
   fireEvent.click(screen.getByRole('button', { name: t.space.newDeck }))
   const dialog = await screen.findByRole('dialog', { name: t.space.newTitle })
   const field = within(dialog).getByLabelText(t.space.deckIdLabel)
+  fireEvent.change(within(dialog).getByLabelText(catalogueMessages.fr.tags.inputLabel), {
+    target: { value: 'Verbes' },
+  })
   fireEvent.change(field, { target: { value: 'eleventh' } })
   fireEvent.click(within(dialog).getByRole('button', { name: t.space.newSubmit }))
   assert.ok(await within(dialog).findByText(t.space.createErrors.deck_limit))
@@ -138,7 +143,7 @@ void test('a new deck is created in a dialog that shows its token once, then clo
     assert.equal(screen.queryByRole('dialog'), null)
   })
   assert.ok(!document.body.innerHTML.includes(TOKEN), 'the token is gone from the page')
-  assert.deepEqual(created, ['eleventh', 'kanji', 'verbs'])
+  assert.deepEqual(created, ['eleventh Verbes', 'kanji Verbes', 'verbs Verbes'])
   // Opened again: a fresh form, no token.
   fireEvent.click(screen.getByRole('button', { name: t.space.newDeck }))
   const again = await screen.findByRole('dialog', { name: t.space.newTitle })
@@ -573,7 +578,14 @@ void test('closing the new deck dialog while the deck is being created still sho
   fireEvent.change(within(dialog).getByLabelText(t.space.deckIdLabel), {
     target: { value: 'verbs' },
   })
+  fireEvent.change(within(dialog).getByLabelText(catalogueMessages.fr.tags.inputLabel), {
+    target: { value: 'Verbes' },
+  })
   fireEvent.click(within(dialog).getByRole('button', { name: t.space.newSubmit }))
+  // The schema checks the form before the request leaves: wait for it to be sent.
+  await waitFor(() => {
+    assert.ok(within(dialog).getByRole('button', { name: t.common.busy }))
+  })
   fireEvent.keyDown(dialog, { key: 'Escape' })
   await waitFor(() => {
     assert.equal(screen.queryByRole('dialog'), null)
@@ -582,4 +594,39 @@ void test('closing the new deck dialog while the deck is being created still sho
   const shown = await screen.findByLabelText(t.token.label)
   assert.equal((shown as HTMLInputElement).value, TOKEN)
   assert.ok(screen.getByRole('dialog', { name: t.token.newTitle }))
+})
+
+void test('author space: a save that changes the tags keeps « Tags enregistrés. » and the focus once the page refreshes', async () => {
+  const t = deckMessages.fr
+  const tags = catalogueMessages.fr.tags
+  const save = async () => ({ ok: true as const })
+  const view = (labels: string[]) => (
+    <AuthorDeckView
+      {...authorDeckProps}
+      deck={pendingDeck}
+      summary={summarizeDeck(pendingDeck, [], 'fr')}
+      editions={[]}
+      tags={{ labels, save }}
+    />
+  )
+  const { rerender } = render(view(['Grammaire']))
+  const field = screen.getByRole('combobox', { name: tags.inputLabel })
+  fireEvent.change(field, { target: { value: 'Conjugaison,' } })
+  const button = screen.getByRole('button', { name: t.deck.tagsSave })
+  button.focus()
+  fireEvent.click(button)
+  const region = screen.getByRole('region', { name: t.deck.tagsTitle })
+  await waitFor(() => {
+    assert.equal(within(region).getByRole('status').textContent, t.deck.tagsSaved)
+  })
+  // The action's refresh brings the saved tags back as new props.
+  rerender(view(['Grammaire', 'Conjugaison']))
+  assert.equal(within(region).getByRole('status').textContent, t.deck.tagsSaved)
+  assert.equal(document.activeElement, screen.getByRole('button', { name: t.deck.tagsSave }))
+  assert.deepEqual(
+    within(screen.getByRole('list', { name: tags.chosen }))
+      .getAllByRole('listitem')
+      .map((item) => item.textContent),
+    ['Grammaire', 'Conjugaison'],
+  )
 })

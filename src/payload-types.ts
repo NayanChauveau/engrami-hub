@@ -77,6 +77,10 @@ export interface Config {
     versions: Version;
     ratings: Rating;
     'rating-reports': RatingReport;
+    tags: Tag;
+    'deck-tags': DeckTag;
+    'tag-proposals': TagProposal;
+    'deck-tag-blocks': DeckTagBlock;
     'device-authorizations': DeviceAuthorization;
     'device-tokens': DeviceToken;
     follows: Follow;
@@ -99,6 +103,10 @@ export interface Config {
     versions: VersionsSelect<false> | VersionsSelect<true>;
     ratings: RatingsSelect<false> | RatingsSelect<true>;
     'rating-reports': RatingReportsSelect<false> | RatingReportsSelect<true>;
+    tags: TagsSelect<false> | TagsSelect<true>;
+    'deck-tags': DeckTagsSelect<false> | DeckTagsSelect<true>;
+    'tag-proposals': TagProposalsSelect<false> | TagProposalsSelect<true>;
+    'deck-tag-blocks': DeckTagBlocksSelect<false> | DeckTagBlocksSelect<true>;
     'device-authorizations': DeviceAuthorizationsSelect<false> | DeviceAuthorizationsSelect<true>;
     'device-tokens': DeviceTokensSelect<false> | DeviceTokensSelect<true>;
     follows: FollowsSelect<false> | FollowsSelect<true>;
@@ -135,6 +143,9 @@ export interface Config {
     tasks: {
       'accounts-orphan-sweep': TaskAccountsOrphanSweep;
       'decks-follows-snapshot': TaskDecksFollowsSnapshot;
+      'decks-catalogue-refresh': TaskDecksCatalogueRefresh;
+      'decks-catalogue-rebuild': TaskDecksCatalogueRebuild;
+      'decks-tag-rewrite': TaskDecksTagRewrite;
       inline: {
         input: unknown;
         output: unknown;
@@ -398,6 +409,67 @@ export interface RatingReport {
   createdAt: string;
 }
 /**
+ * Fusionner une étiquette dans une autre y range tous ses decks (son adresse redirige) ; la bannir la retire de tous les decks. Une fusion est définitive.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "tags".
+ */
+export interface Tag {
+  id: number;
+  /**
+   * Lettres minuscules, chiffres et tirets : « jlpt-n5 ». Ne change plus ensuite.
+   */
+  slug: string;
+  label: string;
+  /**
+   * Les decks de cette étiquette sont rangés sous celle-ci.
+   */
+  mergedInto?: (number | null) | Tag;
+  /**
+   * Une étiquette bannie ne peut plus être proposée ni ajoutée.
+   */
+  bannedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Supprimer une ligne retire l’étiquette de ce deck seulement (même la dernière de l’auteur). Pour retirer un mot de tous les decks, bannissez l’étiquette.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "deck-tags".
+ */
+export interface DeckTag {
+  id: number;
+  deck: number | Deck;
+  tag: number | Tag;
+  source: 'author' | 'community';
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "tag-proposals".
+ */
+export interface TagProposal {
+  id: number;
+  deck: number | Deck;
+  tag: number | Tag;
+  customer: number | Customer;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "deck-tag-blocks".
+ */
+export interface DeckTagBlock {
+  id: number;
+  deck: number | Deck;
+  tag: number | Tag;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "device-authorizations".
  */
@@ -530,7 +602,13 @@ export interface PayloadJob {
     | {
         executedAt: string;
         completedAt: string;
-        taskSlug: 'inline' | 'accounts-orphan-sweep' | 'decks-follows-snapshot';
+        taskSlug:
+          | 'inline'
+          | 'accounts-orphan-sweep'
+          | 'decks-follows-snapshot'
+          | 'decks-catalogue-refresh'
+          | 'decks-catalogue-rebuild'
+          | 'decks-tag-rewrite';
         taskID: string;
         input?:
           | {
@@ -563,7 +641,16 @@ export interface PayloadJob {
         id?: string | null;
       }[]
     | null;
-  taskSlug?: ('inline' | 'accounts-orphan-sweep' | 'decks-follows-snapshot') | null;
+  taskSlug?:
+    | (
+        | 'inline'
+        | 'accounts-orphan-sweep'
+        | 'decks-follows-snapshot'
+        | 'decks-catalogue-refresh'
+        | 'decks-catalogue-rebuild'
+        | 'decks-tag-rewrite'
+      )
+    | null;
   queue?: string | null;
   waitUntil?: string | null;
   processing?: boolean | null;
@@ -621,6 +708,22 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'rating-reports';
         value: number | RatingReport;
+      } | null)
+    | ({
+        relationTo: 'tags';
+        value: number | Tag;
+      } | null)
+    | ({
+        relationTo: 'deck-tags';
+        value: number | DeckTag;
+      } | null)
+    | ({
+        relationTo: 'tag-proposals';
+        value: number | TagProposal;
+      } | null)
+    | ({
+        relationTo: 'deck-tag-blocks';
+        value: number | DeckTagBlock;
       } | null)
     | ({
         relationTo: 'device-authorizations';
@@ -867,6 +970,50 @@ export interface RatingReportsSelect<T extends boolean = true> {
   reason?: T;
   note?: T;
   handledAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "tags_select".
+ */
+export interface TagsSelect<T extends boolean = true> {
+  slug?: T;
+  label?: T;
+  mergedInto?: T;
+  bannedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "deck-tags_select".
+ */
+export interface DeckTagsSelect<T extends boolean = true> {
+  deck?: T;
+  tag?: T;
+  source?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "tag-proposals_select".
+ */
+export interface TagProposalsSelect<T extends boolean = true> {
+  deck?: T;
+  tag?: T;
+  customer?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "deck-tag-blocks_select".
+ */
+export interface DeckTagBlocksSelect<T extends boolean = true> {
+  deck?: T;
+  tag?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -1235,6 +1382,32 @@ export interface TaskAccountsOrphanSweep {
  */
 export interface TaskDecksFollowsSnapshot {
   input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskDecks-catalogue-refresh".
+ */
+export interface TaskDecksCatalogueRefresh {
+  input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskDecks-catalogue-rebuild".
+ */
+export interface TaskDecksCatalogueRebuild {
+  input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskDecks-tag-rewrite".
+ */
+export interface TaskDecksTagRewrite {
+  input: {
+    tag: number;
+  };
   output?: unknown;
 }
 /**

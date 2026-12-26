@@ -12,9 +12,11 @@ import {
   deckPage,
   recentDecks,
 } from '../src/modules/decks/server'
+import { catalogueMaintenance } from '../src/modules/decks/composition'
 import { closeAuth } from '../src/modules/accounts/server'
 import * as statsMigration from '../src/migrations/20261227_000000_deck_stats'
 import { present } from './support/present'
+import { TEST_TAGS } from './support/in-memory-tags'
 
 // The stats store on the real database: the flush upsert adds up under concurrency and drops what
 // matches no edition, the follows snapshot replaces, the follower counts are live, and the table
@@ -28,7 +30,7 @@ try {
   const author = await customer('stats-author@example.test')
   const handle = `stats-${randomUUID().slice(0, 8)}`
   await chooseHandle(payload, author.id, handle)
-  const { deck } = await createDeck(payload, author.id, 'verbes')
+  const { deck } = await createDeck(payload, author.id, 'verbes', TEST_TAGS)
   await approveDeck(payload, deck.id)
   const editions: Record<string, number> = {}
   // `en` has no version yet: it is not shown, but it is still snapshotted.
@@ -131,13 +133,10 @@ try {
   // The public pages show the same number: the catalogue, the homepage's recent decks, the deck page.
   const mine = (cards: { handle: string; deckId: string; followers: number }[]) =>
     cards.find((card) => card.handle === handle && card.deckId === 'verbes')
-  const listed = await catalogue(payload, {
-    q: handle,
-    lang: undefined,
-    page: undefined,
-    sort: undefined,
-    locale: 'fr',
-  })
+  // The versions and follows above were written straight to the collections: the deck's catalogue
+  // row is rewritten as the write paths do. The newest first, our deck is on the first page.
+  await catalogueMaintenance(payload).upsertDeck(deck.id)
+  const listed = await catalogue(payload, { q: undefined, sort: 'updated', locale: 'fr' })
   assert.equal(mine(listed.decks)?.followers, 2)
   assert.equal(mine(await recentDecks(payload, { locale: 'fr', limit: 50 }))?.followers, 2)
   const opened = await deckPage(payload, {

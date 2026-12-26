@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { forgiving } from '../src/modules/decks/application/catalogue-index'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import { createFollowsRoutes, etagMatches } from '../src/modules/decks/adapters/http/follows-routes'
@@ -43,13 +44,20 @@ function fixture() {
           return edition ? [{ ...edition, followedAt: f.at }] : []
         }),
     async removeAll(customerId) {
+      const decks = new Set<number>()
       for (let i = follows.length - 1; i >= 0; i--)
-        if (follows[i]?.customerId === customerId) follows.splice(i, 1)
+        if (follows[i]?.customerId === customerId) {
+          const edition = editions.find((e) => e.editionId === follows[i]?.editionId)
+          if (edition) decks.add(edition.deck)
+          follows.splice(i, 1)
+        }
+      return [...decks]
     },
   }
   const add = (edition: Partial<FollowedEdition> & { deckId: string; edition: string }) => {
     const row: FollowedEdition = {
       editionId: editions.length + 1,
+      deck: 7,
       handle: 'alice',
       deckStatus: 'approved',
       ownerId: 1,
@@ -61,11 +69,26 @@ function fixture() {
     editions.push(row)
     return { row, address: editionAddress(ORIGIN, row.handle, row.deckId, row.edition) }
   }
-  const api = followsUseCases({ store, origin: ORIGIN, hash: sha, now: () => time })
+  const upserts: number[] = []
+  let failing = false
+  const index = forgiving(
+    {
+      upsertDeck: async (deck) => {
+        if (failing) throw new Error('index down')
+        upserts.push(deck)
+      },
+    },
+    () => undefined,
+  )
+  const api = followsUseCases({ store, origin: ORIGIN, hash: sha, now: () => time, index })
   return {
     api,
     add,
     follows,
+    upserts,
+    fail: () => {
+      failing = true
+    },
     tick: () => {
       time = new Date(time.getTime() + 60_000)
     },
@@ -206,7 +229,7 @@ void test('follows: removeAll deletes the account follows only', async () => {
   const { address } = add({ deckId: 'verbes', edition: 'fr' })
   await api.follow(2, address)
   await api.follow(3, address)
-  await api.removeAll(2)
+  assert.deepEqual(await api.removeAll(2), [7])
   assert.deepEqual((await api.list(2)).follows, [])
   assert.equal((await api.list(3)).follows.length, 1)
 })
@@ -442,4 +465,17 @@ void test('etagMatches: exact, weak, lists and *', () => {
   assert.equal(etagMatches('"b",  "a"', '"a"'), true)
   assert.equal(etagMatches('*', '"a"'), true)
   assert.equal(etagMatches('a', '"a"'), false)
+})
+
+void test('follows: following and unfollowing rewrite the deck row, a failing index changes nothing', async () => {
+  const { api, add, follows, upserts, fail } = fixture()
+  const { address } = add({ deckId: 'verbes', edition: 'fr' })
+  await api.follow(2, address)
+  await api.unfollow(2, address)
+  assert.deepEqual(upserts, [7, 7])
+  fail()
+  assert.notEqual(await api.follow(2, address), 'not_found')
+  assert.equal(follows.length, 1)
+  await api.unfollow(2, address)
+  assert.equal(follows.length, 0)
 })

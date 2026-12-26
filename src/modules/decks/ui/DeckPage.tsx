@@ -6,16 +6,21 @@ import { catalogueMessages } from '../catalogue-messages'
 import { markdownText } from '../domain/markdown'
 import { deckPagePath } from '../paths'
 import { signInPath } from '@/modules/accounts/paths'
-import { deckPage, isFollowing, listDevices, ratingsPage } from '../server'
+import { deckPage, deckTags, isFollowing, listDevices, ratingsPage } from '../server'
 import {
+  acceptTagAction,
   answerRatingAction,
   chooseHandleAction,
   deleteRatingAction,
   deleteRatingAnswerAction,
   followEditionAction,
+  proposeTagAction,
+  rejectTagAction,
+  removeTagAction,
   reportRatingAction,
   saveRatingAction,
   unfollowEditionAction,
+  withdrawTagAction,
 } from './actions'
 import type { FollowStatus } from './FollowButton'
 import { DeckView } from './DeckView'
@@ -73,9 +78,10 @@ export async function generateMetadata({ params, searchParams }: Props) {
 }
 
 /**
- * A deck's public page (drawn by DeckView): its header, « Suivre ce deck dans Anki », « En bref »,
- * the preview carousel, the description and the version history. Pending: its author only (404
- * for anyone else). Hidden: the not-found boundary of this segment says it was withdrawn.
+ * A deck's public page (drawn by DeckView): its header and tags, « Suivre ce deck dans Anki »,
+ * « En bref », what the visitor may do with the tags (suggest one, or as its author accept, reject
+ * and remove), the preview carousel, the description and the version history. Pending: its author
+ * only (404 for anyone else). Hidden: the not-found boundary of this segment says it was withdrawn.
  */
 export default async function DeckPage({ params, searchParams }: Props) {
   const { locale, handle, deck } = await params
@@ -118,6 +124,17 @@ export default async function DeckPage({ params, searchParams }: Props) {
       },
       chooseHandle: chooseHandleAction,
     }
+    const shownTags = await deckTags(payload).deckPageTags(customerId, page.handle, page.deckId)
+    const tags = shownTags && {
+      tags: shownTags,
+      actions: {
+        propose: proposeTagAction,
+        withdraw: withdrawTagAction,
+        accept: acceptTagAction,
+        reject: rejectTagAction,
+        remove: removeTagAction,
+      },
+    }
     return (
       <DeckView
         locale={locale}
@@ -125,6 +142,7 @@ export default async function DeckPage({ params, searchParams }: Props) {
         now={new Date()}
         follow={follow}
         ratings={ratings ?? undefined}
+        tags={tags ?? undefined}
       />
     )
   })

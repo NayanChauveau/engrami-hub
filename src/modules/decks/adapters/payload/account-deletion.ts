@@ -1,8 +1,11 @@
 import { isLocale } from '@/core/i18n/locales'
 import type { AccountsExtension } from '@/modules/accounts/extension'
 import { revokeAccountDeckTokens } from '../../application/review'
-import { decksDeps, devices, follows, ratings } from '../../composition'
+import { catalogueIndex, decksDeps, devices, follows, ratings } from '../../composition'
 import { deckAccountLinks } from '../../ui/account-links'
+
+/** The most decks whose catalogue row is rewritten by an account deletion. */
+const FOLLOWED_DECKS_REFRESHED = 100
 
 /**
  * What decks adds to visitor accounts:
@@ -13,6 +16,8 @@ import { deckAccountLinks } from '../../ui/account-links'
  * - deleting an account keeps its ratings and answers, under the handle (their person becomes
  *   null, before the customer row goes: the foreign keys would set it null anyway on NOT NULL
  *   columns), and deletes the account's reports, in one statement;
+ * - deleting an account also deletes its tag proposals (the foreign key cascades, see `schema` in
+ *   module.ts);
  * - the account navigation links to the followed decks, the connected devices and the author
  *   space, in that order (`deckAccountLinks`);
  * - the header names the visitor's menu after their handle, once chosen.
@@ -20,7 +25,11 @@ import { deckAccountLinks } from '../../ui/account-links'
 export const accountsExtension: AccountsExtension = {
   async beforeCustomerDelete({ req, customerId }) {
     await devices(req.payload, req).revokeAllDevices(customerId)
-    await follows(req.payload, req).removeAll(customerId)
+    const followed = await follows(req.payload, req).removeAll(customerId)
+    // The public follower counts go down with the follows, not an hour later (bounded: the hourly
+    // refresh repairs the rest).
+    const index = catalogueIndex(req.payload, req)
+    for (const deck of followed.slice(0, FOLLOWED_DECKS_REFRESHED)) await index.upsertDeck(deck)
     await ratings(req.payload, req).forgetPerson(customerId)
     await revokeAccountDeckTokens(decksDeps(req.payload, req), customerId)
   },

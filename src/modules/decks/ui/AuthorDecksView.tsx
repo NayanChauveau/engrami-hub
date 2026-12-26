@@ -10,6 +10,7 @@ import { HandleForm } from './HandleForm'
 import { NewDeckDialog } from './NewDeckDialog'
 import { statusLabel, versionLabel } from './format'
 import type { CreateDeckResult, HandleResult } from './results'
+import type { NewDeckInput } from './tag-forms'
 
 const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
 
@@ -45,7 +46,7 @@ export function AuthorDecksView({
   handle: string | null
   decks: readonly AuthorDeckSummary[]
   chooseHandle: (handle: string) => Promise<HandleResult>
-  createDeck: (deckId: string) => Promise<CreateDeckResult>
+  createDeck: (input: NewDeckInput) => Promise<CreateDeckResult>
 }) {
   const messages = deckMessages[locale]
   const t = messages.space

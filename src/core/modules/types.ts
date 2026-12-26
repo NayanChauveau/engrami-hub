@@ -1,4 +1,5 @@
 import type { CollectionConfig, GlobalConfig, TaskConfig } from 'payload'
+import type { ReadModels } from './read-models'
 
 /**
  * Parts of the core that modules may extend without depending on a module of that name:
@@ -76,6 +77,13 @@ export interface SiteModule {
    * Nothing declared, nothing changes (src/core/payload/schema-complements.ts).
    */
   schema?: readonly SchemaComplement[]
+  /**
+   * Tables this module keeps outside Payload, to read fast, created with their indexes by one of
+   * its migrations and rebuilt from its collections (src/core/modules/read-models.ts). The schema
+   * checks leave them out, with their indexes, row security and extensions; each one declared must
+   * exist once migrated, and none takes the name of a Payload table.
+   */
+  readModels?: ReadModels
   /**
    * Payload component paths (`/modules/x/admin/Y#Y`) rendered above the admin dashboard, for the
    * panels this module wants the administrator to see first.

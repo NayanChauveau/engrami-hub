@@ -20,6 +20,7 @@ import { payloadDecksStore } from '../src/modules/decks/adapters/payload/store'
 import type { DeckId } from '../src/modules/decks/domain/handle'
 import { payloadApi } from './support/payload-api'
 import { present } from './support/present'
+import { TEST_TAGS } from './support/in-memory-tags'
 
 // Runs on a database where `payload migrate` applied every migration, payload-totp disabled (an
 // administrator acts through the Local API without a browser session).
@@ -89,16 +90,22 @@ try {
     payload,
     alice.customerId,
     'verbs',
+    TEST_TAGS,
   )
   assert.equal(aliceDeck.status, 'pending')
-  assert.equal(await code(createDeck(payload, alice.customerId, 'verbs')), 'deck_exists')
+  assert.equal(await code(createDeck(payload, alice.customerId, 'verbs', TEST_TAGS)), 'deck_exists')
   const store = payloadDecksStore(payload)
   assert.equal(
     await code(store.createDeck(aliceAuthor.id, 'verbs' as DeckId, hashToken('enk_other'))),
     'deck_exists',
     'the database index, not only the use case, refuses the duplicate',
   )
-  const { deck: bobDeck, token: bobToken } = await createDeck(payload, bob.customerId, 'verbs')
+  const { deck: bobDeck, token: bobToken } = await createDeck(
+    payload,
+    bob.customerId,
+    'verbs',
+    TEST_TAGS,
+  )
   assert.notEqual(bobDeck.id, aliceDeck.id)
   assert.equal(bobDeck.authorId, bobAuthor.id)
 
@@ -344,8 +351,12 @@ try {
   // At most 10 decks per author, counted by the database store (after the pending list above).
   const prolific = await visitor()
   await chooseHandle(payload, prolific.customerId, 'prolific')
-  for (let n = 1; n <= 10; n++) await createDeck(payload, prolific.customerId, `deck-${n}`)
-  assert.equal(await code(createDeck(payload, prolific.customerId, 'one-more')), 'deck_limit')
+  for (let n = 1; n <= 10; n++)
+    await createDeck(payload, prolific.customerId, `deck-${n}`, TEST_TAGS)
+  assert.equal(
+    await code(createDeck(payload, prolific.customerId, 'one-more', TEST_TAGS)),
+    'deck_limit',
+  )
 
   // The review endpoints: verified administrators only (payload-totp is off in this run, so a
   // password session counts as verified, as for the rest of the admin here).
@@ -385,8 +396,13 @@ try {
   // Account deletion (any path through Payload): decks kept, tokens revoked, handle reserved.
   const carol = await visitor()
   await chooseHandle(payload, carol.customerId, 'carol')
-  const { deck: carolA, token: carolToken } = await createDeck(payload, carol.customerId, 'a')
-  const { deck: carolB } = await createDeck(payload, carol.customerId, 'b')
+  const { deck: carolA, token: carolToken } = await createDeck(
+    payload,
+    carol.customerId,
+    'a',
+    TEST_TAGS,
+  )
+  const { deck: carolB } = await createDeck(payload, carol.customerId, 'b', TEST_TAGS)
   await approveDeck(payload, carolA.id)
   const carolCustomer = await payload.findByID({ collection: 'customers', id: carol.customerId })
   // The visitor's own deletion and the orphan sweep both remove the customer this way.
@@ -434,7 +450,7 @@ try {
   })
   // An administrator deleting the customer from the admin: the same.
   await chooseHandle(payload, dave.customerId, 'dave')
-  const { deck: daveDeck } = await createDeck(payload, dave.customerId, 'kanji')
+  const { deck: daveDeck } = await createDeck(payload, dave.customerId, 'kanji', TEST_TAGS)
   await payload.delete({
     collection: 'customers',
     id: dave.customerId,

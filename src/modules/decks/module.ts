@@ -1,14 +1,18 @@
 import { DeviceAuthorizations } from './adapters/payload/DeviceAuthorizations'
 import { DeviceTokens } from './adapters/payload/DeviceTokens'
+import { DeckTagBlocks } from './adapters/payload/DeckTagBlocks'
+import { DeckTags } from './adapters/payload/DeckTags'
 import { Follows } from './adapters/payload/Follows'
 import { RatingReports } from './adapters/payload/RatingReports'
 import { Ratings } from './adapters/payload/Ratings'
+import { TagProposals } from './adapters/payload/TagProposals'
+import { Tags } from './adapters/payload/Tags'
 import type { SiteModule } from '@/core/modules/types'
 import { accountsExtension } from './adapters/payload/account-deletion'
 import { Authors } from './adapters/payload/Authors'
 import { DeckStats } from './adapters/payload/DeckStats'
 import { Decks } from './adapters/payload/Decks'
-import { statsStore } from './composition'
+import { catalogueMaintenance, rewriteTagDecks, statsStore, TAG_REWRITE_TASK } from './composition'
 import { utcDay } from './domain/stats'
 import { Editions } from './adapters/payload/Editions'
 import { Versions } from './adapters/payload/Versions'
@@ -29,6 +33,35 @@ export const decksModule: SiteModule = {
     Ratings,
     RatingReports,
     DeckStats,
+    Tags,
+    DeckTags,
+    TagProposals,
+    DeckTagBlocks,
+  ],
+  // The tags' rows go with their deck (and the proposals with their account): the foreign keys cascade.
+  schema: [
+    {
+      table: 'deck_tags',
+      onDelete: [
+        { column: 'deck_id', action: 'cascade' },
+        { column: 'tag_id', action: 'cascade' },
+      ],
+    },
+    {
+      table: 'tag_proposals',
+      onDelete: [
+        { column: 'deck_id', action: 'cascade' },
+        { column: 'tag_id', action: 'cascade' },
+        { column: 'customer_id', action: 'cascade' },
+      ],
+    },
+    {
+      table: 'deck_tag_blocks',
+      onDelete: [
+        { column: 'deck_id', action: 'cascade' },
+        { column: 'tag_id', action: 'cascade' },
+      ],
+    },
   ],
   // Account deletion hides the decks; the account page links to the author space (account-deletion.ts).
   extensions: { accounts: accountsExtension },
@@ -49,9 +82,53 @@ export const decksModule: SiteModule = {
         return { output: {} }
       },
     },
+    // The hourly repair of the catalogue: the rows of the decks changed since the last run, the
+    // rows that drifted, then the time-derived columns (counters, scores). A failure reaches
+    // Payload's job retry.
+    {
+      slug: 'decks-catalogue-refresh',
+      retries: 2,
+      schedule: [{ cron: '15 * * * *', queue: 'decks' }],
+      handler: async ({ req }) => {
+        await catalogueMaintenance(req.payload).refreshCounters()
+        return { output: {} }
+      },
+    },
+    // Rewrites every row from the collections. Not scheduled: queued by the catalogue migration
+    // and by an admin.
+    {
+      slug: 'decks-catalogue-rebuild',
+      retries: 2,
+      handler: async ({ req }) => {
+        await catalogueMaintenance(req.payload).rebuildAll()
+        return { output: {} }
+      },
+    },
+    // A merge or a ban of a tag, applied to its decks in batches (queued by the tags use cases with
+    // the decision). Resumable and idempotent: a retry carries on with the decks left.
+    {
+      slug: TAG_REWRITE_TASK,
+      retries: 5,
+      inputSchema: [{ name: 'tag', type: 'number', required: true }],
+      handler: async ({ input, req }) => {
+        const tag = Number(Reflect.get(Object(input), 'tag'))
+        if (!Number.isSafeInteger(tag)) throw new Error('decks-tag-rewrite: no tag id')
+        return { output: { decks: await rewriteTagDecks(req.payload, tag) } }
+      },
+    },
   ],
   queues: ['decks'],
+  // The catalogue's read models (migration 20261228_000100_catalogue_read_model): plain tables
+  // rebuilt from the collections, outside Payload's schema, ignored by its schema comparisons.
+  readModels: {
+    tables: ['catalogue_entries', 'tag_counts', 'catalogue_meta'],
+    extensions: ['pg_trgm'],
+  },
   migrations: [
+    '20261228_000200_catalogue_backfill',
+    '20261228_000150_catalogue_tasks',
+    '20261228_000100_catalogue_read_model',
+    '20261228_000000_tags',
     '20261227_000000_deck_stats',
     '20261224_110446_ratings',
     '20261130_092652_follows',
@@ -78,12 +155,33 @@ export const decksModule: SiteModule = {
     'src/app/(frontend)/[locale]/compte/decks/page.tsx',
     'src/app/(frontend)/[locale]/compte/decks/[deckId]/page.tsx',
     'src/app/(frontend)/[locale]/decks/page.tsx',
+    'src/app/(frontend)/[locale]/decks/tag/[slug]/page.tsx',
+    'src/app/(frontend)/api/tags/suggest/route.ts',
+    'src/app/(frontend)/decks-sitemap.xml/route.ts',
+    'src/app/(frontend)/decks-sitemap/[page]/route.ts',
     'src/app/(frontend)/[locale]/d/[handle]/[deck]/page.tsx',
     'src/app/(frontend)/[locale]/d/[handle]/[deck]/not-found.tsx',
     'src/app/(frontend)/preview/[handle]/[deck]/[edition]/[note]/[side]/route.ts',
   ],
   files: [
+    'tests/decks.catalogue-fence.test.ts',
+    'tests/decks.backfill.test.ts',
+    'tests/decks.catalogue-tasks.test.ts',
     'tests/decks.ratings.config.test.ts',
+    'tests/decks.tags.config.test.ts',
+    'tests/decks.tags.test.ts',
+    'tests/decks.tags-usecases.test.ts',
+    'tests/decks.tags-routes.test.ts',
+    'tests/decks.tags.ui.test.tsx',
+    'tests/decks.tags.integration.ts',
+    'tests/decks.catalogue-index.integration.ts',
+    'tests/decks.backfill.integration.ts',
+    'tests/decks.moderation.integration.ts',
+    'tests/decks.catalogue-repair.integration.ts',
+    'tests/decks.catalogue-scale.integration.ts',
+    'tests/decks.sitemap.test.ts',
+    'tests/support/in-memory-tags.ts',
+    'tests/decks.ranking.test.ts',
     'tests/decks.ratings.test.ts',
     'tests/decks.stats.test.ts',
     'tests/decks.ratings.integration.ts',
@@ -110,6 +208,7 @@ export const decksModule: SiteModule = {
     'tests/decks.files.test.ts',
     'tests/decks.http.ts',
     'tests/decks.catalogue.http.ts',
+    'tests/decks.catalogue.test.ts',
     'tests/decks.catalogue.ui.test.tsx',
     'tests/decks.integration.ts',
     'tests/decks.page.ui.test.tsx',

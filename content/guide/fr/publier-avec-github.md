@@ -122,8 +122,10 @@ Pour une image : déposez le fichier dans `media/` (**Add file › Upload files*
 
 1. **Connectez-vous** avec le bouton **Connexion** en haut de la page : saisissez votre adresse e-mail et ouvrez le lien reçu. Il n’y a pas de mot de passe ; le lien sert une fois et expire au bout de 15 minutes.
 2. **Choisissez votre pseudo** dans l’**Espace auteur**. Il apparaît dans l’adresse de tous vos decks et **ne peut plus être changé ensuite** : de 3 à 30 caractères, lettres minuscules, chiffres et tirets.
-3. Cliquez sur **+ Nouveau deck** et saisissez l’identifiant du deck : exactement la valeur de `id` dans votre `engrami.yaml`. Validez avec **Créer le deck**.
+3. Cliquez sur **+ Nouveau deck** et saisissez l’identifiant du deck : exactement la valeur de `id` dans votre `engrami.yaml`. Choisissez aussi de 1 à 5 **tags** (des mots qui décrivent le deck, comme « anatomie » ou « JLPT N5 », séparés par une virgule ou Entrée) : ils servent à le retrouver dans le catalogue. Validez avec **Créer le deck**.
 4. Le site affiche le **jeton de publication**, une longue suite de caractères qui commence par `enk_`. **Copiez-le tout de suite** : il n’est montré qu’une fois.
+
+Vous pourrez modifier les tags plus tard dans l’espace auteur. Les personnes qui suivent votre deck peuvent aussi vous en proposer : vous les acceptez ou les refusez depuis la page du deck (un tag proposé par 3 personnes s’affiche de lui-même, et vous pouvez toujours le retirer).
 
 > **Attention**
 > Le jeton permet de publier à votre place : ne le collez jamais dans un fichier du dépôt, il serait visible de tous. Il va uniquement dans un *secret*, à l’étape suivante. Jeton perdu ou divulgué ? Sur la page du deck, **Régénérer le jeton** en crée un nouveau et désactive l’ancien.
