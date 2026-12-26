@@ -15,7 +15,8 @@ const origin = present(process.env['TEST_ORIGIN'])
 if (!['localhost', '127.0.0.1'].includes(new URL(origin).hostname))
   throw new Error('Tests HTTP locaux uniquement.')
 const mailbox = present(process.env['ACCOUNTS_TEST_MAILBOX'])
-const suiteLog = present(process.env['SUITE_LOG'])
+// What the server wrote, its own log (tests/run.mjs, withServer), not the suite's whole log.
+const serverLog = present(process.env['SERVER_LOG'])
 const connectionString = present(process.env['DATABASE_URL'])
 if (!new URL(connectionString).pathname.endsWith('_test'))
   throw new Error('Base isolée _test requise.')
@@ -468,7 +469,7 @@ try {
 
   // simulated mode logs no link: no token reached the server output
   {
-    const output = await readFile(suiteLog, 'utf8')
+    const output = await readFile(serverLog, 'utf8')
     assert.ok(tokens.length >= 6)
     for (const token of tokens) assert.ok(!output.includes(token), 'a sign-in token was logged')
     assert.ok(!output.includes('/magic-link/verify?'), 'a sign-in link was logged')

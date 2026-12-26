@@ -6,6 +6,7 @@ import sharp from 'sharp'
 import { createLocalReq, getPayload, registerFirstUserOperation } from 'payload'
 import config from '../src/payload.config'
 import { resetAdminPassword } from '../src/core/admin/reset-admin-password'
+import { mediaDirectory } from '../src/core/media/directory'
 import { regenerateMediaSizes } from '../src/core/media/regenerate'
 import {
   unreadyOpening,
@@ -117,9 +118,9 @@ try {
     file: { data, mimetype: 'image/png', name: 'integration.png', size: data.length },
   })
   assert.ok(image.filename)
-  await access(path.resolve(process.env['MEDIA_DIR'] || 'storage/media', image.filename))
+  await access(mediaDirectory(image.filename))
   // A large upload: original capped at 2400 px, three WebP sizes beside it.
-  const mediaDir = path.resolve(process.env['MEDIA_DIR'] || 'storage/media')
+  const mediaDir = mediaDirectory()
   const large = await sharp({
     create: { width: 3000, height: 3750, channels: 3, background: '#808080' },
   })

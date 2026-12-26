@@ -9,6 +9,9 @@ import {
   createAuth,
   deleteAuthUser,
   authUsersByEmail,
+  authUserEmail,
+  authStanding,
+  type AccountStanding,
   existingAuthUsers,
   purgeExpiredAuthRecords,
   type Auth,
@@ -85,6 +88,16 @@ export function accountRecords(payload: Payload): AccountRecords {
 /** Which of these Better Auth ids still have an account (the others were deleted). */
 export function existingAccounts(authUserIds: readonly string[]): Promise<Set<string>> {
   return existingAuthUsers(getAuth(), authUserIds)
+}
+
+/**
+ * The email of an account, read from its Better Auth id at the moment it serves (an email to send,
+ * a receipt), never stored: a module keeps the account id, and its address follows the account.
+ * Null for a deleted account; the caller says what an email without an address does.
+ * @public for the site's modules (an email to an account they know by its id).
+ */
+export async function accountEmail(authUserId: string): Promise<string | null> {
+  return authUserEmail(getAuth(), authUserId)
 }
 
 /** An incomplete deletion, for the operator: the Better Auth id, never the address. */
@@ -381,6 +394,15 @@ export async function signInMethods(headers: Headers): Promise<SignInMethod[]> {
     (await getAuth().api.listUserAccounts({ headers })).map((account) => account.providerId),
   )
   return ['email', ...(['google', 'apple'] as const).filter((provider) => linked.has(provider))]
+}
+
+/**
+ * The signed-in account as a guard reads it: its id, its age and whether its email is confirmed
+ * (an action that waits for an account a few days old, or a confirmed email). Null signed out.
+ * @public for the site's modules (a guard before an action of a signed-in person).
+ */
+export async function signedInStanding(headers: Headers): Promise<AccountStanding | null> {
+  return authStanding(getAuth(), headers)
 }
 
 export async function visitorSession(headers: Headers): Promise<{ email: string } | null> {

@@ -14,12 +14,28 @@ export const CORE_EXTENSION_TARGETS: readonly string[] = [
   'email-journal',
 ]
 
+/** An index a module adds to one of its tables (SchemaComplement.indexes). */
+export interface SchemaIndex {
+  name: string
+  using: 'btree' | 'gin'
+  /** A column of the table (with its operator class), or an SQL expression on its columns. */
+  on: { column: string; opclass?: string } | { expression: string }
+  /** Only the rows this SQL keeps. */
+  where?: string
+}
+
 /** What one table needs beyond its collection, in the base's own names. */
 export interface SchemaComplement {
   /** The table's name in the base (`follows`, `structure_circles`…). */
   table: string
   /** Unique indexes on the rows that `where` keeps (SQL on this table's columns). */
   uniqueIndexes?: readonly { name: string; columns: readonly string[]; where: string }[]
+  /**
+   * Indexes Payload cannot pose, for a search or a queue: a GIN on a column or an expression
+   * (pg_trgm's `gin_trgm_ops`), a btree on the rows that `where` keeps. Created by a migration of
+   * the module, under the same name; declared here, the schema checks know them.
+   */
+  indexes?: readonly SchemaIndex[]
   /** The `ON DELETE` of the foreign key that Payload poses on this column. */
   onDelete?: readonly {
     column: string

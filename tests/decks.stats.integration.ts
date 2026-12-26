@@ -15,6 +15,7 @@ import {
 import { catalogueMaintenance } from '../src/modules/decks/composition'
 import { closeAuth } from '../src/modules/accounts/server'
 import * as statsMigration from '../src/migrations/20261227_000000_deck_stats'
+import * as locksMigration from '../src/migrations/20261228_000600_verrous_inutiles'
 import { present } from './support/present'
 import { TEST_TAGS } from './support/in-memory-tags'
 
@@ -194,7 +195,8 @@ try {
   )
 
   // The migration's down() runs to the end (the table's drop already removes the foreign key of
-  // the locked documents), keeps the other task slugs and drops its own. Rolled back.
+  // the locked documents), keeps the other task slugs and drops its own. Rolled back. The later
+  // migration that dropped deck_stats' lock column goes back first, as a real rollback would.
   {
     const slugs = async (db: typeof payload.db.drizzle, type: string) =>
       (
@@ -210,6 +212,7 @@ try {
     const session: unknown = Reflect.get(Object(payload.db.sessions), transaction)
     try {
       const db = Reflect.get(Object(present(session)), 'db') as typeof payload.db.drizzle
+      await locksMigration.down({ db, payload, req: {} as never })
       await statsMigration.down({ db, payload, req: {} as never })
       const tables = await db.execute(sql`SELECT to_regclass('public.deck_stats') AS name`)
       assert.equal(tables.rows[0]?.['name'], null)

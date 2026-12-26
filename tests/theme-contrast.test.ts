@@ -57,7 +57,14 @@ const textPairs = [
  * Pairs a site may have, checked only when it defines both tokens: the starter's former home visual
  * (--art-*) is a site's own, not every site's (point 7 of the sites going up to prochaine).
  */
-const optionalTextPairs = [['art-signature', 'art-paper']]
+const optionalTextPairs = [
+  ['art-signature', 'art-paper'],
+  // The button's colours under the pointer (src/site/ui/primitives/button.tsx), for a site that
+  // has them: full colours, never an opacity over whatever is behind.
+  ['primary-foreground', 'primary-hover'],
+  ['destructive', 'destructive-soft'],
+  ['destructive', 'destructive-soft-hover'],
+]
 const defines = (tokens: Map<string, string>, names: readonly string[]) =>
   names.every((name) => tokens.has(`--${name}`))
 /** The focus ring needs 3:1. Field and strong borders are below 3:1 in the (unchanged) light theme,

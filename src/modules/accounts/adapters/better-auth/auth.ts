@@ -464,6 +464,38 @@ export async function authUsersByEmail(
   return found
 }
 
+/**
+ * The email of the account `userId` now, or null (a deleted account, no id): read on each call,
+ * never kept, so an address changed since is the one used.
+ */
+export async function authUserEmail(auth: Auth, userId: string): Promise<string | null> {
+  if (!userId) return null
+  const context = await auth.$context
+  const user = await context.internalAdapter.findUserById(userId)
+  return user?.email ?? null
+}
+
+/** What a guard reads of the signed-in account: its id, its age, whether its email is confirmed. */
+export interface AccountStanding {
+  authUserId: string
+  createdAt: Date
+  emailVerified: boolean
+}
+
+/**
+ * The signed-in account of `headers` as a guard reads it (an account a week old, a confirmed
+ * email), without extending its session; null signed out. Never its address.
+ */
+export async function authStanding(auth: Auth, headers: Headers): Promise<AccountStanding | null> {
+  const session = await auth.api.getSession({ headers, query: { disableRefresh: true } })
+  if (!session) return null
+  return {
+    authUserId: session.user.id,
+    createdAt: new Date(session.user.createdAt),
+    emailVerified: session.user.emailVerified,
+  }
+}
+
 /** Releases the pool (scripts and tests that must exit). */
 export async function closeAuthPool(): Promise<void> {
   const open = pool

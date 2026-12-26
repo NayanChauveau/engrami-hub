@@ -45,10 +45,13 @@ export const readsQuery = (route: Route) => route.method === 'GET' || route.meth
  * The route's path with its parameters filled, each encoded. A missing parameter throws: a call
  * never leaves with `:id` in its URL.
  */
-export function pathOf(route: Route, params: Record<string, string | number> = {}): string {
-  return route.path.replace(/:([A-Za-z_]\w*)/g, (_, name: string) => {
+export const pathOf = (route: Route, params: Record<string, string | number> = {}): string =>
+  filled(route.path, params)
+
+function filled(path: string, params: Record<string, string | number>): string {
+  return path.replace(/:([A-Za-z_]\w*)/g, (_, name: string) => {
     const value = params[name]
-    if (value === undefined) throw new Error(`Route ${route.path} : paramètre ${name} absent.`)
+    if (value === undefined) throw new Error(`Route ${path} : paramètre ${name} absent.`)
     return encodeURIComponent(String(value))
   })
 }
@@ -67,14 +70,29 @@ export function queryOf(input: unknown): string {
 }
 
 /**
- * The cache key of a read, the same on both sides (TanStack Query): the route, its parameters
- * and its input. Never written by hand.
+ * A family of reads, for a write to refresh them all: the segments of a path, its parameters
+ * filled (`familyOf('/api/sales')` → `['api', 'sales']`; `familyOf('/api/exhibitions/:id/sales',
+ * { id: 7 })` → `['api', 'exhibitions', '7', 'sales']`). Every key of a read below that path
+ * starts with it, so TanStack Query refreshes them by this prefix.
+ */
+export const familyOf = (
+  path: string,
+  params: Record<string, string | number> = {},
+): readonly string[] =>
+  filled(path, params)
+    .split('/')
+    .filter(Boolean)
+    .map(decodeURIComponent)
+
+/**
+ * The cache key of a read, the same on both sides (TanStack Query): the segments of its path,
+ * its parameters filled, then its input. Never written by hand; its family is a prefix of it.
  */
 export const queryKeyOf = (
   route: Route,
   input?: unknown,
   params: Record<string, string | number> = {},
-): readonly unknown[] => [route.method, route.path, params, input ?? null]
+): readonly unknown[] => [...familyOf(route.path, params), input ?? {}]
 
 /** A route answered something else than its contract: not a 2xx, or a body its schema refuses. */
 export class ContractError extends Error {
@@ -101,17 +119,18 @@ export interface CallOptions {
   params?: Record<string, string | number>
   headers?: Record<string, string>
   /**
-   * `strict`: a body outside the contract throws (development and tests). Otherwise it is told to
-   * `onDrift` (the error tracking) and passed on as it came: an app older than its site keeps
-   * working when a field was added.
+   * Told of a 2xx body outside the contract (the error tracking), before it throws. A field the
+   * site adds never drifts (the schemas set it aside): what drifts lacks a field or has the wrong
+   * type, and a screen would break on it.
    */
-  strict: boolean
   onDrift?: (error: ContractError) => void
 }
 
 /**
  * Calls a route: the request built from it, the 2xx answer checked against its output. Any other
- * status throws a ContractError holding the body, for the caller to tell (a 404, a refusal).
+ * status throws a ContractError holding the body, for the caller to tell (a 404, a refusal). A
+ * 2xx body outside the contract is told to `onDrift`, then throws a ContractError holding its
+ * issues: the caller tells it like a lost connection, never passes it on.
  */
 export async function callRoute<R extends Route>(
   route: R,
@@ -138,7 +157,6 @@ export async function callRoute<R extends Route>(
   const parsed = route.output.safeParse(body)
   if (parsed.success) return parsed.data as OutputOf<R>
   const drift = new ContractError(route, response.status, body, parsed.error.issues)
-  if (options.strict) throw drift
   options.onDrift?.(drift)
-  return body as OutputOf<R>
+  throw drift
 }

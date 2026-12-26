@@ -74,6 +74,7 @@
         "tests/orders.application.test.ts",
         "tests/orders.domain.test.ts",
         "tests/orders.error-reporting.test.ts",
+        "tests/orders.refusal.test.ts",
         "tests/orders.extensions.test.ts",
         "tests/orders.offline.test.ts",
         "tests/orders.instalments.test.ts",
