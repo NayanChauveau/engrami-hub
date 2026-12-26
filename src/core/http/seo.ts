@@ -68,6 +68,11 @@ export function publicIndexing(): boolean {
   return process.env['PUBLIC_INDEXING'] === 'true'
 }
 
+/** The sitemaps robots.txt lists: the kit's, then the site's own (site.config.json robots.sitemaps). */
+export function sitemapURLs(sitePaths: readonly string[] = []): string[] {
+  return ['/sitemap.xml', ...sitePaths].map((path) => new URL(path, siteURL()).toString())
+}
+
 export function robots(indexable: boolean): NonNullable<Metadata['robots']> {
   return indexable && publicIndexing()
     ? { index: true, follow: true }

@@ -4,6 +4,10 @@ import { payloadFollowsStore } from './adapters/payload/follows-store'
 import { payloadDeckRatingFacts } from './adapters/payload/deck-rating-facts'
 import { payloadRatingsStore } from './adapters/payload/ratings-store'
 import { payloadStatsStore } from './adapters/payload/stats-store'
+import { payloadTagsStore } from './adapters/payload/tags-store'
+import { forgiving, type CatalogueWrites } from './application/catalogue-index'
+import { payloadCatalogueIndex } from './adapters/payload/catalogue-index'
+import { PROPOSAL_RATE, tagsUseCases } from './application/tags'
 import { deckRatingSubjects } from './application/deck-ratings'
 import { ratingsUseCases } from './application/ratings'
 import { payloadDevicesStore } from './adapters/payload/devices-store'
@@ -48,7 +52,81 @@ export const decksDeps = (payload: Payload, req?: Partial<PayloadRequest>): Deck
   random: (n) => new Uint8Array(randomBytes(n)),
   hash: sha256Hex,
   clock: () => new Date(),
+  tags: payloadTagsStore(payload, req),
+  index: catalogueIndex(payload, req),
 })
+
+/**
+ * The catalogue's read model for the scheduled tasks: not forgiving, a failure reaches the job
+ * (and its retry).
+ */
+export const catalogueMaintenance = (payload: Payload) => payloadCatalogueIndex(payload)
+
+/**
+ * The catalogue's read model, for the write paths. A failure is logged with the deck id (never a
+ * token) and does not reach the caller: the user's action stands and the hourly repair rewrites
+ * the row. With `req`, the row is written in that request's transaction (inside a savepoint, so a
+ * failed write does not abort the transaction): it commits or rolls back with the change that
+ * caused it, and never shows uncommitted data.
+ */
+export const catalogueIndex = (payload: Payload, req?: Partial<PayloadRequest>): CatalogueWrites =>
+  forgiving(payloadCatalogueIndex(payload, req), (error, deck) => {
+    logger.error({ err: error, deck }, 'catalogue: could not update the deck row')
+  })
+
+// Per process, in memory: a restart or a second container starts again from zero.
+const proposalWrites = windowRateLimiter({ ...PROPOSAL_RATE, clock: Date.now })
+
+/** The job that applies a merge or a ban to the tag's decks (module.ts). */
+export const TAG_REWRITE_TASK = 'decks-tag-rewrite'
+
+/** Decks rewritten per transaction by that job. */
+export const TAG_REWRITE_BATCH = 500
+
+/** Tags on decks: the author's, the followers' proposals, and the administrators' moderation. */
+export const tags = (payload: Payload, req?: Partial<PayloadRequest>) =>
+  tagsUseCases({
+    store: payloadTagsStore(payload, req),
+    decks: payloadDecksStore(payload, req),
+    index: catalogueIndex(payload, req),
+    proposalRate: (customerId) => proposalWrites(customerId),
+    // In the request's transaction: the job exists if and only if the decision is committed.
+    queueRewrite: async (tag) => {
+      await payload.jobs.queue({
+        task: TAG_REWRITE_TASK,
+        input: { tag },
+        queue: 'decks',
+        ...(req ? { req: req as PayloadRequest } : {}),
+      })
+    },
+  })
+
+/**
+ * Applies a merge or a ban to the tag's decks, `batch` decks per transaction, until none is left.
+ * Each batch commits on its own: a failed run resumes where it stopped, and a run with nothing left
+ * changes nothing.
+ */
+export async function rewriteTagDecks(
+  payload: Payload,
+  tag: number,
+  batch = TAG_REWRITE_BATCH,
+): Promise<number> {
+  let total = 0
+  for (;;) {
+    const transactionID = await payload.db.beginTransaction()
+    if (transactionID === null) throw new Error('Rewriting tags needs database transactions')
+    let changed: number
+    try {
+      changed = await tags(payload, { transactionID }).rewriteBatch(tag, batch)
+      await payload.db.commitTransaction(transactionID)
+    } catch (error) {
+      await payload.db.rollbackTransaction(transactionID)
+      throw error
+    }
+    if (changed === 0) return total
+    total += changed
+  }
+}
 
 /** The spec's practical upload limit: 100 MB compressed, below the format's 500 MiB. */
 export const DEFAULT_MAX_UPLOAD_BYTES = 104_857_600
@@ -186,6 +264,8 @@ export function deckFetchCounter(
 /** The public catalogue, deck pages and card previews: absolute addresses on `serverURL`. */
 export const catalogueDeps = (payload: Payload): CatalogueDeps => ({
   store: payloadCatalogueStore(payload),
+  index: payloadCatalogueIndex(payload),
+  tags: payloadTagsStore(payload),
   origin: payload.config.serverURL,
   renderCard: cardRenderer(PREVIEW_SCRIPT_HASH),
 })
@@ -217,6 +297,7 @@ export const follows = (payload: Payload, req?: Partial<PayloadRequest>) =>
     origin: payload.config.serverURL,
     hash: sha256Hex,
     now: () => new Date(),
+    index: catalogueIndex(payload, req),
   })
 
 /** Rating writes (a rating, an answer, a report) accepted per account: 20 per 10 minutes. */
@@ -235,6 +316,7 @@ export const ratings = (payload: Payload, req?: Partial<PayloadRequest>) =>
     subjects: deckRatingSubjects(deckRatingFacts(payload, req)),
     allowWrite: (person) => ratingWrites(person) === null,
     now: () => new Date(),
+    changed: (subject) => catalogueIndex(payload, req).upsertDeck(subject),
   })
 
 const codeAttempts = windowRateLimiter({ limit: 30, windowMs: 60_000, clock: Date.now })

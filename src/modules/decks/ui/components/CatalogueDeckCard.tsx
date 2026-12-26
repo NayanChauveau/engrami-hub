@@ -2,6 +2,7 @@ import type { Locale } from '@/core/i18n/locales'
 import type { CatalogueCard } from '../../application/catalogue'
 import { catalogueMessages } from '../../catalogue-messages'
 import { markdownText } from '../../domain/markdown'
+import { tagPath } from '../../paths'
 import { formatAverage, relativeTime } from '../format'
 import { DeckCard } from './DeckCard'
 
@@ -14,7 +15,8 @@ const summary = (description: string | null) => {
 
 /**
  * A catalogue deck as a card, the same on the catalogue and on the homepage: languages, « N notes »,
- * the last update relative to the server's `now` (« il y a 2 j »), and the author's handle.
+ * the last update relative to the server's `now` (« il y a 2 j »), the author's handle, and its tags
+ * (each a link to its tag page).
  */
 export function CatalogueDeckCard({
   locale,
@@ -45,6 +47,10 @@ export function CatalogueDeckCard({
       meta={`${t.by} ${deck.handle}${
         deck.authorDeleted ? ` (${catalogueMessages[locale].ratings.deleted})` : ''
       }`}
+      tags={{
+        listLabel: t.cardTags,
+        items: deck.tags.map((slug) => ({ label: slug, href: tagPath(locale, slug) })),
+      }}
     />
   )
 }

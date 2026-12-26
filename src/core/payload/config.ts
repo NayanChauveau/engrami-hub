@@ -28,7 +28,8 @@ import { ADMIN_GUARD_PROVIDER, UNAUTHORIZED_VIEW } from '@/core/admin/admin-guar
 import { adminTranslations } from '@/core/admin/translations'
 import { ADMIN_GRAPHICS, ADMIN_ICON } from '@/core/admin/graphics'
 import { assertAdminLinks } from '@/core/admin/links'
-import { resolveModules } from '../modules/resolve'
+import { readModelOwners, resolveModules } from '../modules/resolve'
+import { assertReadModelNames, readModelTablesFilter } from '../modules/read-models'
 import { schemaComplements } from './schema-complements'
 import type { SiteModule } from '../modules/types'
 import { devOrigin, site } from '../site'
@@ -83,6 +84,15 @@ export function buildSiteConfig(options: {
     throw new Error('HTTPS est requis en production.')
 
   const resolved = resolveModules(options.modules)
+  // The core's collections and globals too: a read model never takes a Payload table's name.
+  assertReadModelNames(readModelOwners(options.modules), [
+    Users,
+    Media,
+    SiteSettings,
+    LegalPages,
+    ...(options.globals ?? []),
+  ])
+  const tablesFilter = readModelTablesFilter(resolved.readModels.tables)
   const autoRun = process.env['JOBS_AUTORUN'] === 'true'
   const config = buildConfig({
     secret,
@@ -151,6 +161,8 @@ export function buildSiteConfig(options: {
       pool: { connectionString, connectionTimeoutMillis: connectTimeout(process.env) },
       migrationDir: path.resolve(options.baseDir, 'migrations'),
       push: false,
+      // The modules' read models are not Payload's: its schema checks leave them out.
+      ...(tablesFilter ? { tablesFilter } : {}),
       // What the modules' tables need beyond their collections (SiteModule.schema); none, no hook.
       ...(resolved.schema.length ? { afterSchemaInit: [schemaComplements(resolved.schema)] } : {}),
     }),

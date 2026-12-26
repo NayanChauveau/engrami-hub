@@ -20,6 +20,7 @@ import { windowRateLimiter } from '../src/modules/decks/adapters/http/rate-limit
 import { semaphore } from '../src/modules/decks/adapters/http/semaphore'
 import { inMemoryDecksStore } from './support/in-memory-decks'
 import { present } from './support/present'
+import { TEST_TAGS, taggingDeps } from './support/in-memory-tags'
 
 const random = (n: number) => new Uint8Array(randomBytes(n))
 const hash = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex')
@@ -195,9 +196,21 @@ function inMemoryPublishStore() {
 async function setup() {
   const decksStore = inMemoryDecksStore()
   let now = new Date('2026-11-26T10:00:00Z')
-  const decks: DecksDeps = { store: decksStore, random, hash, clock: () => now }
+  const upserts: number[] = []
+  const decks: DecksDeps = {
+    store: decksStore,
+    ...taggingDeps(),
+    index: {
+      upsertDeck: async (id) => {
+        upserts.push(id)
+      },
+    },
+    random,
+    hash,
+    clock: () => now,
+  }
   await chooseHandle(decks, 1, 'alice')
-  const { deck, token } = await createDeck(decks, 1, 'verbs')
+  const { deck, token } = await createDeck(decks, 1, 'verbs', TEST_TAGS)
   const publish = inMemoryPublishStore()
   let limited: number | null = null
   let slotFree = true
@@ -224,6 +237,7 @@ async function setup() {
   return {
     deck,
     token,
+    upserts,
     decksStore,
     publish,
     deps,
@@ -742,4 +756,14 @@ void test('the summary keeps the deck icon when deck.json has one, and none othe
   const plain = await setup()
   assert.equal((await run(plain.deps({}).deps, plain.token)).httpStatus, 200)
   assert.equal('icon' in Object(present(plain.publish.versions[0]).summary), false)
+})
+
+void test('a stored version rewrites the deck row once, a refused one does not', async () => {
+  const ctx = await setup()
+  ctx.upserts.length = 0 // the deck's creation wrote its tags
+  assert.equal((await run(ctx.deps({}).deps, ctx.token)).httpStatus, 200)
+  assert.deepEqual(ctx.upserts, [ctx.deck.id])
+  const before = ctx.upserts.length
+  await run(ctx.deps({}).deps, 'wrong-token')
+  assert.equal(ctx.upserts.length, before)
 })

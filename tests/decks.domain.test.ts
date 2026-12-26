@@ -25,6 +25,7 @@ import { DecksError } from '../src/modules/decks/domain/errors'
 import { sha256Hex } from '../src/modules/decks/composition'
 import { inMemoryDecksStore } from './support/in-memory-decks'
 import { present } from './support/present'
+import { TEST_TAGS, taggingDeps } from './support/in-memory-tags'
 
 const random = (n: number) => new Uint8Array(randomBytes(n))
 const hash = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex')
@@ -133,6 +134,7 @@ function deps(): DecksDeps & { store: ReturnType<typeof inMemoryDecksStore> } {
   let now = Date.parse('2026-11-25T10:00:00Z')
   return {
     store: inMemoryDecksStore(),
+    ...taggingDeps(),
     random,
     hash,
     clock: () => new Date((now += 1000)),
@@ -161,15 +163,15 @@ void test('chooseHandle validates, reserves once, and refuses a taken handle', a
 
 void test('createDeck gives a token whose hash only is stored, and deckForToken finds it', async () => {
   const d = deps()
-  assert.equal(await code(createDeck(d, 1, 'verbs')), 'no_handle')
+  assert.equal(await code(createDeck(d, 1, 'verbs', TEST_TAGS)), 'no_handle')
   await chooseHandle(d, 1, 'alice')
-  assert.equal(await code(createDeck(d, 1, 'Bad Id')), 'invalid_deck_id')
-  const { deck, token } = await createDeck(d, 1, 'verbs')
+  assert.equal(await code(createDeck(d, 1, 'Bad Id', TEST_TAGS)), 'invalid_deck_id')
+  const { deck, token } = await createDeck(d, 1, 'verbs', TEST_TAGS)
   assert.equal(deck.status, 'pending')
   assert.equal(deck.deckId, 'verbs')
   assert.equal(deck.tokenLastUsedAt, null)
   assert.ok(!JSON.stringify(d.store.dump()).includes(token))
-  assert.equal(await code(createDeck(d, 1, 'verbs')), 'deck_exists')
+  assert.equal(await code(createDeck(d, 1, 'verbs', TEST_TAGS)), 'deck_exists')
   const found = present(await deckForToken(d, token))
   assert.equal(found.id, deck.id)
   assert.ok(found.tokenLastUsedAt instanceof Date)
@@ -182,7 +184,7 @@ void test('createDeck gives a token whose hash only is stored, and deckForToken 
 void test('regenerate invalidates the old token; revoke leaves none; malformed is null', async () => {
   const d = deps()
   await chooseHandle(d, 1, 'alice')
-  const { token } = await createDeck(d, 1, 'verbs')
+  const { token } = await createDeck(d, 1, 'verbs', TEST_TAGS)
   const next = await regenerateToken(d, 1, 'verbs')
   assert.notEqual(next, token)
   assert.equal(await deckForToken(d, token), null)
@@ -207,9 +209,9 @@ void test('an author creates at most 10 decks', async () => {
   assert.equal(MAX_DECKS_PER_AUTHOR, 10)
   const d = deps()
   await chooseHandle(d, 1, 'alice')
-  for (let n = 0; n < MAX_DECKS_PER_AUTHOR; n++) await createDeck(d, 1, `deck-${n}`)
-  assert.equal(await code(createDeck(d, 1, 'one-more')), 'deck_limit')
+  for (let n = 0; n < MAX_DECKS_PER_AUTHOR; n++) await createDeck(d, 1, `deck-${n}`, TEST_TAGS)
+  assert.equal(await code(createDeck(d, 1, 'one-more', TEST_TAGS)), 'deck_limit')
   // Another author is not affected.
   await chooseHandle(d, 2, 'bob')
-  assert.equal((await createDeck(d, 2, 'one-more')).deck.deckId, 'one-more')
+  assert.equal((await createDeck(d, 2, 'one-more', TEST_TAGS)).deck.deckId, 'one-more')
 })

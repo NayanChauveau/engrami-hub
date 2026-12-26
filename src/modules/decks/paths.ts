@@ -6,6 +6,9 @@ export const authorDeckPath = (locale: string, deckId: string) =>
 
 /** The public catalogue (same path in both languages). */
 export const cataloguePath = (locale: string) => `/${locale}/decks`
+/** A tag's page: the catalogue filtered on the tag (`/{locale}/decks/tag/<slug>`). */
+export const tagPath = (locale: string, slug: string) =>
+  `${cataloguePath(locale)}/tag/${encodeURIComponent(slug)}`
 /** A deck's public page: `/{locale}/d/<handle>/<deck-id>`. */
 export { deckPagePath } from './domain/serving'
 

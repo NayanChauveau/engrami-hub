@@ -5,6 +5,9 @@ import { DeckIcon } from './DeckIcon'
 
 const chip =
   'max-w-full rounded-full bg-muted px-2 py-0.5 text-xs wrap-anywhere text-muted-foreground'
+// Above the card's stretched link (its ::after), so that each tag is a link of its own.
+const tagLink =
+  'relative z-10 inline-flex min-h-6 max-w-full items-center rounded-full border border-border px-2 text-xs font-medium wrap-anywhere text-foreground hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
 
 /**
  * A deck of the catalogue, clickable as a whole through one link: icon, name, a short description,
@@ -21,6 +24,7 @@ export function DeckCard({
   languages,
   pills = [],
   meta,
+  tags,
 }: {
   href: string
   deckId: string
@@ -32,6 +36,8 @@ export function DeckCard({
   pills?: readonly string[]
   /** A small line under the pills (the author). */
   meta?: string
+  /** The deck's tags, each a link of its own (to its tag page), under the rest. */
+  tags?: { listLabel: string; items: readonly { label: string; href: string }[] } | undefined
 }) {
   const id = useId()
   const descriptionId = `${id}-description`
@@ -85,6 +91,17 @@ export function DeckCard({
             </span>
           ) : null}
         </span>
+      ) : null}
+      {tags && tags.items.length > 0 ? (
+        <ul aria-label={tags.listLabel} className="flex min-w-0 flex-wrap gap-1.5">
+          {tags.items.map((tag) => (
+            <li key={tag.href} className="max-w-full">
+              <Link href={tag.href} className={tagLink}>
+                {tag.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
       ) : null}
     </div>
   )

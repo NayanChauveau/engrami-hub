@@ -22,6 +22,7 @@ import type {
   StatsStore,
 } from '../src/modules/decks/application/stats'
 import type { RatingSummary } from '../src/modules/decks/application/ratings'
+import { TEST_TAGS, taggingDeps } from './support/in-memory-tags'
 
 void test('fetchMetric: the spec table, 200 and 304 alike', () => {
   const ua = 'Engrami'
@@ -541,13 +542,14 @@ void test('deckFetchCounter: one shared counter and one timer; writes use the la
 void test('authorDeckStats: only the deck’s own author; another author or an unknown deck reads nothing', async () => {
   const decks = {
     store: inMemoryDecksStore(),
+    ...taggingDeps(),
     random: (n: number) => new Uint8Array(n).fill(7),
     hash: (text: string) => text,
     clock: () => new Date('2026-12-24T10:00:00Z'),
   }
   await chooseHandle(decks, 1, 'alice')
   await chooseHandle(decks, 2, 'bob')
-  const { deck } = await createDeck(decks, 1, 'verbs')
+  const { deck } = await createDeck(decks, 1, 'verbs', TEST_TAGS)
   const asked: number[] = []
   const stats = statsDeps()
   stats.store.followers = (id) => {

@@ -283,10 +283,27 @@ const schema = z.object({
     .object({ shared: z.array(z.string().min(2)).max(10) })
     .strict()
     .optional(),
-  // Paths search engines are asked not to crawl, besides the kit's and the modules' (robots.txt):
-  // each a path with or without its locale (« /d/ », « /preview/ »).
+  // robots.txt. disallow: paths search engines are asked not to crawl, besides the kit's and the
+  // modules', each with or without its locale (« /d/ », « /preview/ »). sitemaps: the site's own
+  // sitemaps, listed after the kit's /sitemap.xml, each a path on the site (« /decks-sitemap.xml »).
   robots: z
-    .object({ disallow: z.array(z.string().regex(/^\/[a-z0-9/_-]*$/)).max(20) })
+    .object({
+      disallow: z
+        .array(z.string().regex(/^\/[a-z0-9/_-]*$/))
+        .max(20)
+        .optional(),
+      sitemaps: z
+        .array(
+          z
+            .string()
+            .regex(/^\/[a-z0-9/_.-]*[a-z0-9_-]$/)
+            .refine((path) => !path.includes('..') && !path.includes('//'), 'A plain path')
+            .refine((path) => path !== '/sitemap.xml', 'The kit lists its own sitemap'),
+        )
+        .max(10)
+        .refine((paths) => new Set(paths).size === paths.length, 'Each sitemap once')
+        .optional(),
+    })
     .strict()
     .optional(),
   // The pages that open Stripe's embedded components (src/core/http/csp.ts): each path with its

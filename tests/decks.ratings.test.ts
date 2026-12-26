@@ -21,6 +21,7 @@ const NOW = new Date('2026-12-24T10:00:00Z')
 
 /** The ratings store and subjects in memory, with the uniqueness rules of the Postgres store. */
 function fixture() {
+  const changed: number[] = []
   const ratings: StoredRating[] = []
   const reports: (StoredReport & { rating: number; person: number; handled: boolean })[] = []
   const subjects = new Map<number, RatingSubject>([
@@ -126,8 +127,11 @@ function fixture() {
     },
     allowWrite: () => ++limit.writes <= limit.max,
     now: () => new Date(NOW.getTime() + clock++ * 1000),
+    changed: async (subject) => {
+      changed.push(subject)
+    },
   })
-  return { useCases, ratings, reports, subjects, permissions, identities, limit }
+  return { changed, useCases, ratings, reports, subjects, permissions, identities, limit }
 }
 
 const ok = { ok: true }
@@ -465,4 +469,17 @@ void test('deck rating facts: an unknown status is read as hidden, a known one a
   assert.deepEqual(await facts.deck(1), { status: 'approved', ownerPerson: null })
   rows.splice(0)
   assert.equal(await facts.deck(1), null)
+})
+
+void test('ratings: a saved, deleted or hidden rating tells the subject changed', async () => {
+  const { useCases, ratings, changed } = fixture()
+  await useCases.save(2, SUBJECT, 4, '')
+  const id = ratings[0]?.id ?? 0
+  await useCases.hide(id, 'abus')
+  await useCases.remove(2, id)
+  assert.deepEqual(changed, [SUBJECT, SUBJECT, SUBJECT])
+  // Refused actions change nothing.
+  await useCases.hide(999, 'abus')
+  await useCases.remove(2, 999)
+  assert.equal(changed.length, 3)
 })

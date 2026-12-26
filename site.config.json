@@ -47,7 +47,7 @@
     { "from": "/fr/conditions-d-utilisation", "to": "/fr/conditions-generales-d-utilisation" }
   ],
   "siteValues": { "shared": ["engrami"] },
-  "robots": { "disallow": ["/d/", "/preview/"] },
+  "robots": { "disallow": ["/d/", "/preview/"], "sitemaps": ["/decks-sitemap.xml"] },
   "csp": {
     "stripeConnectPages": [],
     "framePages": [

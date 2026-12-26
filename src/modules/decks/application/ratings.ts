@@ -114,6 +114,8 @@ export interface RatingsDeps {
   /** Counts one write of `person`; false once over the limit. */
   allowWrite: (person: number) => boolean
   now: () => Date
+  /** Told of a subject whose visible ratings changed (the caller keeps its read model current). */
+  changed: (subject: number) => Promise<void>
 }
 
 export type ViewerPermission = 'ok' | 'signed_out' | 'not_following' | 'own_subject' | 'no_identity'
@@ -165,7 +167,7 @@ const isReason = (value: unknown): value is ReportReason =>
   (REPORT_REASONS as readonly unknown[]).includes(value)
 
 export function ratingsUseCases(deps: RatingsDeps) {
-  const { store, subjects, allowWrite, now } = deps
+  const { store, subjects, allowWrite, now, changed } = deps
 
   /** The rating and its subject when both can still be seen: what answering and reporting act on. */
   const shown = async (id: number) => {
@@ -258,6 +260,7 @@ export function ratingsUseCases(deps: RatingsDeps) {
       if (!identity) return refuse('no_identity')
       if (!allowWrite(person)) return refuse('rate_limited')
       await store.save({ subject, person, nameId: identity.nameId, stars, body: text, at: now() })
+      await changed(subject)
       return done
     },
 
@@ -266,6 +269,7 @@ export function ratingsUseCases(deps: RatingsDeps) {
       const rating = await store.byId(id)
       if (rating?.person !== person) return refuse('not_found')
       await store.remove(id)
+      await changed(rating.subject)
       return done
     },
 
@@ -319,7 +323,10 @@ export function ratingsUseCases(deps: RatingsDeps) {
       const text = cleanText(reason)
       if (text === '') return refuse('reason_required')
       if (text.length > MAX_RATING_TEXT) return refuse('too_long')
-      return (await store.hide(id, text, now())) ? done : refuse('not_found')
+      const rating = await store.byId(id)
+      if (!rating || !(await store.hide(id, text, now()))) return refuse('not_found')
+      await changed(rating.subject)
+      return done
     },
 
     /** Marks a rating's reports handled without hiding it (admin). */

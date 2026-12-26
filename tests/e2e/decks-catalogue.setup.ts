@@ -1,6 +1,7 @@
 // Publishes the decks of tests/e2e/decks-catalogue.spec.ts before the browser stage's server starts
 // (tests/run.mjs): an approved deck with a French and an English edition (and three reviews, one
-// hidden), an approved deck with very long texts (followed by two readers), and a pending deck.
+// hidden), an approved deck with very long texts (followed by two readers), a pending deck, and 22
+// decks tagged « Série » (more than a page).
 // Through the publish use case itself (checker, blobs, versions), not HTTP.
 import { randomBytes, randomUUID } from 'node:crypto'
 import { Readable } from 'node:stream'
@@ -15,14 +16,15 @@ import {
   publishEdition,
   saveRating,
 } from '../../src/modules/decks/server'
-import { ratings } from '../../src/modules/decks/composition'
+import { catalogueMaintenance, ratings } from '../../src/modules/decks/composition'
 import { CATALOGUE_SEED, catalogueArchive, catalogueDeck } from '../support/catalogue-seed'
+import { TEST_TAGS } from '../support/in-memory-tags'
 
 if (!new URL(process.env['DATABASE_URL'] || '').pathname.endsWith('_test'))
   throw new Error('Une base isolée finissant par _test est requise.')
 const payload = await getPayload({ config })
 
-async function author(handle: string, deckId: string) {
+async function account(handle: string) {
   const customer = await payload.create({
     collection: 'customers',
     data: {
@@ -32,7 +34,11 @@ async function author(handle: string, deckId: string) {
     overrideAccess: true,
   })
   await chooseHandle(payload, customer.id, handle)
-  return createDeck(payload, customer.id, deckId)
+  return customer
+}
+
+async function author(handle: string, deckId: string) {
+  return createDeck(payload, (await account(handle)).id, deckId, TEST_TAGS)
 }
 
 async function publish(token: string, deck: ReturnType<typeof catalogueDeck>) {
@@ -89,6 +95,21 @@ async function follower(deck: { handle: string; deckId: string }, label: string)
 
 try {
   const { approved, pending, long, ratings: reviews } = CATALOGUE_SEED
+  // The « Série » decks first: 22 approved decks under one tag, ten per author at most, older than
+  // the others (the homepage's recent decks stay the decks below).
+  const { series } = CATALOGUE_SEED
+  const owners = await Promise.all(series.handles.map((handle) => account(handle)))
+  for (let n = 1; n <= series.count; n++) {
+    const owner = owners[Math.floor((n - 1) / 10)]
+    if (!owner) throw new Error(`Pas d’auteur pour la série ${n}`)
+    const id = series.deckId(n)
+    const made = await createDeck(payload, owner.id, id, [series.tag.label])
+    await publish(
+      made.token,
+      catalogueDeck({ id, edition: 'fr', version: 'v1', name: series.name(n) }),
+    )
+    await approveDeck(payload, made.deck.id)
+  }
   const olivia = await author(approved.handle, approved.deckId)
   await publish(olivia.token, catalogueDeck({ id: approved.deckId, edition: 'fr', version: 'v1' }))
   await publish(olivia.token, catalogueDeck({ id: approved.deckId, edition: 'en', version: 'v1' }))
@@ -123,6 +144,8 @@ try {
     peggy.token,
     catalogueDeck({ id: pending.deckId, edition: 'fr', version: 'v1', name: pending.name }),
   )
+  // The most followed tags and the languages come from the hourly refresh: run once here.
+  await catalogueMaintenance(payload).refreshCounters()
 } finally {
   await payload.destroy()
 }

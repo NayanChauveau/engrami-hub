@@ -120,6 +120,13 @@ const fr = {
     },
     guideLink: 'Lire le guide complet',
     viewPage: 'Voir la page du deck',
+    tagsTitle: 'Tags',
+    tagsIntro:
+      'Vos tags (de 1 à 5) rangent le deck dans le catalogue. Ceux que propose la communauté s’y ajoutent, 10 au plus en tout : gérez-les depuis la page publique du deck.',
+    tagsMissing:
+      'Ce deck n’a pas encore de tag : ajoutez-en de 1 à 5, sans quoi il ne peut pas être validé.',
+    tagsSave: 'Enregistrer les tags',
+    tagsSaved: 'Tags enregistrés.',
     stats: {
       title: 'Statistiques',
       last30: '30 derniers jours',
@@ -319,6 +326,12 @@ const en: DeckMessages = {
     },
     guideLink: 'Read the full guide',
     viewPage: 'View the deck page',
+    tagsTitle: 'Tags',
+    tagsIntro:
+      'Your tags (1 to 5) place the deck in the catalogue. Those the community suggests come on top, 10 at most in all: manage them from the deck’s public page.',
+    tagsMissing: 'This deck has no tag yet: add 1 to 5, otherwise it cannot be approved.',
+    tagsSave: 'Save the tags',
+    tagsSaved: 'Tags saved.',
     stats: {
       title: 'Statistics',
       last30: 'Last 30 days',

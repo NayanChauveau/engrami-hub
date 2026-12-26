@@ -5,10 +5,12 @@ import type { AuthorDeckSummary } from './application/author-space'
 import * as catalogueUseCases from './application/catalogue'
 import type {
   CatalogueCard,
+  CatalogueParams,
   CataloguePage,
   DeckPageResult,
   Moderator,
   PreviewResult,
+  TagPageResult,
   Viewer,
 } from './application/catalogue'
 import * as useCases from './application/decks'
@@ -29,6 +31,7 @@ import {
   ratings,
   serveDeps,
   statsDeps,
+  tags,
 } from './composition'
 import type { PreviewLabels } from './application/catalogue'
 import type { Author, Deck, EditionHistory, PendingDeck, RecordId } from './domain/model'
@@ -50,8 +53,10 @@ export { deckPagePath, editionAddress, previewPath, servePath } from './domain/s
 export { CATALOGUE_SORTS } from './application/catalogue'
 export type {
   CatalogueCard,
+  CatalogueParams,
   CataloguePage,
   CatalogueSort,
+  TagPageResult,
   DeckPageResult,
   PreviewResult,
   Moderator,
@@ -69,8 +74,9 @@ export const createDeck = (
   payload: Payload,
   customerId: RecordId,
   deckId: string,
+  tags: readonly string[],
 ): Promise<{ deck: Deck; token: string }> =>
-  useCases.createDeck(decksDeps(payload), customerId, deckId)
+  useCases.createDeck(decksDeps(payload), customerId, deckId, tags)
 export const regenerateToken = (
   payload: Payload,
   customerId: RecordId,
@@ -140,17 +146,15 @@ export const publishEdition = (
 export const serveDeckFile = (payload: Payload, request: ServeRequest): Promise<ServeResult> =>
   serveUseCase.serveDeckFile(serveDeps(payload), request)
 
-/** `/{locale}/decks?q=&lang=&sort=&page=`: approved decks, 20 per page. */
-export const catalogue = (
+/** `/{locale}/decks?q=&tag=&lang=&license=&size=&sort=&after=|before=`: 20 decks from the index. */
+export const catalogue = (payload: Payload, input: CatalogueParams): Promise<CataloguePage> =>
+  catalogueUseCases.catalogue(catalogueDeps(payload), input)
+
+/** `/{locale}/decks/tag/<slug>`: the catalogue filtered on a tag; a merged slug redirects. */
+export const tagPage = (
   payload: Payload,
-  input: {
-    q: string | undefined
-    lang: string | undefined
-    page: string | undefined
-    sort: string | undefined
-    locale: string
-  },
-): Promise<CataloguePage> => catalogueUseCases.catalogue(catalogueDeps(payload), input)
+  input: CatalogueParams & { slug: string },
+): Promise<TagPageResult> => catalogueUseCases.tagPage(catalogueDeps(payload), input)
 
 /** The `limit` most recently updated approved decks, in the visitor's language (the homepage). */
 export const recentDecks = (
@@ -281,3 +285,7 @@ export { MAX_RATING_TEXT, MAX_REPORT_NOTE, REPORT_REASONS } from './application/
 
 export { deviceCodeAttempt } from './composition'
 export { parseUserCode, formatUserCode } from './domain/device'
+
+/** Tags on decks (author's, proposals, moderation), bound to the site's adapters. */
+export const deckTags = (payload: Payload) => tags(payload)
+export type { ProposalResult } from './application/tags'

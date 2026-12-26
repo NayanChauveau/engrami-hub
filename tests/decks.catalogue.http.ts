@@ -5,9 +5,11 @@ import config from '../src/payload.config'
 import { previewCSP, previewMetaCSP } from '../src/modules/decks/adapters/preview/card-document'
 import { PREVIEW_POLICY } from '../src/site/headers.mjs'
 import { PREVIEW_HEIGHT_SCRIPT } from '../src/modules/decks/application/preview-height'
+import { catalogueMaintenance, tags } from '../src/modules/decks/composition'
 import { approveDeck, chooseHandle, createDeck, hideDeck } from '../src/modules/decks/server'
 import { catalogueArchive, catalogueDeck } from './support/catalogue-seed'
 import { present } from './support/present'
+import { TEST_TAGS } from './support/in-memory-tags'
 
 // The public catalogue, the deck page and the isolated card preview, on the production build of
 // the decks stage (tests/run.mjs), after the publish and serving scripts. Decks are published
@@ -27,7 +29,7 @@ async function author(handle: string, deckId: string) {
     overrideAccess: true,
   })
   await chooseHandle(payload, customer.id, handle)
-  const { deck, token } = await createDeck(payload, customer.id, deckId)
+  const { deck, token } = await createDeck(payload, customer.id, deckId, TEST_TAGS)
   return { customerId: customer.id, deck, token }
 }
 
@@ -108,12 +110,19 @@ try {
   )
   await approveDeck(payload, zoe.deck.id)
 
+  // The languages list and the tag counts come from the hourly refresh, run here once.
+  await catalogueMaintenance(payload).refreshCounters()
+
   // Maintenance on: visitors get the maintenance page, no deck.
   {
     const page = await get('/fr/decks')
     assert.ok(!page.text.includes('Verbes irréguliers'), 'catalogue hidden during maintenance')
     const home = await get('/fr')
     assert.ok(!home.text.includes('Verbes irréguliers'), 'no deck on the home during maintenance')
+    const suggestions = await get('/api/tags/suggest?q=te')
+    assert.equal(suggestions.status, 503, 'no tag read during maintenance')
+    assert.ok(!suggestions.text.includes('"test"'))
+    assert.ok(!(await get('/fr/decks/tag/test')).text.includes('Verbes irréguliers'))
   }
   await payload.updateGlobal({ slug: 'site-settings', data: { maintenance: false } })
 
@@ -162,19 +171,26 @@ try {
     assert.ok(!(await get('/fr/decks?q=confidentiel')).text.includes('Deck confidentiel'))
     // Odd parameters are ignored, never an error.
     for (const query of [
-      '?page=-1',
-      '?page=99999',
+      '?after=-1',
+      '?before=%22%3E',
+      '?after=eyJzb3J0IjoibmFtZSJ9',
+      '?tag=%22%3E&tag=a&tag=b&tag=c&tag=d&tag=e&tag=f',
+      '?size=huge',
+      '?license=%25_%5C',
       '?lang=%22%3E',
       '?q=%25_%5C',
       '?q=a&q=b',
       '?sort=%22%3E',
-      '?sort=name&sort=notes',
+      '?sort=name&sort=size',
+      '?sort=newest',
+      '?sort=followers',
+      '?sort=rating',
     ])
       assert.equal((await get(`/fr/decks${query}`)).status, 200, query)
   }
 
-  // The sort: newest first by default (and for an unknown value), by the shown edition's name, by
-  // the largest edition's notes.
+  // The sort: by update (`updated`), by the first edition's name; the default and an unknown value
+  // are the same order (relevance, which ranks decks without a text search).
   {
     const order = (html: string) =>
       ['/d/zoe/zoologie', '/d/xavier/ebenisterie', '/d/ivan/verbes']
@@ -182,28 +198,20 @@ try {
         .sort((a, b) => a.at - b.at)
         .map(({ path, at }) => (at < 0 ? `missing ${path}` : path.split('/')[3]))
     const updated = ['zoologie', 'ebenisterie', 'verbes']
-    assert.deepEqual(order((await get('/fr/decks')).text), updated)
     assert.deepEqual(order((await get('/fr/decks?sort=updated')).text), updated)
     assert.deepEqual(
       order((await get('/fr/decks?sort=popular')).text),
-      updated,
-      'unknown → updated',
+      order((await get('/fr/decks')).text),
+      'unknown → relevant',
     )
-    assert.deepEqual(order((await get('/fr/decks?sort=name')).text), [
-      'ebenisterie',
-      'verbes',
-      'zoologie',
-    ])
-    assert.deepEqual(order((await get('/en/decks?sort=name')).text), [
-      'verbes',
-      'ebenisterie',
-      'zoologie',
-    ])
-    assert.deepEqual(order((await get('/fr/decks?sort=notes')).text), [
-      'ebenisterie',
-      'zoologie',
-      'verbes',
-    ])
+    // By the name of the deck's first edition by code (the index's), whatever the visitor's
+    // language: « Irregular verbs », « Woodwork », « Zoologie » (the `en` editions come first).
+    for (const locale of ['fr', 'en'])
+      assert.deepEqual(order((await get(`/${locale}/decks?sort=name`)).text), [
+        'verbes',
+        'ebenisterie',
+        'zoologie',
+      ])
     // The card counts the notes of the edition it shows.
     const fr = (await get('/fr/decks?q=ebenisterie')).text
     assert.ok(fr.includes('3 notes'), 'French edition: 3 notes')
@@ -215,11 +223,75 @@ try {
     assert.ok(
       pills.indexOf('Toutes les langues') < pills.indexOf('href="/fr/decks?q=verbes&amp;lang=en'),
     )
-    // A page past the last one: an empty page with a way back, never an error.
-    const beyond = await get('/fr/decks?page=99&sort=name')
-    assert.equal(beyond.status, 200)
-    assert.ok(beyond.text.includes('href="/fr/decks?sort=name"'), 'back to the first page')
-    assert.ok(!beyond.text.includes('href="/fr/d/ivan/verbes"'))
+    // A cursor that leads nowhere (or is not one): the first page, never an error.
+    const stray = await get('/fr/decks?sort=name&after=eyJzb3J0IjoibmFtZSJ9')
+    assert.equal(stray.status, 200)
+    assert.ok(stray.text.includes('href="/fr/d/ivan/verbes"'), 'first page')
+  }
+
+  // Tags: every deck here has the author tag « Test » (TEST_TAGS). The cards link to its page, which
+  // lists the decks under its label; a merged tag's page moves there for good (308, the filters
+  // kept), a banned or unknown one is not found. The tag field's suggestions: public, short-cached.
+  {
+    const catalogue = await get('/fr/decks')
+    assert.ok(catalogue.text.includes('href="/fr/decks/tag/test"'), 'card tag link')
+    const page = await get('/fr/decks/tag/test')
+    assert.equal(page.status, 200)
+    assert.match(page.text, /<h1[^>]*>Test<\/h1>/)
+    assert.ok(page.text.includes('href="/fr/d/ivan/verbes"'))
+    assert.ok(!page.text.includes('Deck confidentiel'), 'pending deck not listed')
+    assert.ok(page.text.includes('action="/fr/decks/tag/test"'), 'the form stays on the tag page')
+    assert.ok((await get('/en/decks/tag/test')).text.includes('Irregular verbs'))
+    assert.equal(
+      (await get('/fr/decks/tag/test?lang=de')).text.includes('/fr/d/ivan/verbes"'),
+      false,
+    )
+    const api = tags(payload)
+    await payload.create({
+      collection: 'tags',
+      data: { slug: 'essai', label: 'Essai' },
+      overrideAccess: true,
+    })
+    await api.merge(true, 'essai', 'test')
+    const moved = await get('/fr/decks/tag/essai?sort=name&lang=fr')
+    assert.equal(moved.status, 308)
+    assert.equal(
+      new URL(moved.headers.get('location') ?? '', origin).pathname +
+        new URL(moved.headers.get('location') ?? '', origin).search,
+      '/fr/decks/tag/test?sort=name&lang=fr',
+    )
+    await payload.create({
+      collection: 'tags',
+      data: { slug: 'interdit', label: 'Interdit' },
+      overrideAccess: true,
+    })
+    await api.ban(true, 'interdit')
+    for (const path of ['/fr/decks/tag/interdit', '/fr/decks/tag/inconnu', '/fr/decks/tag/A_B'])
+      assert.equal((await get(path)).status, 404, path)
+
+    const response = await fetch(`${origin}/api/tags/suggest?q=te`)
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('cache-control'), 'public, max-age=60')
+    assert.equal(response.headers.get('set-cookie'), null)
+    const body = (await response.json()) as { tags: { slug: string; label: string }[] }
+    assert.ok(
+      body.tags.some((one) => one.slug === 'test' && one.label === 'Test'),
+      JSON.stringify(body),
+    )
+    // Neither the merged nor the banned word is suggested.
+    for (const q of ['ess', 'inter']) {
+      const other = (await (await fetch(`${origin}/api/tags/suggest?q=${q}`)).json()) as typeof body
+      assert.deepEqual(other.tags, [], q)
+    }
+    assert.deepEqual(
+      ((await (await fetch(`${origin}/api/tags/suggest`)).json()) as typeof body).tags,
+      [],
+    )
+    // The `tags` collection's own REST address stays Payload's (the administration reads it; the
+    // kit closes the REST API to visitors): never the suggestions' answer.
+    const rest = await fetch(`${origin}/api/tags?q=te`)
+    const restBody: unknown = await rest.json()
+    assert.equal(Reflect.has(Object(restBody) as object, 'tags'), false, JSON.stringify(restBody))
   }
 
   // The homepage's « Decks récents »: approved decks only, each card leading to its page, in the
@@ -438,6 +510,20 @@ try {
       ),
     })
     assert.equal(refused.status, 401, await refused.text())
+  }
+
+  // The decks' sitemap: indexing is off on this stage (PUBLIC_INDEXING unset), like the kit's.
+  {
+    const index = await get('/decks-sitemap.xml')
+    assert.equal(index.status, 200)
+    assert.match(index.headers.get('content-type') ?? '', /^application\/xml/)
+    assert.ok(index.text.includes('<sitemapindex'), index.text)
+    assert.ok(!index.text.includes('<sitemap>'), 'nothing listed while indexing is off')
+    const off = await get('/decks-sitemap/1')
+    assert.equal(off.status, 404)
+    assert.equal(off.headers.get('x-decks-sitemap'), 'indexing-off', 'our route, not a missing one')
+    assert.equal((await get('/decks-sitemap-absent/1')).headers.get('x-decks-sitemap'), null)
+    assert.equal((await get('/robots.txt')).text.trim(), 'User-Agent: *\nDisallow: /')
   }
 
   console.log('Catalogue, page de deck et aperçu isolé : recherche, langues, statuts, CSP.')

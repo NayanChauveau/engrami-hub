@@ -8,20 +8,47 @@ import {
   type Note,
   type Notetype,
 } from '../domain/preview'
-import { foldSearch, MAX_QUERY_LENGTH } from '../domain/search'
+import { decodeCursor, encodeCursor, type CatalogueSortKey } from '../domain/ranking'
+import { MAX_QUERY_LENGTH } from '../domain/search'
 import { deckPagePath, editionAddress, previewPath, servePath } from '../domain/serving'
 import type { DeckStatus } from '../domain/status'
+import { tagSlug, type TagSlug } from '../domain/tags'
+import {
+  SIZE_BUCKETS,
+  type CatalogueIndex,
+  type CatalogueTotal,
+  type CatalogueQuery,
+  type CatalogueRow,
+  type IndexPage,
+  type SizeBucket,
+  type TagCount,
+} from './catalogue-index'
+import type { TagsStore } from './ports'
 import type { RatingSummary } from './ratings'
 
 /** Decks per catalogue page. */
 export const CATALOGUE_PAGE_SIZE = 20
 
-/**
- * The catalogue's orders: most recently updated first (the default), by the shown edition's name,
- * by notes (the largest edition first).
- */
-export const CATALOGUE_SORTS = ['updated', 'name', 'notes'] as const
-export type CatalogueSort = (typeof CATALOGUE_SORTS)[number]
+/** More than this many matches of a text search are not ranked: the page says to refine. */
+export const SEARCH_CAP = 1000
+
+/** At most this many tags filter a page at once (the rest of the address is ignored). */
+export const MAX_TAG_FILTERS = 5
+
+/** The most followed tags offered as filters on the catalogue. */
+export const TOP_TAGS = 20
+
+/** The catalogue's orders; an unknown one is the first, `relevant`. */
+export const CATALOGUE_SORTS = [
+  'relevant',
+  'followers',
+  'rating',
+  'newest',
+  'updated',
+  'name',
+  'size',
+] as const satisfies readonly CatalogueSortKey[]
+export type CatalogueSort = CatalogueSortKey
 const isSort = (value: string): value is CatalogueSort =>
   (CATALOGUE_SORTS as readonly string[]).includes(value)
 
@@ -37,21 +64,6 @@ export interface EditionCard {
   notes: number
 }
 
-/** One approved deck matching a search, with all its editions. */
-export interface CatalogueEntry {
-  handle: string
-  deckId: string
-  /** The latest version received among its editions. */
-  updatedAt: Date
-  /** Average and count of the ratings not hidden; `null` without any. */
-  rating: RatingSummary | null
-  /** The author's account was deleted (`authors.customer` null); the deck stays. */
-  authorDeleted: boolean
-  /** Distinct accounts following at least one edition. */
-  followers: number
-  editions: EditionCard[]
-}
-
 /** One edition on the deck page: its latest version, its history (newest first). */
 export interface PublicEdition extends EditionCard {
   license: string | null
@@ -65,30 +77,16 @@ export interface PublicEdition extends EditionCard {
 }
 
 export interface CatalogueStore {
-  /**
-   * Approved decks with an edition whose latest version's folded search text contains `query`
-   * (all when empty) and whose languages include `language` (a primary subtag; all when empty).
-   * Ordered by `sort`: most recently updated first; by name, the name of the edition shown to a
-   * visitor reading `locale` (see `defaultEdition`); by notes, the largest edition first. Ties are
-   * most recently updated first.
-   */
-  search(input: {
-    query: string
-    language: string
-    sort: CatalogueSort
-    locale: string
-    offset: number
-    limit: number
-  }): Promise<{ total: number; decks: CatalogueEntry[] }>
-  /** Primary language subtags of the approved decks' latest versions, sorted. */
-  languages(): Promise<string[]>
   deck(
     handle: string,
     deckId: string,
   ): Promise<{ id: RecordId; status: DeckStatus; customerId: RecordId | null } | null>
   /** The deck's editions that have a latest version (any order). */
   editions(deck: RecordId): Promise<PublicEdition[]>
-  /** Distinct accounts following at least one edition of the deck, live (0 without any). */
+  /**
+   * Distinct accounts following at least one edition of the deck, the author's own account not
+   * counted, live (0 without any): the count the catalogue's cards show (the index's `followers`).
+   */
   followers(deck: RecordId): Promise<number>
   /** The stored preview of the edition's latest version (unparsed), or `null`. */
   preview(deck: RecordId, edition: string): Promise<unknown>
@@ -96,6 +94,10 @@ export interface CatalogueStore {
 
 export interface CatalogueDeps {
   store: CatalogueStore
+  /** The catalogue's read model: one query per page. */
+  index: Pick<CatalogueIndex, 'query' | 'topTags' | 'languages'>
+  /** Tags as the filters see them: a merged slug resolves to its target. */
+  tags: Pick<TagsStore, 'resolve'>
   /** The hub's public origin (`serverURL`): addresses and media URLs are absolute. */
   origin: string
   /** One card side as its own document, and its policy (adapters/preview/card-document.ts). */
@@ -150,10 +152,7 @@ export function defaultEdition<T extends EditionCard>(
 }
 
 const LANGUAGE = /^[a-z]{2,3}$/
-const positive = (raw: string | undefined): number => {
-  const value = raw && /^[1-9]\d{0,5}$/.test(raw) ? Number(raw) : 1
-  return value
-}
+const MAX_LICENSE_LENGTH = 64
 
 export interface CatalogueCard {
   handle: string
@@ -164,115 +163,212 @@ export interface CatalogueCard {
   icon: string | null
   languages: string[]
   editions: string[]
+  tags: TagSlug[]
   /** The shown edition's notes. */
   notes: number
   /** Average and count of the visible ratings; `null` without any. */
   rating: RatingSummary | null
   /** The author's account was deleted: the handle is marked on the card. */
   authorDeleted: boolean
-  /** Distinct accounts following the deck; the card shows it from 1. */
+  /** Distinct accounts following the deck, the author's own not counted; the card shows it from 1. */
   followers: number
   updatedAt: Date
 }
 
+/** A page of the catalogue, with the filters as they were understood. */
 export interface CataloguePage {
-  /** The query as typed (trimmed), for the search field. */
+  /** The text as typed (trimmed), for the search field. */
   query: string
+  /** The canonical slugs filtering the page (merged tags resolved), at most `MAX_TAG_FILTERS`. */
+  tags: TagSlug[]
+  /** A primary language subtag, `''` for any. */
   language: string
+  license: string | null
+  size: SizeBucket | null
   sort: CatalogueSort
-  page: number
-  pageCount: number
-  total: number
+  /** Exact up to 10,000, `'many'` above; `'over-cap'` for more than 1,000 near spellings. */
+  total: CatalogueTotal
+  /** A text search matched more than `SEARCH_CAP` decks: only the best are ranked, refine it. */
+  capped: boolean
+  /** `after=` and `before=` values for the links; `null` at either end. */
+  next: string | null
+  previous: string | null
   languages: string[]
+  topTags: TagCount[]
   decks: CatalogueCard[]
 }
 
+/** The request's filters, as they come from the address (all optional, all untrusted). */
+export interface CatalogueParams {
+  q?: string | undefined
+  /** `tag=` repeated: one value or several. */
+  tags?: string | readonly string[] | undefined
+  lang?: string | undefined
+  license?: string | undefined
+  size?: string | undefined
+  sort?: string | undefined
+  after?: string | undefined
+  before?: string | undefined
+  locale: string
+}
+
 /** One card per deck, showing the edition in the visitor's language, otherwise the first by code. */
-function cards(entries: readonly CatalogueEntry[], locale: string): CatalogueCard[] {
-  return entries.flatMap((entry): CatalogueCard[] => {
-    const shown = defaultEdition(entry.editions, locale)
+function cards(rows: readonly CatalogueRow[], locale: string): CatalogueCard[] {
+  return rows.flatMap((row): CatalogueCard[] => {
+    const shown = defaultEdition(row.editions, locale)
     if (!shown) return []
     return [
       {
-        handle: entry.handle,
-        deckId: entry.deckId,
-        href: deckPagePath(locale, entry.handle, entry.deckId),
+        handle: row.handle,
+        deckId: row.deckId,
+        href: deckPagePath(locale, row.handle, row.deckId),
         name: shown.name,
         description: shown.description,
         icon: shown.icon,
         languages: shown.languages,
-        editions: byCode(entry.editions).map((edition) => edition.code),
+        editions: byCode(row.editions).map((edition) => edition.code),
+        tags: row.tags,
         notes: shown.notes,
-        rating: entry.rating,
-        authorDeleted: entry.authorDeleted,
-        followers: entry.followers,
-        updatedAt: entry.updatedAt,
+        rating: row.rating,
+        authorDeleted: row.authorDeleted,
+        followers: row.followers,
+        updatedAt: row.updatedAt,
       },
     ]
   })
 }
 
 /**
- * `/{locale}/decks?q=&lang=&sort=&page=`: approved decks only, 20 per page, searched without case
- * or accents in the name and description, filtered on the editions' languages, sorted (an unknown
- * sort is the default, most recently updated first). One card per deck, showing the edition in
- * the visitor's language, otherwise the first by code.
+ * The canonical slugs of the `tag=` values: the invalid ones dropped, a merged tag replaced by its
+ * target, duplicates removed, the first `MAX_TAG_FILTERS` kept. A tag nobody knows stays (it
+ * matches no deck, which the page says).
  */
-export async function catalogue(
+async function tagFilters(
   deps: CatalogueDeps,
-  input: {
-    q: string | undefined
-    lang: string | undefined
-    page: string | undefined
-    sort?: string | undefined
-    locale: string
-  },
+  raw: string | readonly string[] | undefined,
+  first: TagSlug[] = [],
+): Promise<TagSlug[]> {
+  const values = raw === undefined ? [] : typeof raw === 'string' ? [raw] : raw
+  const parsed: TagSlug[] = [...first]
+  for (const value of values) {
+    const slug = tagSlug(value)
+    if (slug.ok && !parsed.includes(slug.value)) parsed.push(slug.value)
+    if (parsed.length >= MAX_TAG_FILTERS) break
+  }
+  const canonical = await Promise.all(
+    parsed.map(async (slug) => (await deps.tags.resolve(slug))?.slug ?? slug),
+  )
+  return [...new Set(canonical)]
+}
+
+async function pageOf(
+  deps: CatalogueDeps,
+  input: CatalogueParams,
+  tags: TagSlug[],
 ): Promise<CataloguePage> {
   const query = (input.q ?? '').trim().slice(0, MAX_QUERY_LENGTH)
   const lower = (input.lang ?? '').trim().toLowerCase()
   const language = LANGUAGE.test(lower) ? lower : ''
-  const sort = input.sort && isSort(input.sort) ? input.sort : 'updated'
-  const page = positive(input.page)
-  const [found, languages] = await Promise.all([
-    deps.store.search({
-      query: foldSearch(query),
-      language,
+  const license = (input.license ?? '').trim().slice(0, MAX_LICENSE_LENGTH) || null
+  const size = SIZE_BUCKETS.find((bucket) => bucket === input.size) ?? null
+  const sort = input.sort && isSort(input.sort) ? input.sort : 'relevant'
+  const after = input.after ? decodeCursor(sort, input.after) : null
+  const before = after || !input.before ? null : decodeCursor(sort, input.before)
+  const [found, languages, topTags] = await Promise.all([
+    deps.index.query({
+      text: query,
+      tags,
+      languages: language ? [language] : [],
+      license,
+      size,
       sort,
-      locale: input.locale,
-      offset: (page - 1) * CATALOGUE_PAGE_SIZE,
+      after,
+      before,
       limit: CATALOGUE_PAGE_SIZE,
     }),
-    deps.store.languages(),
+    deps.index.languages(),
+    deps.index.topTags(TOP_TAGS),
   ])
+  const cursor = (key: IndexPage['next']) => (key ? encodeCursor(sort, key) : null)
   return {
     query,
+    tags,
     language,
+    license,
+    size,
     sort,
-    page,
-    pageCount: Math.ceil(found.total / CATALOGUE_PAGE_SIZE),
     total: found.total,
+    capped:
+      query !== '' &&
+      (found.total === 'many' || found.total === 'over-cap' || found.total > SEARCH_CAP),
+    next: cursor(found.next),
+    previous: cursor(found.previous),
     languages,
-    decks: cards(found.decks, input.locale),
+    topTags,
+    decks: cards(found.rows, input.locale),
+  }
+}
+
+/**
+ * `/{locale}/decks?q=&tag=&lang=&license=&size=&sort=&after=|before=`: approved decks, 20 per
+ * page from the catalogue's index, in the order of `sort` (an unknown one is `relevant`), moved by
+ * keyset cursors (an invalid one is the first page). One card per deck, showing the edition in the
+ * visitor's language, otherwise the first by code.
+ */
+export async function catalogue(
+  deps: CatalogueDeps,
+  input: CatalogueParams,
+): Promise<CataloguePage> {
+  return pageOf(deps, input, await tagFilters(deps, input.tags))
+}
+
+export type TagPageResult =
+  | { kind: 'tag'; tag: { slug: TagSlug; label: string }; page: CataloguePage }
+  /** The slug was merged into another tag: the page moved there for good. */
+  | { kind: 'redirect'; slug: TagSlug }
+  | { kind: 'missing' }
+
+/**
+ * `/{locale}/decks/tag/<slug>?…`: the catalogue filtered on the tag (plus any other `tag=`), under
+ * the tag's own address. A merged slug redirects to its target; a banned or unknown tag is missing.
+ */
+export async function tagPage(
+  deps: CatalogueDeps,
+  input: CatalogueParams & { slug: string },
+): Promise<TagPageResult> {
+  const slug = tagSlug(input.slug)
+  if (!slug.ok) return { kind: 'missing' }
+  const tag = await deps.tags.resolve(slug.value)
+  if (tag?.bannedAt !== null) return { kind: 'missing' }
+  if (tag.slug !== slug.value) return { kind: 'redirect', slug: tag.slug }
+  const tags = await tagFilters(deps, input.tags, [tag.slug])
+  return {
+    kind: 'tag',
+    tag: { slug: tag.slug, label: tag.label },
+    page: await pageOf(deps, input, tags),
   }
 }
 
 /**
  * The `limit` most recently updated approved decks, as catalogue cards in the visitor's language
- * (the homepage's « Decks récents »): one search, no languages list.
+ * (the homepage's « Decks récents »): one index query, nothing else.
  */
 export async function recentDecks(
   deps: CatalogueDeps,
   input: { locale: string; limit: number },
 ): Promise<CatalogueCard[]> {
-  const found = await deps.store.search({
-    query: '',
-    language: '',
+  const query: CatalogueQuery = {
+    text: '',
+    tags: [],
+    languages: [],
+    license: null,
+    size: null,
     sort: 'updated',
-    locale: input.locale,
-    offset: 0,
+    after: null,
+    before: null,
     limit: input.limit,
-  })
-  return cards(found.decks, input.locale)
+  }
+  return cards((await deps.index.query(query)).rows, input.locale)
 }
 
 type Access =

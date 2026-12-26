@@ -1,5 +1,6 @@
 import type { CollectionConfig, GlobalConfig, TaskConfig } from 'payload'
 import { CORE_EXTENSION_TARGETS, type SchemaComplement, type SiteModule } from './types'
+import { assertReadModelNames, checkReadModels } from './read-models'
 
 export interface ResolvedModules {
   /** Module names, each after the modules it depends on. */
@@ -16,6 +17,8 @@ export interface ResolvedModules {
   routes: Record<string, readonly string[]>
   /** What the modules' tables need beyond their collections, in module order. */
   schema: SchemaComplement[]
+  /** The modules' read models (SiteModule.readModels): their tables and extensions, each once. */
+  readModels: { tables: string[]; extensions: string[] }
 }
 
 /** Checks the registry and gathers what the modules bring; throws on any inconsistency. */
@@ -69,6 +72,7 @@ export function resolveModules(modules: readonly SiteModule[]): ResolvedModules 
     extensions,
     routes: Object.fromEntries(ordered.map((entry) => [entry.name, entry.routes ?? []])),
     schema: [],
+    readModels: { tables: [], extensions: [] },
   }
   const owners = new Map<string, string>()
   const claim = (kind: string, slug: string, entry: string) => {
@@ -89,10 +93,28 @@ export function resolveModules(modules: readonly SiteModule[]): ResolvedModules 
     resolved.tasks.push(...(entry.tasks ?? []), ...(extra.tasks ?? []))
     resolved.dashboard.push(...(entry.dashboard ?? []))
     resolved.schema.push(...(entry.schema ?? []))
+    if (entry.readModels) {
+      checkReadModels(entry.name, entry.readModels)
+      for (const table of entry.readModels.tables) {
+        claim('table de lecture', table, entry.name)
+        resolved.readModels.tables.push(table)
+      }
+      for (const extension of entry.readModels.extensions ?? [])
+        if (!resolved.readModels.extensions.includes(extension))
+          resolved.readModels.extensions.push(extension)
+    }
     for (const queue of entry.queues ?? [])
       if (!resolved.queues.includes(queue)) resolved.queues.push(queue)
   }
+  assertReadModelNames(readModelOwners(ordered), [...resolved.collections, ...resolved.globals])
   return resolved
+}
+
+/** Each declared read model's table with its module. */
+export function readModelOwners(modules: readonly SiteModule[]) {
+  return modules.flatMap((entry) =>
+    (entry.readModels?.tables ?? []).map((table) => ({ table, module: entry.name })),
+  )
 }
 
 /**
