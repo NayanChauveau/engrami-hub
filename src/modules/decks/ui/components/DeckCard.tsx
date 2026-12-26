@@ -4,10 +4,10 @@ import { languageAutonym } from '../format'
 import { DeckIcon } from './DeckIcon'
 
 const chip =
-  'max-w-full rounded-full bg-muted px-2 py-0.5 text-xs wrap-anywhere text-muted-foreground'
+  'max-w-full rounded-md bg-muted px-2 py-0.5 text-xs wrap-anywhere text-muted-foreground'
 // Above the card's stretched link (its ::after), so that each tag is a link of its own.
 const tagLink =
-  'relative z-10 inline-flex min-h-6 max-w-full items-center rounded-full border border-border px-2 text-xs font-medium wrap-anywhere text-foreground hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+  'relative z-10 inline-flex min-h-6 max-w-full items-center rounded-md border border-border px-2 text-xs font-medium wrap-anywhere text-foreground outline-none hover:text-brand focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
 
 /**
  * A deck of the catalogue, clickable as a whole through one link: icon, name, a short description,
@@ -50,7 +50,7 @@ export function DeckCard({
   // A "stretched" link: only the name is the link's content (its accessible name is the deck's
   // name, as axe's label-content-name-mismatch wants), and its ::after covers the whole card.
   return (
-    <div className="group relative flex min-w-0 flex-col gap-3 rounded-[var(--radius)] bg-card p-4 text-card-foreground shadow-[var(--shadow-card)] transition-shadow hover:shadow-md has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-ring">
+    <div className="group relative flex min-w-0 flex-col gap-3 rounded-[var(--radius)] bg-card p-4 text-card-foreground shadow-[var(--shadow-card)] transition-shadow hover:shadow-md has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50">
       <DeckIcon icon={icon} name={name} deckId={deckId} />
       <span className="min-w-0">
         <Link

@@ -1,12 +1,13 @@
 import './support/dom'
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
-import { cleanup, render, screen, within } from '@testing-library/react/pure'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react/pure'
 import type { CatalogueCard, CataloguePage } from '../src/modules/decks/application/catalogue'
 import type { TagSlug } from '../src/modules/decks/domain/tags'
 import { catalogueMessages } from '../src/modules/decks/catalogue-messages'
 import { CatalogueView } from '../src/modules/decks/ui/CatalogueView'
 import { CatalogueDeckCard } from '../src/modules/decks/ui/components/CatalogueDeckCard'
+import { TagSearch } from '../src/modules/decks/ui/TagSearch'
 import { DeckCard } from '../src/modules/decks/ui/components/DeckCard'
 import { relativeTime } from '../src/modules/decks/ui/format'
 import { present } from './support/present'
@@ -42,6 +43,7 @@ const card = (over: Partial<CatalogueCard> = {}): CatalogueCard => ({
 const page = (over: Partial<CataloguePage> = {}): CataloguePage => ({
   query: '',
   tags: [],
+  tagLabels: [],
   language: '',
   license: null,
   size: null,
@@ -55,6 +57,12 @@ const page = (over: Partial<CataloguePage> = {}): CataloguePage => ({
   decks: [card()],
   ...over,
 })
+
+/** A link menu's choices (in a native disclosure, closed): text, address and whether chosen. */
+const menuOf = (name: string) =>
+  within(screen.getByRole('list', { name, hidden: true }))
+    .getAllByRole('link', { hidden: true })
+    .map((link) => [link.textContent, link.getAttribute('href'), link.getAttribute('aria-current')])
 
 void test('relative time: « il y a 2 j » / « 2 days ago », minutes to years, now under a minute', () => {
   // Intl puts no-break spaces between the number and its unit: compared as plain spaces.
@@ -179,7 +187,7 @@ void test('catalogue card: a deck without ratings shows no rating pill', () => {
   assert.equal(screen.queryByText('/5', { exact: false }), null)
 })
 
-void test('catalogue: big search, language pills as links keeping q and sort, sort select', () => {
+void test('catalogue: big search, then the filters’ button and the sort menu, no language pills', () => {
   render(
     <CatalogueView
       locale="fr"
@@ -194,71 +202,64 @@ void test('catalogue: big search, language pills as links keeping q and sort, so
   const box = within(search).getByRole('searchbox', { name: t.searchLabel })
   assert.equal((box as HTMLInputElement).value, 'verbes')
   assert.ok(within(search).getByRole('button', { name: t.submit }))
-  // The language filter keeps working without JavaScript: the form carries it in its select.
-  const language = within(search).getByRole<HTMLSelectElement>('combobox', {
-    name: t.languageLabel,
+  // The chosen language travels with a new search.
+  assert.equal(
+    search.querySelector<HTMLInputElement>('input[type="hidden"][name="lang"]')?.value,
+    'en',
+  )
+  assert.equal(screen.queryByRole('navigation', { name: t.languageFilter }), null)
+  // The filters' button: a checkbox (no script needed), checked since a filter is set, with the
+  // number of filters set.
+  const toggle = within(search).getByRole<HTMLInputElement>('checkbox', {
+    name: new RegExp(`^${t.filters},\\s?1$`),
   })
-  assert.equal(language.value, 'en')
+  assert.equal(toggle.checked, true)
+  assert.equal(toggle.getAttribute('aria-controls'), 'catalogue-filters-panel')
 
-  const sort = within(search).getByRole<HTMLSelectElement>('combobox', { name: t.sortLabel })
-  assert.equal(sort.name, 'sort')
-  assert.equal(sort.value, 'name')
+  // The sort is a menu of links (a native disclosure), each keeping the rest of the request; the
+  // form carries the current one so a new search keeps it.
+  const menu = within(search).getByRole('list', { name: t.sortLabel, hidden: true })
+  assert.equal(menu.closest('details')?.querySelector('summary')?.textContent, `${t.sortLabel}Nom`)
   assert.deepEqual(
-    [...sort.options].map((option) => [option.value, option.textContent]),
+    within(menu)
+      .getAllByRole('link', { hidden: true })
+      .map((link) => [
+        link.textContent,
+        link.getAttribute('href'),
+        link.getAttribute('aria-current'),
+      ]),
     [
-      ['relevant', t.sorts.relevant],
-      ['followers', t.sorts.followers],
-      ['rating', t.sorts.rating],
-      ['newest', t.sorts.newest],
-      ['updated', t.sorts.updated],
-      ['name', t.sorts.name],
-      ['size', t.sorts.size],
+      [t.sorts.relevant, '/fr/decks?q=verbes&lang=en', null],
+      [t.sorts.followers, '/fr/decks?q=verbes&lang=en&sort=followers', null],
+      [t.sorts.rating, '/fr/decks?q=verbes&lang=en&sort=rating', null],
+      [t.sorts.newest, '/fr/decks?q=verbes&lang=en&sort=newest', null],
+      [t.sorts.updated, '/fr/decks?q=verbes&lang=en&sort=updated', null],
+      [t.sorts.name, '/fr/decks?q=verbes&lang=en&sort=name', 'true'],
+      [t.sorts.size, '/fr/decks?q=verbes&lang=en&sort=size', null],
     ],
   )
-
-  const filters = screen.getByRole('navigation', { name: t.languageFilter })
-  const pills = within(filters).getAllByRole('link')
-  assert.deepEqual(
-    pills.map((pill) => pill.textContent),
-    [t.anyLanguage, 'Français', 'English'],
-  )
-  assert.deepEqual(
-    pills.map((pill) => pill.getAttribute('href')),
-    [
-      '/fr/decks?q=verbes&sort=name',
-      '/fr/decks?q=verbes&lang=fr&sort=name',
-      '/fr/decks?q=verbes&lang=en&sort=name',
-    ],
-  )
-  // The language's own name, marked with its language; the active pill says so.
-  assert.deepEqual(
-    pills.map((pill) => [pill.getAttribute('lang'), pill.getAttribute('aria-current')]),
-    [
-      [null, null],
-      ['fr', null],
-      ['en', 'page'],
-    ],
+  assert.equal(
+    search.querySelector<HTMLInputElement>('input[type="hidden"][name="sort"]')?.value,
+    'name',
   )
 })
 
-void test('catalogue: « Toutes les langues » is the active pill without a filter', () => {
+void test('catalogue: without a filter, the panel is closed and the language menu says « All languages »', () => {
   render(<CatalogueView locale="en" result={page()} now={NOW} />)
   const en = catalogueMessages.en.catalogue
-  const pills = within(screen.getByRole('navigation', { name: en.languageFilter })).getAllByRole(
-    'link',
-  )
-  assert.deepEqual(
-    pills.map((pill) => [
-      pill.textContent,
-      pill.getAttribute('href'),
-      pill.getAttribute('aria-current'),
-    ]),
-    [
-      [en.anyLanguage, '/en/decks', 'page'],
-      ['English', '/en/decks?lang=en', null],
-      ['Français', '/en/decks?lang=fr', null],
-    ],
-  )
+  assert.equal(screen.getByRole<HTMLInputElement>('checkbox', { name: en.filters }).checked, false)
+  assert.deepEqual(menuOf(en.languageLabel), [
+    [en.anyLanguage, '/en/decks', 'true'],
+    ['English', '/en/decks?lang=en', null],
+    ['Français', '/en/decks?lang=fr', null],
+  ])
+  assert.equal(screen.queryByRole('link', { name: en.clearFilters, hidden: true }), null)
+  // The menus' buttons say it short, to fit half a phone's width; the menus say it in full.
+  const button = (name: string) =>
+    screen.getByRole('list', { name, hidden: true }).closest('details')?.querySelector('summary')
+      ?.textContent
+  assert.equal(button(en.languageLabel), `${en.languageLabel}${en.anyShort}`)
+  assert.equal(button(en.sizeLabel), `${en.sizeLabel}${en.anyShort}`)
 })
 
 void test('catalogue: a grid of whole-card links with languages, notes, update and author', () => {
@@ -354,7 +355,8 @@ void test('catalogue: no deck at all invites authors to publish the first one', 
     screen.getByRole('link', { name: t.publishFirst }).getAttribute('href'),
     '/fr/compte/decks',
   )
-  assert.equal(screen.queryByRole('list'), null)
+  // No grid of results (the sort menu is a list of its own).
+  assert.equal(document.querySelector('section[aria-labelledby="catalogue-results"] ul'), null)
 })
 
 void test('catalogue: a search without result says so and offers to clear it', () => {
@@ -384,19 +386,23 @@ void test('CatalogueDeckCard: languages by their name (« Français »), never t
 
 void test('catalogue: the page’s language comes first among the filters, and no search hint', () => {
   render(<CatalogueView locale="fr" result={page({ languages: ['de', 'en', 'fr'] })} now={NOW} />)
-  const filters = within(screen.getByRole('navigation', { name: t.languageFilter }))
-    .getAllByRole('link')
-    .map((link) => link.textContent)
-  assert.deepEqual(filters, [t.anyLanguage, 'Français', 'Deutsch', 'English'])
+  assert.deepEqual(
+    menuOf(t.languageLabel).map(([text]) => text),
+    [t.anyLanguage, 'Français', 'Deutsch', 'English'],
+  )
   assert.equal(screen.queryByText(/majuscules/), null)
 })
 
 void test('catalogue: the seven sorts, « Pertinents » first and chosen by default (FR and EN)', () => {
   render(<CatalogueView locale="fr" result={page()} now={NOW} />)
-  const sort = screen.getByRole<HTMLSelectElement>('combobox', { name: t.sortLabel })
-  assert.equal(sort.value, 'relevant')
+  const sorts = (name: string) =>
+    within(screen.getByRole('list', { name, hidden: true })).getAllByRole('link', { hidden: true })
+  const fr = sorts(t.sortLabel)
+  assert.equal(fr.find((link) => link.getAttribute('aria-current'))?.textContent, 'Pertinents')
+  // No `sort=` field for the default sort.
+  assert.equal(document.querySelector('input[name="sort"]'), null)
   assert.deepEqual(
-    [...sort.options].map((option) => option.textContent),
+    fr.map((link) => link.textContent),
     [
       'Pertinents',
       'Plus suivis',
@@ -409,52 +415,32 @@ void test('catalogue: the seven sorts, « Pertinents » first and chosen by defa
   )
   cleanup()
   render(<CatalogueView locale="en" result={page()} now={NOW} />)
-  const en = screen.getByRole<HTMLSelectElement>('combobox', {
-    name: catalogueMessages.en.catalogue.sortLabel,
-  })
   assert.deepEqual(
-    [...en.options].map((option) => option.textContent),
+    sorts(catalogueMessages.en.catalogue.sortLabel).map((link) => link.textContent),
     ['Relevant', 'Most followed', 'Best rated', 'Newest', 'Recently updated', 'Name', 'Size'],
   )
 })
 
-void test('catalogue: the most followed tags are chips leading to their tag page', () => {
+void test('catalogue: no list of the most followed tags above the results', () => {
   render(
     <CatalogueView
       locale="fr"
       result={page({
-        tags: ['droit' as TagSlug],
-        topTags: [
-          { slug: 'anatomie' as TagSlug, label: 'Anatomie', decks: 4, followers: 30 },
-          { slug: 'droit' as TagSlug, label: 'Droit', decks: 2, followers: 10 },
-        ],
+        topTags: [{ slug: 'anatomie' as TagSlug, label: 'Anatomie', decks: 4, followers: 30 }],
       })}
       now={NOW}
     />,
   )
-  const chips = within(screen.getByRole('navigation', { name: t.topTags })).getAllByRole('link')
-  assert.deepEqual(
-    chips.map((chip) => [
-      chip.textContent,
-      chip.getAttribute('href'),
-      chip.getAttribute('aria-current'),
-    ]),
-    [
-      ['Anatomie', '/fr/decks/tag/anatomie', null],
-      ['Droit', '/fr/decks/tag/droit', 'page'],
-    ],
-  )
-  cleanup()
-  render(<CatalogueView locale="fr" result={page({ topTags: [] })} now={NOW} />)
-  assert.equal(screen.queryByRole('navigation', { name: t.topTags }), null)
+  assert.equal(screen.queryByRole('link', { name: 'Anatomie' }), null)
 })
 
-void test('catalogue: tags, language, licence and size are plain fields of the GET form', () => {
+void test('catalogue: the panel holds a tag search, a language menu and a size menu; no licence field', () => {
   render(
     <CatalogueView
       locale="fr"
       result={page({
         tags: ['droit' as TagSlug, 'jlpt-n5' as TagSlug],
+        tagLabels: ['Droit', 'JLPT N5'],
         language: 'en',
         license: 'CC-BY-4.0',
         size: 'medium',
@@ -463,48 +449,123 @@ void test('catalogue: tags, language, licence and size are plain fields of the G
     />,
   )
   const search = screen.getByRole('search')
-  // The tags already chosen travel as hidden fields; a text field adds one more `tag=`.
+  // The tags already chosen travel as hidden fields; the tag search adds one more `tag=`.
   const hidden = [...search.querySelectorAll<HTMLInputElement>('input[type="hidden"][name="tag"]')]
   assert.deepEqual(
     hidden.map((input) => input.value),
     ['droit', 'jlpt-n5'],
   )
-  const add = within(search).getByRole<HTMLInputElement>('textbox', { name: t.addTag })
+  const add = within(search).getByRole<HTMLInputElement>('combobox', { name: t.addTag })
   assert.equal(add.name, 'tag')
   assert.equal(add.value, '')
-  // Each chosen tag can be taken off with a plain link.
+  assert.equal(add.disabled, false)
+  // Each chosen tag shows its label and can be taken off with a plain link (the licence of the
+  // address kept, though the page has no field for it).
+  const chosen = within(search).getByRole('list', { name: t.tagsLabel })
+  assert.deepEqual(
+    within(chosen)
+      .getAllByRole('link')
+      .map((link) => link.textContent),
+    ['Droit×', 'JLPT N5×'],
+  )
   assert.equal(
     within(search)
-      .getByRole('link', { name: t.removeTag('droit') })
+      .getByRole('link', { name: t.removeTag('Droit') })
       .getAttribute('href'),
     '/fr/decks?tag=jlpt-n5&lang=en&license=CC-BY-4.0&size=medium',
   )
-  const language = within(search).getByRole<HTMLSelectElement>('combobox', {
-    name: t.languageLabel,
-  })
-  assert.equal(language.name, 'lang')
-  assert.equal(language.value, 'en')
-  assert.deepEqual(
-    [...language.options].map((option) => option.value),
-    ['', 'fr', 'en'],
+  assert.equal(
+    search.querySelector<HTMLInputElement>('input[type="hidden"][name="license"]')?.value,
+    'CC-BY-4.0',
   )
-  const license = within(search).getByRole<HTMLInputElement>('textbox', { name: t.licenseLabel })
-  assert.equal(license.name, 'license')
-  assert.equal(license.value, 'CC-BY-4.0')
-  const size = within(search).getByRole<HTMLSelectElement>('combobox', { name: t.sizeLabel })
-  assert.equal(size.name, 'size')
-  assert.equal(size.value, 'medium')
+  assert.equal(within(search).queryByRole('textbox', { name: 'Licence' }), null)
+  // Language and size: menus of links, each choice applied at once, the rest kept; the form
+  // carries the chosen ones to a new search.
+  const keep = 'tag=droit&tag=jlpt-n5'
+  assert.deepEqual(menuOf(t.languageLabel), [
+    [t.anyLanguage, `/fr/decks?${keep}&license=CC-BY-4.0&size=medium`, null],
+    ['Français', `/fr/decks?${keep}&lang=fr&license=CC-BY-4.0&size=medium`, null],
+    ['English', `/fr/decks?${keep}&lang=en&license=CC-BY-4.0&size=medium`, 'true'],
+  ])
+  assert.deepEqual(menuOf(t.sizeLabel), [
+    [t.anySize, `/fr/decks?${keep}&lang=en&license=CC-BY-4.0`, null],
+    [t.sizes.small, `/fr/decks?${keep}&lang=en&license=CC-BY-4.0&size=small`, null],
+    [t.sizes.medium, `/fr/decks?${keep}&lang=en&license=CC-BY-4.0&size=medium`, 'true'],
+    [t.sizes.large, `/fr/decks?${keep}&lang=en&license=CC-BY-4.0&size=large`, null],
+  ])
   assert.deepEqual(
-    [...size.options].map((option) => [option.value, option.textContent]),
-    [
-      ['', t.anySize],
-      ['small', t.sizes.small],
-      ['medium', t.sizes.medium],
-      ['large', t.sizes.large],
-    ],
+    ['lang', 'size'].map(
+      (name) =>
+        search.querySelector<HTMLInputElement>(`input[type="hidden"][name="${name}"]`)?.value,
+    ),
+    ['en', 'medium'],
   )
-  // No hidden `lang`: the select carries it.
-  assert.equal(search.querySelector('input[type="hidden"][name="lang"]'), null)
+  // Four filters set: the button counts them, the panel offers to clear them all (search kept).
+  assert.ok(within(search).getByRole('checkbox', { name: new RegExp(`^${t.filters},\\s?4$`) }))
+  assert.equal(
+    within(search).getByRole('link', { name: t.clearFilters }).getAttribute('href'),
+    '/fr/decks',
+  )
+})
+
+void test('catalogue: five tags filtering, the tag search is off and says why', () => {
+  const five = ['a1', 'b2', 'c3', 'd4', 'e5'] as TagSlug[]
+  render(<CatalogueView locale="fr" result={page({ tags: five, tagLabels: five })} now={NOW} />)
+  const add = screen.getByRole<HTMLInputElement>('combobox', { name: t.addTag })
+  assert.equal(add.disabled, true)
+  assert.ok(screen.getByText(t.tagsFull(5)))
+})
+
+void test('tag search: suggests existing tags not yet chosen, and choosing one sends the form', async () => {
+  const asked: string[] = []
+  const sent: (string | null)[][] = []
+  render(
+    <form
+      onSubmit={(event) => {
+        event.preventDefault()
+        sent.push(new FormData(event.currentTarget).getAll('tag').map(String))
+      }}
+    >
+      <label htmlFor="tag-search">{t.addTag}</label>
+      <input type="hidden" name="tag" value="droit" />
+      <TagSearch
+        id="tag-search"
+        label={t.tagSuggestions}
+        taken={['droit']}
+        suggest={async (prefix) => {
+          asked.push(prefix)
+          return [
+            { slug: 'droit', label: 'Droit' },
+            { slug: 'droit-civil', label: 'Droit civil' },
+            { slug: 'droit-penal', label: 'Droit pénal' },
+          ]
+        }}
+      />
+    </form>,
+  )
+  const field = screen.getByRole<HTMLInputElement>('combobox', { name: t.addTag })
+  fireEvent.change(field, { target: { value: 'dro' } })
+  const list = await screen.findByRole('listbox', { name: t.tagSuggestions })
+  assert.deepEqual(asked, ['dro'])
+  assert.deepEqual(
+    within(list)
+      .getAllByRole('option')
+      .map((option) => option.textContent),
+    ['Droit civil', 'Droit pénal'],
+  )
+  assert.equal(field.getAttribute('aria-expanded'), 'true')
+  // Arrows move, Enter chooses: the form goes with the chosen tag's slug added.
+  fireEvent.keyDown(field, { key: 'ArrowDown' })
+  fireEvent.keyDown(field, { key: 'ArrowDown' })
+  assert.equal(field.getAttribute('aria-activedescendant'), 'tag-search-suggestions-1')
+  fireEvent.keyDown(field, { key: 'Enter' })
+  assert.deepEqual(sent, [['droit', 'droit-penal']])
+  // Escape closes the list without choosing.
+  fireEvent.change(field, { target: { value: 'droi' } })
+  await screen.findByRole('option', { name: 'Droit civil' })
+  fireEvent.keyDown(field, { key: 'Escape' })
+  assert.equal(screen.queryByRole('listbox', { name: t.tagSuggestions }), null)
+  assert.equal(sent.length, 1)
 })
 
 void test('catalogue: more than 10,000 decks, and a search past 1,000 says to refine it', () => {
@@ -525,11 +586,16 @@ void test('catalogue: more than 10,000 decks, and a search past 1,000 says to re
   assert.equal(t.results(12_345), '12 345 decks')
 })
 
-void test('catalogue card: its tags lead to their pages, outside the card’s own link', () => {
+void test('catalogue card: its tags show their labels and lead to their pages, outside the card’s own link', () => {
   render(
     <CatalogueDeckCard
       locale="fr"
-      deck={card({ tags: ['grammaire' as TagSlug, 'jlpt-n5' as TagSlug] })}
+      deck={card({
+        tags: [
+          { slug: 'culture-generale' as TagSlug, label: 'Culture générale' },
+          { slug: 'jlpt-n5' as TagSlug, label: 'JLPT N5' },
+        ],
+      })}
       now={NOW}
     />,
   )
@@ -537,8 +603,8 @@ void test('catalogue card: its tags lead to their pages, outside the card’s ow
   assert.deepEqual(
     tags.map((link) => [link.textContent, link.getAttribute('href')]),
     [
-      ['grammaire', '/fr/decks/tag/grammaire'],
-      ['jlpt-n5', '/fr/decks/tag/jlpt-n5'],
+      ['Culture générale', '/fr/decks/tag/culture-generale'],
+      ['JLPT N5', '/fr/decks/tag/jlpt-n5'],
     ],
   )
   const deck = screen.getByRole('link', { name: 'Verbes irréguliers' })

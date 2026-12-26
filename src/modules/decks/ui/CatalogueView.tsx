@@ -1,18 +1,26 @@
-import { SearchIcon } from 'lucide-react'
+import { SearchIcon, SlidersHorizontalIcon } from 'lucide-react'
 import Link from 'next/link'
 import type { Locale } from '@/core/i18n/locales'
-import { Button } from '@ds/primitives/button'
+import { Button, buttonVariants } from '@ds/primitives/button'
+import { cn } from '@ds/primitives/utils'
 import { FieldDescription } from '@ds/primitives/field'
 import { Input } from '@ds/primitives/input'
 import { Label } from '@ds/primitives/label'
-import { NativeSelect, NativeSelectOption } from '@ds/primitives/native-select'
-import { CATALOGUE_SORTS, type CataloguePage, type CatalogueSort } from '../application/catalogue'
-import { SIZE_BUCKETS } from '../application/catalogue-index'
+import {
+  CATALOGUE_SORTS,
+  MAX_TAG_FILTERS,
+  type CataloguePage,
+  type CatalogueSort,
+} from '../application/catalogue'
+import { SIZE_BUCKETS, type SizeBucket } from '../application/catalogue-index'
 import { catalogueMessages } from '../catalogue-messages'
 import type { TagSlug } from '../domain/tags'
 import { authorSpacePath, cataloguePath, tagPath } from '../paths'
 import { CatalogueDeckCard } from './components/CatalogueDeckCard'
 import { languageAutonym } from './format'
+import { LinkMenu } from './LinkMenu'
+import { menuButton, menuFocus } from './menu-styles'
+import { TagSearch } from './TagSearch'
 
 /** The language filters: the page's own language first, then the others by their name. */
 function filterOrder(locale: Locale, languages: readonly string[]): string[] {
@@ -23,13 +31,12 @@ function filterOrder(locale: Locale, languages: readonly string[]): string[] {
   return [...own, ...others]
 }
 
-const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
-const pill = `inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-5 text-sm font-semibold transition ${focus}`
-const primary = `${pill} bg-primary text-primary-foreground shadow-[var(--shadow-card)] hover:brightness-110`
-const ghost = `${pill} border border-border bg-card text-foreground hover:text-brand`
-const chip = `inline-flex min-h-9 max-w-full items-center rounded-full border px-3.5 text-sm font-medium wrap-anywhere transition ${focus}`
+const focus = menuFocus
+// Links dressed as the design system's buttons, at the controls' height (44 px).
+const primary = cn(buttonVariants({ size: 'lg' }))
+const ghost = cn(buttonVariants({ variant: 'outline', size: 'lg' }))
+const chip = `inline-flex min-h-9 max-w-full items-center rounded-md border px-3 text-sm font-medium wrap-anywhere transition ${focus}`
 const chipOn = `${chip} border-primary bg-primary text-primary-foreground`
-const chipOff = `${chip} border-border bg-card text-foreground hover:text-brand`
 const panel =
   'flex flex-col items-center gap-3 rounded-[var(--radius)] border border-dashed border-border bg-card px-6 py-10 text-center'
 const fieldBox = 'flex min-w-0 flex-col gap-2'
@@ -38,17 +45,19 @@ const fieldBox = 'flex min-w-0 flex-col gap-2'
 interface Over {
   tags?: readonly TagSlug[]
   language?: string
+  size?: SizeBucket | ''
+  sort?: CatalogueSort
   after?: string
   before?: string
 }
 
 /**
  * The catalogue's page from a use case result (spec 2026-12-25-catalogue-at-scale, « Pages »): a
- * big search, the most followed tags as chips, language pills, the filters (tags, language,
- * licence, size) and the sort, a grid of deck cards with their tags, « previous / next » cursors
- * and the empty states. With `tag`, the same page under the tag's own address, headed by its
- * label. Plain links and a GET form: everything works without JavaScript. `now` dates the cards'
- * « il y a … ».
+ * big search, language pills, the sort menu, the filters (a tag search, language, size), a grid of
+ * deck cards with their tags, « previous / next » cursors and the empty states. With `tag`, the
+ * same page under the tag's own address, headed by its label. Plain links and a GET form:
+ * everything works without JavaScript. `now` dates the cards' « il y a … ». A `license=` of the
+ * address still filters and is kept, but the page offers no field for it.
  */
 export function CatalogueView({
   locale,
@@ -66,6 +75,9 @@ export function CatalogueView({
   const base = tag ? tagPath(locale, tag.slug) : cataloguePath(locale)
   // The tag page's own tag is its address, never a parameter or a field.
   const filterTags = result.tags.filter((slug) => slug !== tag?.slug)
+  const chosen = result.tags
+    .map((slug, index) => ({ slug, label: result.tagLabels[index] ?? slug }))
+    .filter((one) => one.slug !== tag?.slug)
   const href = (over: Over) => {
     const search = new URLSearchParams()
     const language = over.language ?? result.language
@@ -73,15 +85,26 @@ export function CatalogueView({
     for (const slug of over.tags ?? filterTags) search.append('tag', slug)
     if (language) search.set('lang', language)
     if (result.license) search.set('license', result.license)
-    if (result.size) search.set('size', result.size)
-    if (result.sort !== 'relevant') search.set('sort', result.sort)
+    const size = over.size ?? result.size
+    if (size) search.set('size', size)
+    const sort = over.sort ?? result.sort
+    if (sort !== 'relevant') search.set('sort', sort)
     if (over.after) search.set('after', over.after)
     if (over.before) search.set('before', over.before)
     const text = search.toString()
     return text ? `${base}?${text}` : base
   }
-  const filtered = Boolean(filterTags.length || result.license || result.size)
-  const searching = Boolean(result.query || result.language || filtered || tag)
+  // The filters the panel sets: its button counts them, and the panel opens by itself with any.
+  const active = chosen.length + (result.language ? 1 : 0) + (result.size ? 1 : 0)
+  const filtered = Boolean(active || result.license)
+  const searching = Boolean(result.query || filtered || tag)
+  const unfiltered = (() => {
+    const search = new URLSearchParams()
+    if (result.query) search.set('q', result.query)
+    if (result.sort !== 'relevant') search.set('sort', result.sort)
+    const text = search.toString()
+    return text ? `${base}?${text}` : base
+  })()
   const emptyCatalogue = result.total === 0 && !searching
   const languages = filterOrder(locale, result.languages)
 
@@ -126,165 +149,157 @@ export function CatalogueView({
                 defaultValue={result.query}
                 maxLength={100}
                 placeholder={t.searchPlaceholder}
-                className="h-13 rounded-xl bg-card pr-4 pl-12 text-base shadow-[var(--shadow-card)] md:text-base dark:bg-card"
+                className="bg-card pr-4 pl-11 text-base md:text-base dark:bg-card"
               />
             </div>
             {filterTags.map((slug) => (
               <Input key={slug} type="hidden" name="tag" value={slug} />
             ))}
-            <Button type="submit" className="h-13 rounded-full px-6 font-semibold">
+            {result.license ? <Input type="hidden" name="license" value={result.license} /> : null}
+            {result.language ? <Input type="hidden" name="lang" value={result.language} /> : null}
+            {result.size ? <Input type="hidden" name="size" value={result.size} /> : null}
+            {result.sort !== 'relevant' ? (
+              <Input type="hidden" name="sort" value={result.sort} />
+            ) : null}
+            <Button type="submit" size="lg">
               {t.submit}
             </Button>
           </div>
         </div>
 
-        {result.topTags.length > 0 ? (
-          <nav aria-label={t.topTags} className="min-w-0">
-            <ul className="flex flex-wrap gap-2">
-              {result.topTags.map((top) => {
-                const active = result.tags.includes(top.slug)
-                return (
-                  <li key={top.slug} className="max-w-full">
-                    <Link
-                      href={tagPath(locale, top.slug)}
-                      aria-current={active ? 'page' : undefined}
-                      className={active ? chipOn : chipOff}
-                    >
-                      {top.label}
-                    </Link>
-                  </li>
-                )
-              })}
-            </ul>
-          </nav>
-        ) : null}
-
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {result.languages.length > 0 ? (
-            <nav aria-label={t.languageFilter} className="min-w-0">
-              <ul className="flex flex-wrap gap-2">
-                <li>
-                  <Link
-                    href={href({ language: '' })}
-                    aria-current={result.language ? undefined : 'page'}
-                    className={result.language ? chipOff : chipOn}
-                  >
-                    {t.anyLanguage}
-                  </Link>
-                </li>
-                {languages.map((code) => {
-                  const active = result.language === code
-                  return (
-                    <li key={code}>
-                      <Link
-                        href={href({ language: code })}
-                        lang={code}
-                        aria-current={active ? 'page' : undefined}
-                        className={active ? chipOn : chipOff}
-                      >
-                        {languageAutonym(code)}
-                      </Link>
-                    </li>
-                  )
-                })}
-              </ul>
-            </nav>
-          ) : (
-            <span />
-          )}
-          <div className="flex items-center gap-2">
-            <Label htmlFor="catalogue-sort" className="font-normal text-muted-foreground">
-              {t.sortLabel}
-            </Label>
-            <NativeSelect
-              id="catalogue-sort"
-              name="sort"
-              defaultValue={result.sort}
-              className="[&_select]:rounded-full [&_select]:bg-card"
+        {/*
+          The filters' button opens the panel under the whole row: a checkbox styled as a button, so
+          it works without JavaScript; the panel opens by itself once a filter is set.
+        */}
+        <div className="group/filters flex flex-col gap-3">
+          <Input
+            id="catalogue-filters"
+            type="checkbox"
+            defaultChecked={filtered}
+            aria-controls="catalogue-filters-panel"
+            className="peer sr-only size-px min-w-0 p-0"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Label
+              htmlFor="catalogue-filters"
+              className={`${menuButton} font-semibold group-has-[#catalogue-filters:checked]/filters:border-primary group-has-[#catalogue-filters:focus-visible]/filters:border-ring group-has-[#catalogue-filters:focus-visible]/filters:ring-3 group-has-[#catalogue-filters:focus-visible]/filters:ring-ring/50`}
             >
-              {CATALOGUE_SORTS.map((sort: CatalogueSort) => (
-                <NativeSelectOption key={sort} value={sort}>
-                  {t.sorts[sort]}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              <SlidersHorizontalIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+              {t.filters}
+              {active > 0 ? (
+                <span className="inline-flex min-w-5 items-center justify-center rounded-md bg-primary px-1.5 text-xs leading-5 text-primary-foreground">
+                  <span className="sr-only">, </span>
+                  {active}
+                </span>
+              ) : null}
+            </Label>
+            <LinkMenu
+              label={t.sortLabel}
+              current={t.sorts[result.sort]}
+              items={CATALOGUE_SORTS.map((sort: CatalogueSort) => ({
+                key: sort,
+                label: t.sorts[sort],
+                href: href({ sort }),
+                active: sort === result.sort,
+              }))}
+            />
+          </div>
+          <div
+            id="catalogue-filters-panel"
+            className="hidden rounded-lg border border-border bg-card group-has-[#catalogue-filters:checked]/filters:block"
+          >
+            <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-4 p-4 lg:grid-cols-[2fr_1fr_1fr] lg:gap-x-4">
+              <div className={`${fieldBox} col-span-2 lg:col-span-1`}>
+                <Label htmlFor="catalogue-tag">{t.addTag}</Label>
+                {chosen.length > 0 ? (
+                  <ul aria-label={t.tagsLabel} className="flex flex-wrap gap-1.5">
+                    {chosen.map((one) => (
+                      <li key={one.slug} className="max-w-full">
+                        <Link
+                          href={href({ tags: filterTags.filter((other) => other !== one.slug) })}
+                          aria-label={t.removeTag(one.label)}
+                          className={`${chipOn} min-h-8 gap-1.5 px-3`}
+                        >
+                          {one.label}
+                          <span aria-hidden="true">×</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                <TagSearch
+                  id="catalogue-tag"
+                  label={t.tagSuggestions}
+                  describedBy="catalogue-tag-hint"
+                  taken={result.tags}
+                  disabled={result.tags.length >= MAX_TAG_FILTERS}
+                />
+                <FieldDescription id="catalogue-tag-hint">
+                  {result.tags.length >= MAX_TAG_FILTERS
+                    ? t.tagsFull(MAX_TAG_FILTERS)
+                    : t.addTagHint}
+                </FieldDescription>
+              </div>
+              <div className={fieldBox}>
+                <span aria-hidden="true" className="text-sm leading-none font-medium select-none">
+                  {t.languageLabel}
+                </span>
+                <LinkMenu
+                  label={t.languageLabel}
+                  hideLabel
+                  wide
+                  current={result.language ? languageAutonym(result.language) : t.anyShort}
+                  items={[
+                    {
+                      key: '',
+                      label: t.anyLanguage,
+                      href: href({ language: '' }),
+                      active: !result.language,
+                    },
+                    ...languages.map((code) => ({
+                      key: code,
+                      label: languageAutonym(code),
+                      lang: code,
+                      href: href({ language: code }),
+                      active: result.language === code,
+                    })),
+                  ]}
+                />
+              </div>
+              <div className={fieldBox}>
+                <span aria-hidden="true" className="text-sm leading-none font-medium select-none">
+                  {t.sizeLabel}
+                </span>
+                <LinkMenu
+                  label={t.sizeLabel}
+                  hideLabel
+                  wide
+                  alignEnd
+                  current={result.size ? t.sizesShort[result.size] : t.anyShort}
+                  items={[
+                    { key: '', label: t.anySize, href: href({ size: '' }), active: !result.size },
+                    ...SIZE_BUCKETS.map((size) => ({
+                      key: size,
+                      label: t.sizes[size],
+                      href: href({ size }),
+                      active: result.size === size,
+                    })),
+                  ]}
+                />
+              </div>
+            </div>
+            {active > 0 ? (
+              <div className="flex justify-end border-t border-border px-4 py-3">
+                <Link
+                  href={unfiltered}
+                  className={`text-sm font-semibold text-brand hover:underline ${focus}`}
+                >
+                  {t.clearFilters}
+                </Link>
+              </div>
+            ) : null}
           </div>
         </div>
-
-        {/* Open by itself once a filter is set; a native disclosure, no script needed. */}
-        <details open={filtered || undefined} className="rounded-xl border border-border bg-card">
-          <summary
-            className={`flex min-h-11 cursor-pointer items-center rounded-xl px-4 text-sm font-semibold ${focus}`}
-          >
-            {t.filters}
-          </summary>
-          <div className="grid min-w-0 gap-4 border-t border-border p-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className={fieldBox}>
-              <Label htmlFor="catalogue-tag">{t.addTag}</Label>
-              {filterTags.length > 0 ? (
-                <ul aria-label={t.tagsLabel} className="flex flex-wrap gap-1.5">
-                  {filterTags.map((slug) => (
-                    <li key={slug} className="max-w-full">
-                      <Link
-                        href={href({ tags: filterTags.filter((other) => other !== slug) })}
-                        aria-label={t.removeTag(slug)}
-                        className={`${chipOn} min-h-8 gap-1.5 px-3`}
-                      >
-                        {slug}
-                        <span aria-hidden="true">×</span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              <Input
-                id="catalogue-tag"
-                name="tag"
-                type="text"
-                maxLength={40}
-                autoComplete="off"
-                aria-describedby="catalogue-tag-hint"
-              />
-              <FieldDescription id="catalogue-tag-hint">{t.addTagHint}</FieldDescription>
-            </div>
-            <div className={fieldBox}>
-              <Label htmlFor="catalogue-lang">{t.languageLabel}</Label>
-              <NativeSelect id="catalogue-lang" name="lang" defaultValue={result.language}>
-                <NativeSelectOption value="">{t.anyLanguage}</NativeSelectOption>
-                {languages.map((code) => (
-                  <NativeSelectOption key={code} value={code} lang={code}>
-                    {languageAutonym(code)}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </div>
-            <div className={fieldBox}>
-              <Label htmlFor="catalogue-license">{t.licenseLabel}</Label>
-              <Input
-                id="catalogue-license"
-                name="license"
-                type="text"
-                maxLength={64}
-                defaultValue={result.license ?? ''}
-                autoComplete="off"
-                spellCheck={false}
-                aria-describedby="catalogue-license-hint"
-              />
-              <FieldDescription id="catalogue-license-hint">{t.licenseHint}</FieldDescription>
-            </div>
-            <div className={fieldBox}>
-              <Label htmlFor="catalogue-size">{t.sizeLabel}</Label>
-              <NativeSelect id="catalogue-size" name="size" defaultValue={result.size ?? ''}>
-                <NativeSelectOption value="">{t.anySize}</NativeSelectOption>
-                {SIZE_BUCKETS.map((size) => (
-                  <NativeSelectOption key={size} value={size}>
-                    {t.sizes[size]}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </div>
-          </div>
-        </details>
       </form>
 
       <section aria-labelledby="catalogue-results" className="flex flex-col gap-5">
