@@ -90,3 +90,35 @@ for (const locale of ['fr', 'en'] as const)
       await other.close()
     }
   })
+
+// The code form is a plain GET form: without JavaScript the page refuses a wrong code itself;
+// with it, the same schema refuses it before leaving the page. Either way, under the field.
+for (const javaScriptEnabled of [false, true])
+  test(`Anki authorization code form refuses a malformed code (JavaScript ${javaScriptEnabled ? 'on' : 'off'})`, async ({
+    browser,
+  }) => {
+    const t = deckMessages.fr.devices
+    const context = await browser.newContext({ javaScriptEnabled, locale: 'fr-FR' })
+    try {
+      const page = await context.newPage()
+      await page.goto('/fr/anki/autoriser')
+      const code = page.getByRole('textbox', { name: t.codeLabel })
+      await code.fill('ABC')
+      await page.getByRole('button', { name: t.continue }).click()
+      await expect(page.getByRole('main').getByText(t.codeInvalid)).toBeVisible()
+      await expect(code).toHaveAttribute('aria-invalid', 'true')
+      await expect(code).toHaveValue('ABC')
+      if (javaScriptEnabled) await expect(code).toBeFocused()
+      await expect(page).toHaveURL(
+        javaScriptEnabled ? /\/fr\/anki\/autoriser$/ : /\/fr\/anki\/autoriser\?code=ABC$/,
+      )
+      // The audit runs in the page: only with JavaScript.
+      if (javaScriptEnabled) expect(await accessibilityViolations(page)).toEqual([])
+      // A well-formed code goes on to the sign-in step, normalised.
+      await code.fill('kqrd t422')
+      await page.getByRole('button', { name: t.continue }).click()
+      await expect(page.getByRole('main').getByRole('link', { name: t.signIn })).toBeVisible()
+    } finally {
+      await context.close()
+    }
+  })

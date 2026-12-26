@@ -6,6 +6,7 @@ import { authorDeckPath } from '../paths'
 import { DeckIcon } from './components/DeckIcon'
 import { Section } from './components/Section'
 import { StatusBadge } from './components/StatusBadge'
+import type { HandleInput } from './account-forms'
 import { HandleForm } from './HandleForm'
 import { NewDeckDialog } from './NewDeckDialog'
 import { statusLabel, versionLabel } from './format'
@@ -45,7 +46,7 @@ export function AuthorDecksView({
   /** The author's handle, or null before it is chosen. */
   handle: string | null
   decks: readonly AuthorDeckSummary[]
-  chooseHandle: (handle: string) => Promise<HandleResult>
+  chooseHandle: (input: HandleInput) => Promise<HandleResult>
   createDeck: (input: NewDeckInput) => Promise<CreateDeckResult>
 }) {
   const messages = deckMessages[locale]
