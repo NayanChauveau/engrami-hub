@@ -173,6 +173,7 @@ export const decksModule: SiteModule = {
     'tests/decks.ratings.config.test.ts',
     'tests/decks.tags.config.test.ts',
     'tests/decks.tags.test.ts',
+    'tests/decks.forms.test.ts',
     'tests/decks.tags-usecases.test.ts',
     'tests/decks.tags-routes.test.ts',
     'tests/decks.tags.ui.test.tsx',

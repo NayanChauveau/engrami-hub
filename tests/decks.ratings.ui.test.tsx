@@ -170,7 +170,7 @@ void test('ratings section: the form sends stars and comment; refusals are shown
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: t.publish }))
   })
-  assert.deepEqual(ok.calls.save, [[1, 4, 'Bien']])
+  assert.deepEqual(ok.calls.save, [[1, { stars: 4, body: 'Bien' }]])
   unmount()
 
   const refused = fake({ ok: false, error: 'rate_limited' })
@@ -190,6 +190,39 @@ void test('ratings section: no stars chosen asks for one, without calling the se
   })
   assert.equal(calls.save.length, 0)
   assert.equal(screen.getByRole('alert').textContent, t.errors.invalid_rating)
+  const first = screen.getByLabelText<HTMLInputElement>('1 étoile')
+  assert.equal(document.activeElement, first, 'the first star takes the focus')
+  assert.equal(first.getAttribute('aria-invalid'), 'true')
+})
+
+void test('ratings section: a comment too long is refused in the browser, under its field', async () => {
+  const { calls, actions } = fake()
+  section({}, actions)
+  fireEvent.click(screen.getByLabelText('4 étoiles'))
+  const comment = screen.getByLabelText(t.commentLabel)
+  // maxlength stops typing, not a pasted or scripted value: the schema checks it too.
+  fireEvent.change(comment, { target: { value: 'x'.repeat(1001) } })
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: t.publish }))
+  })
+  assert.equal(calls.save.length, 0)
+  assert.equal(screen.getByRole('alert').textContent, t.errors.too_long)
+  assert.equal(comment.getAttribute('aria-invalid'), 'true')
+  assert.equal(document.activeElement, comment)
+})
+
+void test('ratings section: a refusal of the server on a field is shown under it', async () => {
+  const refused = fake({ ok: false, error: 'too_long' })
+  section({}, refused.actions)
+  fireEvent.click(screen.getByLabelText('4 étoiles'))
+  const comment = screen.getByLabelText(t.commentLabel)
+  fireEvent.change(comment, { target: { value: 'Bien' } })
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: t.publish }))
+  })
+  assert.equal(refused.calls.save.length, 1)
+  assert.equal(comment.getAttribute('aria-invalid'), 'true')
+  assert.equal(document.activeElement, comment)
 })
 
 void test('ratings section: own hidden rating marked « Masqué par la modération », delete only', async () => {
@@ -232,7 +265,119 @@ void test('ratings section: own rating can be edited, then saved', async () => {
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: t.save }))
   })
-  assert.deepEqual(calls.save, [[1, 3, 'Bof']])
+  assert.deepEqual(calls.save, [[1, { stars: 3, body: 'Bof' }]])
+})
+
+void test('own rating: an edit shows the new stars at once, before the server answers', async () => {
+  let answer: (result: RatingResult) => void = () => undefined
+  const saves: unknown[][] = []
+  const actions: RatingActions = {
+    ...fake().actions,
+    save: (...args) => {
+      saves.push(args)
+      return new Promise<RatingResult>((resolve) => {
+        answer = resolve
+      })
+    },
+  }
+  const own = view({ id: 9, stars: 2, body: 'Bof' })
+  const { rerender } = section({ page: page({ own }) }, actions)
+  assert.ok(screen.getByRole('img', { name: t.stars(2) }))
+  fireEvent.click(screen.getByRole('button', { name: t.edit }))
+  fireEvent.click(screen.getByLabelText('5 étoiles'))
+  fireEvent.change(screen.getByLabelText(t.commentLabel), { target: { value: 'Super' } })
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: t.save }))
+  })
+  // Still waiting for the server: the form is closed, the new rating already shown.
+  assert.deepEqual(saves, [[1, { stars: 5, body: 'Super' }]])
+  assert.equal(screen.queryByRole('group', { name: t.yourRating }), null)
+  assert.ok(screen.getByRole('img', { name: t.stars(5) }))
+  assert.ok(screen.getByText('Super'))
+  assert.equal(document.activeElement, screen.getByRole('button', { name: t.edit }))
+  // The server accepts; the refreshed page brings the saved rating.
+  await act(async () => {
+    rerender(
+      <RatingsSection
+        locale="fr"
+        deckHandle="alice"
+        {...props({ page: page({ own: { ...own, stars: 5, body: 'Super' } }) }, actions)}
+      />,
+    )
+    answer({ ok: true })
+  })
+  assert.ok(screen.getByRole('img', { name: t.stars(5) }))
+  assert.equal(screen.queryByRole('alert'), null)
+})
+
+void test('own rating: a refused edit goes back to the saved stars and opens the form again', async () => {
+  let answer: (result: RatingResult) => void = () => undefined
+  const actions: RatingActions = {
+    ...fake().actions,
+    save: () =>
+      new Promise<RatingResult>((resolve) => {
+        answer = resolve
+      }),
+  }
+  section({ page: page({ own: view({ id: 9, stars: 2, body: 'Bof' }) }) }, actions)
+  fireEvent.click(screen.getByRole('button', { name: t.edit }))
+  fireEvent.click(screen.getByLabelText('5 étoiles'))
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: t.save }))
+  })
+  assert.ok(screen.getByRole('img', { name: t.stars(5) }))
+  await act(async () => {
+    answer({ ok: false, error: 'rate_limited' })
+  })
+  // Rolled back, and the form is open again with what was typed and why it was refused.
+  assert.ok(screen.getByRole('img', { name: t.stars(2) }))
+  assert.equal(screen.getByLabelText<HTMLInputElement>('5 étoiles').checked, true)
+  assert.equal(screen.getByRole('alert').textContent, t.errors.rate_limited)
+})
+
+void test('own rating: an edit the server refuses on a field marks and focuses it', async () => {
+  const { actions } = fake({ ok: false, error: 'too_long' })
+  section({ page: page({ own: view({ id: 9, stars: 2, body: 'Bof' }) }) }, actions)
+  fireEvent.click(screen.getByRole('button', { name: t.edit }))
+  fireEvent.change(screen.getByLabelText(t.commentLabel), { target: { value: 'Long' } })
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: t.save }))
+  })
+  const comment = await screen.findByLabelText<HTMLTextAreaElement>(t.commentLabel)
+  assert.equal(comment.value, 'Long')
+  assert.equal(comment.getAttribute('aria-invalid'), 'true')
+  assert.equal(document.activeElement, comment)
+  assert.equal(screen.getByRole('alert').textContent, t.errors.too_long)
+})
+
+void test('answer form: an empty answer is refused in the browser, under the field', async () => {
+  const { calls, actions } = fake()
+  section({ page: page({ items: [view({ id: 1, canAnswer: true })] }) }, actions)
+  const article = screen.getByRole('article', { name: 'bob' })
+  fireEvent.click(within(article).getByRole('button', { name: t.answer }))
+  fireEvent.change(within(article).getByLabelText(t.answerLabel), { target: { value: '   ' } })
+  await act(async () => {
+    fireEvent.click(within(article).getByRole('button', { name: t.answerSubmit }))
+  })
+  assert.equal(calls.answer.length, 0)
+  const field = within(article).getByLabelText(t.answerLabel)
+  assert.equal(within(article).getByRole('alert').textContent, t.errors.empty_answer)
+  assert.equal(field.getAttribute('aria-invalid'), 'true')
+  assert.equal(document.activeElement, field)
+})
+
+void test('report form: a note too long is refused in the browser, under the field', async () => {
+  const { calls, actions } = fake()
+  section({ page: page({ items: [view({ id: 2, handle: 'carl', canReport: true })] }) }, actions)
+  const carl = screen.getByRole('article', { name: 'carl' })
+  const note = within(carl).getByLabelText(t.reportNote)
+  fireEvent.change(note, { target: { value: 'x'.repeat(501) } })
+  await act(async () => {
+    fireEvent.click(within(carl).getByRole('button', { name: t.reportSubmit }))
+  })
+  assert.equal(calls.report.length, 0)
+  assert.equal(within(carl).getByRole('alert').textContent, t.errors.too_long)
+  assert.equal(note.getAttribute('aria-invalid'), 'true')
 })
 
 void test('ratings section: answer and report only where allowed; report sends reason and note', async () => {
@@ -264,7 +409,7 @@ void test('ratings section: answer and report only where allowed; report sends r
   await act(async () => {
     fireEvent.click(within(bob).getByRole('button', { name: t.answerSubmit }))
   })
-  assert.deepEqual(calls.answer, [[1, 'Merci']])
+  assert.deepEqual(calls.answer, [[1, { text: 'Merci' }]])
 
   assert.equal(within(carl).queryByRole('button', { name: t.answer }), null)
   const summary = within(carl).getByText(t.report)
@@ -276,7 +421,7 @@ void test('ratings section: answer and report only where allowed; report sends r
   await act(async () => {
     fireEvent.click(within(carl).getByRole('button', { name: t.reportSubmit }))
   })
-  assert.deepEqual(calls.report, [[2, 'offensive', 'Insultes']])
+  assert.deepEqual(calls.report, [[2, { reason: 'offensive', note: 'Insultes' }]])
   assert.equal(within(carl).getByRole('status').textContent, t.reported)
 })
 

@@ -1,6 +1,6 @@
 'use client'
 import Link from 'next/link'
-import { useState, useTransition } from 'react'
+import { useEffect, useOptimistic, useRef, useState, useTransition } from 'react'
 import { CheckIcon } from 'lucide-react'
 import type { Locale } from '@/core/i18n/locales'
 import { Button, buttonVariants } from '@ds/primitives/button'
@@ -29,6 +29,10 @@ export type FollowStatus =
  * « Suivre dans Anki » for one edition of a deck page: the button (or « Suivi ✓ · Ne plus suivre »)
  * for a signed-in visitor, a sign-in link that comes back to this edition otherwise, then the help
  * line and « Connecter Anki ».
+ *
+ * Following is an idempotent toggle, so it is optimistic: the button changes at once, and goes back
+ * to what it was, with the reason, if the server refuses. The focus stays on the button that
+ * replaces the one clicked.
  */
 export function FollowButton({
   locale,
@@ -40,12 +44,26 @@ export function FollowButton({
   status: FollowStatus
 }) {
   const t = catalogueMessages[locale].deck
-  const [following, setFollowing] = useState(status.kind === 'signed_in' && status.following)
+  // What the server confirmed; `following` is what the button shows meanwhile.
+  const [confirmed, setConfirmed] = useState(status.kind === 'signed_in' && status.following)
+  const [following, showFollowing] = useOptimistic(confirmed)
   const [failure, setFailure] = useState<Failure | null>(null)
-  const [busy, startTransition] = useTransition()
+  const [, startTransition] = useTransition()
+  const followButton = useRef<HTMLButtonElement>(null)
+  const unfollowButton = useRef<HTMLButtonElement>(null)
+  const keepFocus = useRef(false)
+
+  // The clicked button gives way to the other one (or comes back on a refusal): it takes the focus.
+  useEffect(() => {
+    if (!keepFocus.current) return
+    ;(following ? unfollowButton : followButton).current?.focus()
+  }, [following])
+
   const run = (action: (address: string) => Promise<{ ok: true } | Failed>, next: boolean) => {
+    keepFocus.current = true
+    setFailure(null)
     startTransition(async () => {
-      setFailure(null)
+      showFollowing(next)
       try {
         const result = await action(address)
         if (!result.ok) {
@@ -53,7 +71,9 @@ export function FollowButton({
           return
         }
         // The action refreshes the page itself (`refresh()` of next/cache).
-        setFollowing(next)
+        startTransition(() => {
+          setConfirmed(next)
+        })
       } catch {
         setFailure('error')
       }
@@ -73,26 +93,26 @@ export function FollowButton({
             {t.following}
           </p>
           <Button
+            ref={unfollowButton}
             type="button"
             variant="outline"
-            disabled={busy}
             onClick={() => {
               run(status.unfollow, false)
             }}
           >
-            {busy ? common.busy : t.unfollow}
+            {t.unfollow}
           </Button>
         </div>
       ) : (
         <Button
+          ref={followButton}
           type="button"
           className="self-start"
-          disabled={busy}
           onClick={() => {
             run(status.follow, true)
           }}
         >
-          {busy ? common.busy : t.follow}
+          {t.follow}
         </Button>
       )}
       {status.kind === 'signed_in' && following && !status.hasDevice && (

@@ -2,6 +2,7 @@ import './support/dom'
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react/pure'
+import { deckMessages } from '../src/modules/decks/messages'
 import { AuthorizeDeviceView } from '../src/modules/decks/ui/AuthorizeDeviceView'
 import { DevicesView } from '../src/modules/decks/ui/DevicesView'
 import { SignInForm } from '../src/modules/accounts/site/SignInForm'
@@ -17,6 +18,35 @@ void test('authorization asks for a code or sign-in with the code in the return 
     '/fr/anki/autoriser?code=KQRD-T422',
   )
 })
+void test('code form: a code in the wrong format stays on the page, marked and focused', async () => {
+  const t = deckMessages.fr.devices
+  render(<AuthorizeDeviceView locale="fr" state="code" code="" />)
+  const field = screen.getByLabelText(t.codeLabel)
+  const form = field.closest('form')
+  assert.ok(form)
+  // A plain GET form: it still works without JavaScript.
+  assert.equal(form.getAttribute('method'), 'get')
+  assert.equal(form.getAttribute('action'), '/fr/anki/autoriser')
+  assert.equal(field.getAttribute('name'), 'code')
+  fireEvent.change(field, { target: { value: 'ABC' } })
+  assert.equal(fireEvent.submit(form), false, 'a wrong code does not leave the page')
+  assert.ok(await screen.findByText(t.codeInvalid))
+  assert.equal(field.getAttribute('aria-invalid'), 'true')
+  assert.equal(document.activeElement, field)
+
+  fireEvent.change(field, { target: { value: 'kqrd t422' } })
+  assert.equal(fireEvent.submit(form), true, 'a valid code leaves by the GET form')
+})
+
+void test('code form: a wrong code in the address is shown back, marked (English)', () => {
+  const t = deckMessages.en.devices
+  render(<AuthorizeDeviceView locale="en" state="code" code="ABC" codeRefused />)
+  const field = screen.getByLabelText<HTMLInputElement>(t.codeLabel)
+  assert.equal(field.value, 'ABC')
+  assert.equal(field.getAttribute('aria-invalid'), 'true')
+  assert.equal(screen.getByRole('alert').textContent, t.codeInvalid)
+})
+
 void test('pending authorization displays the exact code, device and explicit actions', async () => {
   render(
     <AuthorizeDeviceView

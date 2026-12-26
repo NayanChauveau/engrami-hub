@@ -1,7 +1,7 @@
 import './support/dom'
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react/pure'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react/pure'
 import type { DeckPageResult, PublicEdition } from '../src/modules/decks/application/catalogue'
 import { catalogueMessages } from '../src/modules/decks/catalogue-messages'
 import type { RatingsProps } from '../src/modules/decks/ui/RatingsSection'
@@ -507,6 +507,73 @@ void test('follow button: already followed; a refused action says why, in Englis
   const alert = await screen.findByRole('alert')
   assert.match(alert.textContent, /session/i)
   assert.ok(await screen.findByRole('button', { name: en.unfollow }), 'still followed')
+})
+
+void test('follow button: optimistic, « Suivi » at once while the server answers, focus kept', async () => {
+  let answer: (result: { ok: true } | { ok: false; error: 'unexpected' }) => void = () => undefined
+  render(
+    <DeckView
+      locale="fr"
+      page={found()}
+      now={NOW}
+      follow={{
+        kind: 'signed_in',
+        following: false,
+        hasDevice: true,
+        follow: () =>
+          new Promise((resolve) => {
+            answer = resolve
+          }),
+        unfollow: async () => ({ ok: true }),
+      }}
+    />,
+  )
+  const follow = screen.getByRole('region', { name: t.followTitle })
+  await act(async () => {
+    fireEvent.click(within(follow).getByRole('button', { name: t.follow }))
+  })
+  // Not answered yet: the button already says « Suivi », and holds the focus.
+  const unfollow = within(follow).getByRole('button', { name: t.unfollow })
+  assert.ok(within(follow).getByText(t.following))
+  assert.equal(document.activeElement, unfollow)
+  await act(async () => {
+    answer({ ok: true })
+  })
+  assert.ok(within(follow).getByRole('button', { name: t.unfollow }))
+  assert.equal(within(follow).queryByRole('alert'), null)
+})
+
+void test('follow button: a refused follow goes back to « Suivre » and says why', async () => {
+  let answer: (result: { ok: true } | { ok: false; error: 'unexpected' }) => void = () => undefined
+  render(
+    <DeckView
+      locale="fr"
+      page={found()}
+      now={NOW}
+      follow={{
+        kind: 'signed_in',
+        following: false,
+        hasDevice: true,
+        follow: () =>
+          new Promise((resolve) => {
+            answer = resolve
+          }),
+        unfollow: async () => ({ ok: true }),
+      }}
+    />,
+  )
+  const follow = screen.getByRole('region', { name: t.followTitle })
+  await act(async () => {
+    fireEvent.click(within(follow).getByRole('button', { name: t.follow }))
+  })
+  assert.ok(within(follow).getByRole('button', { name: t.unfollow }))
+  await act(async () => {
+    answer({ ok: false, error: 'unexpected' })
+  })
+  const back = within(follow).getByRole('button', { name: t.follow })
+  assert.equal(within(follow).queryByText(t.following), null)
+  assert.ok(within(follow).getByRole('alert'))
+  assert.equal(document.activeElement, back, 'the focus follows the button back')
 })
 
 void test('follow button: followed but no Anki connected, the page says so and links to the guide', async () => {
