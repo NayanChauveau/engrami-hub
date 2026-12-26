@@ -63,24 +63,29 @@ void test('deleting a deck deletes its tags, proposals and blocks; deleting an a
   assert.deepEqual(cascades('deck_tag_blocks'), ['deck_id', 'tag_id'])
 })
 
-void test('access: tags and deck-tags are public to read; writes only by the use cases', async () => {
-  for (const collection of [Tags, DeckTags]) {
-    assert.equal(await collection.access?.read?.(as(null)), true, collection.slug)
-  }
+void test('access: deck-tags are public to read; writes only by the use cases', async () => {
+  assert.equal(await DeckTags.access?.read?.(as(null)), true)
   for (const collection of [TagProposals, DeckTagBlocks]) {
     assert.equal(await collection.access?.read?.(as(null)), false, collection.slug)
     assert.equal(await collection.access?.read?.(as({ collection: 'customers' })), false)
   }
-  for (const collection of [DeckTags, TagProposals, DeckTagBlocks])
+  for (const collection of [TagProposals, DeckTagBlocks])
     for (const operation of ['create', 'update', 'delete'] as const)
       assert.equal(
         await collection.access?.[operation]?.(as(admin) as never),
         false,
         `${collection.slug} ${operation}`,
       )
-  for (const operation of ['create', 'update', 'delete'] as const) {
+  for (const operation of ['create', 'update'] as const)
+    assert.equal(await DeckTags.access?.[operation]?.(as(admin) as never), false, operation)
+  for (const operation of ['create', 'update'] as const) {
     assert.equal(await Tags.access?.[operation]?.(as(admin) as never), true, operation)
     assert.equal(await Tags.access?.[operation]?.(as(null) as never), false, operation)
     assert.equal(await Tags.access?.[operation]?.(as({ collection: 'customers' }) as never), false)
   }
+})
+
+void test('access: a tag is never deleted, not even by an administrator (ban or merge it)', async () => {
+  for (const user of [admin, null, { collection: 'customers' }])
+    assert.equal(await Tags.access?.delete?.(as(user) as never), false, JSON.stringify(user))
 })
