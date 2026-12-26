@@ -29,16 +29,17 @@ const fr = {
       size: 'Taille',
     },
     submit: 'Rechercher',
-    results: (total: number | 'many') =>
+    results: (total: number | 'many' | 'over-cap') =>
       total === 'many'
         ? 'Plus de 10 000 decks'
-        : total === 0
-          ? 'Aucun deck trouvé.'
-          : total === 1
-            ? '1 deck'
-            : `${countFr(total)} decks`,
+        : total === 'over-cap'
+          ? 'Plus de 1 000 decks'
+          : total === 0
+            ? 'Aucun deck trouvé.'
+            : total === 1
+              ? '1 deck'
+              : `${countFr(total)} decks`,
     capped: 'Plus de 1 000 résultats : précisez votre recherche.',
-    overCap: 'Plus de 1 000 decks',
     topTags: 'Tags les plus suivis',
     filters: 'Filtres',
     tagsLabel: 'Tags',
@@ -281,16 +282,17 @@ const en: CatalogueMessages = {
       size: 'Size',
     },
     submit: 'Search',
-    results: (total: number | 'many') =>
+    results: (total: number | 'many' | 'over-cap') =>
       total === 'many'
         ? 'More than 10,000 decks'
-        : total === 0
-          ? 'No deck found.'
-          : total === 1
-            ? '1 deck'
-            : `${countEn(total)} decks`,
+        : total === 'over-cap'
+          ? 'More than 1,000 decks'
+          : total === 0
+            ? 'No deck found.'
+            : total === 1
+              ? '1 deck'
+              : `${countEn(total)} decks`,
     capped: 'More than 1,000 results: refine your search.',
-    overCap: 'More than 1,000 decks',
     topTags: 'Most followed tags',
     filters: 'Filters',
     tagsLabel: 'Tags',

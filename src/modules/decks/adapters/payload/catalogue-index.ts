@@ -3,6 +3,7 @@ import type { Payload, PayloadRequest } from 'payload'
 import type { EditionCard } from '../../application/catalogue'
 import type {
   CatalogueIndex,
+  CatalogueTotal,
   IndexPage,
   CatalogueQuery,
   CatalogueRow,
@@ -32,8 +33,8 @@ import { transactionDb, transactionHandle } from './transaction-db'
  * the keyset is one row comparison on the whole index key (`(col DESC, deck DESC)`, `(name_key,
  * deck)`, `(size, deck)` read backward): a deep page in a large tie group stays an index range.
  * Text search ranks the first
- * 1,000 matches in score order (the typo fallback: the first 1,000 near matches, counted up to
- * 1,001, see `searchQuery`): with the « relevant » sort, the order is ts_rank (or the trigram
+ * 1,000 matches in score order (the typo fallback too; its total is counted to 1,000 only, see
+ * `searchQuery`): with the « relevant » sort, the order is ts_rank (or the trigram
  * word similarity), then score, then deck, and the cursor holds the position in that capped list
  * (an offset of at most 1,000); with another sort, the keyset of that sort applies within the list.
  */
@@ -672,7 +673,7 @@ export function payloadCatalogueIndex(
     input: CatalogueQuery,
     limit: number,
     from: SQL,
-    total: number | 'many',
+    total: CatalogueTotal,
   ): Promise<IndexPage> => {
     const spec = SORTS[input.sort]
     const cursor = input.after
@@ -706,19 +707,20 @@ export function payloadCatalogueIndex(
     }
   }
 
-  /** The matches counted up to `cap + 1`; `'many'` above EXACT_TOTAL. */
+  /** The matches counted up to `cap + 1`: exact up to `cap`, `above` past it. */
   const cappedTotal = async (
     db: Db,
     condition: SQL,
-    cap: number = EXACT_TOTAL,
-  ): Promise<number | 'many'> => {
+    cap: number,
+    above: 'many' | 'over-cap',
+  ): Promise<CatalogueTotal> => {
     const [row] = await rowsOf(
       db,
       sql`SELECT count(*) AS n FROM (SELECT 1 FROM catalogue_entries c WHERE ${condition}
         LIMIT ${cap + 1}) x`,
     )
     const n = count(row?.['n'])
-    return n > EXACT_TOTAL ? 'many' : n
+    return n > cap ? above : n
   }
 
   /** Text search: the matches (or near matches) among the first candidates in score order. */
@@ -732,31 +734,29 @@ export function payloadCatalogueIndex(
     const filters = filtersOf(input)
     let match = sql`c.search @@ ${tsquery}`
     let rank = sql`ts_rank(c.search, ${tsquery})`
-    let total = await cappedTotal(db, sql`${filters} AND ${match}`)
-    // The candidates in the (score DESC, deck DESC) index's order; ranks are computed over them
-    // only, in the outer query.
-    let candidates = sql`(SELECT c.* FROM catalogue_entries c
-      WHERE ${filters} AND ${match} ORDER BY c.score DESC, c.deck DESC LIMIT ${CANDIDATES}) c`
+    let total = await cappedTotal(db, sql`${filters} AND ${match}`, EXACT_TOTAL, 'many')
     if (total === 0) {
       // Nothing has these words: near spellings, by trigram word similarity (the GIN index
-      // serves `<%` at the transaction's threshold). Every near match the index gives is
-      // rechecked on its whole text, so the fallback is bounded by the candidates' cap alone:
-      // its total counts to CANDIDATES + 1 (the page then says to refine), and its candidates
-      // are the first CANDIDATES the index's bitmap gives, in no order, ranked in the outer query
-      // (all of them below the cap). Taking them in score order would recheck rows along the
-      // whole score index. pg_trgm declares `<%` as cheap as `=`: with a broad typo the planner
-      // would read the table in order and run word_similarity on every row it meets, ten times
-      // the rows the index gives. Sequential scans are off for this transaction only.
+      // serves `<%` at the transaction's threshold). Every near match is rechecked on its whole
+      // text, so the total counts only to CANDIDATES (`'over-cap'` above: the page says to
+      // refine).
+      // pg_trgm declares `<%` as cheap as `=`: with a broad typo the planner would read the
+      // table in order and run word_similarity on every row it meets. Sequential scans are off
+      // for this transaction only, which is safe because `query` runs the search in a top-level
+      // transaction of its own: in a request's transaction (a savepoint) the setting would last
+      // until that transaction's end.
       await db.execute(
         sql`SELECT set_config('pg_trgm.word_similarity_threshold', ${String(TRIGRAM_THRESHOLD)}, true),
           set_config('enable_seqscan', 'off', true)`,
       )
       match = sql`${q} <% c.search_text`
       rank = sql`word_similarity(${q}, c.search_text)`
-      total = await cappedTotal(db, sql`${filters} AND ${match}`, CANDIDATES)
-      candidates = sql`(SELECT c.* FROM catalogue_entries c
-        WHERE ${filters} AND ${match} LIMIT ${CANDIDATES}) c`
+      total = await cappedTotal(db, sql`${filters} AND ${match}`, CANDIDATES, 'over-cap')
     }
+    // The candidates in the (score DESC, deck DESC) index's order; ranks are computed over them
+    // only, in the outer query.
+    const candidates = sql`(SELECT c.* FROM catalogue_entries c
+      WHERE ${filters} AND ${match} ORDER BY c.score DESC, c.deck DESC LIMIT ${CANDIDATES}) c`
     if (input.sort !== 'relevant') return keysetQuery(db, input, limit, candidates, total)
 
     // Ranked by relevance: the cursor holds a position in the capped list.
@@ -912,7 +912,7 @@ export function payloadCatalogueIndex(
       const q = queryText(input.text)
       if (q === '') {
         const db = payload.db.drizzle
-        const total = await cappedTotal(db, filtersOf(safe))
+        const total = await cappedTotal(db, filtersOf(safe), EXACT_TOTAL, 'many')
         return keysetQuery(db, safe, limit, sql`catalogue_entries c`, total)
       }
       // In a transaction: the trigram threshold is set for it alone.

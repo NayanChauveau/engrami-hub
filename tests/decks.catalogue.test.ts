@@ -238,6 +238,11 @@ void test('catalogue: a text search above the cap says so', async () => {
   assert.equal((await catalogue(lots.deps, { ...base, q: 'verbes' })).capped, true)
   const few = fake({ total: SEARCH_CAP })
   assert.equal((await catalogue(few.deps, { ...base, q: 'verbes' })).capped, false)
+  // Near spellings past the cap (the typo fallback): not counted further, capped.
+  const near = fake({ total: 'over-cap' })
+  const nearPage = await catalogue(near.deps, { ...base, q: 'verbse' })
+  assert.equal(nearPage.capped, true)
+  assert.equal(nearPage.total, 'over-cap')
 })
 
 void test('tag page: filters on the tag, redirects a merged slug, misses banned and unknown', async () => {
