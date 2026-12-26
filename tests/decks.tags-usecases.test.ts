@@ -25,6 +25,7 @@ async function setup() {
   const index: CatalogueWrites = { upsertDeck: async (deck) => void upserts.push(deck) }
   let allowed = true
   let spent = 0
+  const queued: number[] = []
   const deps = {
     store: decks,
     random: (n: number) => new Uint8Array(n).fill(7),
@@ -45,8 +46,16 @@ async function setup() {
       spent++
       return allowed ? null : 60
     },
+    queueRewrite: async (tag: number) => void queued.push(tag),
   })
+  /** Runs the queued rewrites as the job does, 2 decks per batch, until each finds nothing left. */
+  const jobs = async () => {
+    for (let tag = queued.shift(); tag !== undefined; tag = queued.shift())
+      while ((await use.rewriteBatch(tag, 2)) > 0);
+  }
   return {
+    queued,
+    jobs,
     deps,
     tags,
     use,
@@ -233,8 +242,10 @@ void test('administrators ban: the tag leaves every deck and cannot come back', 
   await s.propose(10, 'Spam')
   const before = s.upserts.length
   await s.use.ban(true, 'spam')
+  await s.jobs()
   assert.equal(s.tags.proposalCount(s.deck.id), 0)
   await s.use.ban(true, 'spanish')
+  await s.jobs()
   assert.deepEqual(s.tags.dump(s.deck.id), ['verbes:author'])
   assert.ok(s.upserts.length > before)
   assert.equal(await code(s.propose(10, 'Spanish')), 'tag_banned')
@@ -246,6 +257,7 @@ void test('administrators ban: the tag leaves every deck and cannot come back', 
 void test('a merged tag resolves to its target everywhere', async () => {
   const s = await setup()
   await s.use.merge(true, 'verbes', 'spanish') // verbes is already on the deck next to spanish
+  await s.jobs()
   assert.deepEqual(s.tags.dump(s.deck.id), ['spanish:author'])
   // typed again, the old label lands on the target
   const { deck } = await createDeck(s.deps, 1, 'again', ['Verbes'])
@@ -261,6 +273,7 @@ void test('merging moves proposals and keeps a tag shown once, author source win
   for (const customer of [10, 11, 12]) await s.propose(customer, 'Verbs')
   assert.ok(s.tags.dump(s.deck.id).includes('verbs:community'))
   await s.use.merge(true, 'verbs', 'verbes')
+  await s.jobs()
   assert.deepEqual(s.tags.dump(s.deck.id), ['spanish:author', 'verbes:author'])
 })
 
@@ -268,6 +281,7 @@ void test('suggestions: existing tags by prefix, never merged or banned', async 
   const s = await setup()
   await s.use.merge(true, 'verbes', 'spanish')
   await s.use.ban(true, 'spanish')
+  await s.jobs()
   assert.deepEqual(await s.use.suggest('  '), [])
   assert.deepEqual(
     (await s.use.suggest('ver')).map((tag) => tag.slug),
@@ -278,6 +292,73 @@ void test('suggestions: existing tags by prefix, never merged or banned', async 
     (await s.use.suggest('VER')).map((tag) => tag.slug),
     ['verbs'],
   )
+})
+
+void test('suggestions: a word only proposed (shown on no deck) is not suggested', async () => {
+  const s = await setup()
+  assert.equal(await s.propose(10, 'Advert'), 'pending')
+  assert.deepEqual(
+    (await s.use.suggest('adv')).map((tag) => tag.slug),
+    [],
+  )
+  for (const customer of [11, 12]) await s.propose(customer, 'Advert')
+  assert.deepEqual(
+    (await s.use.suggest('adv')).map((tag) => tag.slug),
+    ['advert'],
+  )
+})
+
+void test('banning a merged alias bans the word only: its target and the target’s decks stay', async () => {
+  const s = await setup()
+  await s.use.merge(true, 'verbes', 'spanish')
+  await s.jobs()
+  const { deck: other } = await createDeck(s.deps, 1, 'other', ['Spanish', 'Grammar'])
+  await s.use.ban(true, 'verbes')
+  await s.jobs()
+  assert.deepEqual(s.tags.dump(s.deck.id), ['spanish:author'])
+  assert.deepEqual(s.tags.dump(other.id), ['grammar:author', 'spanish:author'])
+  assert.equal((await s.tags.own('spanish' as never))?.bannedAt, null)
+  // The alias itself is banned: typing it again is refused, the target is not.
+  assert.equal(await code(s.use.setAuthorTags(1, 'verbs', ['Verbes'])), 'tag_banned')
+  await s.use.setAuthorTags(1, 'verbs', ['Spanish'])
+  assert.equal(await code(s.propose(10, 'Verbes')), 'tag_banned')
+})
+
+void test('a merge or a ban is recorded at once, queued, and its decks rewritten by the job', async () => {
+  const s = await setup()
+  const { deck: other } = await createDeck(s.deps, 1, 'other', ['Verbes', 'Grammar'])
+  s.tags.addDeck({ id: other.id, handle: 'alice', deckId: 'other', status: 'approved', ownerId: 1 })
+  s.tags.follow(10, other.id)
+  await s.propose(10, 'Slang')
+  const verbes = await s.tags.own('verbes' as never)
+  const slang = await s.tags.own('slang' as never)
+  assert.ok(verbes && slang)
+  const before = s.upserts.length
+  await s.use.merge(true, 'verbes', 'spanish')
+  await s.use.ban(true, 'slang')
+  assert.deepEqual(s.queued, [verbes.id, slang.id])
+  // Nothing moved yet, but what the pages read is already right: the target, never the ban.
+  assert.equal(s.upserts.length, before)
+  assert.deepEqual(s.tags.dump(other.id), ['grammar:author', 'verbes:author'])
+  assert.deepEqual(
+    (await s.use.deckPageTags(null, 'alice', 'other'))?.shown.map((one) => one.slug),
+    ['grammar', 'spanish'],
+  )
+  assert.equal((await s.tags.resolve('verbes' as never))?.slug, 'spanish')
+  // The job: every deck rewritten in batches, its catalogue row refreshed.
+  await s.jobs()
+  assert.deepEqual(s.tags.dump(s.deck.id), ['spanish:author'])
+  assert.deepEqual(s.tags.dump(other.id), ['grammar:author', 'spanish:author'])
+  assert.equal(s.tags.proposalCount(s.deck.id), 0)
+  assert.ok(s.upserts.includes(s.deck.id) && s.upserts.includes(other.id))
+  // Running it again changes nothing.
+  const after = s.upserts.length
+  assert.equal(await s.use.rewriteBatch(verbes.id, 2), 0)
+  assert.equal(await s.use.rewriteBatch(slang.id, 2), 0)
+  assert.equal(s.upserts.length, after)
+  // A merge is refused into a merged tag, or from one (not resolved silently).
+  assert.equal(await code(s.use.merge(true, 'grammar', 'verbes')), 'invalid_tags')
+  assert.equal(await code(s.use.merge(true, 'verbes', 'grammar')), 'invalid_tags')
 })
 
 void test('accept needs a pending proposal: the author cannot add tags past the 1 to 5', async () => {
@@ -310,6 +391,18 @@ async function ownerlessAtCap() {
   assert.equal(s.tags.dump(s.deck.id).length, 10)
   return s
 }
+
+void test('an administrator’s removal refreshes the deck even when the row is already gone', async () => {
+  const s = await ownerlessAtCap()
+  const fill = await s.tags.own('fill-0' as never)
+  assert.ok(fill)
+  // The administration deletes the deck-tags row itself, then calls the use case.
+  await s.tags.removeShown(s.deck.id, fill.id)
+  const before = s.upserts.length
+  await s.use.removeFromDeck(true, s.deck.id, 'fill-0')
+  assert.ok(s.tags.dump(s.deck.id).includes('waiting:community'), 'the waiting tag takes the place')
+  assert.ok(s.upserts.length > before)
+})
 
 void test('a waiting tag with 3 proposers shows once an administrator frees a place', async () => {
   const s = await ownerlessAtCap()
@@ -347,6 +440,7 @@ void test('a waiting tag shows when the author frees room, edits tags, or an adm
 
   const merged = await ownerlessAtCap()
   await merged.use.merge(true, 'fill-1', 'fill-0')
+  await merged.jobs()
   assert.ok(merged.tags.dump(merged.deck.id).includes('waiting:community'))
 
   const removed = await setup()
@@ -367,6 +461,7 @@ void test('a refused proposal spends no rate-limit slot and creates no tag', asy
   const base = s.spent()
   assert.equal(await code(s.propose(11, 'Spanish')), 'tag_blocked')
   await s.use.ban(true, 'verbes')
+  await s.jobs()
   assert.equal(await code(s.propose(11, 'Verbes')), 'tag_banned')
   assert.equal(s.spent(), base)
   await s.propose(10, 'two-x')

@@ -175,6 +175,7 @@
         "tests/decks.catalogue-schema.integration.ts",
         "tests/decks.catalogue-index.integration.ts",
         "tests/decks.backfill.integration.ts",
+        "tests/decks.moderation.integration.ts",
         "tests/decks.catalogue-repair.integration.ts",
         "tests/decks.catalogue-scale.integration.ts",
         "tests/decks.sitemap.test.ts",

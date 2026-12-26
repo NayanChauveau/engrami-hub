@@ -5,6 +5,7 @@ import type {
   TagSource,
   TagsStore,
 } from '../../src/modules/decks/application/ports'
+import { DecksError } from '../../src/modules/decks/domain/errors'
 import type { TagSlug } from '../../src/modules/decks/domain/tags'
 
 interface Row {
@@ -66,7 +67,11 @@ export function inMemoryTagsStore() {
     isFollower: async (customerId, deck) => follows.has(`${customerId}:${deck}`),
     resolve: async (slug) => {
       const row = tags.find((tag) => tag.slug === slug)
-      return row ? view(follow(row)) : null
+      return row ? { ...view(follow(row)), bannedAt: row.bannedAt ?? follow(row).bannedAt } : null
+    },
+    own: async (slug) => {
+      const row = tags.find((tag) => tag.slug === slug)
+      return row ? { ...view(row), mergedInto: row.mergedInto } : null
     },
     ensure: async (slug, label) => {
       let row = tags.find((tag) => tag.slug === slug)
@@ -74,12 +79,17 @@ export function inMemoryTagsStore() {
         row = { id: tags.length + 1, slug, label, bannedAt: null, mergedInto: null }
         tags.push(row)
       }
-      return view(follow(row))
+      return { ...view(follow(row)), bannedAt: row.bannedAt ?? follow(row).bannedAt }
     },
+    // Like Postgres: a merged tag's rows show as the target (once, the author's first), a banned
+    // tag's rows not at all.
     shownTags: async (deck): Promise<ShownTag[]> =>
       shown
         .filter((row) => row.deck === deck)
-        .map((row) => ({ tag: view(byId(row.tag)), source: row.source }))
+        .map((row) => ({ tag: view(follow(byId(row.tag))), source: row.source }))
+        .filter((one) => one.tag.bannedAt === null)
+        .sort((a, b) => Number(b.source === 'author') - Number(a.source === 'author'))
+        .filter((one, n, all) => all.findIndex((other) => other.tag.id === one.tag.id) === n)
         .sort(
           (a, b) =>
             Number(b.source === 'author') - Number(a.source === 'author') ||
@@ -120,7 +130,9 @@ export function inMemoryTagsStore() {
     },
     removeShown: async (deck, tag) => {
       const before = shown.length
-      shown = shown.filter((row) => !(row.deck === deck && row.tag === tag))
+      shown = shown.filter(
+        (row) => !(row.deck === deck && (row.tag === tag || byId(row.tag).mergedInto === tag)),
+      )
       return shown.length < before
     },
     block: async (deck, tag) => {
@@ -152,43 +164,58 @@ export function inMemoryTagsStore() {
         .map(([tag, count]) => ({ tag: view(byId(tag)), proposers: count }))
         .sort((a, b) => b.proposers - a.proposers)
     },
-    merge: async (from, into) => {
-      const touched = new Set<number>()
-      for (const row of shown.filter((r) => r.tag === from)) {
-        touched.add(row.deck)
-        const kept = shown.find((r) => r.deck === row.deck && r.tag === into)
-        if (kept) {
-          if (row.source === 'author') kept.source = 'author'
-        } else shown.push({ deck: row.deck, tag: into, source: row.source })
-      }
-      shown = shown.filter((r) => r.tag !== from)
-      for (const p of proposals.filter((r) => r.tag === from)) {
-        touched.add(p.deck)
-        if (
-          !proposals.some((q) => q.deck === p.deck && q.tag === into && q.customer === p.customer)
-        )
-          proposals.push({ ...p, tag: into })
-      }
-      proposals = proposals.filter((r) => r.tag !== from)
-      for (const b of blocks.filter((r) => r.tag === from))
-        if (!blocks.some((q) => q.deck === b.deck && q.tag === into))
-          blocks.push({ deck: b.deck, tag: into })
-      blocks = blocks.filter((r) => r.tag !== from)
+    recordMerge: async (from, into) => {
+      if (byId(from).mergedInto !== null || byId(into).mergedInto !== null || byId(into).bannedAt)
+        throw new DecksError('invalid_tags')
       for (const row of tags) if (row.mergedInto === from) row.mergedInto = into
       byId(from).mergedInto = into
-      return [...touched]
     },
-    ban: async (tag) => {
-      byId(tag).bannedAt = new Date(0)
-      const touched = new Set(shown.filter((r) => r.tag === tag).map((r) => r.deck))
-      for (const p of proposals.filter((r) => r.tag === tag)) touched.add(p.deck)
-      shown = shown.filter((r) => r.tag !== tag)
-      proposals = proposals.filter((r) => r.tag !== tag)
-      return [...touched]
+    recordBan: async (tag) => {
+      byId(tag).bannedAt ??= new Date(0)
     },
+    rewriteBatch: async (from, limit) => {
+      const row = byId(from)
+      if (row.mergedInto === null && row.bannedAt === null) return []
+      const target = row.mergedInto === null ? null : follow(row)
+      const into = target?.bannedAt === null ? target.id : null
+      const held = [
+        ...shown.filter((r) => r.tag === from),
+        ...proposals.filter((r) => r.tag === from),
+        ...(row.mergedInto === null ? [] : blocks.filter((r) => r.tag === from)),
+      ].map((r) => r.deck)
+      const decks = [...new Set(held)].sort((a, b) => a - b).slice(0, limit)
+      const inBatch = (r: { deck: number; tag: number }) => r.tag === from && decks.includes(r.deck)
+      if (into !== null) {
+        for (const r of shown.filter(inBatch)) {
+          const kept = shown.find((q) => q.deck === r.deck && q.tag === into)
+          if (kept) {
+            if (r.source === 'author') kept.source = 'author'
+          } else shown.push({ deck: r.deck, tag: into, source: r.source })
+        }
+        for (const p of proposals.filter(inBatch))
+          if (
+            !proposals.some((q) => q.deck === p.deck && q.tag === into && q.customer === p.customer)
+          )
+            proposals.push({ ...p, tag: into })
+        for (const b of blocks.filter(inBatch))
+          if (!blocks.some((q) => q.deck === b.deck && q.tag === into))
+            blocks.push({ deck: b.deck, tag: into })
+      }
+      shown = shown.filter((r) => !inBatch(r))
+      proposals = proposals.filter((r) => !inBatch(r))
+      if (row.mergedInto !== null) blocks = blocks.filter((r) => !inBatch(r))
+      return decks
+    },
+    // Like Postgres: only words some deck shows (the catalogue's counts stand for that there).
     autocomplete: async (prefix, limit) =>
       tags
-        .filter((row) => row.slug.startsWith(prefix) && !row.mergedInto && !row.bannedAt)
+        .filter(
+          (row) =>
+            row.slug.startsWith(prefix) &&
+            !row.mergedInto &&
+            !row.bannedAt &&
+            shown.some((one) => one.tag === row.id),
+        )
         .slice(0, limit)
         .map(view),
   }

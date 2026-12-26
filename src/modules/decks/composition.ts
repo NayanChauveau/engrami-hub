@@ -77,6 +77,12 @@ export const catalogueIndex = (payload: Payload, req?: Partial<PayloadRequest>):
 // Per process, in memory: a restart or a second container starts again from zero.
 const proposalWrites = windowRateLimiter({ ...PROPOSAL_RATE, clock: Date.now })
 
+/** The job that applies a merge or a ban to the tag's decks (module.ts). */
+export const TAG_REWRITE_TASK = 'decks-tag-rewrite'
+
+/** Decks rewritten per transaction by that job. */
+export const TAG_REWRITE_BATCH = 500
+
 /** Tags on decks: the author's, the followers' proposals, and the administrators' moderation. */
 export const tags = (payload: Payload, req?: Partial<PayloadRequest>) =>
   tagsUseCases({
@@ -84,7 +90,43 @@ export const tags = (payload: Payload, req?: Partial<PayloadRequest>) =>
     decks: payloadDecksStore(payload, req),
     index: catalogueIndex(payload, req),
     proposalRate: (customerId) => proposalWrites(customerId),
+    // In the request's transaction: the job exists if and only if the decision is committed.
+    queueRewrite: async (tag) => {
+      await payload.jobs.queue({
+        task: TAG_REWRITE_TASK,
+        input: { tag },
+        queue: 'decks',
+        ...(req ? { req: req as PayloadRequest } : {}),
+      })
+    },
   })
+
+/**
+ * Applies a merge or a ban to the tag's decks, `batch` decks per transaction, until none is left.
+ * Each batch commits on its own: a failed run resumes where it stopped, and a run with nothing left
+ * changes nothing.
+ */
+export async function rewriteTagDecks(
+  payload: Payload,
+  tag: number,
+  batch = TAG_REWRITE_BATCH,
+): Promise<number> {
+  let total = 0
+  for (;;) {
+    const transactionID = await payload.db.beginTransaction()
+    if (transactionID === null) throw new Error('Rewriting tags needs database transactions')
+    let changed: number
+    try {
+      changed = await tags(payload, { transactionID }).rewriteBatch(tag, batch)
+      await payload.db.commitTransaction(transactionID)
+    } catch (error) {
+      await payload.db.rollbackTransaction(transactionID)
+      throw error
+    }
+    if (changed === 0) return total
+    total += changed
+  }
+}
 
 /** The spec's practical upload limit: 100 MB compressed, below the format's 500 MiB. */
 export const DEFAULT_MAX_UPLOAD_BYTES = 104_857_600
