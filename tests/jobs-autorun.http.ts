@@ -6,8 +6,8 @@ import config from '../src/payload.config'
 // With JOBS_AUTORUN=true, the jobs run from the server's start: a server that only ever served public
 // pages and its health check still runs a queued job within the minute. Payload starts its crons
 // only for a getPayload({ cron: true }), which its REST API and administration pages ask for and the
-// site's own pages do not: without the start in src/instrumentation.ts, nothing ran until someone
-// opened /admin.
+// site's own pages do not: without the start (src/instrumentation.ts, through the health check),
+// nothing ran until someone opened /admin.
 
 if (!new URL(process.env['DATABASE_URL'] || '').pathname.endsWith('_test'))
   throw new Error('Une base isolée finissant par _test est requise.')
@@ -57,6 +57,14 @@ try {
       `La tâche ${task.slug} (file ${queue}), mise en file, n'est pas partie en ` +
         `${String(WITHIN_MS / 1000)} s : avec JOBS_AUTORUN=true, le serveur ne lance pas ses crons ` +
         'au démarrage (src/instrumentation.ts), et rien ne tourne avant une visite de /admin.',
+    )
+    // Started by the server itself, once it listened (src/instrumentation.ts, startSiteJobRunner),
+    // not only by the health checks of this test and of its launcher.
+    assert.ok(
+      lines.some(
+        (line) => line.includes('"event":"jobs-autorun"') && line.includes('lancées au démarrage'),
+      ),
+      'Le serveur n’a pas lancé lui-même ses tâches à son démarrage (src/instrumentation.ts).',
     )
     console.log(
       `Tâche ${task.slug} partie en ${String(Math.round((Date.now() - start) / 1000))} s.`,
