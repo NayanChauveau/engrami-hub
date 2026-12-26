@@ -12,7 +12,7 @@ import { accountsExtension } from './adapters/payload/account-deletion'
 import { Authors } from './adapters/payload/Authors'
 import { DeckStats } from './adapters/payload/DeckStats'
 import { Decks } from './adapters/payload/Decks'
-import { catalogueMaintenance, statsStore } from './composition'
+import { catalogueMaintenance, rewriteTagDecks, statsStore, TAG_REWRITE_TASK } from './composition'
 import { utcDay } from './domain/stats'
 import { Editions } from './adapters/payload/Editions'
 import { Versions } from './adapters/payload/Versions'
@@ -104,6 +104,18 @@ export const decksModule: SiteModule = {
         return { output: {} }
       },
     },
+    // A merge or a ban of a tag, applied to its decks in batches (queued by the tags use cases with
+    // the decision). Resumable and idempotent: a retry carries on with the decks left.
+    {
+      slug: TAG_REWRITE_TASK,
+      retries: 5,
+      inputSchema: [{ name: 'tag', type: 'number', required: true }],
+      handler: async ({ input, req }) => {
+        const tag = Number(Reflect.get(Object(input), 'tag'))
+        if (!Number.isSafeInteger(tag)) throw new Error('decks-tag-rewrite: no tag id')
+        return { output: { decks: await rewriteTagDecks(req.payload, tag) } }
+      },
+    },
   ],
   queues: ['decks'],
   // The catalogue's read models (migration 20261228_000100_catalogue_read_model): plain tables
@@ -164,6 +176,7 @@ export const decksModule: SiteModule = {
     'tests/decks.tags.integration.ts',
     'tests/decks.catalogue-index.integration.ts',
     'tests/decks.backfill.integration.ts',
+    'tests/decks.moderation.integration.ts',
     'tests/decks.catalogue-repair.integration.ts',
     'tests/decks.catalogue-scale.integration.ts',
     'tests/decks.sitemap.test.ts',

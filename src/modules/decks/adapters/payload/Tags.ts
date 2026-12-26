@@ -26,10 +26,11 @@ const idOf = (value: unknown): number | null => {
 
 /**
  * The administration's edits go through the tags use cases, in the request's transaction: setting
- * « Fusionnée dans » merges the tag (its decks, proposals and blocks move to the target, its
- * address redirects), setting « Bannie le » bans it (it leaves every deck); the catalogue rows of
- * the decks follow. A merge is final; a slug is written as the site writes them and never renamed.
- * Clearing « Bannie le » lets the word be used again (the decks do not get it back).
+ * « Fusionnée dans » merges the tag (its address redirects; its decks, proposals and blocks move to
+ * the target in the background), setting « Bannie le » bans this very tag (it leaves every deck in
+ * the background; banning a merged tag leaves its target alone). A merge is final; a slug is
+ * written as the site writes them and never renamed. Clearing « Bannie le » lets the word be used
+ * again (the decks do not get it back).
  */
 const moderation: CollectionBeforeChangeHook = async ({ data, originalDoc, operation, req }) => {
   if (operation === 'create') {
@@ -70,8 +71,9 @@ const moderation: CollectionBeforeChangeHook = async ({ data, originalDoc, opera
 }
 
 /**
- * A word that describes decks (« anatomie », « droit »). Public to read; the administrator
- * manages the list (merge a duplicate into another tag, ban a word: both through the tags use
+ * A word that describes decks (« anatomie », « droit »). Read by administrators only (the site
+ * reads tags through the use cases: banned words and words only proposed stay private); the
+ * administrator manages the list (merge a duplicate into another tag, ban a word: both through the tags use
  * cases, see `moderation`); the tags of a deck are written by the tags use cases. A merged tag
  * stays, pointing to the one that replaces it, so the old links keep working.
  */
@@ -86,7 +88,7 @@ export const Tags: CollectionConfig = {
       'Fusionner une étiquette dans une autre y range tous ses decks (son adresse redirige) ; la bannir la retire de tous les decks. Une fusion est définitive.',
   },
   access: {
-    read: () => true,
+    read: ({ req }) => isAdmin(req),
     create: ({ req }) => isAdmin(req),
     update: ({ req }) => isAdmin(req),
     // Never deleted: the foreign keys would drop its rows behind the use cases' back (and turn its

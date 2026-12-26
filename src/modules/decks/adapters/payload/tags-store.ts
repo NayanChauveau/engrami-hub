@@ -1,6 +1,6 @@
 import { sql } from '@payloadcms/db-postgres'
 import type { Payload, PayloadRequest } from 'payload'
-import type { ShownTag, Tag, TaggedDeck, TagsStore } from '../../application/ports'
+import type { ShownTag, Tag, TaggedDeck, TagRow, TagsStore } from '../../application/ports'
 import { DecksError } from '../../domain/errors'
 import { isDeckStatus } from '../../domain/status'
 import type { TagSlug } from '../../domain/tags'
@@ -46,14 +46,32 @@ export function payloadTagsStore(payload: Payload, req?: Partial<PayloadRequest>
     let result = await db.execute(
       sql`SELECT id, slug, label, banned_at, merged_into_id FROM tags WHERE slug = ${slug}`,
     )
+    // The word typed was banned itself (a merged alias banned as a slur): it stays banned.
+    let banned: Date | null = null
     for (let hop = 0; hop < MAX_HOPS; hop++) {
       const row = result.rows[0]
       if (!row) return null
+      banned ??= date(row['banned_at'])
       const next = nullableId(row['merged_into_id'])
-      if (next === null) return tagOf(row)
+      if (next === null) return { ...tagOf(row), bannedAt: banned }
       result = await db.execute(
         sql`SELECT id, slug, label, banned_at, merged_into_id FROM tags WHERE id = ${next}`,
       )
+    }
+    return null
+  }
+
+  /** The tag a merged one ends at (itself when not merged), or null past MAX_HOPS. */
+  const finalTarget = async (db: Db, tag: number): Promise<Record<string, unknown> | null> => {
+    let current = tag
+    for (let hop = 0; hop < MAX_HOPS; hop++) {
+      const row = (
+        await db.execute(sql`SELECT id, merged_into_id, banned_at FROM tags WHERE id = ${current}`)
+      ).rows[0]
+      if (!row) return null
+      const next = nullableId(row['merged_into_id'])
+      if (next === null) return row
+      current = next
     }
     return null
   }
@@ -87,6 +105,16 @@ export function payloadTagsStore(payload: Payload, req?: Partial<PayloadRequest>
     async resolve(slug) {
       return resolve(await database(), slug)
     },
+    async own(slug): Promise<TagRow | null> {
+      const row = (
+        await (
+          await database()
+        ).execute(
+          sql`SELECT id, slug, label, banned_at, merged_into_id FROM tags WHERE slug = ${slug}`,
+        )
+      ).rows[0]
+      return row ? { ...tagOf(row), mergedInto: nullableId(row['merged_into_id']) } : null
+    },
     async ensure(slug, label) {
       const db = await database()
       await db.execute(
@@ -100,7 +128,15 @@ export function payloadTagsStore(payload: Payload, req?: Partial<PayloadRequest>
       const result = await (
         await database()
       ).execute(
-        sql`SELECT t.id, t.slug, t.label, t.banned_at, dt.source FROM deck_tags dt JOIN tags t ON t.id = dt.tag_id WHERE dt.deck_id = ${deck} ORDER BY (dt.source = 'author') DESC, t.label, t.id`,
+        // A merged tag's rows show as its target (once, the author's source first) and a banned
+        // tag's rows not at all, while the background rewrite has not reached the deck yet.
+        sql`SELECT * FROM (
+          SELECT DISTINCT ON (t.id) t.id, t.slug, t.label, t.banned_at, dt.source
+          FROM deck_tags dt JOIN tags own ON own.id = dt.tag_id
+          JOIN tags t ON t.id = coalesce(own.merged_into_id, own.id)
+          WHERE dt.deck_id = ${deck} AND t.banned_at IS NULL AND t.merged_into_id IS NULL
+          ORDER BY t.id, (dt.source = 'author') DESC) shown
+          ORDER BY (source = 'author') DESC, label, id`,
       )
       return result.rows.map((row) => ({
         tag: tagOf(row),
@@ -167,7 +203,9 @@ export function payloadTagsStore(payload: Payload, req?: Partial<PayloadRequest>
     async removeShown(deck, tag) {
       const result = await (
         await database()
-      ).execute(sql`DELETE FROM deck_tags WHERE deck_id = ${deck} AND tag_id = ${tag} RETURNING id`)
+      ).execute(
+        sql`DELETE FROM deck_tags WHERE deck_id = ${deck} AND tag_id IN (SELECT id FROM tags WHERE id = ${tag} OR merged_into_id = ${tag}) RETURNING id`,
+      )
       return result.rows.length > 0
     },
     async block(deck, tag) {
@@ -227,8 +265,8 @@ export function payloadTagsStore(payload: Payload, req?: Partial<PayloadRequest>
       )
       return result.rows.map((row) => ({ tag: tagOf(row), proposers: Number(row['n']) }))
     },
-    async merge(from, into) {
-      return inTransaction(async (db) => {
+    async recordMerge(from, into) {
+      await inTransaction(async (db) => {
         // Both rows locked, lowest id first: two merges cannot deadlock, and a tag merged or
         // banned meanwhile is seen as it is now.
         const locked = await db.execute(
@@ -239,46 +277,68 @@ export function payloadTagsStore(payload: Payload, req?: Partial<PayloadRequest>
             row['merged_into_id'] !== null || (id(row['id']) === into && row['banned_at'] !== null),
         )
         if (locked.rows.length !== 2 || stale) throw new DecksError('invalid_tags')
-        const touched = await db.execute(
-          sql`SELECT deck_id FROM deck_tags WHERE tag_id = ${from} UNION SELECT deck_id FROM tag_proposals WHERE tag_id = ${from}`,
-        )
-        await db.execute(
-          sql`INSERT INTO deck_tags (deck_id, tag_id, source) SELECT deck_id, ${into}, source FROM deck_tags WHERE tag_id = ${from} ON CONFLICT (deck_id, tag_id) DO UPDATE SET source = 'author', updated_at = now() WHERE EXCLUDED.source = 'author'`,
-        )
-        await db.execute(
-          sql`INSERT INTO tag_proposals (deck_id, tag_id, customer_id) SELECT deck_id, ${into}, customer_id FROM tag_proposals WHERE tag_id = ${from} ON CONFLICT (deck_id, tag_id, customer_id) DO NOTHING`,
-        )
-        await db.execute(
-          sql`INSERT INTO deck_tag_blocks (deck_id, tag_id) SELECT deck_id, ${into} FROM deck_tag_blocks WHERE tag_id = ${from} ON CONFLICT (deck_id, tag_id) DO NOTHING`,
-        )
-        await db.execute(sql`DELETE FROM deck_tags WHERE tag_id = ${from}`)
-        await db.execute(sql`DELETE FROM tag_proposals WHERE tag_id = ${from}`)
-        await db.execute(sql`DELETE FROM deck_tag_blocks WHERE tag_id = ${from}`)
         await db.execute(
           sql`UPDATE tags SET merged_into_id = ${into}, updated_at = now() WHERE id = ${from} OR merged_into_id = ${from}`,
         )
-        return touched.rows.map((row) => id(row['deck_id']))
       })
     },
-    async ban(tag) {
+    async recordBan(tag) {
+      await (
+        await database()
+      ).execute(
+        sql`UPDATE tags SET banned_at = coalesce(banned_at, now()), updated_at = now() WHERE id = ${tag}`,
+      )
+    },
+    async rewriteBatch(tag, limit) {
       return inTransaction(async (db) => {
+        const row = (
+          await db.execute(sql`SELECT merged_into_id, banned_at FROM tags WHERE id = ${tag}`)
+        ).rows[0]
+        if (!row) return []
+        const merged = nullableId(row['merged_into_id']) !== null
+        if (!merged && row['banned_at'] === null) return []
+        // Merged into a tag banned since: its rows go, as the target's did.
+        const target = merged ? await finalTarget(db, tag) : null
+        const moving = target !== null && target['banned_at'] === null
+        const into = target === null ? null : id(target['id'])
+        const picked = await db.execute(
+          merged
+            ? sql`SELECT deck_id FROM (SELECT deck_id FROM deck_tags WHERE tag_id = ${tag} UNION SELECT deck_id FROM tag_proposals WHERE tag_id = ${tag} UNION SELECT deck_id FROM deck_tag_blocks WHERE tag_id = ${tag}) d ORDER BY deck_id LIMIT ${limit}`
+            : sql`SELECT deck_id FROM (SELECT deck_id FROM deck_tags WHERE tag_id = ${tag} UNION SELECT deck_id FROM tag_proposals WHERE tag_id = ${tag}) d ORDER BY deck_id LIMIT ${limit}`,
+        )
+        const decks = picked.rows.map((one) => id(one['deck_id']))
+        if (decks.length === 0) return []
+        const batch = sql`${`{${decks.join(',')}}`}::int[]`
+        if (moving && into !== null) {
+          await db.execute(
+            sql`INSERT INTO deck_tags (deck_id, tag_id, source) SELECT deck_id, ${into}, source FROM deck_tags WHERE tag_id = ${tag} AND deck_id = ANY(${batch}) ON CONFLICT (deck_id, tag_id) DO UPDATE SET source = 'author', updated_at = now() WHERE EXCLUDED.source = 'author'`,
+          )
+          await db.execute(
+            sql`INSERT INTO tag_proposals (deck_id, tag_id, customer_id) SELECT deck_id, ${into}, customer_id FROM tag_proposals WHERE tag_id = ${tag} AND deck_id = ANY(${batch}) ON CONFLICT (deck_id, tag_id, customer_id) DO NOTHING`,
+          )
+          await db.execute(
+            sql`INSERT INTO deck_tag_blocks (deck_id, tag_id) SELECT deck_id, ${into} FROM deck_tag_blocks WHERE tag_id = ${tag} AND deck_id = ANY(${batch}) ON CONFLICT (deck_id, tag_id) DO NOTHING`,
+          )
+        }
         await db.execute(
-          sql`UPDATE tags SET banned_at = now(), updated_at = now() WHERE id = ${tag}`,
+          sql`DELETE FROM deck_tags WHERE tag_id = ${tag} AND deck_id = ANY(${batch})`,
         )
-        const removed = await db.execute(
-          sql`DELETE FROM deck_tags WHERE tag_id = ${tag} RETURNING deck_id`,
+        await db.execute(
+          sql`DELETE FROM tag_proposals WHERE tag_id = ${tag} AND deck_id = ANY(${batch})`,
         )
-        const dropped = await db.execute(
-          sql`DELETE FROM tag_proposals WHERE tag_id = ${tag} RETURNING deck_id`,
-        )
-        return [...new Set([...removed.rows, ...dropped.rows].map((row) => id(row['deck_id'])))]
+        if (merged)
+          await db.execute(
+            sql`DELETE FROM deck_tag_blocks WHERE tag_id = ${tag} AND deck_id = ANY(${batch})`,
+          )
+        return decks
       })
     },
     async autocomplete(prefix, limit) {
       const result = await (
         await database()
       ).execute(
-        sql`SELECT id, slug, label, banned_at FROM tags WHERE slug LIKE ${`${prefix}%`} AND merged_into_id IS NULL AND banned_at IS NULL ORDER BY slug LIMIT ${limit}`,
+        // Only words a catalogue deck shows: a proposal alone (or a pending deck) suggests nothing.
+        sql`SELECT t.id, t.slug, t.label, t.banned_at FROM tags t JOIN tag_counts c ON c.tag = t.slug WHERE t.slug LIKE ${`${prefix}%`} AND c.decks >= 1 AND t.merged_into_id IS NULL AND t.banned_at IS NULL ORDER BY t.slug LIMIT ${limit}`,
       )
       return result.rows.map(tagOf)
     },

@@ -2,13 +2,14 @@ import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { getPayload } from 'payload'
 import config from '../src/payload.config'
-import { tags } from '../src/modules/decks/composition'
+import { rewriteTagDecks, tags } from '../src/modules/decks/composition'
 import { payloadTagsStore } from '../src/modules/decks/adapters/payload/tags-store'
 import { approveDeck, chooseHandle, createDeck, DecksError } from '../src/modules/decks/server'
 import { closeAuth } from '../src/modules/accounts/server'
 
 // Tags on the real store: one shown row per (deck, tag) under concurrent third proposals, the cap of
-// 10 held by simultaneous accepts, a merge under existing rows, a ban, and the account deletion.
+// 10 held by simultaneous accepts, a merge under existing rows (its rows moved by the rewrite job), a
+// ban, and the account deletion.
 if (!new URL(process.env['DATABASE_URL'] || '').pathname.endsWith('_test'))
   throw new Error('Base isolée _test requise')
 const payload = await getPayload({ config })
@@ -130,6 +131,8 @@ try {
     code(api.merge(true, slugOf('verbs'), slugOf('verbes'))),
   ])
   assert.ok(merges.includes('ok'), merges.join())
+  // The decision is recorded at once; the queued job moves the rows (run here).
+  await rewriteTagDecks(payload, verbs.id)
   assert.deepEqual(await shown(other.id), [`${verbes.slug}:author`])
   assert.equal(
     (await store.resolve(slugOf('verbs') as never))?.id,
@@ -146,6 +149,7 @@ try {
 
   // Ban: gone from every deck, cannot be added or proposed.
   await api.ban(true, slugOf('espagnol'))
+  await rewriteTagDecks(payload, must(await store.own(slugOf('espagnol') as never)).id)
   assert.ok(!(await shown()).some((row) => row.startsWith(slugOf('espagnol'))))
   assert.equal(await code(at(fid(4), slugOf('espagnol'))), 'tag_banned')
   assert.equal(

@@ -145,6 +145,7 @@ export interface Config {
       'decks-follows-snapshot': TaskDecksFollowsSnapshot;
       'decks-catalogue-refresh': TaskDecksCatalogueRefresh;
       'decks-catalogue-rebuild': TaskDecksCatalogueRebuild;
+      'decks-tag-rewrite': TaskDecksTagRewrite;
       inline: {
         input: unknown;
         output: unknown;
@@ -432,6 +433,8 @@ export interface Tag {
   createdAt: string;
 }
 /**
+ * Supprimer une ligne retire l’étiquette de ce deck seulement (même la dernière de l’auteur). Pour retirer un mot de tous les decks, bannissez l’étiquette.
+ *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "deck-tags".
  */
@@ -604,7 +607,8 @@ export interface PayloadJob {
           | 'accounts-orphan-sweep'
           | 'decks-follows-snapshot'
           | 'decks-catalogue-refresh'
-          | 'decks-catalogue-rebuild';
+          | 'decks-catalogue-rebuild'
+          | 'decks-tag-rewrite';
         taskID: string;
         input?:
           | {
@@ -644,6 +648,7 @@ export interface PayloadJob {
         | 'decks-follows-snapshot'
         | 'decks-catalogue-refresh'
         | 'decks-catalogue-rebuild'
+        | 'decks-tag-rewrite'
       )
     | null;
   queue?: string | null;
@@ -1393,6 +1398,16 @@ export interface TaskDecksCatalogueRefresh {
  */
 export interface TaskDecksCatalogueRebuild {
   input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskDecks-tag-rewrite".
+ */
+export interface TaskDecksTagRewrite {
+  input: {
+    tag: number;
+  };
   output?: unknown;
 }
 /**

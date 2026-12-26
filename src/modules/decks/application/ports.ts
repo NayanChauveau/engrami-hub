@@ -61,6 +61,9 @@ export type Tag = Readonly<{
   bannedAt: Date | null
 }>
 
+/** A tag row as stored: `mergedInto` is the tag that replaces it, if any. */
+export type TagRow = Tag & Readonly<{ mergedInto: RecordId | null }>
+
 export type TagSource = 'author' | 'community'
 export type ShownTag = Readonly<{ tag: Tag; source: TagSource }>
 
@@ -82,11 +85,19 @@ export interface TagsStore {
   deckByPath(handle: string, deckId: string): Promise<TaggedDeck | null>
   /** Whether the customer follows at least one edition of the deck. */
   isFollower(customerId: RecordId, deck: RecordId): Promise<boolean>
-  /** The tag of that slug, following `mergedInto` to the tag that replaces it; null if unknown. */
+  /**
+   * The tag of that slug, following `mergedInto` to the tag that replaces it; null if unknown. A
+   * slug banned itself stays banned through its merge: `bannedAt` is the first ban on the way.
+   */
   resolve(slug: TagSlug): Promise<Tag | null>
+  /** The row of that slug as it is, merged or not (what the administrators moderate). */
+  own(slug: TagSlug): Promise<TagRow | null>
   /** The tag of that slug (created with `label` if it is new), resolved like `resolve`. */
   ensure(slug: TagSlug, label: string): Promise<Tag>
-  /** The deck's shown tags, author's first, then by label. */
+  /**
+   * The deck's shown tags, author's first, then by label: a merged tag as its target, a banned one
+   * left out (the rows themselves move in the background, see `rewriteBatch`).
+   */
   shownTags(deck: RecordId): Promise<ShownTag[]>
   /**
    * Makes `tags` the deck's author tags: the others of the author go (a tag already shown by the
@@ -99,7 +110,7 @@ export interface TagsStore {
    * that is already shown changes nothing and returns true. Deletes the tag's proposals.
    */
   addCommunityTag(deck: RecordId, tag: RecordId, max: number): Promise<boolean>
-  /** Stops showing the tag; whether it was shown. */
+  /** Stops showing the tag (and the tags merged into it); whether one was shown. */
   removeShown(deck: RecordId, tag: RecordId): Promise<boolean>
   /** Forbids proposing the tag on the deck again (and drops its proposals). */
   block(deck: RecordId, tag: RecordId): Promise<void>
@@ -117,13 +128,24 @@ export interface TagsStore {
   /** The pending proposals of the deck, most proposed first. */
   proposalsOf(deck: RecordId): Promise<{ tag: Tag; proposers: number }[]>
   /**
-   * Moves `from` into `into`: its deck tags, proposals and blocks become `into`'s (a deck that
-   * already shows `into` keeps one row, the author's source winning), `from` stays as a redirect.
-   * In one transaction. Returns the decks that changed.
+   * Records that `from` is merged into `into` (and repoints the tags merged into `from`), both rows
+   * locked; `invalid_tags` when either is already merged or `into` is banned. The decks move later,
+   * through `rewriteBatch`.
    */
-  merge(from: RecordId, into: RecordId): Promise<RecordId[]>
-  /** Bans the tag site-wide and removes it from every deck. Returns the decks that changed. */
-  ban(tag: RecordId): Promise<RecordId[]>
-  /** The tags whose slug starts with `prefix`, neither merged nor banned, by slug. */
+  recordMerge(from: RecordId, into: RecordId): Promise<void>
+  /** Records the tag's ban (this row only); its decks lose it later, through `rewriteBatch`. */
+  recordBan(tag: RecordId): Promise<void>
+  /**
+   * Applies the tag's moderation to at most `limit` of the decks that still hold its rows, in one
+   * transaction: a merged tag's deck tags, proposals and blocks move to its target (a deck that
+   * already shows the target keeps one row, the author's source winning); a banned tag leaves the
+   * decks and their proposals. Returns the decks changed: none once nothing is left (or the tag
+   * is neither merged nor banned), so running it again is harmless.
+   */
+  rewriteBatch(tag: RecordId, limit: number): Promise<RecordId[]>
+  /**
+   * The tags whose slug starts with `prefix` that the catalogue shows on at least one deck (as of
+   * its last refresh), neither merged nor banned, by slug.
+   */
   autocomplete(prefix: string, limit: number): Promise<Tag[]>
 }

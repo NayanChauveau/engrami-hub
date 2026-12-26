@@ -89,3 +89,17 @@ void test('access: a tag is never deleted, not even by an administrator (ban or 
   for (const user of [admin, null, { collection: 'customers' }])
     assert.equal(await Tags.access?.delete?.(as(user) as never), false, JSON.stringify(user))
 })
+
+void test('access: only administrators read the tags collection (banned and unshown words stay private)', async () => {
+  assert.equal(await Tags.access?.read?.(as(admin) as never), true)
+  for (const user of [null, { collection: 'customers' }, { collection: 'users', role: 'editor' }])
+    assert.equal(await Tags.access?.read?.(as(user) as never), false, JSON.stringify(user))
+})
+
+void test('deck-tags: an administrator removes one tag from one deck; nobody else does', async () => {
+  assert.equal(await DeckTags.access?.delete?.(as(admin) as never), true)
+  for (const user of [null, { collection: 'customers' }, { collection: 'users', role: 'editor' }])
+    assert.equal(await DeckTags.access?.delete?.(as(user) as never), false, JSON.stringify(user))
+  // The removal goes through the tags use cases (the waiting tags, the catalogue row).
+  assert.equal(DeckTags.hooks?.afterDelete?.length, 1)
+})

@@ -21,6 +21,11 @@ export interface TagsDeps {
   index: CatalogueWrites
   /** Counts one tag proposal of the customer: null if allowed, else the seconds to wait. */
   proposalRate: (customerId: RecordId) => number | null
+  /**
+   * Queues the background rewrite of a merged or banned tag's decks (`rewriteBatch` until none is
+   * left), with the change that decided it.
+   */
+  queueRewrite: (tag: RecordId) => Promise<void>
 }
 
 /** Proposals accepted per customer: 20 per hour (per process, see rate-limit.ts). */
@@ -105,6 +110,13 @@ export function tagsUseCases(deps: TagsDeps) {
   const known = async (slug: unknown): Promise<Tag> => {
     const parsed = typeof slug === 'string' ? tagSlug(slug) : null
     const tag = parsed?.ok ? await store.resolve(parsed.value) : null
+    if (!tag) throw new DecksError('not_found')
+    return tag
+  }
+  /** The row of the slug itself, never its merge target: what an administrator moderates. */
+  const own = async (slug: unknown) => {
+    const parsed = typeof slug === 'string' ? tagSlug(slug) : null
+    const tag = parsed?.ok ? await store.own(parsed.value) : null
     if (!tag) throw new DecksError('not_found')
     return tag
   }
@@ -290,26 +302,50 @@ export function tagsUseCases(deps: TagsDeps) {
       await refresh([deck.id])
     },
 
-    /** Moderation: removes a tag from any deck (even an author's last one). */
+    /**
+     * Moderation: removes a tag from any deck (even an author's last one). The deck is refreshed
+     * even when the row was already gone (the administration deletes it first, see DeckTags).
+     */
     async removeFromDeck(moderator: boolean, deck: RecordId, slug: string): Promise<void> {
       moderated(moderator)
-      const tag = await known(slug)
-      if (await store.removeShown(deck, tag.id)) await refresh([deck])
+      const tag = await own(slug)
+      await store.removeShown(deck, tag.id)
+      await refresh([deck])
     },
 
-    /** Moderation: `from` becomes a synonym of `into` everywhere. */
+    /**
+     * Moderation: `from` becomes a synonym of `into` everywhere. The decision is recorded at once
+     * (new uses of `from` land on `into`, pages show `into`); its decks move in the background.
+     */
     async merge(moderator: boolean, from: string, into: string): Promise<void> {
       moderated(moderator)
-      const source = await known(from)
-      const target = await known(into)
-      if (source.id === target.id || target.bannedAt) throw new DecksError('invalid_tags')
-      await refresh(await store.merge(source.id, target.id))
+      const source = await own(from)
+      const target = await own(into)
+      if (source.id === target.id || target.bannedAt || target.mergedInto !== null)
+        throw new DecksError('invalid_tags')
+      await store.recordMerge(source.id, target.id)
+      await deps.queueRewrite(source.id)
     },
 
-    /** Moderation: nobody can add or propose the tag again, and it leaves every deck. */
+    /**
+     * Moderation: nobody can add or propose the word again, and it leaves every deck (in the
+     * background). Acts on the slug's own row: banning a merged alias leaves its target alone.
+     */
     async ban(moderator: boolean, slug: string): Promise<void> {
       moderated(moderator)
-      await refresh(await store.ban((await known(slug)).id))
+      const tag = await own(slug)
+      await store.recordBan(tag.id)
+      await deps.queueRewrite(tag.id)
+    },
+
+    /**
+     * The background part of a merge or a ban: up to `limit` decks rewritten, their waiting tags
+     * promoted and their catalogue rows refreshed. Returns how many decks changed (0: done).
+     */
+    async rewriteBatch(tag: RecordId, limit: number): Promise<number> {
+      const changed = await store.rewriteBatch(tag, limit)
+      await refresh(changed)
+      return changed.length
     },
 
     /** Existing tags starting like what is typed (the tag input's suggestions). */
