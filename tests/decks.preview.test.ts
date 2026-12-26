@@ -912,13 +912,19 @@ void test('markdown: pathological 200 KB inputs parse in linear time', () => {
     (n) => `- ${' '.repeat(n)}x`,
     (n) => '> '.repeat(n / 2),
   ]
+  // CPU time of this process, not wall-clock time: other processes on a loaded machine (load 40 to
+  // 60 seen on the shared machine) slow the wall clock down, not the CPU time this parse spends.
+  const cpuMs = () => {
+    const { user, system } = process.cpuUsage()
+    return (user + system) / 1000
+  }
   const best = (input: string) => {
     parseMarkdown(input) // warm-up: the first run pays for compilation, not for the input
     let fastest = Infinity
     for (let run = 0; run < 5; run++) {
-      const start = performance.now()
+      const start = cpuMs()
       const blocks = parseMarkdown(input)
-      fastest = Math.min(fastest, performance.now() - start)
+      fastest = Math.min(fastest, cpuMs() - start)
       assert.ok(blocks.length >= 1)
     }
     return fastest
