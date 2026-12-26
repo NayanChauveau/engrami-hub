@@ -7,10 +7,10 @@ import { type MigrateDownArgs, type MigrateUpArgs, sql } from '@payloadcms/db-po
  */
 export const BACKFILL_TAGS: Readonly<Record<string, readonly string[]>> = {
   'french-geography': ['geography', 'france', 'maps'],
-  'art-history': ['art-history', 'painting', 'art'],
+  'art-history': ['art-history', 'painting', 'museums'],
   nature: ['nature', 'biology', 'plants', 'animals'],
   'wset3-wine': ['wine', 'wset', 'certification'],
-  'diving-theory': ['diving', 'scuba', 'ffessm', 'french'],
+  'diving-theory': ['diving', 'scuba', 'ffessm'],
 }
 
 /** The owner's public handle (engrami.app/d/nayan/<deck-id>): never given to anyone else. */

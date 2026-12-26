@@ -10,10 +10,10 @@ import {
 void test('the five decks get their reviewed tags, each list valid and within the author cap', () => {
   assert.deepEqual(BACKFILL_TAGS, {
     'french-geography': ['geography', 'france', 'maps'],
-    'art-history': ['art-history', 'painting', 'art'],
+    'art-history': ['art-history', 'painting', 'museums'],
     nature: ['nature', 'biology', 'plants', 'animals'],
     'wset3-wine': ['wine', 'wset', 'certification'],
-    'diving-theory': ['diving', 'scuba', 'ffessm', 'french'],
+    'diving-theory': ['diving', 'scuba', 'ffessm'],
   })
   for (const slugs of Object.values(BACKFILL_TAGS)) {
     assert.equal(validateAuthorTags(slugs).ok, true)
