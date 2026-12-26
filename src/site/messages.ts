@@ -19,6 +19,8 @@ export const siteMessages = {
     githubAddon: 'engrami sur GitHub',
     githubHub: 'engrami-hub sur GitHub',
     maintenanceText: 'Engrami ouvre ici dans quelques jours. Merci de votre patience.',
+    /** Between the two parts of an address shown before hydration (anti-spam): « bonjour (arobase) engrami.app ». */
+    emailAt: 'arobase',
   },
   en: {
     catalogue: 'Catalogue',
@@ -37,6 +39,7 @@ export const siteMessages = {
     githubAddon: 'engrami on GitHub',
     githubHub: 'engrami-hub on GitHub',
     maintenanceText: 'Engrami opens here in a few days. Thank you for your patience.',
+    emailAt: 'at',
   },
 } as const
 

@@ -11,6 +11,7 @@ import {
   replacePlaceholderLegalPages,
 } from '../src/site/legal-texts'
 import { legalPath } from '../src/core/i18n/legal'
+import { site } from '../src/core/site'
 
 // Engrami's home and public frame (perSite in starter.json, as its home is): tests/run.mjs runs it
 // after the kit's tests/public-site.integration.ts, on the same production build. The home is
@@ -163,10 +164,19 @@ try {
       const texts = engramiLegalTexts[locale][key]
       const title = edited ? 'Confidentialité modifiée' : texts.title
       assert.ok(html.includes(`<h1>${title}</h1>`), path)
+      // The contact address is never in the HTML (anti-spam): shown in two parts, joined into a
+      // mailto: link in the browser (src/site/LegalRichText.tsx).
+      const address = `bonjour@${site.identity.domain}`
+      const shown = (texts.body[1] as string).replaceAll(
+        address,
+        `bonjour (${messages[locale].emailAt}) ${site.identity.domain}`,
+      )
       assert.ok(
-        edited ? html.includes('Texte modifié.') : html.includes(texts.body[1] as string),
+        edited ? html.includes('Texte modifié.') : html.replace(/<[^>]*>/g, '').includes(shown),
         `${path}: text`,
       )
+      assert.ok(!html.includes(address), `${path}: no address in the HTML`)
+      assert.ok(!html.includes('mailto:'), `${path}: no mailto link in the HTML`)
       if (key === 'terms') assert.ok(html.includes('2026-11-30'), `${path}: version shown`)
     }
   assert.ok(
