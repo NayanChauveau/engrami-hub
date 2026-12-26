@@ -530,7 +530,6 @@ test('tags : l’auteur les choisit, un abonné en propose un, l’auteur l’ac
   await field.pressSequentially('Tes')
   await dialog.getByRole('option', { name: 'Test', exact: true }).click()
   await expect(dialog.getByRole('list', { name: tags.chosen })).toContainText('Test')
-  await page.mouse.move(0, 0)
   expect(await accessibilityViolations(page)).toEqual([])
   await dialog.getByRole('button', { name: t.space.newSubmit }).click()
   const token = await page.getByRole('textbox', { name: t.token.label }).inputValue()
@@ -556,8 +555,6 @@ test('tags : l’auteur les choisit, un abonné en propose un, l’auteur l’ac
   await expect(own_tags.getByRole('button', { name: tags.removeChip('Test') })).toHaveCount(0)
   await page.reload()
   await expect(own_tags.getByRole('list', { name: tags.chosen })).toHaveText(own)
-  // Measured without the pointer on a button (its hover shade is not its colour at rest).
-  await page.mouse.move(0, 0)
   expect(await accessibilityViolations(page)).toEqual([])
 
   const adminContext = await browser.newContext({ locale: 'fr-FR' })
@@ -586,7 +583,6 @@ test('tags : l’auteur les choisit, un abonné en propose un, l’auteur l’ac
     await region.getByRole('button', { name: tags.suggestSubmit }).click()
     await expect(region.getByRole('status')).toHaveText(tags.proposedPending)
     await expect(region.getByRole('button', { name: tags.withdrawLabel(proposed) })).toBeVisible()
-    await follower.mouse.move(0, 0)
     expect(await accessibilityViolations(follower)).toEqual([])
 
     // The author accepts it: the deck shows it, linked to its tag page.

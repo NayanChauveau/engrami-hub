@@ -11,6 +11,9 @@
   --popover-foreground: var(--foreground);
   --primary: #4f46e5;
   --primary-foreground: #ffffff;
+  /* A button's colours under the pointer: solid, never an opacity over the page behind
+     (tests/theme-contrast.test.ts, tests/e2e/button-states.spec.ts). */
+  --primary-hover: #4338ca;
   --secondary: #eef0ff;
   --secondary-foreground: var(--foreground);
   --muted: #efeef8;
@@ -18,6 +21,8 @@
   --accent: #e0e7ff;
   --accent-foreground: var(--foreground);
   --destructive: #b91c1c;
+  --destructive-soft: #f4e4e8;
+  --destructive-soft-hover: #f0d9de;
   --border: #e4e2f3;
   --input: #6f6d92;
   --ring: #4f46e5;
@@ -69,11 +74,14 @@
   --card: #17162a;
   --primary: #5c5ff0; /* #6366f1 is 4.47:1 with white: nudged to pass AA */
   --primary-foreground: #ffffff;
+  --primary-hover: #4f52e6;
   --secondary: #1e1b4b;
   --muted: #1c1b30;
   --muted-foreground: #a3a1bd;
   --accent: #26245a;
   --destructive: #f87171;
+  --destructive-soft: #3e222b;
+  --destructive-soft-hover: #46252e;
   --border: #2a2840;
   --input: #8b8aa8;
   --ring: #6366f1;
@@ -125,6 +133,8 @@
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
   --color-destructive: var(--destructive);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-destructive-soft-hover: var(--destructive-soft-hover);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -133,6 +143,7 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
