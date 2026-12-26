@@ -34,19 +34,15 @@ function recordClipboard() {
   return copied
 }
 
-void test('the handle form shows why a handle is refused, under the field', async () => {
+void test('the handle form refuses a malformed handle in the browser, under the field', async () => {
   const t = deckMessages.fr.space
   const sent: string[] = []
-  let answer: Awaited<ReturnType<Parameters<typeof HandleForm>[0]['choose']>> = {
-    ok: false,
-    error: 'invalid_handle',
-  }
   render(
     <HandleForm
       locale="fr"
-      choose={async (handle) => {
+      choose={async ({ handle }) => {
         sent.push(handle)
-        return answer
+        return { ok: true }
       }}
     />,
   )
@@ -55,24 +51,51 @@ void test('the handle form shows why a handle is refused, under the field', asyn
   fireEvent.click(screen.getByRole('button', { name: t.handleSubmit }))
   assert.ok(await screen.findByText(t.handleErrors.invalid_handle))
   assert.equal(field.getAttribute('aria-invalid'), 'true')
+  assert.equal(document.activeElement, field, 'the refused field takes the focus')
 
-  answer = { ok: false, error: 'handle_taken' }
+  fireEvent.change(field, { target: { value: 'admin' } })
+  fireEvent.click(screen.getByRole('button', { name: t.handleSubmit }))
+  assert.ok(await screen.findByText(t.handleErrors.reserved_handle))
+  assert.deepEqual(sent, [], 'nothing reaches the server')
+})
+
+void test('the handle form shows why the server refused a handle, under the field', async () => {
+  const t = deckMessages.fr.space
+  const sent: string[] = []
+  let answer: Awaited<ReturnType<Parameters<typeof HandleForm>[0]['choose']>> = {
+    ok: false,
+    error: 'handle_taken',
+  }
+  render(
+    <HandleForm
+      locale="fr"
+      choose={async ({ handle }) => {
+        sent.push(handle)
+        return answer
+      }}
+    />,
+  )
+  const field = screen.getByLabelText(t.handleLabel)
   fireEvent.change(field, { target: { value: 'alice' } })
   fireEvent.click(screen.getByRole('button', { name: t.handleSubmit }))
   assert.ok(await screen.findByText(t.handleErrors.handle_taken))
-  assert.equal(screen.queryByText(t.handleErrors.invalid_handle), null)
-  assert.deepEqual(sent, ['A!', 'alice'])
+  assert.equal(field.getAttribute('aria-invalid'), 'true')
+  assert.equal(document.activeElement, field)
 
   answer = { ok: true }
+  fireEvent.change(field, { target: { value: 'alice-2' } })
   fireEvent.click(screen.getByRole('button', { name: t.handleSubmit }))
   // The busy label comes back to the submit label once the answer is in.
+  await waitFor(() => {
+    assert.equal(sent.length, 2)
+  })
   assert.ok(await screen.findByRole('button', { name: t.handleSubmit }))
-  assert.equal(sent.length, 3)
+  assert.deepEqual(sent, ['alice', 'alice-2'])
   assert.equal(screen.queryByText(t.handleErrors.handle_taken), null)
   assert.equal(field.getAttribute('aria-invalid'), null)
 })
 
-void test('the handle form refuses an empty handle without a request (English)', () => {
+void test('the handle form refuses an empty handle without a request (English)', async () => {
   const t = deckMessages.en.space
   let calls = 0
   render(
@@ -85,7 +108,7 @@ void test('the handle form refuses an empty handle without a request (English)',
     />,
   )
   fireEvent.click(screen.getByRole('button', { name: t.handleSubmit }))
-  assert.ok(screen.getByText(t.handleErrors.invalid_handle))
+  assert.ok(await screen.findByText(t.handleErrors.invalid_handle))
   assert.equal(calls, 0)
 })
 

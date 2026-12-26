@@ -4,6 +4,8 @@ import { requestIdentity } from '@/core/http/request-guards'
 import type { DeviceDecision } from './AuthorizeDeviceView'
 import { refresh } from 'next/cache'
 import type { Payload } from 'payload'
+import '@/core/zod'
+import type { z } from 'zod'
 import { requestMaintenance } from '@/core/http/maintenance'
 import { logger } from '@/core/logger'
 import {
@@ -24,6 +26,7 @@ import {
   regenerateToken,
   revokeToken,
 } from '../server'
+import { handleSchema, type HandleInput } from './account-forms'
 import { runAuthorAction, type AuthorActionEnv } from './author-action'
 import type {
   CreateDeckResult,
@@ -44,6 +47,15 @@ import {
   type NewDeckInput,
   type ProposeTagInput,
 } from './tag-forms'
+import {
+  answerSchema,
+  ratingSchema,
+  reportSchema,
+  refusalOf,
+  type AnswerInput,
+  type RatingInput,
+  type ReportInput,
+} from './rating-forms'
 import { signedInCustomer, sitePayload } from './session'
 import { DecksError } from '../domain/errors'
 
@@ -67,10 +79,22 @@ const asAuthor = <T extends { ok: boolean }>(
   action: (payload: Payload, customerId: number) => Promise<T>,
 ): Promise<T | Failed> => runAuthorAction(env, name, action)
 
-/** Chooses the author's handle, then refreshes the page (which now shows the decks). */
-export async function chooseHandleAction(handle: string): Promise<HandleResult> {
-  return asAuthor('choose-handle', async (payload, customerId) => {
-    await chooseHandle(payload, customerId, asText(handle))
+/**
+ * Chooses the author's handle (the form's schema, checked again here), then refreshes the page
+ * (which now shows the decks).
+ */
+export async function chooseHandleAction(input: HandleInput): Promise<HandleResult> {
+  return asAuthor<HandleResult>('choose-handle', async (payload, customerId) => {
+    const parsed = handleSchema.safeParse(input)
+    if (!parsed.success)
+      return {
+        ok: false,
+        error:
+          parsed.error.issues[0]?.message === 'reserved_handle'
+            ? 'reserved_handle'
+            : 'invalid_handle',
+      }
+    await chooseHandle(payload, customerId, parsed.data.handle)
     refresh()
     return { ok: true }
   })
@@ -269,14 +293,26 @@ const asRater = (
     return outcome
   })
 
+/**
+ * A rating form's input, parsed again by its schema (rating-forms.ts): its refusal, or the
+ * use case's outcome on the parsed values.
+ */
+const parsedThen = async <T>(
+  schema: z.ZodType<T>,
+  input: unknown,
+  run: (values: T) => Promise<RatingResult>,
+): Promise<RatingResult> => {
+  const parsed = schema.safeParse(input)
+  if (!parsed.success) return { ok: false, error: refusalOf(parsed.error) }
+  return run(parsed.data)
+}
+
 /** Saves the signed-in visitor's stars and comment for the deck `subject` (create or edit). */
-export async function saveRatingAction(
-  subject: number,
-  stars: number,
-  body: string,
-): Promise<RatingResult> {
+export async function saveRatingAction(subject: number, input: RatingInput): Promise<RatingResult> {
   return asRater('save-rating', subject, (payload, customerId) =>
-    saveRating(payload, customerId, subject, stars, asText(body)),
+    parsedThen(ratingSchema, input, ({ stars, body }) =>
+      saveRating(payload, customerId, subject, stars, body),
+    ),
   )
 }
 
@@ -288,9 +324,12 @@ export async function deleteRatingAction(rating: number): Promise<RatingResult> 
 }
 
 /** The deck's author answers a rating. */
-export async function answerRatingAction(rating: number, text: string): Promise<RatingResult> {
+export async function answerRatingAction(
+  rating: number,
+  input: AnswerInput,
+): Promise<RatingResult> {
   return asRater('answer-rating', rating, (payload, customerId) =>
-    answerRating(payload, customerId, rating, asText(text)),
+    parsedThen(answerSchema, input, ({ text }) => answerRating(payload, customerId, rating, text)),
   )
 }
 
@@ -304,10 +343,11 @@ export async function deleteRatingAnswerAction(rating: number): Promise<RatingRe
 /** The signed-in visitor reports another visitor's rating (a reason and an optional note). */
 export async function reportRatingAction(
   rating: number,
-  reason: string,
-  note: string,
+  input: ReportInput,
 ): Promise<RatingResult> {
   return asRater('report-rating', rating, (payload, customerId) =>
-    reportRating(payload, customerId, rating, asText(reason), asText(note)),
+    parsedThen(reportSchema, input, ({ reason, note }) =>
+      reportRating(payload, customerId, rating, reason, note),
+    ),
   )
 }
