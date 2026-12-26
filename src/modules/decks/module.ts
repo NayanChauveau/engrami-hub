@@ -112,6 +112,7 @@ export const decksModule: SiteModule = {
     extensions: ['pg_trgm'],
   },
   migrations: [
+    '20261228_000200_catalogue_backfill',
     '20261228_000150_catalogue_tasks',
     '20261228_000100_catalogue_read_model',
     '20261228_000000_tags',
@@ -151,6 +152,7 @@ export const decksModule: SiteModule = {
   ],
   files: [
     'tests/decks.catalogue-fence.test.ts',
+    'tests/decks.backfill.test.ts',
     'tests/decks.catalogue-tasks.test.ts',
     'tests/decks.ratings.config.test.ts',
     'tests/decks.tags.config.test.ts',
