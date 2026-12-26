@@ -736,6 +736,41 @@ try {
     decksOf(byName.rows).every((deck) => bestThousand.has(deck)),
     'within the best 1,000',
   )
+  // The fallback's other two ways to the same best 1,000: few enough near matches to sort them
+  // all (typoSparseNear above their count), and a walk that meets too few of them along the
+  // score order (no near match among the 50 best scores) and sorts them all instead.
+  await db.execute(sql`UPDATE catalogue_entries SET search_text = ''
+    WHERE tags @> ARRAY[${MANY}] AND score >= 900`)
+  const bestNear = (
+    await rows(sql`SELECT deck FROM catalogue_entries WHERE tags @> ARRAY[${MANY}]
+      AND score < 900 ORDER BY score DESC, deck DESC LIMIT 60`)
+  ).map((row) => Number(row['deck']))
+  for (const [label, options] of [
+    ['all sorted', { typoSparseNear: 20_000 }],
+    ['walk then sorted', { typoWalkRows: 50 }],
+    ['walked', {}],
+  ] as const) {
+    const branch = payloadCatalogueIndex(payload, undefined, { clock: () => NOW, ...options })
+    const seen: number[] = []
+    let next: CatalogueQuery['after'] = null
+    for (let n = 0; n < 3; n++) {
+      const typo = await branch.query({
+        text: 'manny',
+        tags: [MANY as TagSlug],
+        languages: [],
+        license: null,
+        size: null,
+        sort: 'relevant',
+        after: next,
+        before: null,
+        limit: 20,
+      })
+      assert.equal(typo.total, 'over-cap', label)
+      seen.push(...decksOf(typo.rows))
+      next = must(typo.next)
+    }
+    assert.deepEqual(seen, bestNear, `${label}: the best 60 near matches by score, each once`)
+  }
 
   // A deep page inside a large tie group (10,001 rows with followers = 0): the keyset is an
   // index condition on the whole (followers, deck) key, never a filter over the tie group.

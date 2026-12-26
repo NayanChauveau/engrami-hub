@@ -1,3 +1,5 @@
+import type { CatalogueTotal } from './application/catalogue-index'
+
 /** Texts of the public catalogue and deck pages, in French and English. */
 // Plain spaces as thousands separators in French (« 12 345 »), as the rest of the copy writes them.
 const countFr = (count: number) => new Intl.NumberFormat('fr-FR').format(count).replace(/\s/g, ' ')
@@ -29,7 +31,7 @@ const fr = {
       size: 'Taille',
     },
     submit: 'Rechercher',
-    results: (total: number | 'many' | 'over-cap') =>
+    results: (total: CatalogueTotal) =>
       total === 'many'
         ? 'Plus de 10 000 decks'
         : total === 'over-cap'
@@ -282,7 +284,7 @@ const en: CatalogueMessages = {
       size: 'Size',
     },
     submit: 'Search',
-    results: (total: number | 'many' | 'over-cap') =>
+    results: (total: CatalogueTotal) =>
       total === 'many'
         ? 'More than 10,000 decks'
         : total === 'over-cap'
