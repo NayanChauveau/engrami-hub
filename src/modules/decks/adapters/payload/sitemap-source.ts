@@ -70,9 +70,10 @@ export function payloadSitemapSource(
       const [row] = await rows(sql`SELECT value FROM catalogue_meta WHERE key = ${PLAN_KEY}`)
       return planOf(row?.['value'])
     },
-    async decksAfter(after, limit) {
+    async decksAfter(after, limit, upTo) {
       const found = await rows(sql`SELECT deck, handle, deck_id, updated_at FROM catalogue_entries
-        WHERE ${after === null ? sql`TRUE` : sql`deck > ${after}`} ORDER BY deck LIMIT ${limit}`)
+        WHERE ${after === null ? sql`TRUE` : sql`deck > ${after}`}
+          AND ${upTo === undefined ? sql`TRUE` : sql`deck <= ${upTo}`} ORDER BY deck LIMIT ${limit}`)
       return found.map((row) => ({
         key: Number(row['deck']),
         handle: String(row['handle']),
@@ -80,9 +81,10 @@ export function payloadSitemapSource(
         updatedAt: new Date(row['updated_at'] as string | Date),
       }))
     },
-    async tagsAfter(after, limit) {
+    async tagsAfter(after, limit, upTo) {
       const found = await rows(sql`SELECT tag FROM tag_counts WHERE decks >= 1
-        AND ${after === null ? sql`TRUE` : sql`tag > ${after}`} ORDER BY tag LIMIT ${limit}`)
+        AND ${after === null ? sql`TRUE` : sql`tag > ${after}`}
+        AND ${upTo === undefined ? sql`TRUE` : sql`tag <= ${upTo}`} ORDER BY tag LIMIT ${limit}`)
       return found.map((row) => String(row['tag']))
     },
   }
