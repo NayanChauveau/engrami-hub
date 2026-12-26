@@ -25,6 +25,7 @@ import * as migration_20261228_000150_catalogue_tasks from './20261228_000150_ca
 import * as migration_20261228_000200_catalogue_backfill from './20261228_000200_catalogue_backfill'
 import * as migration_20261228_000300_legal_texts_tags from './20261228_000300_legal_texts_tags'
 import * as migration_20261228_000400_catalogue_rebuild from './20261228_000400_catalogue_rebuild'
+import * as migration_20261228_000500_legal_texts_analytics from './20261228_000500_legal_texts_analytics'
 
 export const migrations = [
   {
@@ -161,5 +162,10 @@ export const migrations = [
     up: migration_20261228_000400_catalogue_rebuild.up,
     down: migration_20261228_000400_catalogue_rebuild.down,
     name: '20261228_000400_catalogue_rebuild',
+  },
+  {
+    up: migration_20261228_000500_legal_texts_analytics.up,
+    down: migration_20261228_000500_legal_texts_analytics.down,
+    name: '20261228_000500_legal_texts_analytics',
   },
 ]
