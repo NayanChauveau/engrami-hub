@@ -138,6 +138,7 @@
       "requires": ["accounts"],
       "module": "decks",
       "migrations": [
+        "20261228_000400_catalogue_rebuild",
         "20261228_000200_catalogue_backfill",
         "20261228_000150_catalogue_tasks",
         "20261228_000100_catalogue_read_model",
@@ -178,6 +179,7 @@
         "tests/decks.moderation.integration.ts",
         "tests/decks.catalogue-repair.integration.ts",
         "tests/decks.catalogue-scale.integration.ts",
+        "tests/decks.catalogue-rebuild-migration.integration.ts",
         "tests/decks.sitemap.test.ts",
         "tests/decks.catalogue-fence.test.ts",
         "tests/decks.backfill.test.ts",

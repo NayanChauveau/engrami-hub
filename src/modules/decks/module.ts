@@ -125,6 +125,7 @@ export const decksModule: SiteModule = {
     extensions: ['pg_trgm'],
   },
   migrations: [
+    '20261228_000400_catalogue_rebuild',
     '20261228_000200_catalogue_backfill',
     '20261228_000150_catalogue_tasks',
     '20261228_000100_catalogue_read_model',
@@ -164,6 +165,8 @@ export const decksModule: SiteModule = {
     'src/app/(frontend)/preview/[handle]/[deck]/[edition]/[note]/[side]/route.ts',
   ],
   files: [
+    // The catalogue rebuilt at deploy by migration 20261228_000400, without the autorun crons.
+    'tests/decks.catalogue-rebuild-migration.integration.ts',
     'tests/decks.catalogue-fence.test.ts',
     'tests/decks.backfill.test.ts',
     'tests/decks.catalogue-tasks.test.ts',
