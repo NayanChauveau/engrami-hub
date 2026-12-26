@@ -512,6 +512,17 @@ try {
     assert.equal(refused.status, 401, await refused.text())
   }
 
+  // The decks' sitemap: indexing is off on this stage (PUBLIC_INDEXING unset), like the kit's.
+  {
+    const index = await get('/decks-sitemap.xml')
+    assert.equal(index.status, 200)
+    assert.match(index.headers.get('content-type') ?? '', /^application\/xml/)
+    assert.ok(index.text.includes('<sitemapindex'), index.text)
+    assert.ok(!index.text.includes('<sitemap>'), 'nothing listed while indexing is off')
+    assert.equal((await get('/decks-sitemap/1')).status, 404)
+    assert.equal((await get('/robots.txt')).text.trim(), 'User-Agent: *\nDisallow: /')
+  }
+
   console.log('Catalogue, page de deck et aperçu isolé : recherche, langues, statuts, CSP.')
 } finally {
   await payload.destroy()
