@@ -550,6 +550,12 @@ test('tags : l’auteur les choisit, un abonné en propose un, l’auteur l’ac
   await own_tags.getByRole('button', { name: tags.removeChip('Test') }).click()
   await own_tags.getByRole('button', { name: t.deck.tagsSave }).click()
   await expect(own_tags.getByRole('status')).toHaveText(t.deck.tagsSaved)
+  // Still there once the action's refresh has settled: the form is not remounted by it.
+  await page.waitForLoadState('networkidle')
+  await expect(own_tags.getByRole('status')).toHaveText(t.deck.tagsSaved, { timeout: 1_000 })
+  await expect(own_tags.getByRole('button', { name: tags.removeChip('Test') })).toHaveCount(0)
+  await page.reload()
+  await expect(own_tags.getByRole('list', { name: tags.chosen })).toHaveText(own)
   // Measured without the pointer on a button (its hover shade is not its colour at rest).
   await page.mouse.move(0, 0)
   expect(await accessibilityViolations(page)).toEqual([])

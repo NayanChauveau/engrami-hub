@@ -595,3 +595,38 @@ void test('closing the new deck dialog while the deck is being created still sho
   assert.equal((shown as HTMLInputElement).value, TOKEN)
   assert.ok(screen.getByRole('dialog', { name: t.token.newTitle }))
 })
+
+void test('author space: a save that changes the tags keeps « Tags enregistrés. » and the focus once the page refreshes', async () => {
+  const t = deckMessages.fr
+  const tags = catalogueMessages.fr.tags
+  const save = async () => ({ ok: true as const })
+  const view = (labels: string[]) => (
+    <AuthorDeckView
+      {...authorDeckProps}
+      deck={pendingDeck}
+      summary={summarizeDeck(pendingDeck, [], 'fr')}
+      editions={[]}
+      tags={{ labels, save }}
+    />
+  )
+  const { rerender } = render(view(['Grammaire']))
+  const field = screen.getByRole('combobox', { name: tags.inputLabel })
+  fireEvent.change(field, { target: { value: 'Conjugaison,' } })
+  const button = screen.getByRole('button', { name: t.deck.tagsSave })
+  button.focus()
+  fireEvent.click(button)
+  const region = screen.getByRole('region', { name: t.deck.tagsTitle })
+  await waitFor(() => {
+    assert.equal(within(region).getByRole('status').textContent, t.deck.tagsSaved)
+  })
+  // The action's refresh brings the saved tags back as new props.
+  rerender(view(['Grammaire', 'Conjugaison']))
+  assert.equal(within(region).getByRole('status').textContent, t.deck.tagsSaved)
+  assert.equal(document.activeElement, screen.getByRole('button', { name: t.deck.tagsSave }))
+  assert.deepEqual(
+    within(screen.getByRole('list', { name: tags.chosen }))
+      .getAllByRole('listitem')
+      .map((item) => item.textContent),
+    ['Grammaire', 'Conjugaison'],
+  )
+})

@@ -173,8 +173,9 @@ export function AuthorDeckView({
                 {t.tagsMissing}
               </p>
             )}
+            {/* Not keyed by the tags: the save's refresh brings back what the form already holds,
+                and remounting it would drop its « Tags enregistrés. » and the focus. */}
             <AuthorTagsForm
-              key={tags.labels.join('\n')}
               locale={locale}
               deckId={deck.deckId}
               initial={tags.labels}
