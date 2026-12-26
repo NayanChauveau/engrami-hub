@@ -122,8 +122,10 @@ For an image: upload the file to `media/` (**Add file › Upload files**), then 
 
 1. **Sign in** with the **Sign in** button at the top of the page: enter your email address and open the link you receive. There is no password; the link works once and expires after 15 minutes.
 2. **Choose your handle** in the **Author space**. It appears in the address of all your decks and **cannot be changed afterwards**: 3 to 30 characters, lowercase letters, digits and dashes.
-3. Click **+ New deck** and enter the deck’s id: exactly the value of `id` in your `engrami.yaml`. Confirm with **Create the deck**.
+3. Click **+ New deck** and enter the deck’s id: exactly the value of `id` in your `engrami.yaml`. Also choose 1 to 5 **tags** (words that describe the deck, such as “anatomy” or “JLPT N5”, separated by a comma or Enter): they help people find it in the catalogue. Confirm with **Create the deck**.
 4. The site shows the **publish token**, a long string of characters starting with `enk_`. **Copy it right away**: it is shown only once.
+
+You can edit the tags later in the author space. People who follow your deck can also propose tags: you accept or dismiss them from the deck’s page (a tag proposed by 3 people shows up by itself, and you can always remove it).
 
 > **Warning**
 > The token lets anyone publish in your name: never paste it into a file of the repository, where everyone could see it. It only goes into a *secret*, in the next step. Lost or leaked token? On the deck’s page, **Regenerate the token** creates a new one and disables the old one.

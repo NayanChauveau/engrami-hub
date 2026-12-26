@@ -4,6 +4,7 @@ import { legalLabels, legalPageKeys, legalSlugs } from '../src/core/i18n/legal'
 import {
   earlierLegalTexts,
   engramiLegalTexts,
+  googleLegalTexts,
   keptDecksLegalTexts,
   LEGAL_TEXTS_VERSION,
   legalRichText,
@@ -193,7 +194,7 @@ void test('legal: the privacy page says what deck statistics count and that foll
   assert.doesNotMatch(plainText(legalRichText(keptDecksLegalTexts.fr.privacy.body)), /par jour/)
 })
 
-void test('legal: a privacy page still holding the 2026-12-26 texts gets the statistics; the terms, unchanged, are left alone', async () => {
+void test('legal: a privacy page still holding the 2026-12-26 texts gets the statistics, and its terms the tags paragraph; a hand-edited page is left alone', async () => {
   const held = (l: 'fr' | 'en', k: 'legalNotice' | 'terms' | 'privacy') => ({
     title: keptDecksLegalTexts[l][k].title,
     body: legalRichText(keptDecksLegalTexts[l][k].body),
@@ -229,14 +230,23 @@ void test('legal: a privacy page still holding the 2026-12-26 texts gets the sta
     },
   } as unknown as Parameters<typeof replacePlaceholderLegalPages>[0]
   const wrote = (locale: string, key: string) => written[locale]?.[key]
-  assert.deepEqual(await replacePlaceholderLegalPages(payload), ['fr:privacy'])
+  assert.deepEqual(await replacePlaceholderLegalPages(payload), [
+    'fr:terms',
+    'fr:privacy',
+    'en:terms',
+  ])
   assert.match(plainText(wrote('fr', 'privacy')?.body), /Statistiques des decks/)
-  assert.equal(wrote('fr', 'terms'), undefined)
+  assert.match(plainText(wrote('fr', 'terms')?.body), /Les étiquettes d’un deck/)
   assert.equal(wrote('en', 'privacy'), undefined)
 
   // The EN privacy page, back to the 2026-12-26 text, is upgraded too.
   pages['en'] = { ...pages['en'], privacy: held('en', 'privacy') }
-  assert.deepEqual(await replacePlaceholderLegalPages(payload), ['fr:privacy', 'en:privacy'])
+  assert.deepEqual(await replacePlaceholderLegalPages(payload), [
+    'fr:terms',
+    'fr:privacy',
+    'en:terms',
+    'en:privacy',
+  ])
   // The upgrade adds the statistics and keeps the reviews' and kept decks' paragraphs.
   const upgraded = plainText(wrote('en', 'privacy')?.body)
   assert.match(upgraded, /Deck statistics: Engrami counts/)
@@ -389,9 +399,9 @@ void test('legal: sign-in with Google, in the privacy policy, FR and EN; only th
   const next = fr[account + 1]
   assert.ok(typeof next === 'string' && next.startsWith('Connexion avec Google'))
   assert.doesNotMatch(plainText(legalRichText(statsLegalTexts.fr.privacy.body)), /Google/)
-  // The terms do not change.
-  assert.deepEqual(engramiLegalTexts.fr.terms, statsLegalTexts.fr.terms)
-  assert.deepEqual(engramiLegalTexts.en.terms, statsLegalTexts.en.terms)
+  // The Google texts leave the terms as they were.
+  assert.deepEqual(googleLegalTexts.fr.terms, statsLegalTexts.fr.terms)
+  assert.deepEqual(googleLegalTexts.en.terms, statsLegalTexts.en.terms)
 })
 
 void test('legal: a privacy page still holding the 2026-12-27 texts gets the Google paragraph', async () => {
@@ -419,7 +429,67 @@ void test('legal: a privacy page still holding the 2026-12-27 texts gets the Goo
       return data
     },
   } as unknown as Parameters<typeof replacePlaceholderLegalPages>[0]
-  assert.deepEqual(await replacePlaceholderLegalPages(payload), ['fr:privacy', 'en:privacy'])
+  assert.deepEqual(await replacePlaceholderLegalPages(payload), [
+    'fr:terms',
+    'fr:privacy',
+    'en:terms',
+    'en:privacy',
+  ])
   assert.match(plainText(written['fr']?.['privacy']?.body), /Connexion avec Google/)
   assert.match(plainText(written['en']?.['privacy']?.body), /Deck statistics/)
+})
+
+void test('legal: tag proposals, in the terms and the privacy policy, FR and EN', () => {
+  const read = (l: 'fr' | 'en', k: 'terms' | 'privacy') =>
+    plainText(legalRichText(engramiLegalTexts[l][k].body))
+  assert.match(read('fr', 'terms'), /Les étiquettes d’un deck sont choisies par son auteur/)
+  assert.match(read('fr', 'terms'), /trois personnes différentes/)
+  assert.match(read('fr', 'privacy'), /Propositions d’étiquettes/)
+  assert.match(read('en', 'terms'), /A deck’s tags are chosen by its author/)
+  assert.match(read('en', 'terms'), /three different people/)
+  assert.match(read('en', 'privacy'), /Tag proposals/)
+  // In the deck section, before the reviews; the Google paragraph is still there.
+  const terms = engramiLegalTexts.fr.terms.body
+  const tags = terms.findIndex((b) => typeof b === 'string' && b.startsWith('Les étiquettes'))
+  const reviews = terms.findIndex((b) => typeof b === 'object' && b.h === 'Avis sur les decks')
+  assert.ok(tags > 0 && tags < reviews)
+  assert.match(read('fr', 'privacy'), /Connexion avec Google/)
+  assert.doesNotMatch(plainText(legalRichText(googleLegalTexts.fr.terms.body)), /étiquettes/)
+})
+
+void test('legal: a page still holding the Google texts gets the tags paragraphs and the new terms version', async () => {
+  const pages: Record<string, Record<string, unknown>> = {}
+  for (const locale of ['fr', 'en'] as const) {
+    pages[locale] = {}
+    for (const key of legalPageKeys)
+      pages[locale][key] = {
+        title: googleLegalTexts[locale][key].title,
+        body: legalRichText(googleLegalTexts[locale][key].body),
+        ...(key === 'terms' ? { version: '2026-12-26' } : {}),
+      }
+  }
+  const written: Record<string, Record<string, { body?: unknown; version?: unknown }>> = {}
+  const payload = {
+    findGlobal: async ({ locale }: { locale: 'fr' | 'en' }) => pages[locale],
+    updateGlobal: async ({
+      locale,
+      data,
+    }: {
+      locale: string
+      data: Record<string, { body?: unknown; version?: unknown }>
+    }) => {
+      written[locale] = data
+      return data
+    },
+  } as unknown as Parameters<typeof replacePlaceholderLegalPages>[0]
+  assert.deepEqual(await replacePlaceholderLegalPages(payload), [
+    'fr:terms',
+    'fr:privacy',
+    'en:terms',
+    'en:privacy',
+  ])
+  assert.equal(written['fr']?.['terms']?.version, LEGAL_TEXTS_VERSION)
+  assert.match(plainText(written['fr']['terms'].body), /Les étiquettes d’un deck/)
+  assert.match(plainText(written['en']?.['privacy']?.body), /Tag proposals/)
+  assert.match(plainText(written['en']?.['privacy']?.body), /Sign-in with Google/)
 })
