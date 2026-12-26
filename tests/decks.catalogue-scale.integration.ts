@@ -18,7 +18,9 @@ import { chooseHandle } from '../src/modules/decks/server'
 // runs through the adapter itself. Each statement the adapter sends is explained: it reads
 // `catalogue_entries` through an index (a Seq Scan only for capping text-search candidates or a
 // capped total), and the page answers in under 50 ms, median of 5 runs (a typo of a common word:
-// DENSE_TYPO_BUDGET_MS). The rows are deleted at the end.
+// DENSE_TYPO_BUDGET_MS). The rows are deleted at the end. Not in the default suite: a timed
+// benchmark fails whenever the machine is loaded. Run it on demand with
+// `ENGRAMI_SCALE_TEST=1 pnpm test --group=database`.
 if (!new URL(process.env['DATABASE_URL'] || '').pathname.endsWith('_test'))
   throw new Error('Base isolée _test requise')
 const payload = await getPayload({ config })
