@@ -13,7 +13,8 @@ import { statusLabel, versionLabel } from './format'
 import type { CreateDeckResult, HandleResult } from './results'
 import type { NewDeckInput } from './tag-forms'
 
-const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+const focus =
+  'outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
 
 /** A small line of parts, « · » between them for the eye, a comma for assistive technologies. */
 function Parts({ parts }: { parts: readonly string[] }) {
@@ -90,7 +91,7 @@ export function AuthorDecksView({
                         </p>
                       </div>
                       {/* Under the name on a phone, at the end of the row on a wider screen. */}
-                      <div className="flex min-w-0 basis-full pl-[52px] sm:ml-auto sm:max-w-[45%] sm:basis-auto sm:justify-end sm:pl-0">
+                      <div className="flex min-w-0 basis-full pl-13 sm:ml-auto sm:max-w-[45%] sm:basis-auto sm:justify-end sm:pl-0">
                         <Status locale={locale} summary={summary} />
                       </div>
                     </li>
