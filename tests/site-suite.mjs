@@ -46,6 +46,7 @@ export async function databaseStages({ stage, payload, database, withoutTotp }) 
         'tests/decks.catalogue-index.integration.ts',
         'tests/decks.backfill.integration.ts',
         'tests/decks.moderation.integration.ts',
+        'tests/decks.deck-reports.integration.ts',
         'tests/decks.catalogue-repair.integration.ts',
         'tests/decks.catalogue-rebuild-migration.integration.ts',
         'tests/decks.media.integration.ts',

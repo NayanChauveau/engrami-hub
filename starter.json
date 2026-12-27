@@ -139,6 +139,7 @@
       "requires": ["accounts"],
       "module": "decks",
       "migrations": [
+        "20261230_000000_deck_reports",
         "20261229_000000_media_holdings",
         "20261228_000400_catalogue_rebuild",
         "20261228_000200_catalogue_backfill",
@@ -185,6 +186,9 @@
         "tests/decks.catalogue-index.integration.ts",
         "tests/decks.backfill.integration.ts",
         "tests/decks.moderation.integration.ts",
+        "tests/decks.deck-reports.test.ts",
+        "tests/decks.deck-reports.integration.ts",
+        "tests/decks.deck-reports.ui.test.tsx",
         "tests/decks.catalogue-repair.integration.ts",
         "tests/decks.catalogue-scale.integration.ts",
         "tests/decks.catalogue-rebuild-migration.integration.ts",

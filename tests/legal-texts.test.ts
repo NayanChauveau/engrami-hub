@@ -607,7 +607,7 @@ void test('legal: the audience measurement (Umami), in the privacy policy, FR an
   assert.equal(section(analyticsLegalTexts.en.privacy.body, 'Visit statistics'), 'Retention')
 })
 
-void test('legal: a page still holding the tags texts gets the audience measurement in its privacy policy only; the terms keep their version', async () => {
+void test('legal: a page still holding the tags texts gets the audience measurement in its privacy policy, and the reports procedure in its terms, which move to 2026-12-30', async () => {
   const pages: Record<string, Record<string, unknown>> = {}
   for (const locale of ['fr', 'en'] as const) {
     pages[locale] = {}
@@ -615,7 +615,7 @@ void test('legal: a page still holding the tags texts gets the audience measurem
       pages[locale][key] = {
         title: tagsLegalTexts[locale][key].title,
         body: legalRichText(tagsLegalTexts[locale][key].body),
-        ...(key === 'terms' ? { version: LEGAL_TEXTS_VERSION } : {}),
+        ...(key === 'terms' ? { version: '2026-12-28' } : {}),
       }
   }
   const written: Record<string, Record<string, { body?: unknown; version?: unknown }>> = {}
@@ -632,13 +632,61 @@ void test('legal: a page still holding the tags texts gets the audience measurem
       return data
     },
   } as unknown as Parameters<typeof replacePlaceholderLegalPages>[0]
-  assert.equal(LEGAL_TEXTS_VERSION, '2026-12-28')
-  assert.deepEqual(await replacePlaceholderLegalPages(payload), ['fr:privacy', 'en:privacy'])
-  assert.equal(written['fr']?.['terms'], undefined)
-  assert.match(plainText(written['fr']?.['privacy']?.body), /Engrami utilise Umami/)
+  assert.equal(LEGAL_TEXTS_VERSION, '2026-12-30')
+  assert.deepEqual(await replacePlaceholderLegalPages(payload), [
+    'fr:terms',
+    'fr:privacy',
+    'en:terms',
+    'en:privacy',
+  ])
+  assert.equal(written['fr']?.['terms']?.version, '2026-12-30')
+  assert.match(plainText(written['fr']['privacy']?.body), /Engrami utilise Umami/)
   assert.match(plainText(written['en']?.['privacy']?.body), /Tag proposals/)
   // A privacy page edited by hand is left alone.
   const edited = pages['fr']?.['privacy'] as { body: unknown }
   edited.body = JSON.parse(JSON.stringify(edited.body).replace('Auteurs', 'Autrices')) as unknown
-  assert.deepEqual(await replacePlaceholderLegalPages(payload), ['en:privacy'])
+  assert.deepEqual(await replacePlaceholderLegalPages(payload), [
+    'fr:terms',
+    'en:terms',
+    'en:privacy',
+  ])
+})
+
+void test('legal: the deck reports procedure in the terms, and what a report keeps in the privacy policy, FR and EN', () => {
+  const read = (l: 'fr' | 'en', k: 'terms' | 'privacy') =>
+    plainText(legalRichText(engramiLegalTexts[l][k].body))
+  const frTerms = read('fr', 'terms')
+  assert.match(frTerms, /Signaler un contenu/)
+  assert.match(frTerms, /« Signaler ce deck »/)
+  assert.match(frTerms, /bonjour@engrami\.app en indiquant l’adresse de la page/)
+  assert.match(frTerms, /examiné rapidement/)
+  assert.match(frTerms, /le deck est masqué/)
+  assert.match(frTerms, /peut la contester/)
+  assert.match(
+    frTerms,
+    /publie de nouveau des contenus contrefaisants ou illicites peut être supprimé/,
+  )
+  assert.match(frTerms, /la source des images et des sons/)
+  // The author's guarantee of the rights is still there.
+  assert.match(
+    frTerms,
+    /garantit disposer des droits nécessaires sur leur contenu \(textes, images, sons\)/,
+  )
+  assert.doesNotMatch(frTerms, /Tout contenu peut être signalé à/)
+  const enTerms = read('en', 'terms')
+  assert.match(enTerms, /Reporting content/)
+  assert.match(enTerms, /“Report this deck”/)
+  assert.match(enTerms, /reviewed promptly/)
+  assert.match(enTerms, /can contest it/)
+  assert.match(enTerms, /again publishes infringing or illegal content may be deleted/)
+  assert.match(enTerms, /hold the necessary rights to the content \(text, images, sounds\)/)
+  const frPrivacy = read('fr', 'privacy')
+  assert.match(frPrivacy, /Signalements de decks/)
+  assert.match(frPrivacy, /Seul l’éditeur les voit/)
+  assert.match(frPrivacy, /au plus tard 180 jours/)
+  assert.match(frPrivacy, /un an après avoir été traité/)
+  const enPrivacy = read('en', 'privacy')
+  assert.match(enPrivacy, /Deck reports/)
+  assert.match(enPrivacy, /at the latest 180 days/)
+  assert.match(enPrivacy, /one year after it was settled/)
 })

@@ -8,7 +8,7 @@ export type LegalBlock = string | { h: string }
 
 const CONTACT = 'bonjour@engrami.app'
 /** The version of the terms these texts are (shown on the page, kept with what refers to them). */
-export const LEGAL_TEXTS_VERSION = '2026-12-28'
+export const LEGAL_TEXTS_VERSION = '2026-12-30'
 const HOST_FR =
   'Hostinger International Ltd., 61 Lordou Vironos Street, 6023 Larnaca, Chypre. Le serveur est situé à Paris (France).'
 const HOST_EN =
@@ -22,7 +22,7 @@ type LegalTexts = Record<Locale, Record<LegalPageKey, { title: string; body: Leg
  * the owner: a non-professional publisher, Nayan Chauveau; host Hostinger (as for the owner's other
  * sites). The migration `20261130_200000_legal_texts` loads them over untouched placeholders only.
  * These are the texts of 2026-11-30, kept to recognise a page that still holds them (see
- * `replacePlaceholderLegalPages`); `reviewsLegalTexts`, `keptDecksLegalTexts`, `statsLegalTexts`, `googleLegalTexts`, `tagsLegalTexts` and `analyticsLegalTexts` build on them.
+ * `replacePlaceholderLegalPages`); `reviewsLegalTexts`, `keptDecksLegalTexts`, `statsLegalTexts`, `googleLegalTexts`, `tagsLegalTexts`, `analyticsLegalTexts` and `reportsLegalTexts` build on them.
  */
 export const previousLegalTexts: LegalTexts = {
   fr: {
@@ -395,6 +395,75 @@ export const analyticsLegalTexts: LegalTexts = {
   },
 }
 
+/**
+ * The analytics texts plus the deck reports (« Signaler ce deck ») and the notice-and-action
+ * procedure of a host (LCEN art. 6, DSA art. 16): how to report, what happens, the repeat
+ * infringer; the first-version review may ask for sources. In the privacy policy, what a report
+ * keeps and for how long. The terms move to 2026-12-30. A draft for legal review.
+ */
+export const reportsLegalTexts: LegalTexts = {
+  fr: {
+    ...analyticsLegalTexts.fr,
+    terms: {
+      ...analyticsLegalTexts.fr.terms,
+      body: insertAfter(
+        replaceBlock(analyticsLegalTexts.fr.terms.body, 'Tout contenu peut être signalé', [
+          { h: 'Signaler un contenu' },
+          `N’importe qui peut signaler un deck, sans compte : avec le bouton « Signaler ce deck » de sa page, ou par e-mail à ${CONTACT} en indiquant l’adresse de la page. Pour une atteinte au droit d’auteur, indiquez l’œuvre concernée (titre, auteur, édition, pages ou figures reprises), si vous êtes le titulaire des droits ou son représentant, et une adresse pour vous répondre.`,
+          `Chaque signalement est examiné rapidement. S’il est fondé, le deck est masqué : il quitte le catalogue et n’est plus distribué, y compris aux personnes qui le suivent. Son auteur voit la raison du masquage dans son espace auteur et peut la contester en écrivant à ${CONTACT} ; le deck peut être rétabli, une fois corrigé si besoin. Le compte d’un auteur qui publie de nouveau des contenus contrefaisants ou illicites peut être supprimé.`,
+          'Signaler un contenu en le sachant licite, pour le faire retirer, est interdit et peut engager la responsabilité de son auteur.',
+        ]),
+        'La première version d’un nouveau deck est relue',
+        [
+          'Lors de cette relecture, Engrami peut demander à l’auteur la source des images et des sons de son deck. Un deck dont l’auteur ne peut pas montrer qu’il a le droit de les partager n’est pas publié.',
+        ],
+      ),
+    },
+    privacy: {
+      ...analyticsLegalTexts.fr.privacy,
+      body: insertAfter(
+        insertAfter(analyticsLegalTexts.fr.privacy.body, 'Avis : la note', [
+          'Signalements de decks : le motif, l’œuvre concernée, les précisions et, si vous la donnez, votre adresse e-mail. Seul l’éditeur les voit ; ni votre compte ni votre adresse IP ne sont enregistrés avec le signalement. L’éditeur est prévenu par e-mail de chaque signalement, sans votre adresse ni vos précisions. Ce traitement répond à l’obligation d’un hébergeur de recevoir et de traiter les signalements (obligation légale).',
+        ]),
+        'Les statistiques de visite sont conservées',
+        [
+          'L’adresse e-mail donnée avec un signalement de deck est effacée dès que le signalement est traité, et au plus tard 180 jours après son envoi. Le signalement lui-même est supprimé un an après avoir été traité.',
+        ],
+      ),
+    },
+  },
+  en: {
+    ...analyticsLegalTexts.en,
+    terms: {
+      ...analyticsLegalTexts.en.terms,
+      body: insertAfter(
+        replaceBlock(analyticsLegalTexts.en.terms.body, 'Any content can be reported', [
+          { h: 'Reporting content' },
+          `Anyone can report a deck, without an account: with the “Report this deck” button on its page, or by email to ${CONTACT} with the address of the page. For a copyright infringement, say which work is concerned (title, author, edition, pages or figures copied), whether you hold the rights or represent their holder, and an address to answer you.`,
+          `Every report is reviewed promptly. If it is well-founded, the deck is hidden: it leaves the catalogue and is no longer distributed, including to the people who follow it. Its author sees the reason in their author space and can contest it by writing to ${CONTACT}; the deck can be restored, once corrected if needed. The account of an author who again publishes infringing or illegal content may be deleted.`,
+          'Reporting content you know to be lawful, to have it removed, is forbidden and may make you liable.',
+        ]),
+        'The first version of a new deck is reviewed',
+        [
+          'During this review, Engrami may ask the author for the source of the images and sounds in their deck. A deck whose author cannot show they have the right to share them is not published.',
+        ],
+      ),
+    },
+    privacy: {
+      ...analyticsLegalTexts.en.privacy,
+      body: insertAfter(
+        insertAfter(analyticsLegalTexts.en.privacy.body, 'Reviews: the rating', [
+          'Deck reports: the reason, the work concerned, the details and, if you give it, your email address. Only the publisher sees them; neither your account nor your IP address is recorded with the report. The publisher is told of each report by email, without your address or details. This processing meets a host’s duty to receive and act on reports (legal obligation).',
+        ]),
+        'Visit statistics are kept',
+        [
+          'The email address given with a deck report is erased as soon as the report is settled, and at the latest 180 days after it was sent. The report itself is deleted one year after it was settled.',
+        ],
+      ),
+    },
+  },
+}
+
 /** Every version a page may still hold, oldest first (see `replacePlaceholderLegalPages`). */
 export const earlierLegalTexts: readonly LegalTexts[] = [
   previousLegalTexts,
@@ -403,10 +472,11 @@ export const earlierLegalTexts: readonly LegalTexts[] = [
   statsLegalTexts,
   googleLegalTexts,
   tagsLegalTexts,
+  analyticsLegalTexts,
 ]
 
 /** The texts the site carries: always the newest. */
-export const engramiLegalTexts: LegalTexts = analyticsLegalTexts
+export const engramiLegalTexts: LegalTexts = reportsLegalTexts
 
 const node = { direction: 'ltr' as const, format: '' as const, indent: 0, version: 1 }
 const text = (value: string) => ({

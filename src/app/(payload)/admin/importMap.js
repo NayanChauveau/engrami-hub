@@ -33,6 +33,7 @@ import { SiteIcon as SiteIcon_410c1ce29181ca2984b47038ce60414a } from '../../../
 import { SiteLogo as SiteLogo_410c1ce29181ca2984b47038ce60414a } from '../../../core/admin/components/SiteGraphics'
 import { AdminLinks as AdminLinks_572a663d0f4398810941e0e582a5b63b } from '../../../core/admin/components/AdminLinks'
 import { PendingDecks as PendingDecks_4e09c84f00ccbc2bffe0779d26f46844 } from '../../../modules/decks/admin/PendingDecks'
+import { ReportedDecks as ReportedDecks_8b481c25d1efca51f8c0343d30953045 } from '../../../modules/decks/admin/ReportedDecks'
 import { ReportedRatings as ReportedRatings_2028984d0c5b48a9b3cd323778147a76 } from '../../../modules/decks/admin/ReportedRatings'
 import { AdminGuard as AdminGuard_f2164911d5bd8956acc6337bff29184b } from '../../../core/admin/components/AdminGuard'
 import { TotpGate as TotpGate_9f66444e5bab624adefc7e6de73e889e } from '../../../core/admin/components/TotpGate'
@@ -78,6 +79,7 @@ export const importMap = {
   "/core/admin/components/SiteGraphics#SiteLogo": SiteLogo_410c1ce29181ca2984b47038ce60414a,
   "/core/admin/components/AdminLinks#AdminLinks": AdminLinks_572a663d0f4398810941e0e582a5b63b,
   "/modules/decks/admin/PendingDecks#PendingDecks": PendingDecks_4e09c84f00ccbc2bffe0779d26f46844,
+  "/modules/decks/admin/ReportedDecks#ReportedDecks": ReportedDecks_8b481c25d1efca51f8c0343d30953045,
   "/modules/decks/admin/ReportedRatings#ReportedRatings": ReportedRatings_2028984d0c5b48a9b3cd323778147a76,
   "/core/admin/components/AdminGuard#AdminGuard": AdminGuard_f2164911d5bd8956acc6337bff29184b,
   "/core/admin/components/TotpGate#TotpGate": TotpGate_9f66444e5bab624adefc7e6de73e889e,

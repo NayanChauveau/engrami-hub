@@ -1,3 +1,4 @@
+import type { DeckReportsRefusal } from '../application/deck-reports'
 import type { RatingRefusal } from '../application/ratings'
 import type { DecksErrorCode } from '../domain/errors'
 
@@ -25,3 +26,6 @@ export type FollowResult = { ok: true } | Failed
 export type RatingResult = { ok: true } | Failed
 export type TagResult = { ok: true } | Failed
 export type ProposeTagResult = { ok: true; outcome: 'shown' | 'pending' } | Failed
+/** « Signaler ce deck »: no session needed, so no `signed_out`. */
+export type DeckReportResult =
+  { ok: true } | { ok: false; error: DeckReportsRefusal | 'maintenance' | 'unexpected' }

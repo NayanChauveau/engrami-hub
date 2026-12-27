@@ -13,6 +13,9 @@ import { formatDate, languageAutonym, languageName, relativeTime, versionLabels 
 import { Markdown } from './Markdown'
 import { PreviewCarousel } from './PreviewCarousel'
 import { RatingsSection, type RatingsProps } from './RatingsSection'
+import { DeckReportForm } from './DeckReportForm'
+import type { DeckReportFormInput } from './deck-report-forms'
+import type { DeckReportResult } from './results'
 
 /** The Anki add-on « Engrami » on AnkiWeb (install code 33416300). */
 export const ADDON_URL = 'https://ankiweb.net/shared/info/33416300'
@@ -73,6 +76,7 @@ export function DeckView({
   follow,
   ratings,
   tags,
+  report,
 }: {
   locale: Locale
   page: Found
@@ -83,6 +87,8 @@ export function DeckView({
   ratings?: RatingsProps | undefined
   /** The deck's tags (links to their pages) and what the visitor may do with them. */
   tags?: DeckTagsProps | undefined
+  /** « Signaler ce deck », for a published deck (left out: none). */
+  report?: ((deck: number, input: DeckReportFormInput) => Promise<DeckReportResult>) | undefined
 }) {
   const t = catalogueMessages[locale].deck
   const shown = page.edition
@@ -273,6 +279,11 @@ export function DeckView({
                 </div>
               ) : null}
             </dl>
+            {report && (
+              <div className="mt-3 border-t border-border pt-3">
+                <DeckReportForm locale={locale} deck={page.id} report={report} />
+              </div>
+            )}
           </Section>
 
           {tags && (

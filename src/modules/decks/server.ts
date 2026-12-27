@@ -26,6 +26,7 @@ import type { ServeRequest, ServeResult } from './application/serve'
 import {
   catalogueDeps,
   deckRatingFacts,
+  deckReports,
   decksDeps,
   devices,
   follows,
@@ -37,6 +38,7 @@ import {
   tags,
 } from './composition'
 import type { PreviewLabels } from './application/catalogue'
+import type { DeckReportInput } from './domain/deck-report'
 import type { Author, Deck, EditionHistory, PendingDeck, RecordId } from './domain/model'
 
 export { DecksError, type DecksErrorCode } from './domain/errors'
@@ -298,6 +300,22 @@ export type {
   ReportReason,
 } from './application/ratings'
 export { MAX_RATING_TEXT, MAX_REPORT_NOTE, REPORT_REASONS } from './application/ratings'
+
+/** A visitor (signed in or not) reports a deck; `key` is their address, for the rate limit. */
+export const reportDeck = (payload: Payload, key: string, deck: number, input: DeckReportInput) =>
+  deckReports(payload).report(key, deck, input)
+
+/** The open deck reports, oldest first, each with its deck's public path. */
+export const reportedDecks = (payload: Payload) => deckReports(payload).queue()
+export type { DeckReportsRefusal, QueuedDeckReport } from './application/deck-reports'
+export { MAX_HIDE_REASON } from './application/deck-reports'
+export type { DeckReportReason } from './domain/deck-report'
+export {
+  DECK_REPORT_REASONS,
+  MAX_REPORT_CONTACT,
+  MAX_REPORT_DETAILS,
+  MAX_REPORT_WORK,
+} from './domain/deck-report'
 
 export { deviceCodeAttempt } from './composition'
 export { parseUserCode, formatUserCode } from './domain/device'
