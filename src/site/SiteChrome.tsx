@@ -96,7 +96,7 @@ export function SiteHeader({
     </>
   )
   const signIn = viewer && !viewer.signedIn && (
-    <Link className="pill-button" href={links.signIn}>
+    <Link className="header-button" href={links.signIn}>
       {t.signIn}
     </Link>
   )

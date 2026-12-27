@@ -7,7 +7,7 @@
     background: var(--card);
     color: var(--foreground);
     padding: 12px 16px;
-    border-radius: 999px;
+    border-radius: var(--radius);
     box-shadow: var(--shadow-card);
     z-index: 40;
   }
@@ -84,14 +84,16 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    height: 36px;
-    padding: 0 12px;
+    height: 44px;
+    padding: 0 14px;
     border: 1px solid var(--border);
-    border-radius: 999px;
-    background: var(--card);
-    font-size: 13px;
+    border-radius: var(--radius);
+    background: var(--background);
+    font-size: 14px;
   }
   .language-nav a {
+    padding: 2px 4px;
+    border-radius: 6px;
     color: var(--muted-foreground);
   }
   .language-nav a:hover,
@@ -109,32 +111,33 @@
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
     border: 1px solid var(--border);
-    border-radius: 999px;
-    background: var(--card);
+    border-radius: var(--radius);
+    background: var(--background);
     color: var(--foreground);
   }
   .theme-toggle:hover {
-    color: var(--brand);
-    border-color: var(--border-strong);
+    background: var(--muted);
   }
-  .pill-button {
+  /* The header's sign-in link: the design system's primary button, at the controls' height. */
+  .header-button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: 36px;
-    padding: 6px 16px;
-    border-radius: 999px;
+    height: 44px;
+    padding: 0 20px;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
     background: var(--primary);
     color: var(--primary-foreground);
     font-size: 14px;
-    font-weight: 600;
+    font-weight: 500;
     white-space: nowrap;
   }
-  .pill-button:hover {
-    filter: brightness(1.08);
+  .header-button:hover {
+    background: var(--primary-hover);
   }
   .account-menu {
     position: relative;
@@ -144,17 +147,18 @@
     align-items: center;
     gap: 6px;
     max-width: 200px;
-    height: 36px;
-    padding: 0 10px 0 14px;
+    height: 44px;
+    padding: 0 12px 0 16px;
     border: 1px solid var(--border);
-    border-radius: 999px;
-    background: var(--card);
+    border-radius: var(--radius);
+    background: var(--background);
     color: var(--foreground);
     font-size: 14px;
-    font-weight: 600;
+    font-weight: 500;
   }
-  .account-button:hover {
-    border-color: var(--border-strong);
+  .account-button:hover,
+  .account-button[aria-expanded='true'] {
+    background: var(--muted);
   }
   .account-name {
     min-width: 0;
@@ -212,12 +216,34 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
     border: 1px solid var(--border);
-    border-radius: 999px;
-    background: var(--card);
+    border-radius: var(--radius);
+    background: var(--background);
     color: var(--foreground);
+  }
+  .menu-button:hover,
+  .menu-button[aria-expanded='true'] {
+    background: var(--muted);
+  }
+  /*
+    The frame's one focus mark, the design system's own (its buttons and fields): the border in the
+    ring's colour and a 3 px halo of it, instead of the page's outline.
+  */
+  .language-nav a:focus-visible,
+  .main-nav a:focus-visible,
+  .mobile-nav a:focus-visible,
+  .theme-toggle:focus-visible,
+  .header-button:focus-visible,
+  .account-button:focus-visible,
+  .menu-button:focus-visible,
+  .menu-item:focus-visible,
+  .footer-links a:focus-visible,
+  .skip-link:focus-visible {
+    outline: none;
+    border-color: var(--ring);
+    box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
   }
   .mobile-panel {
     position: absolute;
