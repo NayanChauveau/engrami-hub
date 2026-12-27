@@ -20,6 +20,7 @@ import {
   answerRating,
   removeRatingAnswer,
   reportRating,
+  reportDeck,
   chooseHandle,
   createDeck,
   deckTags,
@@ -28,8 +29,10 @@ import {
 } from '../server'
 import { handleSchema, type HandleInput } from './account-forms'
 import { runAuthorAction, type AuthorActionEnv } from './author-action'
+import { deckReportSchema, type DeckReportFormInput } from './deck-report-forms'
 import type {
   CreateDeckResult,
+  DeckReportResult,
   Failed,
   FollowResult,
   HandleResult,
@@ -58,6 +61,7 @@ import {
 } from './rating-forms'
 import { signedInCustomer, sitePayload } from './session'
 import { DecksError } from '../domain/errors'
+import type { DeckReportRefusal } from '../domain/deck-report'
 
 /** A Server Action's argument comes from the network: anything but a string counts as empty. */
 const asText = (value: unknown): string => (typeof value === 'string' ? value : '')
@@ -351,3 +355,39 @@ export async function reportRatingAction(
     ),
   )
 }
+
+/**
+ * Anyone, signed in or not, reports a published deck (« Signaler ce deck »): refused during the
+ * maintenance, like every visitor mutation; counted against the visitor's address (5 an hour), never
+ * stored with the report.
+ */
+export async function reportDeckAction(
+  deck: number,
+  input: DeckReportFormInput,
+): Promise<DeckReportResult> {
+  try {
+    if (await env.visitorBlocked()) return { ok: false, error: 'maintenance' }
+    if (!isId(deck)) return { ok: false, error: 'not_found' }
+    const parsed = deckReportSchema.safeParse(input)
+    if (!parsed.success) {
+      const code = parsed.error.issues[0]?.message
+      return { ok: false, error: isReportRefusal(code) ? code : 'invalid_reason' }
+    }
+    const key = requestIdentity(new Request('https://local.invalid', { headers: await headers() }))
+    return await reportDeck(await sitePayload(), key, deck, parsed.data)
+  } catch (error) {
+    env.report(error, 'report-deck')
+    return { ok: false, error: 'unexpected' }
+  }
+}
+
+const reportRefusals: readonly string[] = [
+  'invalid_reason',
+  'work_required',
+  'contact_required',
+  'invalid_contact',
+  'details_required',
+  'too_long',
+] satisfies DeckReportRefusal[]
+const isReportRefusal = (code: unknown): code is DeckReportRefusal =>
+  typeof code === 'string' && reportRefusals.includes(code)

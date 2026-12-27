@@ -77,6 +77,7 @@ export interface Config {
     versions: Version;
     ratings: Rating;
     'rating-reports': RatingReport;
+    'deck-reports': DeckReport;
     tags: Tag;
     'deck-tags': DeckTag;
     'tag-proposals': TagProposal;
@@ -104,6 +105,7 @@ export interface Config {
     versions: VersionsSelect<false> | VersionsSelect<true>;
     ratings: RatingsSelect<false> | RatingsSelect<true>;
     'rating-reports': RatingReportsSelect<false> | RatingReportsSelect<true>;
+    'deck-reports': DeckReportsSelect<false> | DeckReportsSelect<true>;
     tags: TagsSelect<false> | TagsSelect<true>;
     'deck-tags': DeckTagsSelect<false> | DeckTagsSelect<true>;
     'tag-proposals': TagProposalsSelect<false> | TagProposalsSelect<true>;
@@ -149,6 +151,7 @@ export interface Config {
       'decks-catalogue-rebuild': TaskDecksCatalogueRebuild;
       'decks-tag-rewrite': TaskDecksTagRewrite;
       'decks-media-gc': TaskDecksMediaGc;
+      'decks-reports-purge': TaskDecksReportsPurge;
       inline: {
         input: unknown;
         output: unknown;
@@ -412,6 +415,25 @@ export interface RatingReport {
   createdAt: string;
 }
 /**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "deck-reports".
+ */
+export interface DeckReport {
+  id: number;
+  deck: number | Deck;
+  reason: 'copyright' | 'illegal' | 'personal_data' | 'other';
+  work?: string | null;
+  details?: string | null;
+  /**
+   * Effacé quand le signalement est traité, ou après 180 jours.
+   */
+  contact?: string | null;
+  settledAt?: string | null;
+  outcome?: ('hidden' | 'dismissed') | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * Fusionner une étiquette dans une autre y range tous ses decks (son adresse redirige) ; la bannir la retire de tous les decks. Une fusion est définitive.
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -626,7 +648,8 @@ export interface PayloadJob {
           | 'decks-catalogue-refresh'
           | 'decks-catalogue-rebuild'
           | 'decks-tag-rewrite'
-          | 'decks-media-gc';
+          | 'decks-media-gc'
+          | 'decks-reports-purge';
         taskID: string;
         input?:
           | {
@@ -668,6 +691,7 @@ export interface PayloadJob {
         | 'decks-catalogue-rebuild'
         | 'decks-tag-rewrite'
         | 'decks-media-gc'
+        | 'decks-reports-purge'
       )
     | null;
   queue?: string | null;
@@ -941,6 +965,21 @@ export interface RatingReportsSelect<T extends boolean = true> {
   reason?: T;
   note?: T;
   handledAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "deck-reports_select".
+ */
+export interface DeckReportsSelect<T extends boolean = true> {
+  deck?: T;
+  reason?: T;
+  work?: T;
+  details?: T;
+  contact?: T;
+  settledAt?: T;
+  outcome?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -1399,6 +1438,14 @@ export interface TaskDecksTagRewrite {
  * via the `definition` "TaskDecks-media-gc".
  */
 export interface TaskDecksMediaGc {
+  input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskDecks-reports-purge".
+ */
+export interface TaskDecksReportsPurge {
   input?: unknown;
   output?: unknown;
 }

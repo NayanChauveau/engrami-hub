@@ -5,6 +5,7 @@ import { DeckTags } from './adapters/payload/DeckTags'
 import { Follows } from './adapters/payload/Follows'
 import { MediaHoldings } from './adapters/payload/MediaHoldings'
 import { RatingReports } from './adapters/payload/RatingReports'
+import { DeckReports } from './adapters/payload/DeckReports'
 import { Ratings } from './adapters/payload/Ratings'
 import { TagProposals } from './adapters/payload/TagProposals'
 import { Tags } from './adapters/payload/Tags'
@@ -16,6 +17,8 @@ import { Decks } from './adapters/payload/Decks'
 import {
   catalogueMaintenance,
   collectMediaNow,
+  DECK_REPORTS_PURGE_TASK,
+  deckReports,
   MEDIA_GC_TASK,
   rewriteTagDecks,
   statsStore,
@@ -40,6 +43,7 @@ export const decksModule: SiteModule = {
     Follows,
     Ratings,
     RatingReports,
+    DeckReports,
     DeckStats,
     Tags,
     DeckTags,
@@ -64,6 +68,8 @@ export const decksModule: SiteModule = {
         { column: 'customer_id', action: 'cascade' },
       ],
     },
+    // A deck's reports go with it.
+    { table: 'deck_reports', onDelete: [{ column: 'deck_id', action: 'cascade' }] },
     {
       table: 'deck_tag_blocks',
       onDelete: [
@@ -75,9 +81,11 @@ export const decksModule: SiteModule = {
   // Account deletion hides the decks; the account page links to the author space (account-deletion.ts).
   extensions: { accounts: accountsExtension },
   // The review panels: pending decks, "Valider" and "Masquer" (admin/PendingDecks.tsx), then the
-  // reported ratings, "Masquer" and "Ignorer" (admin/ReportedRatings.tsx).
+  // reported decks, "Masquer le deck" and "Ignorer" (admin/ReportedDecks.tsx), then the reported
+  // ratings, "Masquer" and "Ignorer" (admin/ReportedRatings.tsx).
   dashboard: [
     '/modules/decks/admin/PendingDecks#PendingDecks',
+    '/modules/decks/admin/ReportedDecks#ReportedDecks',
     '/modules/decks/admin/ReportedRatings#ReportedRatings',
   ],
   // The nightly follows snapshot (utc day, so the deploy's clock does not matter).
@@ -133,6 +141,16 @@ export const decksModule: SiteModule = {
       schedule: [{ cron: '0 4 * * *', queue: 'decks' }],
       handler: async ({ req }) => ({ output: { ...(await collectMediaNow(req.payload)) } }),
     },
+    // The deck reports' retention (legal texts, privacy): the reporters' contacts after 180 days
+    // at the latest, settled reports a year after they were settled.
+    {
+      slug: DECK_REPORTS_PURGE_TASK,
+      retries: 2,
+      schedule: [{ cron: '20 4 * * *', queue: 'decks' }],
+      handler: async ({ req }) => ({
+        output: { ...(await deckReports(req.payload, req).purge()) },
+      }),
+    },
   ],
   queues: ['decks'],
   // The catalogue's read models (migration 20261228_000100_catalogue_read_model): plain tables
@@ -142,6 +160,7 @@ export const decksModule: SiteModule = {
     extensions: ['pg_trgm'],
   },
   migrations: [
+    '20261230_000000_deck_reports',
     '20261229_000000_media_holdings',
     '20261228_000400_catalogue_rebuild',
     '20261228_000200_catalogue_backfill',
@@ -211,6 +230,9 @@ export const decksModule: SiteModule = {
     'tests/support/in-memory-tags.ts',
     'tests/decks.ranking.test.ts',
     'tests/decks.ratings.test.ts',
+    'tests/decks.deck-reports.test.ts',
+    'tests/decks.deck-reports.integration.ts',
+    'tests/decks.deck-reports.ui.test.tsx',
     'tests/decks.stats.test.ts',
     'tests/decks.ratings.integration.ts',
     'tests/decks.stats.integration.ts',
