@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
+import { sql } from '@payloadcms/db-postgres'
 import { getPayload } from 'payload'
 import config from '../src/payload.config'
 import { rewriteTagDecks, tags } from '../src/modules/decks/composition'
 import { payloadTagsStore } from '../src/modules/decks/adapters/payload/tags-store'
 import { approveDeck, chooseHandle, createDeck, DecksError } from '../src/modules/decks/server'
 import { closeAuth } from '../src/modules/accounts/server'
+import { dropSettledProposals } from '../src/migrations/20261229_000100_tag_proposals_settled'
 
 // Tags on the real store: one shown row per (deck, tag) under concurrent third proposals, the cap of
 // 10 held by simultaneous accepts, a merge under existing rows (its rows moved by the rewrite job), a
@@ -84,6 +86,10 @@ try {
   )
   assert.equal((await store.proposalsOf(deck.id)).length, 0)
   assert.equal(await at(fid(0), idiom), 'shown')
+  // The store itself refuses a proposal for a tag the deck shows (the race behind the six above).
+  const idiomTag = must(await store.resolve(idiom as never))
+  assert.equal(await store.propose(deck.id, idiomTag.id, fid(1)), 'shown')
+  assert.equal((await store.proposalsOf(deck.id)).length, 0)
 
   // The cap: four more community tags, then simultaneous accepts fight for the last places.
   const rest = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta'].map(slugOf)
@@ -125,7 +131,13 @@ try {
   await store.propose(deck.id, verbs.id, fid(0))
   await store.propose(deck.id, verbs.id, fid(1))
   await store.block(deck.id, verbs.id)
-  await store.propose(other.id, verbs.id, fid(2))
+  // A proposal for a tag the deck already shows: the store refuses one now, but the race fixed
+  // with it (a proposal written after the 3rd proposer dropped the others) left such rows, and a
+  // merge still has to carry them.
+  assert.equal(await store.propose(other.id, verbs.id, fid(2)), 'shown')
+  await payload.db.drizzle.execute(
+    sql`INSERT INTO tag_proposals (deck_id, tag_id, customer_id) VALUES (${other.id}, ${verbs.id}, ${fid(2)})`,
+  )
   const merges = await Promise.all([
     code(api.merge(true, slugOf('verbs'), slugOf('verbes'))),
     code(api.merge(true, slugOf('verbs'), slugOf('verbes'))),
@@ -142,7 +154,8 @@ try {
   assert.equal(await store.isBlocked(deck.id, verbes.id), true)
   assert.deepEqual(
     (await store.proposalsOf(other.id)).map((p) => [p.tag.id, p.proposers]),
-    [[verbes.id, 1]],
+    [],
+    'the deck shows the target: the proposal is dropped, not moved',
   )
   assert.equal(await code(api.merge(true, slugOf('verbes'), slugOf('verbes'))), 'invalid_tags')
   assert.equal(await code(api.merge(false, slugOf('verbes'), slugOf('espagnol'))), 'forbidden')
@@ -273,6 +286,31 @@ try {
       /identifiant/i,
     )
   }
+  // The migration that clears the proposals left by the race: those for a tag the deck shows or
+  // blocks go, a pending one stays, and a second run finds nothing.
+  const someShown = must((await store.shownTags(deck.id))[0]).tag
+  assert.equal(await store.isBlocked(deck.id, verbes.id), true)
+  for (const [tag, customerId] of [
+    [someShown.id, fid(2)],
+    [verbes.id, fid(3)],
+  ] as const)
+    await payload.db.drizzle.execute(
+      sql`INSERT INTO tag_proposals (deck_id, tag_id, customer_id) VALUES (${deck.id}, ${tag}, ${customerId}) ON CONFLICT DO NOTHING`,
+    )
+  const valid = await store.ensure(slugOf('valable') as never, 'valable')
+  assert.equal(await store.propose(deck.id, valid.id, fid(4)), 'proposed')
+  await dropSettledProposals(payload.db.drizzle)
+  const left = (await store.proposalsOf(deck.id)).map((p) => p.tag.id)
+  assert.ok(left.includes(valid.id), 'a pending proposal stays')
+  assert.ok(!left.includes(someShown.id) && !left.includes(verbes.id), 'settled ones go')
+  // Idempotent: a second run leaves the deck's proposals as they are (it deletes across all decks,
+  // so its count is not checked here: another run of this file may share the database).
+  await dropSettledProposals(payload.db.drizzle)
+  assert.deepEqual(
+    (await store.proposalsOf(deck.id)).map((p) => p.tag.id),
+    left,
+    'idempotent',
+  )
   console.log('Tags: concurrency, cap, merge, ban, deletion and the admin edit passed.')
 } finally {
   await closeAuth()

@@ -186,7 +186,11 @@ export function tagsUseCases(deps: TagsDeps) {
       if (!repeated && mine.length >= MAX_PROPOSALS_PER_DECK) throw new DecksError('proposal_limit')
       if (!repeated && deps.proposalRate(customerId) !== null) throw new DecksError('rate_limited')
       const tag = existing ?? (await store.ensure(slug.value, label.trim().replace(/\s+/g, ' ')))
-      await store.propose(deck.id, tag.id, customerId)
+      // Checked again under the deck's lock: another follower may have shown the tag (or the
+      // author blocked it) since the reads above.
+      const recorded = await store.propose(deck.id, tag.id, customerId)
+      if (recorded === 'shown') return 'shown'
+      if (recorded === 'blocked') throw new DecksError('tag_blocked')
       const outcome = proposalOutcome({
         proposers: await store.proposers(deck.id, tag.id),
         blocked,

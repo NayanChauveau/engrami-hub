@@ -157,6 +157,32 @@ void test('a tag shows at the 3rd distinct proposer, and its proposals go', asyn
   assert.equal(await s.propose(13, 'idioms'), 'shown')
 })
 
+void test('a tag shown or blocked while a proposal is on its way keeps no proposal', async () => {
+  const s = await setup()
+  // `decide` runs between the use case's checks and the store's write: another follower's
+  // proposal or the author, at the same moment.
+  const raced = (decide: (deck: number, tag: number) => Promise<unknown>) =>
+    tagsUseCases({
+      store: {
+        ...s.tags,
+        propose: async (deck, tag, customer) => {
+          await decide(deck, tag)
+          return s.tags.propose(deck, tag, customer)
+        },
+      },
+      decks: s.deps.store,
+      index: { upsertDeck: async () => undefined },
+      proposalRate: () => null,
+      queueRewrite: async () => undefined,
+    })
+  const shownMeanwhile = raced((deck, tag) => s.tags.addCommunityTag(deck, tag, 10))
+  assert.equal(await shownMeanwhile.propose(10, 'alice', 'verbs', 'Idioms'), 'shown')
+  assert.equal(s.tags.proposalCount(s.deck.id), 0)
+  const blockedMeanwhile = raced((deck, tag) => s.tags.block(deck, tag))
+  assert.equal(await code(blockedMeanwhile.propose(11, 'alice', 'verbs', 'Slang')), 'tag_blocked')
+  assert.equal(s.tags.proposalCount(s.deck.id), 0)
+})
+
 void test('with a deleted author the 3rd proposer still shows the tag, author actions refuse', async () => {
   const s = await setup()
   s.deps.store.detachCustomer(1)
@@ -275,6 +301,23 @@ void test('merging moves proposals and keeps a tag shown once, author source win
   await s.use.merge(true, 'verbs', 'verbes')
   await s.jobs()
   assert.deepEqual(s.tags.dump(s.deck.id), ['spanish:author', 'verbes:author'])
+})
+
+void test('a merge drops the proposals where the deck shows the target, moves the others', async () => {
+  const s = await setup()
+  // The deck shows « verbes » (author); 10 and 11 propose « verbs », 10 also « slang ».
+  for (const customer of [10, 11]) await s.propose(customer, 'Verbs')
+  await s.propose(10, 'Slang')
+  await s.propose(12, 'Argot')
+  await s.use.merge(true, 'verbs', 'verbes')
+  await s.use.merge(true, 'slang', 'argot')
+  await s.jobs()
+  // « verbs » landed on a tag the deck shows: its proposals are gone, not moved.
+  // « slang » landed on « argot », still waiting: 10's proposal joins 12's.
+  assert.deepEqual(
+    (await s.tags.proposalsOf(s.deck.id)).map((p) => [p.tag.slug, p.proposers]),
+    [['argot', 2]],
+  )
 })
 
 void test('suggestions: existing tags by prefix, never merged or banned', async () => {

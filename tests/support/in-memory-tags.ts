@@ -141,8 +141,11 @@ export function inMemoryTagsStore() {
     },
     isBlocked: async (deck, tag) => blocks.some((row) => row.deck === deck && row.tag === tag),
     propose: async (deck, tag, customer) => {
+      if (shown.some((row) => row.deck === deck && row.tag === tag)) return 'shown'
+      if (blocks.some((row) => row.deck === deck && row.tag === tag)) return 'blocked'
       if (!proposals.some((p) => p.deck === deck && p.tag === tag && p.customer === customer))
         proposals.push({ deck, tag, customer })
+      return 'proposed'
     },
     withdraw: async (deck, tag, customer) => {
       proposals = proposals.filter(
@@ -200,6 +203,12 @@ export function inMemoryTagsStore() {
         for (const b of blocks.filter(inBatch))
           if (!blocks.some((q) => q.deck === b.deck && q.tag === into))
             blocks.push({ deck: b.deck, tag: into })
+        const settled = (deck: number) =>
+          shown.some((q) => q.deck === deck && q.tag === into) ||
+          blocks.some((q) => q.deck === deck && q.tag === into)
+        proposals = proposals.filter(
+          (p) => !(p.tag === into && decks.includes(p.deck) && settled(p.deck)),
+        )
       }
       shown = shown.filter((r) => !inBatch(r))
       proposals = proposals.filter((r) => !inBatch(r))

@@ -116,8 +116,16 @@ export interface TagsStore {
   /** Forbids proposing the tag on the deck again (and drops its proposals). */
   block(deck: RecordId, tag: RecordId): Promise<void>
   isBlocked(deck: RecordId, tag: RecordId): Promise<boolean>
-  /** Records the customer's proposal unless it exists. */
-  propose(deck: RecordId, tag: RecordId, customerId: RecordId): Promise<void>
+  /**
+   * Records the customer's proposal unless it exists, under the deck's lock like
+   * `addCommunityTag` and `block`: a tag the deck shows or blocks by then gets no proposal
+   * ('shown', 'blocked'), so a proposal never outlives the decision that dropped the others.
+   */
+  propose(
+    deck: RecordId,
+    tag: RecordId,
+    customerId: RecordId,
+  ): Promise<'proposed' | 'shown' | 'blocked'>
   withdraw(deck: RecordId, tag: RecordId, customerId: RecordId): Promise<void>
   /** How many distinct customers propose the tag on the deck. */
   proposers(deck: RecordId, tag: RecordId): Promise<number>
