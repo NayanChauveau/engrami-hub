@@ -14,7 +14,8 @@ import { ratingErrorText } from './rating-errors'
 import { reportSchema, type ReportInput } from './rating-forms'
 import type { ActionError, RatingResult } from './results'
 
-const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+const focus =
+  'outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
 
 /**
  * « Signaler » on a rating: a reason, an optional note, then « Signalé, merci. ». The schema is
@@ -142,7 +143,7 @@ export function RatingReportForm({
         </Field>
         {failure && <Notice tone="error">{ratingErrorText(locale, failure)}</Notice>}
         <div>
-          <Button type="submit" disabled={isSubmitting}>
+          <Button size="lg" type="submit" disabled={isSubmitting}>
             {t.reportSubmit}
           </Button>
         </div>
