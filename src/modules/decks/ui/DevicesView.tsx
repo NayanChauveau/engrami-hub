@@ -78,6 +78,7 @@ export function DevicesView({
                 </p>
               </div>
               <Button
+                size="lg"
                 type="button"
                 variant="outline"
                 disabled={busy}

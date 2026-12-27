@@ -24,7 +24,7 @@ export function AccountCard({
         <div className="flex flex-col items-center gap-3 text-center">
           <span
             aria-hidden="true"
-            className="inline-flex size-10 items-center justify-center rounded-[10px] bg-primary text-lg text-primary-foreground"
+            className="inline-flex size-10 items-center justify-center rounded-md bg-primary text-lg text-primary-foreground"
           >
             ●
           </span>

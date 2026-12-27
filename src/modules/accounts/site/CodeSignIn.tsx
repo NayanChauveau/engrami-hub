@@ -61,14 +61,14 @@ export function CodeSignIn({
           }}
         />
         {problem === 'error' && <Notice tone="error">{t.error}</Notice>}
-        <Button type="submit" disabled={busy || !hydrated} className="vs-btn-main">
+        <Button size="lg" type="submit" disabled={busy || !hydrated} className="vs-btn-main">
           {t.send}
         </Button>
       </form>
     )
   return (
     <form className="vs-form flex flex-col gap-5" noValidate onSubmit={signIn}>
-      <p className="m-0 text-[0.9375rem]" role="status">
+      <p className="m-0 text-sm" role="status">
         {t.sent(email.trim())}
       </p>
       <TextField
@@ -79,7 +79,7 @@ export function CodeSignIn({
         required
         label={t.code}
         placeholder="1 2 3 4 5 6"
-        className="tracking-[0.3em]"
+        className="tracking-widest"
         value={code}
         {...(problem === 'wrongCode' || problem === 'newCode' ? { error: t[problem] } : {})}
         onChange={(event) => {
@@ -89,6 +89,7 @@ export function CodeSignIn({
       {problem === 'error' && <Notice tone="error">{t.error}</Notice>}
       {problem === 'newCode' ? (
         <Button
+          size="lg"
           type="button"
           disabled={busy || resendIn > 0}
           className="vs-btn-main"
@@ -97,7 +98,12 @@ export function CodeSignIn({
           {t.askNewCode}
         </Button>
       ) : (
-        <Button type="submit" disabled={busy || code.length !== 6} className="vs-btn-main">
+        <Button
+          size="lg"
+          type="submit"
+          disabled={busy || code.length !== 6}
+          className="vs-btn-main"
+        >
           {submitLabel ?? t.submit}
         </Button>
       )}
@@ -113,7 +119,7 @@ export function CodeSignIn({
       <Button
         type="button"
         variant="link"
-        className="self-center px-0 text-[0.9375rem] font-normal underline underline-offset-4"
+        className="self-center px-0 font-normal underline underline-offset-4"
         onClick={changeEmail}
       >
         {t.changeEmail}
