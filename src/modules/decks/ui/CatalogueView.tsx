@@ -109,7 +109,7 @@ export function CatalogueView({
   const languages = filterOrder(locale, result.languages)
 
   return (
-    <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-8 px-6 py-10 sm:py-14">
+    <div className="mx-auto flex w-full max-w-page flex-col gap-8 px-6 py-10 sm:py-14">
       {tag ? (
         <header className="flex flex-col gap-2">
           <p className="text-sm text-muted-foreground">

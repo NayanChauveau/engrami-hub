@@ -6,10 +6,18 @@
     "locales": ["fr", "en"],
     "defaultLocale": "fr"
   },
-  "app": { "port": 3400, "logService": "engrami-hub", "userAgent": "engrami-hub/0.1" },
+  "app": {
+    "port": 3400,
+    "logService": "engrami-hub",
+    "userAgent": "engrami-hub/0.1"
+  },
   "modules": {
-    "accounts": { "adminSignIn": true },
-    "decks": { "maxUploadBytes": 104857600 }
+    "accounts": {
+      "adminSignIn": true
+    },
+    "decks": {
+      "maxUploadBytes": 104857600
+    }
   },
   "deploy": {
     "directory": "/srv/engrami-hub",
@@ -21,7 +29,10 @@
       "media": "engrami-hub-prod-media",
       "legacyDatabase": null
     },
-    "database": { "name": "engrami_hub", "user": "engrami_hub" },
+    "database": {
+      "name": "engrami_hub",
+      "user": "engrami_hub"
+    },
     "traefikName": "engrami-hub",
     "defaultHost": "engrami.app",
     "protectedHosts": [
@@ -46,20 +57,38 @@
     "websiteId": "047962a2-d077-4047-8161-c9e2ad08a0b4",
     "privatePaths": ["/{locale}/compte", "/{locale}/anki/autoriser"]
   },
-  "legal": { "terms": "use" },
+  "legal": {
+    "terms": "use"
+  },
   "redirects": [
-    { "from": "/fr/conditions-d-utilisation", "to": "/fr/conditions-generales-d-utilisation" }
+    {
+      "from": "/fr/conditions-d-utilisation",
+      "to": "/fr/conditions-generales-d-utilisation"
+    }
   ],
-  "siteValues": { "shared": ["engrami"] },
-  "robots": { "disallow": ["/d/", "/preview/"], "sitemaps": ["/decks-sitemap.xml"] },
+  "siteValues": {
+    "shared": ["engrami"]
+  },
+  "robots": {
+    "disallow": ["/d/", "/preview/"],
+    "sitemaps": ["/decks-sitemap.xml"]
+  },
   "csp": {
     "stripeConnectPages": [],
     "framePages": [
-      { "path": "/fr", "origins": ["'self'"] },
-      { "path": "/en", "origins": ["'self'"] }
+      {
+        "path": "/fr",
+        "origins": ["'self'"]
+      },
+      {
+        "path": "/en",
+        "origins": ["'self'"]
+      }
     ]
   },
-  "maintenance": { "accountPaths": ["/api/auth/sign-out"] },
+  "maintenance": {
+    "accountPaths": ["/api/auth/sign-out"]
+  },
   "email": {
     "serif": "system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif",
     "sans": "system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif",
@@ -76,7 +105,12 @@
     }
   },
   "smoke": {
-    "pages": [{ "path": "/fr", "contains": "Le site ouvre très bientôt" }],
+    "pages": [
+      {
+        "path": "/fr",
+        "contains": "Le site ouvre très bientôt"
+      }
+    ],
     "extension": "deploy/smoke_hub.py"
   },
   "github": {
@@ -124,14 +158,32 @@
   },
   "requests": {
     "streamRoutes": [
-      { "path": "/api/envois/publish", "maxBytes": 104857600, "public": "/api/publish" },
+      {
+        "path": "/api/envois/publish",
+        "maxBytes": 104857600,
+        "public": "/api/publish"
+      },
       {
         "path": "/api/envois/publish-media",
         "maxBytes": 104857600,
         "public": "/api/publish-media"
       }
     ],
-    "bodyLimits": [{ "path": "/api/publish-missing", "maxBytes": 8388608 }],
+    "bodyLimits": [
+      {
+        "path": "/api/publish-missing",
+        "maxBytes": 8388608
+      }
+    ],
     "streamMiddlewares": ["publish-ratelimit"]
+  },
+  "designSystem": {
+    "components": {
+      "site": "src/site/ui"
+    },
+    "classes": {
+      "prefix": "ds-",
+      "stylesheet": "src/styles/site.css"
+    }
   }
 }

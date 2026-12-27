@@ -2,17 +2,17 @@
 @layer components {
   .skip-link {
     position: fixed;
-    left: 20px;
+    left: var(--space-5);
     top: -100px;
     background: var(--card);
     color: var(--foreground);
-    padding: 12px 16px;
+    padding: var(--space-3) var(--space-4);
     border-radius: var(--radius);
     box-shadow: var(--shadow-card);
     z-index: 40;
   }
   .skip-link:focus {
-    top: 12px;
+    top: var(--space-3);
   }
   /* The frame of every public page: header, main, footer (src/site/SiteChrome.tsx). */
   .site-frame {
@@ -29,26 +29,26 @@
     top: 0;
     z-index: 30;
     background: var(--background);
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--border-hairline) solid var(--border);
   }
   .site-header-bar {
     position: relative;
     display: flex;
     align-items: center;
-    gap: 28px;
-    max-width: 1120px;
-    min-height: 64px;
+    gap: var(--space-7);
+    max-width: var(--page-max);
+    min-height: var(--header-height);
     margin: 0 auto;
-    padding: 10px 24px;
+    padding: var(--space-2-5) var(--space-6);
   }
   .wordmark {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-2);
     flex-shrink: 0;
-    font-size: 18px;
+    font-size: var(--type-lead);
     font-weight: 700;
-    letter-spacing: -0.01em;
+    letter-spacing: var(--letter-snug);
     color: var(--foreground);
   }
   .wordmark-dot {
@@ -56,13 +56,13 @@
   }
   .main-nav {
     display: flex;
-    gap: 24px;
-    font-size: 14px;
+    gap: var(--space-6);
+    font-size: var(--type-ui);
   }
   .main-nav a,
   .mobile-nav a {
     color: var(--muted-foreground);
-    border-radius: 6px;
+    border-radius: var(--label-radius);
   }
   .main-nav a:hover,
   .mobile-nav a:hover,
@@ -77,23 +77,23 @@
   .header-tools {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-2);
     margin-left: auto;
   }
   .language-nav {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    height: 44px;
-    padding: 0 14px;
-    border: 1px solid var(--border);
+    gap: var(--space-1-5);
+    height: var(--control);
+    padding: 0 var(--space-3-5);
+    border: var(--border-hairline) solid var(--border);
     border-radius: var(--radius);
     background: var(--background);
-    font-size: 14px;
+    font-size: var(--type-ui);
   }
   .language-nav a {
-    padding: 2px 4px;
-    border-radius: 6px;
+    padding: var(--space-0-5) var(--space-1);
+    border-radius: var(--label-radius);
     color: var(--muted-foreground);
   }
   .language-nav a:hover,
@@ -111,9 +111,9 @@
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    width: 44px;
-    height: 44px;
-    border: 1px solid var(--border);
+    width: var(--control);
+    height: var(--control);
+    border: var(--border-hairline) solid var(--border);
     border-radius: var(--radius);
     background: var(--background);
     color: var(--foreground);
@@ -126,13 +126,13 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    height: 44px;
-    padding: 0 20px;
-    border: 1px solid transparent;
+    height: var(--control);
+    padding: 0 var(--space-5);
+    border: var(--border-hairline) solid transparent;
     border-radius: var(--radius);
     background: var(--primary);
     color: var(--primary-foreground);
-    font-size: 14px;
+    font-size: var(--type-ui);
     font-weight: 500;
     white-space: nowrap;
   }
@@ -145,15 +145,15 @@
   .account-button {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    max-width: 200px;
-    height: 44px;
-    padding: 0 12px 0 16px;
-    border: 1px solid var(--border);
+    gap: var(--space-1-5);
+    max-width: var(--account-name-max);
+    height: var(--control);
+    padding: 0 var(--space-3) 0 var(--space-4);
+    border: var(--border-hairline) solid var(--border);
     border-radius: var(--radius);
     background: var(--background);
     color: var(--foreground);
-    font-size: 14px;
+    font-size: var(--type-ui);
     font-weight: 500;
   }
   .account-button:hover,
@@ -171,13 +171,13 @@
   }
   .account-dropdown {
     position: absolute;
-    top: calc(100% + 8px);
+    top: calc(100% + var(--space-2));
     right: 0;
     display: flex;
     flex-direction: column;
-    min-width: 200px;
-    padding: 6px;
-    border: 1px solid var(--border);
+    min-width: var(--menu-min);
+    padding: var(--space-1-5);
+    border: var(--border-hairline) solid var(--border);
     border-radius: var(--radius);
     background: var(--popover);
     color: var(--popover-foreground);
@@ -190,12 +190,12 @@
   .menu-item {
     display: block;
     width: 100%;
-    padding: 9px 12px;
+    padding: var(--space-2-5) var(--space-3);
     border: 0;
-    border-radius: calc(var(--radius) - 6px);
+    border-radius: var(--inset-radius);
     background: transparent;
     color: var(--foreground);
-    font-size: 14px;
+    font-size: var(--type-ui);
     text-align: left;
   }
   .menu-item:hover {
@@ -205,8 +205,8 @@
     color: var(--muted-foreground);
   }
   .menu-error {
-    padding: 6px 12px;
-    font-size: 13px;
+    padding: var(--space-1-5) var(--space-3);
+    font-size: var(--type-small);
     color: var(--destructive);
   }
   .mobile-menu {
@@ -216,9 +216,9 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 44px;
-    height: 44px;
-    border: 1px solid var(--border);
+    width: var(--control);
+    height: var(--control);
+    border: var(--border-hairline) solid var(--border);
     border-radius: var(--radius);
     background: var(--background);
     color: var(--foreground);
@@ -252,9 +252,9 @@
     right: 0;
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    padding: 12px 16px 20px;
-    border-bottom: 1px solid var(--border);
+    gap: var(--space-4);
+    padding: var(--space-3) var(--space-4) var(--space-5);
+    border-bottom: var(--border-hairline) solid var(--border);
     background: var(--background);
     box-shadow: var(--shadow-card);
   }
@@ -263,31 +263,31 @@
     flex-direction: column;
   }
   .mobile-nav a {
-    padding: 12px 4px;
-    border-bottom: 1px solid var(--border);
-    font-size: 16px;
+    padding: var(--space-3) var(--space-1);
+    border-bottom: var(--border-hairline) solid var(--border);
+    font-size: var(--type-body);
   }
   .mobile-account {
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 2px;
+    gap: var(--space-0-5);
   }
   .mobile-account-name {
-    padding: 4px 12px;
-    font-size: 13px;
+    padding: var(--space-1) var(--space-3);
+    font-size: var(--type-small);
     font-weight: 600;
     color: var(--muted-foreground);
     overflow-wrap: anywhere;
   }
   .mobile-account .menu-item {
-    font-size: 16px;
+    font-size: var(--type-body);
   }
   .eyebrow {
-    font-size: 10px;
+    font-size: var(--type-micro);
     font-weight: 600;
     text-transform: uppercase;
-    letter-spacing: 0.16em;
+    letter-spacing: var(--letter-caps);
   }
   /* The end of the homepage title: a decorative gradient over a solid fallback colour. */
   .text-gradient {
@@ -307,24 +307,24 @@
     display: inline-flex;
     align-items: center;
     justify-content: space-between;
-    gap: 40px;
-    padding: 12px 0;
+    gap: var(--space-10);
+    padding: var(--space-3) 0;
     border: 0;
-    border-bottom: 1px solid var(--foreground);
+    border-bottom: var(--border-hairline) solid var(--foreground);
     background: transparent;
-    font-size: 12px;
+    font-size: var(--type-caption);
   }
   .text-link:hover {
     color: var(--brand);
     border-color: var(--brand);
   }
   .text-link > span {
-    font-size: 19px;
+    font-size: var(--type-lead);
   }
   .site-footer {
-    margin-top: 48px;
-    border-top: 1px solid var(--border);
-    font-size: 13px;
+    margin-top: var(--space-12);
+    border-top: var(--border-hairline) solid var(--border);
+    font-size: var(--type-small);
     color: var(--muted-foreground);
   }
   .site-footer-inner {
@@ -332,67 +332,67 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 12px 24px;
-    max-width: 1120px;
+    gap: var(--space-3) var(--space-6);
+    max-width: var(--page-max);
     margin: 0 auto;
-    padding: 24px;
+    padding: var(--space-6);
   }
   .footer-brand .wordmark-dot {
-    margin-right: 2px;
+    margin-right: var(--space-0-5);
   }
   .footer-links {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px 20px;
+    gap: var(--space-2) var(--space-5);
   }
   .footer-links a {
     color: inherit;
     text-decoration: underline;
     text-decoration-color: var(--border-strong);
-    text-underline-offset: 3px;
+    text-underline-offset: var(--underline-offset);
   }
   .footer-links a:hover,
   .footer-links a:focus-visible {
     color: var(--foreground);
   }
   .legal-page {
-    max-width: 760px;
+    max-width: var(--measure-legal);
     margin: 0 auto;
-    padding: 64px 24px 96px;
+    padding: var(--space-16) var(--space-6) var(--space-24);
   }
   /* Headings as the app's pages draw theirs (bold, tight): one typography across the site. */
   .legal-page h1 {
     font-family: var(--font-display);
-    font-size: clamp(30px, 5vw, 36px);
+    font-size: clamp(var(--type-display-min), 5vw, var(--type-display));
     font-weight: 700;
-    letter-spacing: -0.025em;
+    letter-spacing: var(--letter-display);
     line-height: 1.15;
-    margin: 16px 0 40px;
+    margin: var(--space-4) 0 var(--space-10);
   }
   .legal-page .legal-body {
-    font-size: 15px;
+    font-size: var(--type-body-sm);
     line-height: 1.7;
   }
   .legal-page .legal-body h2 {
     font-family: var(--font-display);
-    font-size: 20px;
+    font-size: var(--type-h3);
     font-weight: 700;
-    letter-spacing: -0.015em;
+    letter-spacing: var(--letter-tight);
     line-height: 1.3;
-    margin: 40px 0 12px;
+    margin: var(--space-10) 0 var(--space-3);
   }
   .legal-page .legal-body h3 {
-    font-size: 16px;
+    font-size: var(--type-body);
     font-weight: 600;
-    margin: 28px 0 8px;
+    margin: var(--space-7) 0 var(--space-2);
   }
   .legal-page .legal-body p {
-    margin: 0 0 14px;
+    margin: 0 0 var(--space-3-5);
   }
   .legal-page .legal-body ul,
   .legal-page .legal-body ol {
-    margin: 0 0 14px;
-    padding-left: 22px;
+    margin: 0 0 var(--space-3-5);
+    padding-left: var(--space-6);
   }
   .legal-page .legal-body ul {
     list-style: disc;
@@ -401,58 +401,58 @@
     list-style: decimal;
   }
   .legal-page .legal-body blockquote {
-    border: 1px solid var(--border);
+    border: var(--border-hairline) solid var(--border);
     border-radius: var(--radius);
-    padding: 20px;
-    margin: 20px 0;
+    padding: var(--space-5);
+    margin: var(--space-5) 0;
     overflow-wrap: anywhere;
     font-style: normal;
   }
   .legal-page .legal-body a {
     text-decoration: underline;
-    text-underline-offset: 3px;
+    text-underline-offset: var(--underline-offset);
   }
   .legal-page .legal-meta {
-    margin-top: 48px;
-    font-size: 12px;
+    margin-top: var(--space-12);
+    font-size: var(--type-caption);
     color: var(--muted-foreground);
   }
   .state-screen {
     min-height: 75vh;
-    max-width: 650px;
+    max-width: var(--measure-state);
     margin: auto;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
     justify-content: center;
-    gap: 24px;
-    padding: 40px 24px;
+    gap: var(--space-6);
+    padding: var(--space-10) var(--space-6);
   }
   .maintenance-banner {
     margin: 0;
-    padding: 10px 24px;
+    padding: var(--space-2-5) var(--space-6);
     background: var(--foreground);
     color: var(--background);
-    font-size: 14px;
+    font-size: var(--type-ui);
     text-align: center;
   }
   .state-screen h1 {
     font-family: var(--font-display);
-    font-size: 36px;
+    font-size: var(--type-display);
     font-weight: 700;
-    letter-spacing: -0.025em;
+    letter-spacing: var(--letter-display);
     line-height: 1.15;
   }
   /* The way back from a state screen (404, missing deck): the design system's secondary button. */
   .state-screen .text-link {
-    gap: 8px;
-    height: 44px;
-    padding: 0 20px;
-    border: 1px solid var(--border);
+    gap: var(--space-2);
+    height: var(--control);
+    padding: 0 var(--space-5);
+    border: var(--border-hairline) solid var(--border);
     border-radius: var(--radius);
     background: var(--background);
     color: var(--foreground);
-    font-size: 14px;
+    font-size: var(--type-ui);
     font-weight: 500;
   }
   .state-screen .text-link:hover {
@@ -466,30 +466,30 @@
     box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
   }
   .state-screen .text-link > span {
-    font-size: 16px;
+    font-size: var(--type-body);
   }
   @media (max-width: 760px) {
     .legal-page {
-      padding: 40px 16px 64px;
+      padding: var(--space-10) var(--space-4) var(--space-16);
     }
   }
   @media (max-width: 959px) {
     .site-header-bar {
-      gap: 20px;
+      gap: var(--space-5);
     }
     .main-nav {
-      gap: 16px;
+      gap: var(--space-4);
     }
     .account-button {
-      max-width: 140px;
+      max-width: var(--account-name-max-sm);
     }
   }
   /* Under 768 px the header's links and account fold into the menu button's panel. */
   @media (max-width: 767px) {
     .site-header-bar {
-      gap: 12px;
-      min-height: 60px;
-      padding: 10px 16px;
+      gap: var(--space-3);
+      min-height: var(--header-height-sm);
+      padding: var(--space-2-5) var(--space-4);
     }
     .main-nav,
     .header-account {
@@ -499,36 +499,36 @@
       display: block;
     }
     .site-footer-inner {
-      padding: 20px 16px;
+      padding: var(--space-5) var(--space-4);
     }
   }
   /* The author guide's pages (src/site/guide): Markdown rendered on the server. */
   .guide-prose {
-    margin-top: 24px;
-    font-size: 16px;
+    margin-top: var(--space-6);
+    font-size: var(--type-body);
     line-height: 1.7;
     overflow-wrap: break-word;
   }
   .guide-prose > * + * {
-    margin-top: 16px;
+    margin-top: var(--space-4);
   }
   .guide-prose h2 {
-    margin-top: 48px;
-    font-size: 24px;
+    margin-top: var(--space-12);
+    font-size: var(--type-h2);
     font-weight: 700;
     line-height: 1.25;
-    letter-spacing: -0.01em;
-    scroll-margin-top: 96px;
+    letter-spacing: var(--letter-snug);
+    scroll-margin-top: var(--space-24);
   }
   .guide-prose h3 {
-    margin-top: 32px;
-    font-size: 18px;
+    margin-top: var(--space-8);
+    font-size: var(--type-lead);
     font-weight: 600;
     line-height: 1.3;
-    scroll-margin-top: 96px;
+    scroll-margin-top: var(--space-24);
   }
   .guide-prose .heading-anchor {
-    margin-left: 8px;
+    margin-left: var(--space-2);
     color: var(--muted-foreground);
     font-weight: 400;
     text-decoration: none;
@@ -540,17 +540,17 @@
   .guide-prose a {
     color: var(--brand);
     text-decoration: underline;
-    text-underline-offset: 3px;
+    text-underline-offset: var(--underline-offset);
   }
   .guide-prose a:focus-visible,
   .guide-prose button:focus-visible {
     outline: none;
-    border-radius: 4px;
+    border-radius: var(--inline-radius);
     box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
   }
   .guide-prose ul,
   .guide-prose ol {
-    padding-left: 24px;
+    padding-left: var(--space-6);
   }
   .guide-prose ul {
     list-style: disc;
@@ -559,46 +559,46 @@
     list-style: decimal;
   }
   .guide-prose li + li {
-    margin-top: 6px;
+    margin-top: var(--space-1-5);
   }
   .guide-prose strong {
     font-weight: 600;
   }
   .guide-prose :not(pre) > code {
-    padding: 1px 6px;
-    border-radius: 6px;
+    padding: var(--space-px) var(--space-1-5);
+    border-radius: var(--label-radius);
     background: var(--muted);
     color: var(--foreground);
-    font-size: 0.9em;
+    font-size: 90%;
     overflow-wrap: anywhere;
   }
   .guide-prose .guide-code {
     position: relative;
   }
   .guide-prose pre {
-    padding: 20px;
-    padding-right: 96px;
+    padding: var(--space-5);
+    padding-right: var(--space-24);
     border-radius: var(--radius);
     background: var(--code);
     color: var(--code-foreground);
     box-shadow: var(--shadow-card);
-    font-size: 13px;
+    font-size: var(--type-small);
     line-height: 1.6;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
   .guide-prose .guide-copy {
     position: absolute;
-    top: 10px;
-    right: 10px;
-    min-height: 32px;
-    padding: 0 12px;
-    border: 1px solid var(--code-foreground);
+    top: var(--space-2-5);
+    right: var(--space-2-5);
+    min-height: var(--control-sm);
+    padding: 0 var(--space-3);
+    border: var(--border-hairline) solid var(--code-foreground);
     /* A small control inside the code block: the labels' corners (6 px). */
-    border-radius: calc(var(--radius) - 8px);
+    border-radius: var(--label-radius);
     background: var(--code);
     color: var(--code-foreground);
-    font-size: 12px;
+    font-size: var(--type-caption);
     font-weight: 600;
     cursor: pointer;
   }
@@ -607,13 +607,13 @@
     color: var(--background);
   }
   .guide-prose blockquote {
-    padding-left: 16px;
-    border-left: 3px solid var(--border-strong);
+    padding-left: var(--space-4);
+    border-left: var(--border-thick) solid var(--border-strong);
     color: var(--muted-foreground);
   }
   .guide-prose .callout {
-    padding: 16px 20px;
-    border-left: 4px solid var(--brand);
+    padding: var(--space-4) var(--space-5);
+    border-left: var(--border-accent) solid var(--brand);
     border-radius: var(--radius);
     background: var(--secondary);
     color: var(--secondary-foreground);
@@ -624,7 +624,7 @@
     color: var(--foreground);
   }
   .guide-prose .callout > * + * {
-    margin-top: 8px;
+    margin-top: var(--space-2);
   }
   .guide-prose .callout strong:first-child {
     display: block;
@@ -632,14 +632,14 @@
   .guide-prose .guide-table table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 15px;
+    font-size: var(--type-body-sm);
   }
   /* Wrap at spaces; cut a word only when it cannot fit the screen. `anywhere` let the table shrink a
      column below its longest word, cutting keys mid-word (« editio-ns »). */
   .guide-prose th,
   .guide-prose td {
-    padding: 10px 12px;
-    border-bottom: 1px solid var(--border);
+    padding: var(--space-2-5) var(--space-3);
+    border-bottom: var(--border-hairline) solid var(--border);
     text-align: left;
     vertical-align: top;
     overflow-wrap: break-word;
@@ -653,7 +653,7 @@
   @media (max-width: 640px) {
     .guide-prose th,
     .guide-prose td {
-      padding: 8px 6px;
+      padding: var(--space-2) var(--space-1-5);
     }
   }
   .guide-prose th {
@@ -664,6 +664,6 @@
     max-width: 100%;
     height: auto;
     border-radius: var(--radius);
-    border: 1px solid var(--border);
+    border: var(--border-hairline) solid var(--border);
   }
 }
