@@ -4,13 +4,15 @@ import { useEffect, useOptimistic, useRef, useState, useTransition } from 'react
 import { CheckIcon } from 'lucide-react'
 import type { Locale } from '@/core/i18n/locales'
 import { Button, buttonVariants } from '@ds/primitives/button'
+import { cn } from '@ds/primitives/utils'
 import { Notice } from '@ds/primitives/feedback/Notice'
 import { catalogueMessages } from '../catalogue-messages'
 import { deckMessages } from '../messages'
 import { connectAnkiGuidePath } from '../paths'
 import { failureOf, type Failed, type Failure } from './results'
 
-const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+const focus =
+  'outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
 const inlineLink = `font-medium text-brand underline-offset-2 hover:underline ${focus}`
 
 /** Where the follow button stands for the edition shown: signed out, or (not) following it. */
@@ -83,7 +85,10 @@ export function FollowButton({
   return (
     <div className="flex flex-col gap-2">
       {status.kind === 'signed_out' ? (
-        <Link href={status.signInHref} className={`${buttonVariants()} self-start`}>
+        <Link
+          href={status.signInHref}
+          className={`${cn(buttonVariants({ size: 'lg' }))} self-start`}
+        >
           {t.followSignIn}
         </Link>
       ) : following ? (
@@ -93,6 +98,7 @@ export function FollowButton({
             {t.following}
           </p>
           <Button
+            size="lg"
             ref={unfollowButton}
             type="button"
             variant="outline"
@@ -105,6 +111,7 @@ export function FollowButton({
         </div>
       ) : (
         <Button
+          size="lg"
           ref={followButton}
           type="button"
           className="self-start"

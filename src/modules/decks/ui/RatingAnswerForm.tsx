@@ -119,10 +119,16 @@ export function RatingAnswerForm({
             )}
           </Field>
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={isSubmitting}>
+            <Button size="lg" type="submit" disabled={isSubmitting}>
               {t.answerSubmit}
             </Button>
-            <Button type="button" variant="outline" disabled={isSubmitting} onClick={close}>
+            <Button
+              size="lg"
+              type="button"
+              variant="outline"
+              disabled={isSubmitting}
+              onClick={close}
+            >
               {deckMessages[locale].common.cancel}
             </Button>
           </div>
@@ -132,6 +138,7 @@ export function RatingAnswerForm({
       {!open && (
         <div className="flex flex-wrap gap-2">
           <Button
+            size="lg"
             ref={toggle}
             type="button"
             variant="outline"
@@ -142,7 +149,13 @@ export function RatingAnswerForm({
             {current === null ? t.answer : t.answerEdit}
           </Button>
           {current !== null && (
-            <Button type="button" variant="outline" disabled={busy} onClick={deleteAnswer}>
+            <Button
+              size="lg"
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={deleteAnswer}
+            >
               {t.answerDelete}
             </Button>
           )}
