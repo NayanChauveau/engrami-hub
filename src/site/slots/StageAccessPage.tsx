@@ -37,7 +37,9 @@ export function StageAccessPage({ locale, action, next, error, retry }: StageAcc
           required
           {...(message ? { error: message } : {})}
         />
-        <Button type="submit">{t.submit}</Button>
+        <Button type="submit" size="lg">
+          {t.submit}
+        </Button>
       </form>
     </main>
   )
