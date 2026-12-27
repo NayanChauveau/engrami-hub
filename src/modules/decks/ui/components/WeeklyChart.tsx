@@ -172,7 +172,7 @@ export function WeeklyChart({
         ))}
       </ul>
       <details className="rounded-lg border border-border">
-        <summary className="flex min-h-10 cursor-pointer items-center rounded-lg px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+        <summary className="flex min-h-11 cursor-pointer items-center rounded-lg px-3 text-sm font-medium outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50">
           {t.showFigures}
         </summary>
         <div className="min-w-0 overflow-x-auto border-t border-border p-3">

@@ -17,7 +17,7 @@ function initialOf(name: string): string {
 
 const SIZES = {
   sm: 'size-8 rounded-lg text-base',
-  md: 'size-10 rounded-[10px] text-xl',
+  md: 'size-10 rounded-md text-xl',
   lg: 'size-14 rounded-xl text-3xl',
 } as const
 

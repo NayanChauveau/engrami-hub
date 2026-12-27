@@ -82,7 +82,7 @@ export function AuthorTagsForm({
         )}
       />
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={isSubmitting}>
+        <Button size="lg" type="submit" disabled={isSubmitting}>
           {isSubmitting ? messages.common.busy : t.tagsSave}
         </Button>
         <p role="status" className="text-sm empty:hidden">

@@ -207,7 +207,7 @@ export function TagInput({
               {chips.map((chip, index) => (
                 <li
                   key={keyOf(chip)}
-                  className="inline-flex max-w-full items-center gap-1 rounded-full border border-primary bg-primary py-0.5 pr-1 pl-3 text-sm font-medium text-primary-foreground"
+                  className="inline-flex max-w-full items-center gap-1 rounded-label border border-primary bg-primary py-0.5 pr-1 pl-3 text-sm font-medium text-primary-foreground"
                 >
                   <span className="wrap-anywhere">{chip}</span>
                   <Button
@@ -216,7 +216,7 @@ export function TagInput({
                     size="icon-sm"
                     aria-label={t.removeChip(chip)}
                     disabled={disabled}
-                    className="rounded-full text-primary-foreground hover:bg-primary-foreground/15 hover:text-primary-foreground"
+                    className="rounded-label text-primary-foreground hover:bg-primary-foreground/15 hover:text-primary-foreground"
                     onClick={() => {
                       remove(index)
                     }}
