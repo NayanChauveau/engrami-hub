@@ -210,6 +210,7 @@ export function payloadTagsStore(payload: Payload, req?: Partial<PayloadRequest>
     },
     async block(deck, tag) {
       await inTransaction(async (db) => {
+        await lockDeck(db, deck)
         await db.execute(
           sql`INSERT INTO deck_tag_blocks (deck_id, tag_id) VALUES (${deck}, ${tag}) ON CONFLICT (deck_id, tag_id) DO NOTHING`,
         )
@@ -223,11 +224,23 @@ export function payloadTagsStore(payload: Payload, req?: Partial<PayloadRequest>
       return result.rows.length > 0
     },
     async propose(deck, tag, customerId) {
-      await (
-        await database()
-      ).execute(
-        sql`INSERT INTO tag_proposals (deck_id, tag_id, customer_id) VALUES (${deck}, ${tag}, ${customerId}) ON CONFLICT (deck_id, tag_id, customer_id) DO NOTHING`,
-      )
+      return inTransaction(async (db) => {
+        // Under the deck's lock, like `addCommunityTag` and `block`: once they have dropped the
+        // tag's proposals, no proposal comes back behind them.
+        await lockDeck(db, deck)
+        const shown = await db.execute(
+          sql`SELECT 1 FROM deck_tags WHERE deck_id = ${deck} AND tag_id = ${tag}`,
+        )
+        if (shown.rows.length > 0) return 'shown' as const
+        const blocked = await db.execute(
+          sql`SELECT 1 FROM deck_tag_blocks WHERE deck_id = ${deck} AND tag_id = ${tag}`,
+        )
+        if (blocked.rows.length > 0) return 'blocked' as const
+        await db.execute(
+          sql`INSERT INTO tag_proposals (deck_id, tag_id, customer_id) VALUES (${deck}, ${tag}, ${customerId}) ON CONFLICT (deck_id, tag_id, customer_id) DO NOTHING`,
+        )
+        return 'proposed' as const
+      })
     },
     async withdraw(deck, tag, customerId) {
       await (
@@ -309,6 +322,9 @@ export function payloadTagsStore(payload: Payload, req?: Partial<PayloadRequest>
         const decks = picked.rows.map((one) => id(one['deck_id']))
         if (decks.length === 0) return []
         const batch = sql`${`{${decks.join(',')}}`}::int[]`
+        // Each deck's lock, in deck order, like `propose`, `addCommunityTag` and `block`: the rule
+        // below (no proposal for a tag the deck shows or blocks) holds against them too.
+        for (const deck of decks) await lockDeck(db, deck)
         if (moving && into !== null) {
           await db.execute(
             sql`INSERT INTO deck_tags (deck_id, tag_id, source) SELECT deck_id, ${into}, source FROM deck_tags WHERE tag_id = ${tag} AND deck_id = ANY(${batch}) ON CONFLICT (deck_id, tag_id) DO UPDATE SET source = 'author', updated_at = now() WHERE EXCLUDED.source = 'author'`,
@@ -318,6 +334,11 @@ export function payloadTagsStore(payload: Payload, req?: Partial<PayloadRequest>
           )
           await db.execute(
             sql`INSERT INTO deck_tag_blocks (deck_id, tag_id) SELECT deck_id, ${into} FROM deck_tag_blocks WHERE tag_id = ${tag} AND deck_id = ANY(${batch}) ON CONFLICT (deck_id, tag_id) DO NOTHING`,
+          )
+          // A deck that now shows or blocks the target keeps no proposal for it, as `propose`
+          // refuses one: the source's proposals are dropped there instead of moved.
+          await db.execute(
+            sql`DELETE FROM tag_proposals p WHERE p.tag_id = ${into} AND p.deck_id = ANY(${batch}) AND (EXISTS (SELECT 1 FROM deck_tags s WHERE s.deck_id = p.deck_id AND s.tag_id = p.tag_id) OR EXISTS (SELECT 1 FROM deck_tag_blocks b WHERE b.deck_id = p.deck_id AND b.tag_id = p.tag_id))`,
           )
         }
         await db.execute(

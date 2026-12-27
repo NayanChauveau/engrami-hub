@@ -223,8 +223,11 @@ try {
       const a = await publishedDeck('merge-a', [slug('verbs'), slug('verbes')])
       const b = await publishedDeck('merge-b', [slug('verbs'), slug('other')])
       const verbs = await tagId(slug('verbs'))
+      const c = await publishedDeck('merge-c', [slug('autre-c')])
       const verbes = await tagId(slug('verbes'))
-      await store.propose(b.id, verbs, reader.id)
+      // b shows « verbs »: no proposal for it there. c shows neither tag: its proposal moves.
+      assert.equal(await store.propose(b.id, verbs, reader.id), 'shown')
+      assert.equal(await store.propose(c.id, verbs, reader.id), 'proposed')
       await edit(verbs, { mergedInto: verbes })
       assert.equal((await queuedFor(verbs)).length, 1)
       assert.deepEqual(await rowTags(b.id), [slug('other'), slug('verbs')].sort())
@@ -235,7 +238,7 @@ try {
       assert.deepEqual(await rowTags(b.id), [slug('other'), slug('verbes')].sort())
       assert.deepEqual(await entryTags(b.id), [slug('other'), slug('verbes')].sort())
       assert.deepEqual(
-        (await store.proposalsOf(b.id)).map((p) => p.tag.slug),
+        (await store.proposalsOf(c.id)).map((p) => p.tag.slug),
         [slug('verbes')],
         'the proposal moved to the target',
       )
