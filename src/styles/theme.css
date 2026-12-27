@@ -47,6 +47,68 @@
   --initial-7: #be123c;
   --initial-8: #15803d;
   --radius: 0.875rem;
+  /* The site's scales (DESIGN_SYSTEM.md, « Les jetons du site »): site.css and the screens take
+     their sizes from here, never as a figure (scripts/design-system/hand-values.mjs counts them).
+     Spacing, on Tailwind's 4 px step: --space-N is N × 4 px. */
+  --space-px: 1px;
+  --space-0-5: 2px;
+  --space-1: 4px;
+  --space-1-5: 6px;
+  --space-2: 8px;
+  --space-2-5: 10px;
+  --space-3: 12px;
+  --space-3-5: 14px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-24: 96px;
+  /* Type sizes. */
+  --type-micro: 10px;
+  --type-caption: 12px;
+  --type-small: 13px;
+  --type-ui: 14px;
+  --type-body-sm: 15px;
+  --type-body: 16px;
+  --type-lead: 18px;
+  --type-h3: 20px;
+  --type-h2: 24px;
+  --type-display-min: 30px;
+  --type-display: 36px;
+  /* Letter spacing: tight for headings, wide for the small capitals. */
+  --letter-snug: -0.01em;
+  --letter-tight: -0.015em;
+  --letter-display: -0.025em;
+  --letter-caps: 0.16em;
+  /* Corners: controls and cards take --radius; small labels (tags, badges, step numbers) the
+     label corner; an item inside a padded menu the inset one (concentric with the menu); a focus
+     ring around inline text the inline one. */
+  --label-radius: 6px;
+  --inset-radius: calc(var(--radius) - var(--space-1-5));
+  --inline-radius: 4px;
+  /* Rules and the focus mark. */
+  --border-hairline: 1px;
+  --border-thick: 3px;
+  --border-accent: 4px;
+  --focus-width: 2px;
+  --focus-offset: 3px;
+  --underline-offset: 3px;
+  /* Heights and widths: one control height (44 px, a finger's target), the page's width and the
+     reading measures. */
+  --control: 44px;
+  --control-sm: 32px;
+  --header-height: 64px;
+  --header-height-sm: 60px;
+  --page-max: 1120px;
+  --measure-legal: 760px;
+  --measure-state: 650px;
+  --menu-min: 200px;
+  --account-name-max: 200px;
+  --account-name-max-sm: 140px;
   --font-body:
     ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-display: var(--font-body);
@@ -158,5 +220,7 @@
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
   /* Small labels (tags, badges, step numbers): tighter than the controls, so they read as labels. */
-  --radius-label: 6px;
+  --radius-label: var(--label-radius);
+  /* The page's width, as max-w-page. */
+  --container-page: var(--page-max);
 }
