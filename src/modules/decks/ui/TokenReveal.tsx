@@ -46,7 +46,7 @@ export function TokenReveal({
       <p className="text-sm text-muted-foreground">{t.where}</p>
       <CopyButton value={token} label={t.copy} copied={t.copied} failed={t.copyFailed} />
       <div>
-        <Button type="button" onClick={onHide}>
+        <Button size="lg" type="button" onClick={onHide}>
           {t.hide}
         </Button>
       </div>

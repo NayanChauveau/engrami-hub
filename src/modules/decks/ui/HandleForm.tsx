@@ -70,7 +70,7 @@ export function HandleForm({
         {...form.register('handle')}
       />
       <div>
-        <Button type="submit" disabled={isSubmitting}>
+        <Button size="lg" type="submit" disabled={isSubmitting}>
           {isSubmitting ? messages.common.busy : t.handleSubmit}
         </Button>
       </div>

@@ -26,7 +26,7 @@ export function StatusBadge({
   const pill = (
     <span
       data-testid={testId}
-      className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${tone}`}
+      className={`inline-flex shrink-0 items-center rounded-label px-2.5 py-0.5 text-xs font-medium ${tone}`}
     >
       {label ?? fallback}
     </span>

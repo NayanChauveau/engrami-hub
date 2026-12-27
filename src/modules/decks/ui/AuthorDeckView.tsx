@@ -17,9 +17,10 @@ import type { RevokeResult, TagResult, TokenResult } from './results'
 import type { AuthorTagsInput } from './tag-forms'
 import { TokenPanel } from './TokenPanel'
 
-const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+const focus =
+  'outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
 const inlineLink = `font-medium text-brand underline-offset-2 hover:underline ${focus}`
-const code = 'rounded bg-muted px-1 py-0.5 font-mono text-[0.85em] wrap-anywhere'
+const code = 'rounded-label bg-muted px-1 py-0.5 font-mono text-xs wrap-anywhere'
 
 /**
  * One deck of the author (spec 2026-11-26-refonte-ux, « Détail d'un deck »): breadcrumb, icon, name
@@ -126,7 +127,7 @@ export function AuthorDeckView({
           <div className="flex flex-col gap-4">
             <p className="text-sm text-muted-foreground">{t.guideIntro}</p>
             <ol className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-3">
-              <li className="flex min-w-0 flex-col gap-2 rounded-xl border border-dashed border-border p-4 text-sm">
+              <li className="flex min-w-0 flex-col gap-2 rounded-lg border border-dashed border-border p-4 text-sm">
                 <h3 className="font-semibold">1 · {steps.token.title}</h3>
                 <p className="text-muted-foreground">
                   {steps.token.before} <code className={code}>ENGRAMI_TOKEN</code>{' '}
@@ -138,7 +139,7 @@ export function AuthorDeckView({
                   </a>
                 </p>
               </li>
-              <li className="flex min-w-0 flex-col gap-2 rounded-xl border border-dashed border-border p-4 text-sm">
+              <li className="flex min-w-0 flex-col gap-2 rounded-lg border border-dashed border-border p-4 text-sm">
                 <h3 className="font-semibold">2 · {steps.address.title}</h3>
                 <p className="text-muted-foreground">
                   {steps.address.before} <code className={code}>ENGRAMI_HUB_URL</code>{' '}
@@ -154,7 +155,7 @@ export function AuthorDeckView({
                   failed={messages.token.copyFailed}
                 />
               </li>
-              <li className="flex min-w-0 flex-col gap-2 rounded-xl border border-dashed border-border p-4 text-sm">
+              <li className="flex min-w-0 flex-col gap-2 rounded-lg border border-dashed border-border p-4 text-sm">
                 <h3 className="font-semibold">3 · {steps.push.title}</h3>
                 <p className="text-muted-foreground">{steps.push.text}</p>
               </li>

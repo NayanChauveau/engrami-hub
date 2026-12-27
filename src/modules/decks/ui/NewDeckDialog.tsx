@@ -39,9 +39,7 @@ export function NewDeckDialog({
   return (
     // The token, once shown, is kept against a click beside the dialog and against Escape.
     <Dialog open={open} onOpenChange={change} dismissible={created === null}>
-      <DialogTrigger render={<Button type="button" className="rounded-full" />}>
-        {t.newDeck}
-      </DialogTrigger>
+      <DialogTrigger render={<Button size="lg" type="button" />}>{t.newDeck}</DialogTrigger>
       {created ? (
         <DialogContent title={messages.token.newTitle} closeLabel={messages.token.close}>
           <Notice>{t.created(created.deckId)}</Notice>
