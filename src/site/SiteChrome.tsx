@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { guidePath, publishGuidePath } from '@/core/i18n/guide'
+import { guidePath, philosophyGuideSlug, publishGuidePath } from '@/core/i18n/guide'
 import type { Locale } from '@/core/i18n/locales'
 import { legalLabels, legalPath } from '@/core/i18n/legal'
 import { ThemeToggle } from '@/core/ui/theme/ThemeToggle'
@@ -20,6 +20,7 @@ export function siteLinks(locale: Locale) {
     catalogue: `/${locale}/decks`,
     publish: publishGuidePath(locale),
     guide: guidePath(locale),
+    philosophy: guidePath(locale, philosophyGuideSlug[locale]),
     signIn: `/${locale}/compte/connexion`,
     account: `/${locale}/compte`,
     followed: `/${locale}/compte/suivis`,
@@ -167,7 +168,7 @@ export function SiteHeader({
   )
 }
 
-/** The footer of every public page: « ● Engrami · open source », the repositories, guide, legal. */
+/** The footer of every public page: « ● Engrami · open source », the repositories, guide, philosophy, legal. */
 export function SiteFooter({ locale }: { locale: Locale }) {
   const t = messages[locale]
   return (
@@ -183,6 +184,7 @@ export function SiteFooter({ locale }: { locale: Locale }) {
           <a href={`${GITHUB}/engrami`}>{t.githubAddon}</a>
           <a href={`${GITHUB}/engrami-hub`}>{t.githubHub}</a>
           <Link href={siteLinks(locale).guide}>{t.guide}</Link>
+          <Link href={siteLinks(locale).philosophy}>{t.philosophy}</Link>
           <Link href={legalPath(locale, 'legalNotice')}>{legalLabels[locale].legalNotice}</Link>
           <Link href={legalPath(locale, 'privacy')}>{legalLabels[locale].privacy}</Link>
         </nav>

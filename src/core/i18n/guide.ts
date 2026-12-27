@@ -6,6 +6,12 @@ export const learnerGuideSlug: Record<Locale, string> = {
   en: 'using-engrami',
 }
 
+/** « Notre philosophie »: why decks are built on the computer and Anki is kept for reviewing. */
+export const philosophyGuideSlug: Record<Locale, string> = {
+  fr: 'notre-philosophie',
+  en: 'our-philosophy',
+}
+
 /**
  * The pages of the guide (src/site/guide, content/guide/<locale>/<slug>.md), in the order of its
  * table of contents: the learners' page first, then the authors' ones; the same page's slug in each
@@ -14,8 +20,10 @@ export const learnerGuideSlug: Record<Locale, string> = {
 export const guideSlugs: readonly Record<Locale, string>[] = [
   learnerGuideSlug,
   { fr: 'comment-ca-marche', en: 'how-it-works' },
+  philosophyGuideSlug,
   { fr: 'publier-avec-github', en: 'publish-with-github' },
   { fr: 'publier-sans-github', en: 'publish-without-github' },
+  { fr: 'ecrire-un-deck-avec-une-ia', en: 'writing-a-deck-with-ai' },
   { fr: 'format', en: 'format' },
 ]
 
