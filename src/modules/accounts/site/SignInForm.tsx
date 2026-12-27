@@ -70,6 +70,7 @@ export function SignInForm({
         <Notice>{t.sent}</Notice>
         <div>
           <Button
+            size="lg"
             type="button"
             variant="outline"
             onClick={() => {

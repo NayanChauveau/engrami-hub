@@ -73,6 +73,7 @@ export function ProviderSignIn({
       )}
       {google && (
         <Button
+          size="lg"
           type="button"
           variant="outline"
           className="w-full"
@@ -88,6 +89,7 @@ export function ProviderSignIn({
       )}
       {apple && (
         <Button
+          size="lg"
           type="button"
           className="w-full"
           data-provider="apple"
