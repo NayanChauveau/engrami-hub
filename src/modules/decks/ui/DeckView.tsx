@@ -109,7 +109,7 @@ export function DeckView({
   }))
 
   return (
-    <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-6 px-6 py-8 sm:py-12">
+    <div className="mx-auto flex w-full max-w-page flex-col gap-6 px-6 py-8 sm:py-12">
       <nav aria-label={t.breadcrumb}>
         <ol className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
           <li className="shrink-0">

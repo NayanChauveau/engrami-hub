@@ -115,7 +115,7 @@ export default async function GuideRoute({ params }: Props) {
   ]
   return (
     <PublicShell locale={locale} paths={resolved.paths}>
-      <div className="mx-auto grid w-full max-w-[1120px] min-w-0 grid-cols-1 gap-6 px-4 py-8 sm:px-6 md:grid-cols-[220px_minmax(0,1fr)] md:gap-12 md:py-12">
+      <div className="mx-auto grid w-full max-w-page min-w-0 grid-cols-1 gap-6 px-4 py-8 sm:px-6 md:grid-cols-[220px_minmax(0,1fr)] md:gap-12 md:py-12">
         <nav aria-label={t.contents} className="min-w-0">
           <ol className="flex flex-col gap-1 rounded-[var(--radius)] border border-border p-2 md:sticky md:top-6 md:border-0 md:p-0">
             {links.map((link) => (
