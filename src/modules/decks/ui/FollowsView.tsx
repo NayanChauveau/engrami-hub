@@ -12,7 +12,8 @@ import { StatusBadge } from './components/StatusBadge'
 import { formatDate, languageAutonym, languageName } from './format'
 import { failureOf, type Failed, type Failure } from './results'
 
-const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+const focus =
+  'outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
 const inlineLink = `font-medium text-brand underline-offset-2 hover:underline ${focus}`
 
 /**
@@ -110,6 +111,7 @@ export function FollowsView({
                   </div>
                 </div>
                 <Button
+                  size="lg"
                   type="button"
                   variant="outline"
                   disabled={busy}

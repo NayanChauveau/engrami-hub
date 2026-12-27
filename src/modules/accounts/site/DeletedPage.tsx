@@ -14,7 +14,7 @@ export default async function DeletedPage(props: AccountPageProps) {
         <p className="text-center text-sm">
           <Link
             href={`/${locale}`}
-            className="font-medium text-brand underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="font-medium text-brand underline-offset-2 hover:underline outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             {t.back}
           </Link>

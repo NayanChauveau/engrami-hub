@@ -89,6 +89,7 @@ export function AccountActions({
         </h2>
         <div className="flex flex-wrap gap-3">
           <Button
+            size="lg"
             type="button"
             disabled={busy}
             onClick={() => {
@@ -98,6 +99,7 @@ export function AccountActions({
             {t.signOut}
           </Button>
           <Button
+            size="lg"
             type="button"
             variant="outline"
             disabled={busy}
@@ -126,10 +128,17 @@ export function AccountActions({
               {t.deleteConfirmQuestion}
             </p>
             <div className="flex flex-wrap gap-3">
-              <Button type="button" variant="destructive" disabled={busy} onClick={requestDeletion}>
+              <Button
+                size="lg"
+                type="button"
+                variant="destructive"
+                disabled={busy}
+                onClick={requestDeletion}
+              >
                 {busy ? t.busy : t.deleteConfirm}
               </Button>
               <Button
+                size="lg"
                 type="button"
                 variant="outline"
                 disabled={busy}
@@ -144,6 +153,7 @@ export function AccountActions({
         ) : (
           <div>
             <Button
+              size="lg"
               ref={start}
               type="button"
               variant="destructive"
