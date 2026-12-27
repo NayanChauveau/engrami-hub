@@ -139,7 +139,7 @@ void test('the mobile menu button opens the links in a column', () => {
   assert.equal(document.activeElement, button)
 })
 
-void test('the footer: Engrami · open source, GitHub repositories, guide and legal pages', () => {
+void test('the footer: Engrami · open source, GitHub repositories, guide, philosophy and legal pages', () => {
   render(<SiteFooter locale="fr" />)
   const footer = within(screen.getByRole('contentinfo'))
   assert.ok(footer.getByText(/open source/))
@@ -148,6 +148,7 @@ void test('the footer: Engrami · open source, GitHub repositories, guide and le
     'https://github.com/NayanChauveau/engrami',
     `https://github.com/NayanChauveau/${site.slug}`,
     '/fr/guide',
+    '/fr/guide/notre-philosophie',
     '/fr/mentions-legales',
     '/fr/confidentialite',
   ])
