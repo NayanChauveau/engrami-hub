@@ -3,13 +3,17 @@ import type { ReactNode } from 'react'
 import type { Locale } from '@/core/i18n/locales'
 import { homeContent, TEMPLATE_URL, WORKFLOW_EXCERPT } from '@/site/home-content'
 import { siteLinks } from '@/site/SiteChrome'
+import { buttonVariants } from '@ds/primitives/button'
+import { cn } from '@ds/primitives/utils'
 
-const pill =
-  'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-5 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
-const primary = `${pill} bg-primary text-primary-foreground shadow-[var(--shadow-card)] hover:brightness-110`
-const ghost = `${pill} border border-border bg-card text-foreground hover:text-brand`
+// Links dressed as the design system's buttons, at the controls' height (44 px).
+const primary = cn(buttonVariants({ size: 'lg' }))
+const ghost = cn(buttonVariants({ variant: 'outline', size: 'lg' }))
+/** A row of buttons: one under the other, as wide as the screen, on a phone. */
+const actions = 'flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap'
+const focusRing = 'outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
 const container = 'mx-auto w-full max-w-[1120px] px-6'
-const tag = 'text-xs font-bold uppercase tracking-[0.08em] text-brand'
+const tag = 'text-xs font-bold tracking-wider text-brand uppercase'
 const sectionTitle = 'mt-2 text-2xl font-bold tracking-tight text-balance sm:text-3xl'
 const card = 'rounded-[var(--radius)] bg-card text-card-foreground shadow-[var(--shadow-card)]'
 
@@ -34,7 +38,7 @@ export function HomePage({
     <div className="flex flex-col">
       <section aria-labelledby="home-title" className="bg-linear-to-b from-secondary to-background">
         <div className={`${container} flex flex-col items-center pt-14 pb-16 text-center sm:pt-20`}>
-          <p className="rounded-full bg-accent px-3 py-1 text-sm font-medium text-brand">
+          <p className="rounded-label bg-accent px-3 py-1 text-sm font-medium text-brand">
             <span aria-hidden="true">✨ </span>
             {t.badge}
           </p>
@@ -47,7 +51,7 @@ export function HomePage({
             <span className="text-gradient">{t.titleEnd}</span>
           </h1>
           <p className="mt-5 max-w-xl text-lg text-muted-foreground">{t.lead}</p>
-          <div className="mt-8 flex flex-wrap justify-center gap-3">
+          <div className={`mt-8 justify-center ${actions}`}>
             <Link className={primary} href={links.catalogue}>
               {t.browse}
             </Link>
@@ -69,7 +73,7 @@ export function HomePage({
             <li key={step.title} className={`${card} p-5`}>
               <span
                 aria-hidden="true"
-                className="flex size-8 items-center justify-center rounded-full bg-accent text-sm font-bold text-brand"
+                className="flex size-8 items-center justify-center rounded-label bg-accent text-sm font-bold text-brand"
               >
                 {index + 1}
               </span>
@@ -78,7 +82,7 @@ export function HomePage({
             </li>
           ))}
         </ol>
-        <p className="mt-6">
+        <p className={`mt-6 ${actions}`}>
           <a className={ghost} href={addonUrl}>
             {t.how.install}
           </a>
@@ -95,7 +99,7 @@ export function HomePage({
           </div>
           <Link
             href={links.catalogue}
-            className="inline-flex items-center gap-1 text-sm font-semibold text-brand hover:underline"
+            className={`inline-flex items-center gap-1 rounded-md text-sm font-semibold text-brand hover:underline ${focusRing}`}
           >
             {t.recent.all}
             <span aria-hidden="true">→</span>
@@ -112,7 +116,7 @@ export function HomePage({
               {t.authors.title}
             </h2>
             <p className="mt-4 text-muted-foreground">{t.authors.text}</p>
-            <div className="mt-6 flex flex-wrap gap-3">
+            <div className={`mt-6 ${actions}`}>
               <Link className={primary} href={links.publish}>
                 {t.authors.publish}
               </Link>
@@ -124,7 +128,7 @@ export function HomePage({
           </div>
           <figure className="min-w-0">
             <figcaption className="sr-only">{t.authors.excerpt}</figcaption>
-            <pre className="rounded-[var(--radius)] bg-code p-5 font-mono text-[13px] leading-relaxed break-words whitespace-pre-wrap text-code-foreground shadow-[var(--shadow-card)]">
+            <pre className="rounded-[var(--radius)] bg-code p-5 font-mono text-sm leading-relaxed break-words whitespace-pre-wrap text-code-foreground shadow-[var(--shadow-card)]">
               <code>{WORKFLOW_EXCERPT}</code>
             </pre>
           </figure>
