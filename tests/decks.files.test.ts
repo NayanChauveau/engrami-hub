@@ -432,5 +432,8 @@ void test('declaredMedia scans 50 000 entries (20 MB) in under a second', () => 
   assert.ok(result)
   assert.equal(result.length, 50_000)
   assert.equal(result[49_999]?.filename, 'f49999.mp3')
-  assert.ok(fastest < 1000, `took ${fastest} ms of CPU time`)
+  // GitHub's runners measure coverage and run about three times slower than a laptop; a quadratic
+  // scan of 50 000 entries would still take far longer than either bound.
+  const limitMs = process.env['CI'] ? 3000 : 1000
+  assert.ok(fastest < limitMs, `took ${fastest} ms of CPU time (limit ${limitMs} ms)`)
 })
