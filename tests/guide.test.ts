@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { guidePath, guideSlugs, learnerGuideSlug, publishGuidePath } from '../src/core/i18n/guide'
+import {
+  guidePath,
+  guideSlugs,
+  learnerGuideSlug,
+  philosophyGuideSlug,
+  publishGuidePath,
+} from '../src/core/i18n/guide'
 import { locales } from '../src/core/i18n/locales'
 import { guidePage, guidePages } from '../src/site/guide/load'
 import { renderGuideMarkdown } from '../src/site/guide/render'
@@ -11,14 +17,24 @@ const order = {
   fr: [
     'utiliser-engrami',
     'comment-ca-marche',
+    'notre-philosophie',
     'publier-avec-github',
     'publier-sans-github',
+    'ecrire-un-deck-avec-une-ia',
     'format',
   ],
-  en: ['using-engrami', 'how-it-works', 'publish-with-github', 'publish-without-github', 'format'],
+  en: [
+    'using-engrami',
+    'how-it-works',
+    'our-philosophy',
+    'publish-with-github',
+    'publish-without-github',
+    'writing-a-deck-with-ai',
+    'format',
+  ],
 }
 
-void test('the table of contents lists the five pages in order, in each language', () => {
+void test('the table of contents lists the seven pages in order, in each language', () => {
   for (const locale of locales) {
     const pages = guidePages(locale)
     assert.deepEqual(
@@ -182,6 +198,49 @@ void test('« Publier avec GitHub » keeps marked screenshot placeholders, not r
     assert.ok(!html.includes('capture:'), locale)
     for (const word of ['Use this template', 'ENGRAMI_TOKEN', 'ENGRAMI_HUB_URL', 'Actions'])
       assert.ok(html.includes(word), `${locale}: ${word}`)
+  }
+})
+
+void test('« Écrire un deck avec une IA » shows the real commands, the pull request and the limits', () => {
+  for (const [locale, slug] of [
+    ['fr', 'ecrire-un-deck-avec-une-ia'],
+    ['en', 'writing-a-deck-with-ai'],
+  ] as const) {
+    const html = guidePage(locale, slug)?.html ?? ''
+    for (const word of [
+      'uv run compile --validate-only',
+      'uv run engrami check dist',
+      'engrami-template',
+      'AGENTS.md',
+      'Claude Code',
+      'pull request',
+      'status: draft',
+      'Merge pull request',
+    ])
+      assert.ok(html.includes(word), `${locale}: ${word}`)
+    // The CLI has check, compat and publish: no build command.
+    assert.doesNotMatch(html, /engrami build/, locale)
+    // Three example prompts, ready to copy.
+    assert.equal((html.match(/class="language-text"/g) ?? []).length, 3, `${locale}: prompts`)
+  }
+})
+
+const aiGuideSlug = { fr: 'ecrire-un-deck-avec-une-ia', en: 'writing-a-deck-with-ai' } as const
+
+void test('« Notre philosophie »: linked from the footer and the AI page, open format, no lock-in', () => {
+  for (const locale of locales) {
+    const page = guidePage(locale, philosophyGuideSlug[locale])
+    const ai = guidePage(locale, aiGuideSlug[locale])
+    assert.ok(page && ai, locale)
+    const here = guidePath(locale, philosophyGuideSlug[locale])
+    assert.equal(siteLinks(locale).philosophy, here)
+    assert.ok(ai.html.includes(`href="${here}"`), `${locale}: the AI page links here`)
+    assert.ok(
+      page.html.includes(`href="${guidePath(locale, aiGuideSlug[locale])}"`),
+      `${locale}: links the AI page`,
+    )
+    for (const word of ['engrami/1', 'engrami check', 'pull requests', 'open source'])
+      assert.ok(page.html.includes(word), `${locale}: ${word}`)
   }
 })
 

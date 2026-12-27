@@ -18,6 +18,7 @@ export const siteMessages = {
     footerNavigation: 'Liens du pied de page',
     githubAddon: 'engrami sur GitHub',
     githubHub: 'engrami-hub sur GitHub',
+    philosophy: 'Notre philosophie',
     maintenanceText: 'Engrami ouvre ici dans quelques jours. Merci de votre patience.',
     /** Between the two parts of an address shown before hydration (anti-spam): « bonjour (arobase) engrami.app ». */
     emailAt: 'arobase',
@@ -38,6 +39,7 @@ export const siteMessages = {
     footerNavigation: 'Footer links',
     githubAddon: 'engrami on GitHub',
     githubHub: 'engrami-hub on GitHub',
+    philosophy: 'Our philosophy',
     maintenanceText: 'Engrami opens here in a few days. Thank you for your patience.',
     emailAt: 'at',
   },

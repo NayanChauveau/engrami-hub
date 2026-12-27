@@ -7,15 +7,19 @@ const contents = {
   fr: [
     'Utiliser Engrami',
     'Comment ça marche',
+    'Notre philosophie',
     'Publier avec GitHub',
     'Publier sans GitHub',
+    'Écrire un deck avec une IA',
     'Le format en détail',
   ],
   en: [
     'Using Engrami',
     'How it works',
+    'Our philosophy',
     'Publish with GitHub',
     'Publish without GitHub',
+    'Writing a deck with AI',
     'The format in detail',
   ],
 }
@@ -86,6 +90,10 @@ for (const path of [
   '/fr/guide/publier-avec-github',
   '/en/guide/publish-without-github',
   '/fr/guide/format',
+  '/fr/guide/ecrire-un-deck-avec-une-ia',
+  '/en/guide/writing-a-deck-with-ai',
+  '/fr/guide/notre-philosophie',
+  '/en/guide/our-philosophy',
 ]) {
   test(`le guide, accessibilité en clair et en sombre, 390 px sans débordement : ${path}`, async ({
     page,
