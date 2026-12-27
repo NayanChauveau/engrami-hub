@@ -12,7 +12,7 @@ const ghost = cn(buttonVariants({ variant: 'outline', size: 'lg' }))
 /** A row of buttons: one under the other, as wide as the screen, on a phone. */
 const actions = 'flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap'
 const focusRing = 'outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
-const container = 'mx-auto w-full max-w-[1120px] px-6'
+const container = 'mx-auto w-full max-w-page px-6'
 const tag = 'text-xs font-bold tracking-wider text-brand uppercase'
 const sectionTitle = 'mt-2 text-2xl font-bold tracking-tight text-balance sm:text-3xl'
 const card = 'rounded-[var(--radius)] bg-card text-card-foreground shadow-[var(--shadow-card)]'
