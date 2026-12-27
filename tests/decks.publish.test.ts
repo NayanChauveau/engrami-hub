@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { test } from 'node:test'
 import { createDeck, chooseHandle, type DecksDeps } from '../src/modules/decks/application/decks'
 import {
+  EXCLUSIVE_DECK_JSON_BYTES,
   publishEdition,
   type EditionWorkspace,
   type FileMap,
@@ -11,6 +12,8 @@ import {
   type PublishIssue,
   type PublishStore,
 } from '../src/modules/decks/application/publish'
+import type { HoldingsStore } from '../src/modules/decks/application/ports'
+import type { MediaRef } from '../src/modules/decks/domain/media'
 import { isEditionCode } from '../src/modules/decks/domain/edition'
 import {
   MAX_AUTHOR_STORED_BYTES,
@@ -48,13 +51,26 @@ const deckJson = (over: Record<string, unknown> = {}) => ({
 interface Script {
   receive?: 'ok' | 'too_large' | 'too_slow'
   unpack?: PublishIssue[]
+  /** Size of the unpacked deck.json (small by default). */
+  deckBytes?: number
   check?: PublishIssue[]
   deck?: unknown
   files?: FileMap
+  /** Paths of `files` the archive omits: `materialize` links them when the author holds them. */
+  absent?: string[]
+  /** Paths of `absent` whose blob file is gone: reported, and their sha256s passed to `forget`. */
+  goneBlobs?: string[]
   compat?: NotetypeChange[]
 }
+const DECK_ONLY: FileMap = { 'deck.json': { sha256: sha('a'), size: 10 } }
 function fakeWorkspace(script: Script) {
   const calls: string[] = []
+  /** The paths `keep` stored, one list per call. */
+  const kept: string[][] = []
+  const all = () => script.files ?? DECK_ONLY
+  const absent = new Set(script.absent ?? [])
+  const received = () =>
+    Object.fromEntries(Object.entries(all()).filter(([path]) => !absent.has(path)))
   const workspace: EditionWorkspace = {
     receive: async () => {
       calls.push('receive')
@@ -63,6 +79,19 @@ function fakeWorkspace(script: Script) {
     unpack: async (edition) => {
       calls.push(`unpack:${edition}`)
       return script.unpack ?? []
+    },
+    deckJsonBytes: () => script.deckBytes ?? 1000,
+    materialize: async (held, forget) => {
+      calls.push('materialize')
+      if (!absent.size) return []
+      const paths = [...absent]
+      const sha256Of = (path: string) => present(all()[path]).sha256
+      const found = await held([...new Set(paths.map(sha256Of))])
+      const gone = (script.goneBlobs ?? []).filter((path) => found.has(sha256Of(path)))
+      if (gone.length) await forget(gone.map(sha256Of))
+      return paths
+        .filter((path) => !found.has(sha256Of(path)) || gone.includes(path))
+        .map((path) => ({ where: path, message: `${path} must be uploaded first.` }))
     },
     check: async () => {
       calls.push('check')
@@ -74,7 +103,11 @@ function fakeWorkspace(script: Script) {
     },
     files: async () => {
       calls.push('files')
-      return script.files ?? { 'deck.json': { sha256: sha('a'), size: 10 } }
+      return all()
+    },
+    received: async () => {
+      calls.push('received')
+      return received()
     },
     compat: async (previous) => {
       calls.push(`compat:${previous}`)
@@ -82,13 +115,16 @@ function fakeWorkspace(script: Script) {
     },
     keep: async () => {
       calls.push('keep')
+      kept.push(Object.keys(received()))
     },
     dispose: async () => {
       calls.push('dispose')
     },
   }
-  return { workspace, calls }
+  return { workspace, calls, kept }
 }
+
+type NewVersionInput = Parameters<PublishStore['record']>[0]
 
 interface Stored {
   edition: number
@@ -108,8 +144,17 @@ function inMemoryPublishStore() {
    * call: another version of the edition committed between step 9 and step 10.
    */
   const interleaved: Omit<Stored, 'edition'>[] = []
-  /** Bytes the author's other decks already take. */
-  let otherDecksBytes = 0
+  /** The author's holdings (one author in these tests): sha256 → size. */
+  const holdings = new Map<string, number>()
+  /** The sha256s of every `held` query. */
+  const heldQueries: string[][] = []
+  const forgotten: { author: number; sha256s: string[] }[] = []
+  /** Every `record` input, refused or not. */
+  const recordInputs: NewVersionInput[] = []
+  /** Set to make the next `record` find a linked holding gone (removed by the collection). */
+  let holdingGone = false
+  /** Called first by every `record` (the test logs it among the workspace calls). */
+  let onRecord: () => void = () => undefined
   const push = (edition: { id: number; latest: number | null }, value: Omit<Stored, 'edition'>) => {
     const id = versions.length + 1
     versions.push({ ...value, id, edition: edition.id, summary: {} })
@@ -142,6 +187,12 @@ function inMemoryPublishStore() {
         : null
     },
     record: async (input) => {
+      onRecord()
+      recordInputs.push(input)
+      if (holdingGone || input.linked.some((sha256) => !holdings.has(sha256))) {
+        holdingGone = false
+        return 'holding_gone'
+      }
       const edition = ensureEdition(input.deck, input.edition)
       if (racer) {
         push(edition, racer)
@@ -164,22 +215,59 @@ function inMemoryPublishStore() {
         preview: input.preview,
       })
       edition.latest = id
+      for (const file of input.received) holdings.set(file.sha256, file.size)
       return 'created'
     },
     versionCount: async (deck) =>
       versions.filter((v) => editions.find((e) => e.id === v.edition)?.deck === deck).length,
-    // One author in these tests: every version counts, with all its files.
-    authorStoredBytes: async () =>
-      otherDecksBytes +
-      versions.reduce(
-        (total, v) => total + Object.values(v.files).reduce((sum, file) => sum + file.size, 0),
-        0,
-      ),
+    // One author in these tests: each held sha256 counts once.
+    authorHeldBytes: async () => [...holdings.values()].reduce((sum, size) => sum + size, 0),
+    unheldBytes: async (_deck, files) => {
+      const unheld = new Map<string, number>()
+      for (const file of Object.values(files))
+        if (!holdings.has(file.sha256)) unheld.set(file.sha256, file.size)
+      return [...unheld.values()].reduce((sum, size) => sum + size, 0)
+    },
+  }
+  const holdingsStore: HoldingsStore = {
+    held: async (_author, sha256s) => {
+      heldQueries.push([...sha256s])
+      return new Set(sha256s.filter((sha256) => holdings.has(sha256)))
+    },
+    heldBytes: async () => [...holdings.values()].reduce((sum, size) => sum + size, 0),
+    addUnreferenced: async (_author, files) => {
+      let added = 0
+      for (const file of files)
+        if (!holdings.has(file.sha256)) {
+          holdings.set(file.sha256, file.size)
+          added++
+        }
+      return added
+    },
+    forget: async (author, sha256s) => {
+      forgotten.push({ author, sha256s: [...sha256s] })
+      for (const sha256 of sha256s) holdings.delete(sha256)
+    },
   }
   return {
     store,
+    holdings: holdingsStore,
+    forgotten,
+    heldQueries,
+    recordInputs,
+    /** The author already holds this file (sent ahead, or by another of their decks). */
+    hold: (file: MediaRef) => {
+      holdings.set(file.sha256, file.size)
+    },
+    /** The author's other decks already hold this many bytes. */
     useBytes: (bytes: number) => {
-      otherDecksBytes = bytes
+      holdings.set(sha('other decks'), bytes)
+    },
+    loseHoldingOnNextRecord: () => {
+      holdingGone = true
+    },
+    onRecord: (hook: () => void) => {
+      onRecord = hook
     },
     editions,
     versions,
@@ -214,17 +302,34 @@ async function setup() {
   const publish = inMemoryPublishStore()
   let limited: number | null = null
   let slotFree = true
-  const slots = { taken: 0, released: 0 }
+  let heavySlotFree = true
+  const slots = { taken: 0, released: 0, weights: [] as number[] }
   const deps = (script: Script) => {
     const fake = fakeWorkspace(script)
+    publish.onRecord(() => {
+      fake.calls.push('record')
+    })
     const value: PublishDeps<string> = {
       decks,
       store: publish.store,
+      holdings: publish.holdings,
+      // An identity that shows, in the calls, what runs inside it.
+      blobWindow: async (fn) => {
+        fake.calls.push('window(')
+        try {
+          return await fn()
+        } finally {
+          fake.calls.push(')window')
+        }
+      },
       workspace: () => fake.workspace,
       rateLimit: () => limited,
-      slot: async () => {
+      slot: async (weight = 1) => {
         if (!slotFree) return null
+        // The slot the request takes second (weight 2) may be refused on its own.
+        if (weight === 2 && !heavySlotFree) return null
         slots.taken++
+        slots.weights.push(weight)
         return () => {
           slots.released++
         }
@@ -232,7 +337,7 @@ async function setup() {
       busyRetryAfter: 30,
       clock: () => now,
     }
-    return { deps: value, calls: fake.calls }
+    return { deps: value, calls: fake.calls, kept: fake.kept }
   }
   return {
     deck,
@@ -247,6 +352,9 @@ async function setup() {
     slots,
     busy: () => {
       slotFree = false
+    },
+    busyForHeavy: () => {
+      heavySlotFree = false
     },
     lastUse: async () => (await decksStore.deckByTokenHash(hash(token)))?.tokenLastUsedAt ?? null,
     tick: () => {
@@ -282,7 +390,20 @@ void test('a valid new version of a pending deck is pending review and stored', 
     warnings: [],
     errors: [],
   })
-  assert.deepEqual(calls, ['receive', 'unpack:en', 'check', 'deckJson', 'files', 'keep', 'dispose'])
+  assert.deepEqual(calls, [
+    'receive',
+    'unpack:en',
+    'materialize',
+    'check',
+    'deckJson',
+    'files',
+    'received',
+    'window(',
+    'keep',
+    'record',
+    ')window',
+    'dispose',
+  ])
   const version = present(ctx.publish.versions[0])
   assert.equal(version.version, '2026-11-26-abc1234')
   assert.deepEqual(version.summary, {
@@ -578,10 +699,41 @@ void test('the publish slot is released after success, refusal and error', async
     ),
     /no workspace/,
   )
-  assert.deepEqual(ctx.slots, { taken: 4, released: 4 })
+  assert.deepEqual(ctx.slots, { taken: 4, released: 4, weights: [1, 1, 1, 1] })
   // Refused before the slot: none taken.
   await run(ctx.deps({}).deps, ctx.token, '..')
   assert.equal(ctx.slots.taken, 4)
+})
+
+void test('a deck.json over 16 MiB takes both slots, after unpack and before check', async () => {
+  assert.equal(EXCLUSIVE_DECK_JSON_BYTES, 16_777_216)
+  const ctx = await setup()
+  // At the limit: one slot only.
+  await run(ctx.deps({ deckBytes: EXCLUSIVE_DECK_JSON_BYTES }).deps, ctx.token)
+  assert.deepEqual(ctx.slots, { taken: 1, released: 1, weights: [1] })
+  // Over it: the first slot is given back, then both are taken, then the checks run.
+  const heavy = ctx.deps({ deckBytes: EXCLUSIVE_DECK_JSON_BYTES + 1 })
+  const result = await run(heavy.deps, ctx.token)
+  assert.equal(result.httpStatus, 200)
+  assert.deepEqual(ctx.slots, { taken: 3, released: 3, weights: [1, 1, 2] })
+  assert.deepEqual(heavy.calls.slice(0, 5), [
+    'receive',
+    'unpack:en',
+    'materialize',
+    'check',
+    'deckJson',
+  ])
+})
+
+void test('both slots not free for a large deck.json: 503, nothing checked, slot released', async () => {
+  const ctx = await setup()
+  ctx.busyForHeavy()
+  const { deps, calls } = ctx.deps({ deckBytes: EXCLUSIVE_DECK_JSON_BYTES + 1 })
+  const result = await run(deps, ctx.token)
+  assert.equal(result.httpStatus, 503)
+  assert.equal(result.retryAfter, 30)
+  assert.deepEqual(calls, ['receive', 'unpack:en', 'materialize', 'dispose'])
+  assert.deepEqual(ctx.slots, { taken: 1, released: 1, weights: [1] })
 })
 
 void test('another version recorded meanwhile: steps 8-9 run again against it, once', async () => {
@@ -679,6 +831,45 @@ void test('the publish semaphore: holders, waiting in order, timeout, release on
   assert.deepEqual(slots.state(), { active: 0, waiting: 0 })
 })
 
+void test('the publish semaphore: weights, heavy waiter served in order, none starves', async () => {
+  const slots = semaphore({ max: 2, waitMs: 50 })
+  assert.throws(() => slots.acquire(3), RangeError)
+  assert.throws(() => slots.acquire(0), RangeError)
+  const a = present(await slots.acquire())
+  // A weight of 2 waits for the other permit, and nothing overtakes it.
+  const order: string[] = []
+  const heavy = slots.acquire(2).then((release) => {
+    order.push('heavy')
+    return release
+  })
+  const light = slots.acquire().then((release) => {
+    order.push('light')
+    return release
+  })
+  assert.deepEqual(slots.state(), { active: 1, waiting: 2 })
+  a()
+  const heavyRelease = present(await heavy)
+  assert.deepEqual(order, ['heavy'])
+  assert.deepEqual(slots.state(), { active: 2, waiting: 1 })
+  heavyRelease()
+  heavyRelease() // released twice: counted once
+  const lightRelease = present(await light)
+  assert.deepEqual(order, ['heavy', 'light'])
+  assert.deepEqual(slots.state(), { active: 1, waiting: 0 })
+  lightRelease()
+  assert.deepEqual(slots.state(), { active: 0, waiting: 0 })
+  // A heavy waiter that gives up lets the light ones behind it through.
+  const held = present(await slots.acquire())
+  const giveUp = slots.acquire(2)
+  const behind = slots.acquire()
+  assert.equal(await giveUp, null)
+  const behindRelease = present(await behind)
+  assert.deepEqual(slots.state(), { active: 2, waiting: 0 })
+  held()
+  behindRelease()
+  assert.deepEqual(slots.state(), { active: 0, waiting: 0 })
+})
+
 void test('a pending deck receives at most 3 versions until it is approved', async () => {
   assert.equal(MAX_PENDING_DECK_VERSIONS, 3)
   const ctx = await setup()
@@ -712,7 +903,7 @@ void test('a pending deck receives at most 3 versions until it is approved', asy
   assert.equal((await run(fourth.deps, ctx.token, 'fr')).body.status, 'published')
 })
 
-void test('an author stores at most 2 GiB, counted over every version and its files', async () => {
+void test('an author stores at most 2 GiB, each distinct file they hold counted once', async () => {
   assert.equal(MAX_AUTHOR_STORED_BYTES, 2 * 1024 ** 3)
   const ctx = await setup()
   await ctx.setStatus('approved')
@@ -725,15 +916,19 @@ void test('an author stores at most 2 GiB, counted over every version and its fi
     },
   })
   assert.equal((await run(fits.deps, ctx.token)).body.status, 'published')
-  // The same media again in a new version still counts: the limit is reached.
+  // The same media again in a new version counts no more; one new byte is over the limit.
   const over = ctx.deps({
     deck: deckJson({ version: 'v2' }),
-    files: { 'deck.json': { sha256: sha('v2'), size: 1 } },
+    files: {
+      'deck.json': { sha256: sha('v2'), size: 1 },
+      'media/a.png': { sha256: sha('a'), size: 40 },
+    },
   })
   const refused = await run(over.deps, ctx.token)
   assert.equal(refused.httpStatus, 403)
   assert.equal(present(refused.body.errors[0]).where, 'quota')
   assert.match(present(refused.body.errors[0]).message, /2\.00 GiB the hub stores per author/)
+  assert.match(present(refused.body.errors[0]).message, /This version \(0\.00 GiB\)/)
   assert.ok(!over.calls.includes('keep'), 'checked before storing')
 })
 
@@ -766,4 +961,171 @@ void test('a stored version rewrites the deck row once, a refused one does not',
   const before = ctx.upserts.length
   await run(ctx.deps({}).deps, 'wrong-token')
   assert.equal(ctx.upserts.length, before)
+})
+
+const GIB = 1024 ** 3
+const MIB = 1024 ** 2
+
+void test('a light edition: held media are linked, only the archive is kept, the version is whole', async () => {
+  const ctx = await setup()
+  const held = { sha256: sha('held'), size: 40 }
+  ctx.publish.hold(held)
+  const files = {
+    'deck.json': { sha256: sha('a'), size: 10 },
+    'media/a.png': held,
+    'media/copy.png': held,
+  }
+  const { deps, calls, kept } = ctx.deps({ files, absent: ['media/a.png', 'media/copy.png'] })
+  const result = await run(deps, ctx.token)
+  assert.equal(result.httpStatus, 200, JSON.stringify(result.body))
+  assert.equal(result.body.status, 'pending_review')
+  // Materialized after unpacking, before the checker; kept and recorded in the blob window.
+  assert.deepEqual(calls, [
+    'receive',
+    'unpack:en',
+    'materialize',
+    'check',
+    'deckJson',
+    'files',
+    'received',
+    'window(',
+    'keep',
+    'record',
+    ')window',
+    'dispose',
+  ])
+  assert.deepEqual(ctx.publish.heldQueries, [[sha('held')]])
+  assert.deepEqual(kept, [['deck.json']])
+  const input = present(ctx.publish.recordInputs[0])
+  assert.deepEqual(input.files, files)
+  assert.deepEqual(input.received, [{ sha256: sha('a'), size: 10 }])
+  assert.deepEqual(input.linked, [sha('held')])
+  // The stored version is the complete edition.
+  const version = present(ctx.publish.versions[0])
+  assert.deepEqual(version.files, files)
+  assert.equal(Reflect.get(Object(version.summary), 'size'), 90)
+})
+
+void test('a light edition omitting a file the author does not hold is 422, never checked', async () => {
+  const ctx = await setup()
+  ctx.publish.hold({ sha256: sha('held'), size: 40 })
+  const { deps, calls } = ctx.deps({
+    files: {
+      'deck.json': { sha256: sha('a'), size: 10 },
+      'media/a.png': { sha256: sha('held'), size: 40 },
+      'media/b.png': { sha256: sha('not held'), size: 40 },
+    },
+    absent: ['media/a.png', 'media/b.png'],
+  })
+  const result = await run(deps, ctx.token)
+  assert.equal(result.httpStatus, 422)
+  assert.equal(result.body.status, 'rejected')
+  assert.deepEqual(
+    result.body.errors.map((issue) => issue.where),
+    ['media/b.png'],
+  )
+  assert.ok(!calls.includes('check'), JSON.stringify(calls))
+  assert.ok(!calls.includes('keep'))
+  assert.equal(calls.at(-1), 'dispose')
+  assert.equal(ctx.publish.versions.length, 0)
+  assert.equal(ctx.slots.released, ctx.slots.taken)
+})
+
+void test('the quota counts what the author holds plus only the new bytes of the edition', async () => {
+  const ctx = await setup()
+  await ctx.setStatus('approved')
+  const old = { sha256: sha('old'), size: Math.round(1.9 * GIB) }
+  ctx.publish.hold(old)
+  const edition = (version: string, fresh: number) =>
+    ctx.deps({
+      deck: deckJson({ version }),
+      files: {
+        'deck.json': { sha256: sha(version), size: 10 },
+        'media/old.bin': old,
+        'media/new.bin': { sha256: sha(`new ${version}`), size: fresh },
+      },
+      absent: ['media/old.bin'],
+    })
+  // 1.90 GiB held and 200 MiB new: over 2 GiB, and the message shows only the new bytes.
+  const over = edition('v1', 200 * MIB)
+  const refused = await run(over.deps, ctx.token)
+  assert.equal(refused.httpStatus, 403)
+  assert.equal(present(refused.body.errors[0]).where, 'quota')
+  assert.match(
+    present(refused.body.errors[0]).message,
+    /^This version \(0\.20 GiB\) would take your decks past the 2\.00 GiB the hub stores per author \(1\.90 GiB used\)/,
+  )
+  assert.ok(!over.calls.includes('keep'))
+  // 50 MiB new: the re-used 1.90 GiB is not counted again.
+  const fits = await run(edition('v2', 50 * MIB).deps, ctx.token)
+  assert.equal(fits.httpStatus, 200, JSON.stringify(fits.body))
+  assert.equal(fits.body.status, 'published')
+})
+
+void test('a light re-run of a version first sent whole is already published', async () => {
+  const ctx = await setup()
+  const media = { sha256: sha('m'), size: 40 }
+  const files = { 'deck.json': { sha256: sha('a'), size: 10 }, 'media/a.png': media }
+  assert.equal((await run(ctx.deps({ files }).deps, ctx.token)).httpStatus, 200)
+  // The first publish made the media a holding: the re-run omits it, and is the same version.
+  const light = ctx.deps({ files, absent: ['media/a.png'] })
+  const again = await run(light.deps, ctx.token)
+  assert.equal(again.httpStatus, 200, JSON.stringify(again.body))
+  assert.equal(again.body.status, 'already_published')
+  assert.ok(!light.calls.includes('keep'))
+  assert.equal(ctx.publish.versions.length, 1)
+})
+
+void test('a held file whose blob is gone: 422 on it, and the holding is forgotten', async () => {
+  const ctx = await setup()
+  ctx.publish.hold({ sha256: sha('held'), size: 40 })
+  ctx.publish.hold({ sha256: sha('lost'), size: 50 })
+  const files = {
+    'deck.json': { sha256: sha('a'), size: 10 },
+    'media/a.png': { sha256: sha('held'), size: 40 },
+    'media/b.png': { sha256: sha('lost'), size: 50 },
+  }
+  const { deps, calls } = ctx.deps({
+    files,
+    absent: ['media/a.png', 'media/b.png'],
+    goneBlobs: ['media/b.png'],
+  })
+  const result = await run(deps, ctx.token)
+  assert.equal(result.httpStatus, 422)
+  assert.deepEqual(
+    result.body.errors.map((issue) => issue.where),
+    ['media/b.png'],
+  )
+  // The author's holding of the lost file is dropped: a "missing" query now asks for it.
+  assert.deepEqual(ctx.publish.forgotten, [{ author: ctx.deck.authorId, sha256s: [sha('lost')] }])
+  assert.deepEqual(
+    [...(await ctx.publish.holdings.held(ctx.deck.authorId, [sha('held'), sha('lost')]))],
+    [sha('held')],
+  )
+  assert.ok(!calls.includes('check'))
+  assert.equal(ctx.publish.versions.length, 0)
+})
+
+void test('a linked holding gone before the record is 409 on media, nothing published', async () => {
+  const ctx = await setup()
+  ctx.publish.hold({ sha256: sha('held'), size: 40 })
+  ctx.publish.loseHoldingOnNextRecord()
+  const { deps, calls } = ctx.deps({
+    files: {
+      'deck.json': { sha256: sha('a'), size: 10 },
+      'media/a.png': { sha256: sha('held'), size: 40 },
+    },
+    absent: ['media/a.png'],
+  })
+  ctx.upserts.length = 0
+  const result = await run(deps, ctx.token)
+  assert.equal(result.httpStatus, 409)
+  assert.equal(result.body.status, 'rejected')
+  assert.deepEqual(result.body.errors, [
+    { where: 'media', message: 'Some media expired while publishing. Re-run the workflow.' },
+  ])
+  assert.equal(result.body.version, '2026-11-26-abc1234')
+  assert.equal(ctx.publish.versions.length, 0)
+  assert.deepEqual(ctx.upserts, [])
+  assert.equal(calls.at(-1), 'dispose')
 })

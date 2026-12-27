@@ -1,6 +1,7 @@
 import { sql } from '@payloadcms/db-postgres'
 import { ValidationError, type Payload, type PayloadRequest } from 'payload'
 import type { FileMap, PublishStore, StoredVersion } from '../../application/publish'
+import { payloadHoldingsStore, referenceHoldings, unheldBytesOf } from './holdings-store'
 
 const get = (doc: unknown, key: string): unknown => Reflect.get(Object(doc), key)
 const idOf = (value: unknown): number | null => {
@@ -74,6 +75,19 @@ export function payloadPublishStore(
     return Number(result.rows[0]?.value ?? 0)
   }
 
+  /** The author of the deck (a deck always has one: authors are never deleted). */
+  const authorOf = async (deck: number, req?: Partial<PayloadRequest>): Promise<number> => {
+    const found = await payload.findByID({
+      collection: 'decks',
+      id: deck,
+      ...system,
+      ...(req ? { req } : {}),
+    })
+    const author = idOf(get(found, 'author'))
+    if (author === null) throw new Error(`Deck ${deck} has no author`)
+    return author
+  }
+
   const store: PublishStore = {
     versionCount(deck) {
       return count(sql`
@@ -81,15 +95,11 @@ export function payloadPublishStore(
         JOIN editions e ON e.id = v.edition_id
         WHERE e.deck_id = ${deck}`)
     },
-    authorStoredBytes(deck) {
-      // Every file of every version of the author's decks (files: { path: { sha256, size } }).
-      return count(sql`
-        SELECT coalesce(sum((f.value->>'size')::bigint), 0) AS value
-        FROM versions v
-        JOIN editions e ON e.id = v.edition_id
-        JOIN decks d ON d.id = e.deck_id
-        CROSS JOIN LATERAL jsonb_each(v.files) AS f
-        WHERE d.author_id = (SELECT author_id FROM decks WHERE id = ${deck})`)
+    async authorHeldBytes(deck) {
+      return payloadHoldingsStore(payload).heldBytes(await authorOf(deck))
+    },
+    async unheldBytes(deck, files) {
+      return unheldBytesOf(payload, await authorOf(deck), Object.values(files))
     },
     async edition(deck, code) {
       const doc = await findEdition(deck, code)
@@ -137,6 +147,13 @@ export function payloadPublishStore(
           if (latest !== input.expectedLatest) {
             await payload.db.rollbackTransaction(transactionID)
             return 'stale'
+          }
+          // The author's holdings, in this transaction: a linked one removed meanwhile (by the
+          // media collection) refuses the version, so none points to a file nobody holds.
+          const author = await authorOf(input.deck, req)
+          if (!(await referenceHoldings(payload, req, author, input))) {
+            await payload.db.rollbackTransaction(transactionID)
+            return 'holding_gone'
           }
           const receivedAt = clock()
           const version = await payload.create({

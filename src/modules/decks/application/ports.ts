@@ -1,4 +1,5 @@
 import type { DeckId, Handle } from '../domain/handle'
+import type { MediaRef } from '../domain/media'
 import type { TagSlug } from '../domain/tags'
 import type { CatalogueWrites } from './catalogue-index'
 import type { Author, Deck, EditionHistory, PendingDeck, RecordId } from '../domain/model'
@@ -148,4 +149,22 @@ export interface TagsStore {
    * its last refresh), neither merged nor banned, by slug.
    */
   autocomplete(prefix: string, limit: number): Promise<Tag[]>
+}
+
+/**
+ * Which media files each author holds (proved by sending the bytes, or backfilled from their
+ * versions). Each distinct sha256 counts once per author in the quota.
+ */
+export interface HoldingsStore {
+  /** The sha256s of `sha256s` the author holds; refreshes their lastSeenAt. */
+  held(author: RecordId, sha256s: readonly string[]): Promise<Set<string>>
+  /** Sum of size over the author's holdings. */
+  heldBytes(author: RecordId): Promise<number>
+  /** Inserts missing holdings (referenced=false), keeps existing rows. Returns how many were new. */
+  addUnreferenced(author: RecordId, files: readonly MediaRef[]): Promise<number>
+  /**
+   * Deletes the author's holdings of `sha256s`, referenced or not: their blob files are gone, so
+   * the author must send the bytes again (the versions' maps still name the blob paths).
+   */
+  forget(author: RecordId, sha256s: readonly string[]): Promise<void>
 }
