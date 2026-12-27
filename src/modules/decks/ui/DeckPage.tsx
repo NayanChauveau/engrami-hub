@@ -17,6 +17,7 @@ import {
   proposeTagAction,
   rejectTagAction,
   removeTagAction,
+  reportDeckAction,
   reportRatingAction,
   saveRatingAction,
   unfollowEditionAction,
@@ -143,6 +144,8 @@ export default async function DeckPage({ params, searchParams }: Props) {
         follow={follow}
         ratings={ratings ?? undefined}
         tags={tags ?? undefined}
+        // Anyone may report a published deck, signed in or not.
+        report={page.status === 'approved' ? reportDeckAction : undefined}
       />
     )
   })

@@ -10,6 +10,10 @@ import { payloadCatalogueIndex } from './adapters/payload/catalogue-index'
 import { PROPOSAL_RATE, tagsUseCases } from './application/tags'
 import { deckRatingSubjects } from './application/deck-ratings'
 import { ratingsUseCases } from './application/ratings'
+import { deckReportsUseCases } from './application/deck-reports'
+import { hideDeck } from './application/review'
+import { payloadDeckReportsStore } from './adapters/payload/deck-reports-store'
+import { deckReportNotifier } from './adapters/email/deck-report-notice'
 import { payloadDevicesStore } from './adapters/payload/devices-store'
 import { createHash, randomBytes } from 'node:crypto'
 import { resolve } from 'node:path'
@@ -382,6 +386,38 @@ export const ratings = (payload: Payload, req?: Partial<PayloadRequest>) =>
     now: () => new Date(),
     changed: (subject) => catalogueIndex(payload, req).upsertDeck(subject),
   })
+
+/**
+ * Deck reports accepted per visitor address: 5 per hour; and 60 per hour from everyone, which
+ * bounds the editor's e-mails (per process, see rate-limit.ts). Nobody needs an account to report.
+ */
+export const DECK_REPORT_RATE = { limit: 5, windowMs: 60 * 60 * 1000 }
+export const DECK_REPORT_TOTAL = { limit: 60, windowMs: 60 * 60 * 1000 }
+const deckReportsByVisitor = windowRateLimiter({ ...DECK_REPORT_RATE, clock: Date.now })
+const deckReportsTotal = windowRateLimiter({ ...DECK_REPORT_TOTAL, clock: Date.now })
+
+/** Deck reports (« Signaler ce deck »): the editor's queue, hide and dismiss, the purge. */
+export const deckReports = (payload: Payload, req?: Partial<PayloadRequest>) => {
+  const facts = deckRatingFacts(payload, req)
+  return deckReportsUseCases({
+    store: payloadDeckReportsStore(payload, req),
+    decks: {
+      status: async (deck) => (await facts.deck(deck))?.status ?? null,
+      hide: async (deck, reason) => {
+        await hideDeck(decksDeps(payload, req), deck, reason)
+      },
+    },
+    allow: (key) => deckReportsByVisitor(key) === null && deckReportsTotal('all') === null,
+    now: () => new Date(),
+    notify: deckReportNotifier(
+      payload,
+      async (deck) => (await facts.paths([deck])).get(deck) ?? null,
+    ),
+  })
+}
+
+/** The daily purge of the deck reports' contacts and old settled reports (module.ts). */
+export const DECK_REPORTS_PURGE_TASK = 'decks-reports-purge'
 
 const codeAttempts = windowRateLimiter({ limit: 30, windowMs: 60_000, clock: Date.now })
 export const deviceCodeAttempt = (identity: string): boolean => codeAttempts(identity) === null
