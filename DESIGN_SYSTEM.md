@@ -80,9 +80,9 @@ Les couleurs se définissent dans `theme.css`, avec des rôles : `background`,
 
 L’accent de la spécification est `#6366f1` en sombre : le blanc n’y atteint que
 4,47:1, d’où un `primary` sombre légèrement plus profond (`#5c5ff0`) ; `#6366f1`
-reste l’anneau de focus. Les cartes ont un rayon de 14 px (`--radius: 0.875rem`),
-les boutons sont en pilule (`rounded-full`, 44 px de haut pour les actions
-principales). La police est la pile système (`ui-sans-serif, system-ui, …`) :
+reste l’anneau de focus. Les contrôles et les cartes ont un rayon de 14 px
+(`--radius: 0.875rem`, `rounded-lg`) : voir « La règle du design » plus bas.
+La police est la pile système (`ui-sans-serif, system-ui, …`) :
 aucune police n’est chargée. `tests/theme-contrast.test.ts` épingle ces valeurs et
 vérifie chaque paire texte/fond (AA) et chaque bordure ou focus (3:1) dans les
 deux thèmes.
@@ -107,9 +107,59 @@ deux thèmes.
 - **Guide** (`src/site/guide/`) : `GuidePage` (sommaire, page), `GuideCopy` (bouton
   Copier des blocs de code), styles `.guide-prose` dans `site.css`.
 
-Les polices, rayons et ombres sont également centralisés. Les espacements des
-primitives utilisent l’échelle Tailwind ; les dimensions et grilles propres aux
-pages restent dans leurs fichiers de mise en page.
+### La règle du design
+
+Une seule allure pour tout le site, du cadre aux pages des modules :
+
+- **Un seul bouton** : le `Button` du kit (`@/site/ui/primitives/button`), ou
+  `buttonVariants` sur un lien, toujours fusionné avec `cn` (`@ds/primitives/utils`)
+  pour qu’une classe ajoutée remplace celle de la recette au lieu de s’y ajouter.
+  Seuls les contrôles du cadre (`.header-button`, `.theme-toggle`, `.account-button`,
+  `.menu-button` de l’en-tête) et le lien de la page 404 du kit (`.state-screen
+  .text-link`) sont dessinés dans `site.css`, avec les mêmes mesures : 44 px,
+  `--radius`, l’anneau de focus.
+- **Des coins arrondis, pas de pilule** : `rounded-lg` (`--radius`, 14 px) pour les
+  contrôles et les cartes ; `rounded-label` (`--label-radius`, 6 px) pour les petites
+  étiquettes (tags, badges, numéros d’étape, code en ligne). Un élément posé dans un
+  menu à marge intérieure prend `--inset-radius`, concentrique au menu.
+- **44 px** de haut pour chaque contrôle qu’on touche (`size="lg"` sur `Button`,
+  `--control` en CSS) ; 32 px (`--control-sm`) seulement pour un petit contrôle
+  posé dans un bloc, comme le bouton Copier du guide.
+- **Un seul repère de focus**, l’anneau du kit :
+  `outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50`,
+  et en CSS `box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent)`.
+  `base.css` garde un contour (`--focus-width`, `--focus-offset`) pour tout ce qui
+  n’a pas d’anneau.
+- **Des ombres sur les cartes seulement** (`--shadow-card`) : ni sur les boutons,
+  ni sur les champs, ni sur les étiquettes.
+
+### Les jetons du site
+
+Aucune mesure n’est écrite à la main : `site.css`, `base.css` et les écrans
+(`src/site`, `src/app`, les couches `ui/` et `site/` des modules) prennent leurs
+tailles dans les échelles de `theme.css` (`:root`), jamais en px, rem ou em.
+
+| Famille | Jetons | Valeurs |
+| --- | --- | --- |
+| Espacement | `--space-px`, `--space-0-5` … `--space-24` | `--space-N` vaut N × 4 px (pas de Tailwind) |
+| Texte | `--type-micro`, `--type-caption`, `--type-small`, `--type-ui`, `--type-body-sm`, `--type-body`, `--type-lead`, `--type-h3`, `--type-h2`, `--type-display-min`, `--type-display` | 10, 12, 13, 14, 15, 16, 18, 20, 24, 30, 36 px |
+| Interlettrage | `--letter-snug`, `--letter-tight`, `--letter-display`, `--letter-caps` | −0,01, −0,015, −0,025, 0,16 em |
+| Coins | `--radius`, `--label-radius`, `--inset-radius`, `--inline-radius` | 14, 6, 8, 4 px |
+| Traits et focus | `--border-hairline`, `--border-thick`, `--border-accent`, `--focus-width`, `--focus-offset`, `--underline-offset` | 1, 3, 4, 2, 3, 3 px |
+| Hauteurs et largeurs | `--control`, `--control-sm`, `--header-height`, `--header-height-sm`, `--page-max`, `--measure-legal`, `--measure-state`, `--menu-min`, `--account-name-max`, `--account-name-max-sm` | 44, 32, 64, 60, 1120, 760, 650, 200, 200, 140 px |
+
+Côté Tailwind, les échelles du kit suffisent (`gap-6`, `text-sm`, `h-11`…) ;
+`max-w-page` donne la largeur des pages (`--container-page`) et `rounded-label` le
+coin des étiquettes. Une nouvelle mesure s’ajoute d’abord comme jeton dans
+`theme.css`, puis s’utilise.
+
+Le compteur du kit le vérifie : `site.config.json` allume les outils du design
+system (`designSystem`), et l’étape statique de `pnpm test` lance
+`scripts/design-system/hand-values.mjs`, qui compte les valeurs écrites à la main
+par fichier. Sa référence, `tests/fixtures/ds-hand-values.json`, ne peut que
+baisser : il n’y reste que la primitive `button.tsx` du kit, livrée telle quelle.
+Une valeur qui doit rester hors des échelles se justifie par un commentaire juste
+au-dessus, avec « (reported) ».
 
 ## Clair et sombre
 
@@ -177,6 +227,8 @@ ESLint empêche les contrôles bruts (`button`, `input`, `select`, `label`, `tex
 dans les pages et composants publics concernés, et réserve les imports directs
 de Radix/CVA aux primitives. Les composants UI, formulaires et messages ne doivent
 pas importer le domaine, les collections, Payload ni Stripe.
+Le cliquet des valeurs écrites à la main (« Les jetons du site ») tourne dans
+l’étape statique de `pnpm test`.
 
 ```sh
 pnpm test
