@@ -360,10 +360,13 @@
     margin: 0 auto;
     padding: 64px 24px 96px;
   }
+  /* Headings as the app's pages draw theirs (bold, tight): one typography across the site. */
   .legal-page h1 {
-    font-family: var(--font-serif);
-    font-size: clamp(34px, 5vw, 52px);
-    line-height: 1.1;
+    font-family: var(--font-display);
+    font-size: clamp(30px, 5vw, 36px);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.15;
     margin: 16px 0 40px;
   }
   .legal-page .legal-body {
@@ -371,9 +374,11 @@
     line-height: 1.7;
   }
   .legal-page .legal-body h2 {
-    font-family: var(--font-serif);
-    font-size: 24px;
-    line-height: 1.25;
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    line-height: 1.3;
     margin: 40px 0 12px;
   }
   .legal-page .legal-body h3 {
@@ -432,9 +437,36 @@
     text-align: center;
   }
   .state-screen h1 {
-    font-family: var(--font-serif);
+    font-family: var(--font-display);
     font-size: 36px;
-    line-height: 1.2;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.15;
+  }
+  /* The way back from a state screen (404, missing deck): the design system's secondary button. */
+  .state-screen .text-link {
+    gap: 8px;
+    height: 44px;
+    padding: 0 20px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--background);
+    color: var(--foreground);
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .state-screen .text-link:hover {
+    background: var(--muted);
+    color: var(--foreground);
+    border-color: var(--border);
+  }
+  .state-screen .text-link:focus-visible {
+    outline: none;
+    border-color: var(--ring);
+    box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
+  }
+  .state-screen .text-link > span {
+    font-size: 16px;
   }
   @media (max-width: 760px) {
     .legal-page {
@@ -512,9 +544,9 @@
   }
   .guide-prose a:focus-visible,
   .guide-prose button:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
+    outline: none;
     border-radius: 4px;
+    box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
   }
   .guide-prose ul,
   .guide-prose ol {
@@ -562,7 +594,8 @@
     min-height: 32px;
     padding: 0 12px;
     border: 1px solid var(--code-foreground);
-    border-radius: 999px;
+    /* A small control inside the code block: the labels' corners (6 px). */
+    border-radius: calc(var(--radius) - 8px);
     background: var(--code);
     color: var(--code-foreground);
     font-size: 12px;
@@ -601,13 +634,27 @@
     border-collapse: collapse;
     font-size: 15px;
   }
+  /* Wrap at spaces; cut a word only when it cannot fit the screen. `anywhere` let the table shrink a
+     column below its longest word, cutting keys mid-word (« editio-ns »). */
   .guide-prose th,
   .guide-prose td {
     padding: 10px 12px;
     border-bottom: 1px solid var(--border);
     text-align: left;
     vertical-align: top;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+  }
+  .guide-prose td code {
+    overflow-wrap: break-word;
+  }
+  .guide-prose .guide-table {
+    overflow-x: auto;
+  }
+  @media (max-width: 640px) {
+    .guide-prose th,
+    .guide-prose td {
+      padding: 8px 6px;
+    }
   }
   .guide-prose th {
     font-weight: 600;

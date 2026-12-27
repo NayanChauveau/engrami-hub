@@ -89,8 +89,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 }
 
-const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
-const item = `flex min-h-10 items-center rounded-lg px-3 py-2 text-sm ${focus}`
+const focus = 'outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
+const item = `flex min-h-11 items-center rounded-lg px-3 py-2 text-sm ${focus}`
 const itemOn = `${item} bg-secondary font-semibold text-brand`
 const itemOff = `${item} text-muted-foreground hover:bg-muted hover:text-foreground`
 const card = 'rounded-[var(--radius)] bg-card text-card-foreground shadow-[var(--shadow-card)]'
@@ -153,7 +153,7 @@ export default async function GuideRoute({ params }: Props) {
                       <li key={page.slug} className={`${card} relative p-5`}>
                         <span
                           aria-hidden="true"
-                          className="flex size-8 items-center justify-center rounded-full bg-accent text-sm font-bold text-brand"
+                          className="flex size-8 items-center justify-center rounded-label bg-accent text-sm font-bold text-brand"
                         >
                           {i + 1}
                         </span>
