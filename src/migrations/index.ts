@@ -28,6 +28,7 @@ import * as migration_20261228_000400_catalogue_rebuild from './20261228_000400_
 import * as migration_20261228_000500_legal_texts_analytics from './20261228_000500_legal_texts_analytics'
 import * as migration_20261228_000600_verrous_inutiles from './20261228_000600_verrous_inutiles'
 import * as migration_20261229_000000_media_holdings from './20261229_000000_media_holdings'
+import * as migration_20261229_000100_tag_proposals_settled from './20261229_000100_tag_proposals_settled'
 
 export const migrations = [
   {
@@ -179,5 +180,10 @@ export const migrations = [
     up: migration_20261229_000000_media_holdings.up,
     down: migration_20261229_000000_media_holdings.down,
     name: '20261229_000000_media_holdings',
+  },
+  {
+    up: migration_20261229_000100_tag_proposals_settled.up,
+    down: migration_20261229_000100_tag_proposals_settled.down,
+    name: '20261229_000100_tag_proposals_settled',
   },
 ]
