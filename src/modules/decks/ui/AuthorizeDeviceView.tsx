@@ -67,7 +67,9 @@ function DeviceCodeForm({
         defaultValue={code}
         {...form.register('code')}
       />
-      <Button type="submit">{t.continue}</Button>
+      <Button size="lg" type="submit">
+        {t.continue}
+      </Button>
     </form>
   )
 }

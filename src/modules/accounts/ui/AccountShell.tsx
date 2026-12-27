@@ -7,8 +7,9 @@ import type { AccountLink } from '../extension'
 import { siteAccountMessages as accountMessages } from '../site/messages'
 import { accountPath } from '../paths'
 
-const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
-const item = `inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-3 text-sm whitespace-nowrap ${focus}`
+const focus =
+  'outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
+const item = `inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-3 text-sm whitespace-nowrap ${focus}`
 const itemOn = `${item} bg-secondary font-semibold text-brand`
 const itemOff = `${item} text-muted-foreground hover:bg-muted hover:text-foreground`
 
@@ -37,7 +38,7 @@ export function AccountShell({
   return (
     <div className="mx-auto grid w-full max-w-[1120px] min-w-0 grid-cols-1 gap-6 px-4 py-6 sm:px-6 md:grid-cols-[200px_minmax(0,1fr)] md:gap-10 md:py-10">
       <nav aria-label={t.linksLabel} className="min-w-0">
-        <ul className="flex gap-1 overflow-x-auto border-b border-border pb-2 md:sticky md:top-6 md:flex-col md:overflow-visible md:border-r md:border-b-0 md:pr-4 md:pb-0">
+        <ul className="flex flex-wrap gap-1 border-b border-border pb-2 md:sticky md:top-6 md:flex-col md:flex-nowrap md:border-r md:border-b-0 md:pr-4 md:pb-0">
           {all.map(({ href, label, Icon }) => (
             <li key={href}>
               <Link
