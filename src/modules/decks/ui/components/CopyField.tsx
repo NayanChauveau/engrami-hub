@@ -35,14 +35,14 @@ export function CopyField({
   return (
     <div className="grid gap-1.5">
       <span className="text-sm font-medium">{label}</span>
-      <div className="flex min-w-0 items-center gap-2 rounded-xl border border-border bg-muted px-3 py-2">
+      <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-muted px-3 py-2">
         <code
           data-testid={testId}
           className="min-w-0 flex-1 select-all break-all font-mono text-sm"
         >
           {value}
         </code>
-        <Button type="button" variant="outline" size="sm" onClick={() => void onCopy()}>
+        <Button type="button" variant="outline" size="lg" onClick={() => void onCopy()}>
           {copy}
         </Button>
       </div>

@@ -74,6 +74,7 @@ export function TokenPanel({
       {step === 'idle' ? (
         <div className="flex flex-wrap gap-3">
           <Button
+            size="lg"
             ref={regenerateButton}
             type="button"
             variant="outline"
@@ -84,6 +85,7 @@ export function TokenPanel({
             {t.regenerate}
           </Button>
           <Button
+            size="lg"
             type="button"
             variant="destructive"
             onClick={() => {
@@ -100,6 +102,7 @@ export function TokenPanel({
           </p>
           <div className="flex flex-wrap gap-3">
             <Button
+              size="lg"
               type="button"
               variant={step === 'revoke' ? 'destructive' : 'default'}
               disabled={busy}
@@ -112,6 +115,7 @@ export function TokenPanel({
                   : t.revokeConfirm}
             </Button>
             <Button
+              size="lg"
               type="button"
               variant="outline"
               disabled={busy}

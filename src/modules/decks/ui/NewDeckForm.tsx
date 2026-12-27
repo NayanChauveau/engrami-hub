@@ -115,7 +115,7 @@ export function NewDeckForm({
         )}
       />
       <div>
-        <Button type="submit" disabled={isSubmitting}>
+        <Button size="lg" type="submit" disabled={isSubmitting}>
           {isSubmitting ? messages.common.busy : t.newSubmit}
         </Button>
       </div>

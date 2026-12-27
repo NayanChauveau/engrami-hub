@@ -29,7 +29,7 @@ export function CopyButton({
   }
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <Button type="button" variant="outline" onClick={() => void copy()}>
+      <Button size="lg" type="button" variant="outline" onClick={() => void copy()}>
         {label}
       </Button>
       <span role="status" aria-live="polite" className="text-muted-foreground">
