@@ -124,8 +124,14 @@
   },
   "requests": {
     "streamRoutes": [
-      { "path": "/api/envois/publish", "maxBytes": 104857600, "public": "/api/publish" }
+      { "path": "/api/envois/publish", "maxBytes": 104857600, "public": "/api/publish" },
+      {
+        "path": "/api/envois/publish-media",
+        "maxBytes": 104857600,
+        "public": "/api/publish-media"
+      }
     ],
+    "bodyLimits": [{ "path": "/api/publish-missing", "maxBytes": 8388608 }],
     "streamMiddlewares": ["publish-ratelimit"]
   }
 }

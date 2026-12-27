@@ -5,6 +5,8 @@ import { readdir } from 'node:fs/promises'
 import { getPayload } from 'payload'
 import config from '../src/payload.config'
 import { blobPath } from '../src/modules/decks/adapters/files/blob-store'
+import { payloadHoldingsStore } from '../src/modules/decks/adapters/payload/holdings-store'
+import { PUBLISH_RATE } from '../src/modules/decks/composition'
 import { chooseHandle, createDeck, revokeToken } from '../src/modules/decks/server'
 import { archive, deckJson, editionArchive, MEDIA, sha256 } from './support/deck-archive'
 import { present } from './support/present'
@@ -30,9 +32,9 @@ async function author(handle: string, deckId: string) {
     },
     overrideAccess: true,
   })
-  await chooseHandle(payload, customer.id, handle)
+  const { id: authorId } = await chooseHandle(payload, customer.id, handle)
   const { deck, token } = await createDeck(payload, customer.id, deckId, TEST_TAGS)
-  return { customerId: customer.id, deck, token }
+  return { customerId: customer.id, authorId, deck, token }
 }
 
 interface Answer {
@@ -384,11 +386,12 @@ try {
     assert.equal(answer.status, 410, answer.text)
   }
 
-  // The per-deck rate limit: 30 requests per 10 minutes, then 429 with Retry-After.
+  // The per-deck rate limit: 120 requests per 10 minutes, then 429 with Retry-After.
   {
+    assert.equal(PUBLISH_RATE.limit, 120)
     const eve = await author('eve', 'quotes')
     const garbage = Buffer.from('not an archive')
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < PUBLISH_RATE.limit; i++) {
       const answer = await publish('en', garbage, eve.token)
       assert.equal(answer.status, 422, answer.text)
     }
@@ -421,41 +424,115 @@ try {
     const rerun = await publish('en', await editionArchive(limits('2026-11-26-q2')), quinn.token)
     assert.equal(rerun.json.status, 'already_published', rerun.text)
 
-    // Approved, the deck publishes again until the author's stored bytes reach 2 GiB: another of
-    // the author's decks is given a version of nearly 2 GiB (its files counted, not on disk).
+    // Approved, the deck publishes again until the author's held bytes reach 2 GiB: the author
+    // holds nearly 2 GiB through another deck (its files counted, not on disk).
     await payload.update({
       collection: 'decks',
       id: quinn.deck.id,
       data: { status: 'approved' },
       overrideAccess: true,
     })
-    const other = await createDeck(payload, quinn.customerId, 'heavy', TEST_TAGS)
-    const edition = await payload.create({
-      collection: 'editions',
-      data: { deck: other.deck.id, code: 'en' },
-      overrideAccess: true,
-    })
     const huge = 2 * 1024 ** 3 - 1024
-    await payload.create({
-      collection: 'versions',
-      data: {
-        edition: edition.id,
-        version: '2026-11-26-h1',
-        receivedAt: new Date().toISOString(),
-        summary: { size: huge },
-        files: {
-          'deck.json': { sha256: sha256('h'), size: 1024 },
-          'media/big.bin': { sha256: sha256('b'), size: huge - 1024 },
-        },
-        deckJsonSha256: sha256('h'),
-      },
-      overrideAccess: true,
-    })
+    await payloadHoldingsStore(payload).addUnreferenced(quinn.authorId, [
+      { sha256: sha256('h'), size: 1024 },
+      { sha256: sha256('b'), size: huge - 1024 },
+    ])
     const over = await publish('en', await editionArchive(limits('2026-11-26-q5')), quinn.token)
     assert.equal(over.status, 403, over.text)
     assert.equal(over.json.errors[0]?.where, 'quota')
     assert.match(present(over.json.errors[0]).message, /per author/)
     assert.equal((await versionsOf(quinn.deck.id)).length, 3)
+  }
+
+  // Media sent ahead (POST /api/publish-missing, POST /api/publish-media), then a light edition.
+  {
+    const mona = await author('mona', 'sounds')
+    const post = async (path: string, body: string | Buffer, type: string, token = mona.token) => {
+      const response = await fetch(`${origin}${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': type, Authorization: `Bearer ${token}` },
+        body,
+        duplex: 'half',
+      } as RequestInit)
+      const text = await response.text()
+      assert.ok(!text.includes(dataDir), text)
+      assert.ok(!text.includes(token), 'token echoed')
+      return { status: response.status, text, cache: response.headers.get('cache-control') }
+    }
+    const missing = async (media: { sha256: string; size: number }[]) => {
+      const answer = await post(
+        '/api/publish-missing',
+        JSON.stringify({ media }),
+        'application/json',
+      )
+      assert.equal(answer.status, 200, answer.text)
+      assert.equal(answer.cache, 'private, no-store')
+      return (JSON.parse(answer.text) as { missing: string[] }).missing
+    }
+    const chunk = (members: { name: string; body: Buffer }[]) =>
+      archive(members).then((body) => post('/api/envois/publish-media', body, 'application/gzip'))
+    const OTHER = Buffer.from('a second media file, sent ahead')
+    const refs = [
+      { sha256: sha256(MEDIA), size: MEDIA.length },
+      { sha256: sha256(OTHER), size: OTHER.length },
+    ]
+
+    // 50 000 entries (about 5 MB) are one query; above 8 MiB the body is refused.
+    const many = Array.from({ length: 50_000 }, (_, i) => ({ sha256: sha256(`m${i}`), size: 1 }))
+    assert.equal((await missing(many)).length, 50_000)
+    const huge = await post('/api/publish-missing', 'x'.repeat(8_388_609), 'application/json')
+    assert.equal(huge.status, 413, huge.text)
+    assert.deepEqual(
+      await missing(refs),
+      refs.map((ref) => ref.sha256),
+    )
+
+    // A file whose bytes are not its name: 422, nothing stored.
+    const liar = sha256('not these bytes')
+    const refused = await chunk([{ name: liar, body: OTHER }])
+    assert.equal(refused.status, 422, refused.text)
+    assert.ok(!existsSync(blobPath(dataDir, liar)))
+
+    // A chunk of two files: stored, then held (no longer missing).
+    const stored = await chunk([
+      { name: sha256(MEDIA), body: MEDIA },
+      { name: sha256(OTHER), body: OTHER },
+    ])
+    assert.equal(stored.status, 200, stored.text)
+    assert.equal(stored.cache, 'private, no-store')
+    assert.deepEqual(JSON.parse(stored.text), {
+      status: 'stored',
+      received: 2,
+      new: 2,
+      errors: [],
+    })
+    assert.deepEqual(await missing(refs), [])
+
+    // A light edition lists both and sends neither: published, and both media are served.
+    const deck = deckJson({
+      id: 'sounds',
+      version: '2026-12-26-light',
+      note: { fields: { Front: '<img src="a.png">', Back: '<img src="b.png">' } },
+    })
+    deck.media = [
+      { filename: 'a.png', ...present(refs[0]) },
+      { filename: 'b.png', ...present(refs[1]) },
+    ]
+    const light = await publish(
+      'en',
+      await archive([{ name: 'deck.json', body: JSON.stringify(deck) }]),
+      mona.token,
+    )
+    assert.equal(light.status, 200, light.text)
+    assert.equal(light.json.status, 'pending_review')
+    for (const [file, bytes] of [
+      ['a.png', MEDIA],
+      ['b.png', OTHER],
+    ] as const) {
+      const served = await fetch(`${origin}/d/mona/sounds/en/media/${file}`)
+      assert.equal(served.status, 200, file)
+      assert.deepEqual(Buffer.from(await served.arrayBuffer()), bytes, file)
+    }
   }
 
   // Every temporary directory is gone, success or refusal.

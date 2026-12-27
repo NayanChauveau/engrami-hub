@@ -9,25 +9,28 @@ import type { PublishBody } from '../../application/publish'
 import { UploadAborted } from '../files/workspace'
 import { publishEdition } from '../../server'
 
-const headers = (extra: Record<string, string> = {}) => ({
+/** The headers of every publish API answer (also media-routes.ts). */
+export const headers = (extra: Record<string, string> = {}) => ({
   ...privateHeaders,
   'X-Content-Type-Options': 'nosniff',
   ...extra,
 })
 
 /** The token of `Authorization: Bearer <token>`, or '' (refused as any wrong token). */
-function bearer(request: Request): string {
+export function bearer(request: Request): string {
   const match = /^Bearer[ ]+(\S+)\s*$/i.exec(request.headers.get('authorization') ?? '')
   return match?.[1] ?? ''
 }
 
-function declaredLength(request: Request): number | null {
+/** The declared `Content-Length`, or `null` when absent or not a number. */
+export function declaredLength(request: Request): number | null {
   const raw = request.headers.get('content-length')
   if (raw === null || !/^\d+$/.test(raw.trim())) return null
   return Number(raw.trim())
 }
 
-const serverError = (): PublishBody => ({
+/** The answer to a failure of the hub itself: no stack, no server path. */
+export const serverError = (): PublishBody => ({
   status: 'rejected',
   version: '',
   notes: 0,

@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict'
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable, Writable } from 'node:stream'
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web'
 import { after, test } from 'node:test'
-import { blobPath } from '../src/modules/decks/adapters/files/blob-store'
+import { blobPath, putBlob } from '../src/modules/decks/adapters/files/blob-store'
 import { declaredEdition } from '../src/modules/decks/adapters/files/declared-edition'
+import { mediaChunkWorkspace } from '../src/modules/decks/adapters/files/media-chunk'
+import {
+  EDITION_LIMITS,
+  extractEdition,
+  type ExtractError,
+} from '../src/modules/decks/adapters/files/extract'
 import {
   discardBound,
   editionWorkspace,
@@ -279,7 +285,7 @@ void test('HUB_DATA_DIR is made absolute', () => {
 })
 
 void test('a deck.json over the limit is refused before it is read', async () => {
-  assert.equal(MAX_DECK_JSON_BYTES, 16_777_216)
+  assert.equal(MAX_DECK_JSON_BYTES, 25_165_824)
   const dir = await dataDir()
   const body = JSON.stringify(deckJson())
   const ws = editionWorkspace({
@@ -554,3 +560,355 @@ void test(
     )
   },
 )
+
+/** Stores `data` as a blob of `dir`, as an earlier publish or media upload did. */
+async function storeBlob(dir: string, data: Buffer) {
+  const source = join(dir, `source-${sha256(data)}`)
+  await writeFile(source, data)
+  await putBlob(dir, source)
+  await rm(source)
+}
+
+/** A `held` that answers every sha256 in `holds`, and records each query and each `forget`. */
+function holder(holds: string[]) {
+  const queries: string[][] = []
+  const forgotten: string[][] = []
+  const held = async (sha256s: string[]) => {
+    queries.push([...sha256s])
+    return new Set(sha256s.filter((one) => holds.includes(one)))
+  }
+  const forget = async (sha256s: string[]) => {
+    forgotten.push([...sha256s])
+  }
+  return { held, forget, queries, forgotten }
+}
+
+/** The unpacked edition directory of the only workspace of `dir`. */
+async function editionDirOf(dir: string) {
+  const [root] = await readdir(join(dir, 'tmp'))
+  return join(dir, 'tmp', present(root), 'dist', 'en')
+}
+
+const OTHER = Buffer.from('another media file, held by the author')
+
+void test(
+  'a light edition: the held blob is hard-linked into media/, and the real checker passes',
+  { skip: !process.env['HUB_PYTHON'] },
+  async () => {
+    const dir = await dataDir()
+    await storeBlob(dir, MEDIA)
+    const deck = deckJson()
+    const ws = editionWorkspace({
+      dataDir: dir,
+      maxUploadBytes: 1024 * 1024,
+      // deck.json only: media/a.png is held.
+      upload: upload(await archive([{ name: 'deck.json', body: JSON.stringify(deck) }])),
+      checker: pythonChecker({
+        HUB_PYTHON: process.env['HUB_PYTHON'],
+        PATH: process.env['PATH'],
+        PYTHONPATH: join(process.cwd(), 'vendor/engrami'),
+      }),
+    })
+    assert.equal(await ws.receive(), 'ok')
+    assert.deepEqual(await ws.unpack('en'), [])
+    const { held, forget, queries } = holder([sha256(MEDIA)])
+    assert.deepEqual(await ws.materialize(held, forget), [])
+    assert.deepEqual(queries, [[sha256(MEDIA)]])
+    const linked = await stat(join(await editionDirOf(dir), 'media', 'a.png'))
+    assert.equal(linked.ino, (await stat(blobPath(dir, sha256(MEDIA)))).ino, 'the same inode')
+    assert.deepEqual(await ws.check(), [])
+    const text = JSON.stringify(deck)
+    const deckFile = { sha256: sha256(text), size: Buffer.byteLength(text) }
+    assert.deepEqual(await ws.files(), {
+      'deck.json': deckFile,
+      'media/a.png': { sha256: sha256(MEDIA), size: MEDIA.length },
+    })
+    assert.deepEqual(await ws.received(), { 'deck.json': deckFile })
+    await ws.keep()
+    assert.equal(await readFile(blobPath(dir, deckFile.sha256), 'utf8'), text)
+    await ws.dispose()
+    // The blob outlives the workspace's link.
+    assert.equal(await readFile(blobPath(dir, sha256(MEDIA)), 'utf8'), MEDIA.toString())
+    assert.deepEqual(await readdir(join(dir, 'tmp')), [])
+  },
+)
+
+void test('two file names with one sha256 are both linked, after one query of that sha256', async () => {
+  const dir = await dataDir()
+  await storeBlob(dir, MEDIA)
+  await storeBlob(dir, OTHER)
+  const entry = (filename: string, data: Buffer) => ({
+    filename,
+    sha256: sha256(data),
+    size: data.length,
+  })
+  const deck = {
+    ...deckJson(),
+    media: [entry('a.png', MEDIA), entry('b.png', MEDIA), entry('in-archive.png', OTHER)],
+  }
+  const { ws } = workspace(
+    dir,
+    await archive([
+      { name: 'deck.json', body: JSON.stringify(deck) },
+      // In the archive: left alone, never asked about.
+      { name: 'media/in-archive.png', body: OTHER },
+    ]),
+  )
+  assert.equal(await ws.receive(), 'ok')
+  assert.deepEqual(await ws.unpack('en'), [])
+  const { held, forget, queries } = holder([sha256(MEDIA), sha256(OTHER)])
+  assert.deepEqual(await ws.materialize(held, forget), [])
+  assert.deepEqual(queries, [[sha256(MEDIA)]])
+  const media = join(await editionDirOf(dir), 'media')
+  const blob = (await stat(blobPath(dir, sha256(MEDIA)))).ino
+  assert.equal((await stat(join(media, 'a.png'))).ino, blob)
+  assert.equal((await stat(join(media, 'b.png'))).ino, blob)
+  assert.notEqual((await stat(join(media, 'in-archive.png'))).ino, blob)
+  assert.deepEqual(await ws.check(), [])
+  assert.deepEqual(Object.keys(await ws.files()), [
+    'deck.json',
+    'media/a.png',
+    'media/b.png',
+    'media/in-archive.png',
+  ])
+  // What came in the archive: what keep() stores.
+  assert.deepEqual(Object.keys(await ws.received()), ['deck.json', 'media/in-archive.png'])
+  await ws.dispose()
+})
+
+void test('a light edition: a file not held is reported by name, nothing is linked', async () => {
+  const dir = await dataDir()
+  await storeBlob(dir, MEDIA)
+  await storeBlob(dir, OTHER)
+  const deck = {
+    ...deckJson(),
+    media: [
+      { filename: 'a.png', sha256: sha256(MEDIA), size: MEDIA.length },
+      { filename: 'missing.png', sha256: sha256(OTHER), size: OTHER.length },
+    ],
+  }
+  const { ws } = workspace(dir, await archive([{ name: 'deck.json', body: JSON.stringify(deck) }]))
+  assert.equal(await ws.receive(), 'ok')
+  assert.deepEqual(await ws.unpack('en'), [])
+  // The blob exists on disk, but this author does not hold it.
+  const holds = holder([sha256(MEDIA)])
+  const issues = await ws.materialize(holds.held, holds.forget)
+  assert.deepEqual(
+    issues.map((issue) => issue.where),
+    ['media/missing.png'],
+  )
+  assert.match(present(issues[0]).message, /upload/i)
+  assert.deepEqual(await readdir(join(await editionDirOf(dir), 'media')).catch(() => []), [])
+  // Not held is not forgotten: there is no holding to drop.
+  assert.deepEqual(holds.forgotten, [])
+  await ws.dispose()
+})
+
+void test('a light edition: a held file whose blob is gone is reported, and forgotten', async () => {
+  const dir = await dataDir()
+  // Only MEDIA's blob is on disk; OTHER is held but its blob file is gone.
+  await storeBlob(dir, MEDIA)
+  const deck = {
+    ...deckJson(),
+    media: [
+      { filename: 'a.png', sha256: sha256(MEDIA), size: MEDIA.length },
+      { filename: 'lost.png', sha256: sha256(OTHER), size: OTHER.length },
+      { filename: 'lost-too.png', sha256: sha256(OTHER), size: OTHER.length },
+    ],
+  }
+  const { ws } = workspace(dir, await archive([{ name: 'deck.json', body: JSON.stringify(deck) }]))
+  assert.equal(await ws.receive(), 'ok')
+  assert.deepEqual(await ws.unpack('en'), [])
+  const holds = holder([sha256(MEDIA), sha256(OTHER)])
+  const issues = await ws.materialize(holds.held, holds.forget)
+  assert.deepEqual(
+    issues.map((issue) => issue.where),
+    ['media/lost.png', 'media/lost-too.png'],
+  )
+  assert.match(present(issues[0]).message, /upload/i)
+  // One call, each lost sha256 once.
+  assert.deepEqual(holds.forgotten, [[sha256(OTHER)]])
+  await ws.dispose()
+})
+
+void test('a media file name that leaves media/ is refused, nothing is created outside', async () => {
+  for (const filename of ['../x', '..', 'a/b', 'a\\b', '']) {
+    const dir = await dataDir()
+    await storeBlob(dir, MEDIA)
+    const deck = {
+      ...deckJson(),
+      media: [{ filename, sha256: sha256(MEDIA), size: MEDIA.length }],
+    }
+    const { ws } = workspace(
+      dir,
+      await archive([{ name: 'deck.json', body: JSON.stringify(deck) }]),
+    )
+    assert.equal(await ws.receive(), 'ok')
+    assert.deepEqual(await ws.unpack('en'), [])
+    const { held, forget, queries } = holder([sha256(MEDIA)])
+    const issues = await ws.materialize(held, forget)
+    assert.equal(issues.length, 1, filename)
+    assert.ok(
+      present(issues[0]).message.includes(JSON.stringify(filename)),
+      present(issues[0]).message,
+    )
+    assert.deepEqual(queries, [], 'nothing asked, nothing linked')
+    const edition = await editionDirOf(dir)
+    assert.deepEqual((await readdir(edition)).sort(), ['deck.json'], filename)
+    assert.deepEqual(await readdir(join(edition, '..')), ['en'], filename)
+    await ws.dispose()
+  }
+})
+
+void test('media[] the scan cannot read: nothing is linked, the checker reports it', async () => {
+  const dir = await dataDir()
+  const deck = { ...deckJson(), media: 'not a list' }
+  const { ws } = workspace(dir, await archive([{ name: 'deck.json', body: JSON.stringify(deck) }]))
+  assert.equal(await ws.receive(), 'ok')
+  assert.deepEqual(await ws.unpack('en'), [])
+  const { held, forget, queries } = holder([])
+  assert.deepEqual(await ws.materialize(held, forget), [])
+  assert.deepEqual(queries, [])
+  await ws.dispose()
+})
+
+// A media chunk (POST /api/publish-media): files named by their sha256, verified before kept.
+
+const blobsUnder = async (dir: string) =>
+  (await readdir(join(dir, 'blobs'), { recursive: true }).catch(() => [] as string[])).filter(
+    (name) => name.includes('/'),
+  )
+
+function chunk(dir: string, data: Buffer, options: { maxFileBytes?: number } = {}) {
+  return mediaChunkWorkspace({
+    dataDir: dir,
+    maxUploadBytes: 1024 * 1024,
+    upload: upload(data),
+    ...options,
+  })
+}
+
+void test('a media chunk is unpacked, verified, kept by content, then removed', async () => {
+  const dir = await dataDir()
+  const one = Buffer.from('first media file')
+  const two = Buffer.from('second media file')
+  const ws = chunk(
+    dir,
+    await archive([
+      { name: sha256(two), body: two },
+      { name: `./${sha256(one)}`, body: one },
+    ]),
+  )
+  try {
+    assert.equal(await ws.receive(), 'ok')
+    assert.deepEqual(await ws.unpack(), [])
+    assert.deepEqual(await ws.verify(), [])
+    assert.deepEqual(
+      await ws.files(),
+      [
+        { sha256: sha256(one), size: one.length },
+        { sha256: sha256(two), size: two.length },
+      ].sort((a, b) => (a.sha256 < b.sha256 ? -1 : 1)),
+    )
+    await ws.keep()
+    assert.deepEqual(await readFile(blobPath(dir, sha256(one))), one)
+    assert.deepEqual(await readFile(blobPath(dir, sha256(two))), two)
+  } finally {
+    await ws.dispose()
+  }
+  assert.deepEqual(await readdir(join(dir, 'tmp')), [])
+})
+
+void test('a chunk entry named by a sha256 that is not its content: refused, no blob at all', async () => {
+  const dir = await dataDir()
+  const real = Buffer.from('the bytes really sent')
+  const claimed = sha256('other bytes')
+  const ws = chunk(dir, await archive([{ name: claimed, body: real }]))
+  try {
+    assert.equal(await ws.receive(), 'ok')
+    assert.deepEqual(await ws.unpack(), [])
+    const issues = await ws.verify()
+    assert.equal(issues.length, 1)
+    assert.equal(issues[0]?.where, claimed)
+    assert.match(present(issues[0]).message, new RegExp(sha256(real)))
+    await assert.rejects(ws.files(), /before a passed verify/)
+    await assert.rejects(ws.keep(), /before a passed verify/)
+  } finally {
+    await ws.dispose()
+  }
+  assert.deepEqual(await blobsUnder(dir), [])
+})
+
+void test('a chunk holds sha256-named files at its root only, each within the media limit', async () => {
+  const dir = await dataDir()
+  const body = Buffer.from('x')
+  for (const members of [
+    [{ name: 'a.png', body }],
+    [{ name: sha256(body).toUpperCase(), body }],
+    [{ name: `media/${sha256(body)}`, body }],
+    [{ name: 'sub', type: 'directory' as const }],
+    [{ name: '../escape', body }],
+  ]) {
+    const ws = chunk(dir, await archive(members))
+    try {
+      assert.equal(await ws.receive(), 'ok')
+      const issues = await ws.unpack()
+      assert.equal(issues.length, 1, JSON.stringify(members))
+      assert.equal(issues[0]?.where, 'archive')
+      assert.ok(!present(issues[0]).message.includes(dir), present(issues[0]).message)
+    } finally {
+      await ws.dispose()
+    }
+  }
+  const big = Buffer.alloc(11, 1)
+  const ws = chunk(dir, await archive([{ name: sha256(big), body: big }]), { maxFileBytes: 10 })
+  try {
+    assert.equal(await ws.receive(), 'ok')
+    const issues = await ws.unpack()
+    assert.equal(issues[0]?.where, sha256(big))
+    assert.match(present(issues[0]).message, /larger than 10 bytes/)
+  } finally {
+    await ws.dispose()
+  }
+  assert.deepEqual(await blobsUnder(dir), [])
+  assert.deepEqual(await readdir(join(dir, 'tmp')), [])
+})
+
+void test('a chunk body over the limit is too large, as an edition', async () => {
+  const dir = await dataDir()
+  const ws = mediaChunkWorkspace({
+    dataDir: dir,
+    maxUploadBytes: 10,
+    upload: upload(Buffer.alloc(100)),
+  })
+  try {
+    assert.equal(await ws.receive(), 'too_large')
+  } finally {
+    await ws.dispose()
+  }
+})
+
+void test('a file over the per-file limit is refused while extracted, never written out whole', async () => {
+  const root = await dataDir()
+  const big = Buffer.alloc(64 * 1024, 7)
+  const name = sha256(big)
+  const extract = async (limits: { maxFileBytes?: number }) => {
+    const dir = await mkdtemp(join(root, 'x-'))
+    const tar = await archive([{ name, body: big }])
+    try {
+      await extractEdition(Readable.from([tar]), dir, { ...EDITION_LIMITS, ...limits })
+      return { dir, error: null }
+    } catch (error) {
+      return { dir, error: error as ExtractError }
+    }
+  }
+  // The header announces more than the limit: refused before anything is written.
+  const early = await extract({ maxFileBytes: 1024 })
+  assert.equal(present(early.error).code, 'too_large')
+  assert.equal(present(early.error).path, name)
+  assert.deepEqual(await readdir(early.dir), [])
+  // Without maxFileBytes, an edition's extraction is unchanged.
+  const edition = await extract({})
+  assert.equal(edition.error, null)
+  assert.equal((await stat(join(edition.dir, name))).size, big.length)
+})
