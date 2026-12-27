@@ -38,8 +38,9 @@ export class CheckerOutOfMemory extends Error {
 
 /**
  * Address space of one checker process (768 MiB, more than its resident memory, which stays lower).
- * A valid deck.json of at most 16 MiB is checked well within it (even 16 MiB of `[[],[],…]` is);
- * one built to blow up the parser stops with a MemoryError instead of exhausting the 1.5 GB
+ * A valid deck.json of at most 24 MiB is checked within it (the large audio deck's shape takes 150 MiB); the
+ * worst case, 24 MiB of `[[],[],…]`, takes about 680 MiB resident and may stop at the limit with a
+ * MemoryError (a refusal, not a crash). One built to blow up the parser stops with a MemoryError instead of exhausting the 1.5 GB
  * container that two checkers (the publish slots) share with the site.
  */
 export const CHECKER_MAX_MEMORY_BYTES = 768 * 1024 * 1024

@@ -24,10 +24,15 @@ import {
   type DeckStatsCounter,
 } from './adapters/stats/counter'
 import type { FetchCount, StatsDeps, StatsStore } from './application/stats'
+import { mediaChunkWorkspace } from './adapters/files/media-chunk'
 import { editionWorkspace, type Upload } from './adapters/files/workspace'
 import { windowRateLimiter } from './adapters/http/rate-limit'
 import { semaphore } from './adapters/http/semaphore'
 import { payloadCatalogueStore } from './adapters/payload/catalogue-store'
+import { payloadGcStore, payloadHoldingsStore } from './adapters/payload/holdings-store'
+import { withBlobLock } from './adapters/payload/blob-lock'
+import { blobFiles } from './adapters/files/blob-store'
+import { collectMedia, type GcCounts } from './application/media-gc'
 import { payloadPublishStore } from './adapters/payload/publish-store'
 import { payloadServeStore } from './adapters/payload/serve-store'
 import { payloadDecksStore } from './adapters/payload/store'
@@ -36,6 +41,7 @@ import { pythonChecker } from './adapters/python/checker'
 import type { CatalogueDeps } from './application/catalogue'
 import { PREVIEW_HEIGHT_SCRIPT } from './application/preview-height'
 import type { DecksDeps } from './application/ports'
+import type { MediaDeps } from './application/media'
 import type { PublishDeps } from './application/publish'
 import type { ServeDeps } from './application/serve'
 
@@ -167,8 +173,11 @@ export function hubDataDir(env: Record<string, string | undefined> = process.env
   return resolve(dir)
 }
 
-/** Publish requests accepted per deck: 30 per 10 minutes (per process, see rate-limit.ts). */
-export const PUBLISH_RATE = { limit: 30, windowMs: 10 * 60 * 1000 }
+/**
+ * Publish requests accepted per deck: 120 per 10 minutes (per process, see rate-limit.ts). A light
+ * edition costs one checker run, and the publish slots still bound the load.
+ */
+export const PUBLISH_RATE = { limit: 120, windowMs: 10 * 60 * 1000 }
 const publishLimiter = windowRateLimiter({ ...PUBLISH_RATE, clock: () => Date.now() })
 
 /**
@@ -185,12 +194,67 @@ export const publishDeps = (payload: Payload): PublishDeps<Upload> => {
   return {
     decks: decksDeps(payload),
     store: payloadPublishStore(payload, () => new Date()),
+    holdings: payloadHoldingsStore(payload),
+    // keep() and record() under the shared blob lock: the media collection unlinks nothing meanwhile.
+    blobWindow: (fn) => withBlobLock(payload, 'shared', fn),
     workspace: (upload) => editionWorkspace({ dataDir, maxUploadBytes: limit, upload, checker }),
     rateLimit: publishLimiter,
-    slot: () => publishSlots.acquire(),
+    slot: (weight) => publishSlots.acquire(weight),
     busyRetryAfter: PUBLISH_CONCURRENCY.waitMs / 1000,
     clock: () => new Date(),
   }
+}
+
+/** Media chunks accepted per deck (`POST /api/publish-media`): 30 per 10 minutes, per process. */
+export const MEDIA_UPLOAD_RATE = { limit: 30, windowMs: 10 * 60 * 1000 }
+const mediaUploadLimiter = windowRateLimiter({ ...MEDIA_UPLOAD_RATE, clock: () => Date.now() })
+
+/** "Missing" queries accepted per deck (`POST /api/publish-missing`): 60 per 10 minutes. */
+export const MISSING_RATE = { limit: 60, windowMs: 10 * 60 * 1000 }
+const missingLimiter = windowRateLimiter({ ...MISSING_RATE, clock: () => Date.now() })
+
+/** Media sent ahead of an edition: on the publish slots, with the same upload limit. */
+export const mediaDeps = (payload: Payload): MediaDeps<Upload> => {
+  const dataDir = hubDataDir()
+  const limit = maxUploadBytes()
+  return {
+    decks: decksDeps(payload),
+    holdings: payloadHoldingsStore(payload),
+    // keep() and the holdings' insert under the shared blob lock, as for an edition.
+    blobWindow: (fn) => withBlobLock(payload, 'shared', fn),
+    chunk: (upload) => mediaChunkWorkspace({ dataDir, maxUploadBytes: limit, upload }),
+    uploadRate: mediaUploadLimiter,
+    missingRate: missingLimiter,
+    slot: (weight) => publishSlots.acquire(weight),
+    busyRetryAfter: PUBLISH_CONCURRENCY.waitMs / 1000,
+  }
+}
+
+/** The daily media collection's job (module.ts). */
+export const MEDIA_GC_TASK = 'decks-media-gc'
+
+/**
+ * The media collection, entirely under the exclusive blob lock: uploads and publishes wait at
+ * their blob window meanwhile (once a day, at 04:00 UTC). Its counts are logged and returned,
+ * with how long it held the lock (`lockMs`, logged only).
+ */
+export async function collectMediaNow(payload: Payload): Promise<GcCounts> {
+  const blobs = blobFiles(hubDataDir())
+  let lockMs = 0
+  const counts = await withBlobLock(payload, 'exclusive', async () => {
+    const start = performance.now()
+    try {
+      return await collectMedia({
+        holdings: payloadGcStore(payload),
+        blobs,
+        clock: () => new Date(),
+      })
+    } finally {
+      lockMs = Math.round(performance.now() - start)
+    }
+  })
+  logger.info({ ...counts, lockMs }, 'media collection: done')
+  return counts
 }
 
 /** Serving published decks (`/d/<handle>/<deck-id>/…`): public reads, hashed index.json. */

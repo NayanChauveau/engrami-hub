@@ -3,6 +3,7 @@ import { DeviceTokens } from './adapters/payload/DeviceTokens'
 import { DeckTagBlocks } from './adapters/payload/DeckTagBlocks'
 import { DeckTags } from './adapters/payload/DeckTags'
 import { Follows } from './adapters/payload/Follows'
+import { MediaHoldings } from './adapters/payload/MediaHoldings'
 import { RatingReports } from './adapters/payload/RatingReports'
 import { Ratings } from './adapters/payload/Ratings'
 import { TagProposals } from './adapters/payload/TagProposals'
@@ -12,7 +13,14 @@ import { accountsExtension } from './adapters/payload/account-deletion'
 import { Authors } from './adapters/payload/Authors'
 import { DeckStats } from './adapters/payload/DeckStats'
 import { Decks } from './adapters/payload/Decks'
-import { catalogueMaintenance, rewriteTagDecks, statsStore, TAG_REWRITE_TASK } from './composition'
+import {
+  catalogueMaintenance,
+  collectMediaNow,
+  MEDIA_GC_TASK,
+  rewriteTagDecks,
+  statsStore,
+  TAG_REWRITE_TASK,
+} from './composition'
 import { utcDay } from './domain/stats'
 import { Editions } from './adapters/payload/Editions'
 import { Versions } from './adapters/payload/Versions'
@@ -37,6 +45,7 @@ export const decksModule: SiteModule = {
     DeckTags,
     TagProposals,
     DeckTagBlocks,
+    MediaHoldings,
   ],
   // The tags' rows go with their deck (and the proposals with their account): the foreign keys cascade.
   schema: [
@@ -116,6 +125,14 @@ export const decksModule: SiteModule = {
         return { output: { decks: await rewriteTagDecks(req.payload, tag) } }
       },
     },
+    // The daily media collection (spec §5): expired unreferenced holdings, then the blobs nobody
+    // holds or names, then the orphan blob files. A failure stops it; the retry starts again.
+    {
+      slug: MEDIA_GC_TASK,
+      retries: 1,
+      schedule: [{ cron: '0 4 * * *', queue: 'decks' }],
+      handler: async ({ req }) => ({ output: { ...(await collectMediaNow(req.payload)) } }),
+    },
   ],
   queues: ['decks'],
   // The catalogue's read models (migration 20261228_000100_catalogue_read_model): plain tables
@@ -125,6 +142,7 @@ export const decksModule: SiteModule = {
     extensions: ['pg_trgm'],
   },
   migrations: [
+    '20261229_000000_media_holdings',
     '20261228_000400_catalogue_rebuild',
     '20261228_000200_catalogue_backfill',
     '20261228_000150_catalogue_tasks',
@@ -152,6 +170,8 @@ export const decksModule: SiteModule = {
 
     'src/app/(frontend)/[locale]/page.tsx',
     'src/app/(frontend)/api/envois/publish/[edition]/route.ts',
+    'src/app/(frontend)/api/envois/publish-media/route.ts',
+    'src/app/(frontend)/api/publish-missing/route.ts',
     'src/app/(frontend)/d/[[...path]]/route.ts',
     'src/app/(frontend)/[locale]/compte/decks/page.tsx',
     'src/app/(frontend)/[locale]/compte/decks/[deckId]/page.tsx',
@@ -175,6 +195,9 @@ export const decksModule: SiteModule = {
     'tests/decks.tags.config.test.ts',
     'tests/decks.tags.test.ts',
     'tests/decks.forms.test.ts',
+    'tests/decks.media.test.ts',
+    'tests/decks.media-routes.config.test.ts',
+    'tests/decks.media.integration.ts',
     'tests/decks.tags-usecases.test.ts',
     'tests/decks.tags-routes.test.ts',
     'tests/decks.tags.ui.test.tsx',
@@ -211,6 +234,7 @@ export const decksModule: SiteModule = {
     'tests/decks.components.ui.test.tsx',
     'tests/decks.domain.test.ts',
     'tests/decks.files.test.ts',
+    'tests/decks.deck-json-memory.check.ts',
     'tests/decks.http.ts',
     'tests/decks.catalogue.http.ts',
     'tests/decks.catalogue.test.ts',

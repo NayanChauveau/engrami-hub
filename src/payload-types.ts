@@ -85,6 +85,7 @@ export interface Config {
     'device-tokens': DeviceToken;
     follows: Follow;
     'deck-stats': DeckStat;
+    'media-holdings': MediaHolding;
     'totp-attempts': TotpAttempt;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
@@ -111,6 +112,7 @@ export interface Config {
     'device-tokens': DeviceTokensSelect<false> | DeviceTokensSelect<true>;
     follows: FollowsSelect<false> | FollowsSelect<true>;
     'deck-stats': DeckStatsSelect<false> | DeckStatsSelect<true>;
+    'media-holdings': MediaHoldingsSelect<false> | MediaHoldingsSelect<true>;
     'totp-attempts': TotpAttemptsSelect<false> | TotpAttemptsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
@@ -146,6 +148,7 @@ export interface Config {
       'decks-catalogue-refresh': TaskDecksCatalogueRefresh;
       'decks-catalogue-rebuild': TaskDecksCatalogueRebuild;
       'decks-tag-rewrite': TaskDecksTagRewrite;
+      'decks-media-gc': TaskDecksMediaGc;
       inline: {
         input: unknown;
         output: unknown;
@@ -526,6 +529,20 @@ export interface DeckStat {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "media-holdings".
+ */
+export interface MediaHolding {
+  id: number;
+  author: number | Author;
+  sha256: string;
+  size: number;
+  referenced: boolean;
+  lastSeenAt: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "totp-attempts".
  */
 export interface TotpAttempt {
@@ -608,7 +625,8 @@ export interface PayloadJob {
           | 'decks-follows-snapshot'
           | 'decks-catalogue-refresh'
           | 'decks-catalogue-rebuild'
-          | 'decks-tag-rewrite';
+          | 'decks-tag-rewrite'
+          | 'decks-media-gc';
         taskID: string;
         input?:
           | {
@@ -649,6 +667,7 @@ export interface PayloadJob {
         | 'decks-catalogue-refresh'
         | 'decks-catalogue-rebuild'
         | 'decks-tag-rewrite'
+        | 'decks-media-gc'
       )
     | null;
   queue?: string | null;
@@ -1022,6 +1041,19 @@ export interface DeckStatsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "media-holdings_select".
+ */
+export interface MediaHoldingsSelect<T extends boolean = true> {
+  author?: T;
+  sha256?: T;
+  size?: T;
+  referenced?: T;
+  lastSeenAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "totp-attempts_select".
  */
 export interface TotpAttemptsSelect<T extends boolean = true> {
@@ -1360,6 +1392,14 @@ export interface TaskDecksTagRewrite {
   input: {
     tag: number;
   };
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskDecks-media-gc".
+ */
+export interface TaskDecksMediaGc {
+  input?: unknown;
   output?: unknown;
 }
 /**

@@ -209,14 +209,16 @@ Un deck a trois états : `pending` (en attente), `approved` (validé) et `hidden
 | --- | --- | --- |
 | Archive envoyée (compressée) | 100 Mo, `HUB_MAX_UPLOAD_BYTES` ou `modules.decks.maxUploadBytes` | 413 |
 | Édition décompressée | 500 MiB et 20 000 fichiers ; chemins de 16 niveaux, 255 octets par segment, 1024 par chemin au plus | 422 |
-| `deck.json` | 16 Mio | 422, avant lecture |
+| `deck.json` | 24 Mio | 422, avant lecture |
 | Vérificateur | 768 Mio d’espace d’adressage par processus ; au-delà, « deck.json trop complexe » | 422 |
 | Durée d’un envoi | 120 s pour recevoir tout le corps | 408 |
 | Decks par auteur | 10, quel que soit leur état | espace auteur |
 | Versions d’un deck en attente | 3 au total (toutes éditions) jusqu’à sa validation | 403 |
-| Stockage par auteur | 2 Gio : taille des fichiers de toutes les versions de ses decks, chaque version comptée avec tous ses fichiers | 403 |
+| Stockage par auteur | 2 Gio : chaque fichier distinct (par contenu) compté une fois par auteur, y compris les fichiers envoyés d’avance et pas encore publiés | 403 |
+| Requête `publish-missing` | 50 000 entrées, corps de 8 Mio au plus ; 60 par deck et par 10 minutes | 422, 413, 429 |
+| Lot de médias (`publish-media`) | 100 Mo compressés (le client en envoie 90 au plus), 20 000 fichiers, 10 Mio par fichier, 500 MiB décompressés ; 30 lots par deck et par 10 minutes | 413, 422, 429 |
 | Publications simultanées | 2 par processus ; les autres attendent 30 s, puis 503 + `Retry-After` | application |
-| Publications par deck | 30 par 10 minutes (en mémoire, remis à zéro au redémarrage) | 429 |
+| Publications par deck | 120 par 10 minutes (en mémoire, remis à zéro au redémarrage) | 429 |
 | Publications par IP | 30 par minute, rafale 10 | routeur Traefik `-publish` |
 | Service `/d/…` | aucune limite Traefik (le plugin ne réessaie pas sur 429) | — |
 
@@ -242,12 +244,12 @@ l’Action Engrami). La réponse est toujours du JSON :
   bibliothèque sur `PYTHONPATH` (`/opt/engrami` dans l’image, `vendor/engrami` en local), sans
   les secrets du site dans son environnement. Les tests trouvent `python3.14`, `python3.13` ou
   `python3` s’il est assez récent (ou `HUB_PYTHON`) ; la CI installe Python 3.13 pour le groupe `web`.
-- Limites de débit : 30 envois par deck et par 10 minutes dans l’application (en mémoire, par
+- Limites de débit : 120 envois par deck et par 10 minutes dans l’application (en mémoire, par
   processus : un redémarrage la remet à zéro), et 30 par minute et par IP (rafale 10) par le
   routeur Traefik `-publish`, distinct du routeur `-auth` (5 par minute) pour qu’une CI publie
   plusieurs éditions d’affilée.
 - La maintenance du site ne bloque pas la publication : les auteurs publient avant l’ouverture.
-- Ressources bornées : un `deck.json` de plus de 16 Mio est refusé (422) avant d’être lu. Le hub ne
+- Ressources bornées : un `deck.json` de plus de 24 Mio est refusé (422) avant d’être lu. Le hub ne
   le lit d’abord que pour trouver `deck.edition` (lecture linéaire, sans construire le document) ;
   il ne l’analyse qu’après l’accord du vérificateur, pour ne jamais tenir deux copies en mémoire. Le
   vérificateur tourne avec 768 Mio d’espace d’adressage : s’il manque de mémoire (`MemoryError`,
@@ -261,9 +263,12 @@ l’Action Engrami). La réponse est toujours du JSON :
   nettoyé.
 - Quotas : 10 decks par auteur (création refusée au-delà, message dans l’espace auteur) ; un deck en
   attente reçoit au plus 3 versions, toutes éditions confondues, jusqu’à sa validation (403, entrée
-  `quota`) ; un auteur stocke au plus 2 Gio, somme de la taille des fichiers de chaque version de
-  ses decks (un fichier repris d’une version à l’autre compte à chaque fois), vérifiée avant
-  d’enregistrer (403, entrée `quota`). Une nouvelle exécution d’une version déjà reçue reste
+  `quota`) ; un auteur stocke au plus 2 Gio, somme de la taille de ses fichiers distincts (par contenu) : un
+  fichier repris d’une version, d’une édition ou d’un deck à l’autre compte une seule fois. Les
+  fichiers envoyés d’avance comptent dès leur réception. Un fichier que détient aussi un autre
+  auteur est payé par chacun : le hub ne déduit rien d’un fichier déjà connu, ce qui révélerait
+  qu’il le possède. Le quota est vérifié avant d’enregistrer (403, entrée `quota`) ; pour une
+  édition, seuls les octets pas encore détenus s’ajoutent. Une nouvelle exécution d’une version déjà reçue reste
   `already_published`. Les contrôles précèdent l’écriture : deux envois simultanés peuvent dépasser
   d’une version (une par place de publication). Constantes dans
   `src/modules/decks/domain/quotas.ts`.
@@ -273,6 +278,39 @@ l’Action Engrami). La réponse est toujours du JSON :
   change encore, 409 « réessayer ».
 - La date de dernière utilisation du jeton n’est notée qu’après la limite de débit et le contrôle
   du deck masqué.
+
+## Médias envoyés une seule fois
+
+Le hub garde chaque fichier une seule fois, par son contenu (sha256), et le partage entre les
+versions, les éditions et les decks. Le client (`engrami publish`, l’Action) peut donc envoyer les
+médias d’avance, puis publier des éditions « légères ». Les archives complètes décrites plus haut
+continuent de fonctionner sans changement : leurs fichiers deviennent des détentions de l’auteur,
+comptées une fois.
+
+- `POST /api/publish-missing` (JSON, `Authorization: Bearer <jeton du deck>`) :
+  `{"media": [{"sha256": "<64 hex minuscules>", "size": <entier, 10 Mio au plus>}, …]}` (50 000
+  entrées au plus, corps de 8 Mio au plus). Réponse 200 : `{"missing": ["<sha256>", …]}`, les
+  entrées que l’auteur ne détient pas, dans l’ordre demandé, chacune une fois. Un fichier détenu
+  seulement par un autre auteur est donné comme manquant : la réponse ne révèle rien sur lui.
+- `POST /api/publish-media` (`Content-Type: application/gzip`, jeton) : un `tar.gz` de fichiers
+  réguliers à la racine, chacun nommé par le sha256 de ses octets. Le hub recalcule chaque hash et
+  refuse (422, rien n’est gardé) un fichier dont les octets ne correspondent pas à son nom.
+  Réponse 200 : `{"status": "stored", "received": N, "new": N, "errors": []}`.
+- Refus, au format de la publication (`{"status": "rejected", …, "errors": [{"where", "message"}]}`) :
+  401 `token`, 429 `rate` (avec `Retry-After`), 410 `deck`, 503 `server` (avec `Retry-After`),
+  413 ou 408 `archive`, 422 (`archive`, `body`, `media[i]` ou le sha256 fautif), 403 `quota` (le lot
+  porterait l’auteur au-delà de 2 Gio ; seuls les fichiers pas encore détenus comptent).
+- Une édition légère contient `deck.json` et seulement les médias que le client n’a pas envoyés
+  d’avance (ou aucun). Le hub lit `media[]` dans `deck.json` : chaque nom doit être dans l’archive
+  ou détenu par l’auteur, sinon 422 (`media/<fichier>`). Une nouvelle exécution d’une édition
+  légère déjà reçue reste `already_published`. Si un fichier envoyé d’avance expire pendant la
+  publication, 409 `media` : « Some media expired while publishing. Re-run the workflow. » ; le
+  client relance alors le cycle `missing`, envoi, publication une fois.
+- Un fichier envoyé d’avance que aucune version n’utilise est gardé 7 jours (depuis son dernier
+  usage par `publish-missing`), puis supprimé par la tâche quotidienne `decks-media-gc`
+  (04:00 UTC), qui retire aussi les blobs orphelins de plus de 24 h. Le ramasse-miettes ne
+  supprime jamais un fichier qu’une version référence.
+- Un client qui reçoit 404 à `publish-missing` (hub plus ancien) envoie des archives complètes.
 
 ## Service au plugin
 

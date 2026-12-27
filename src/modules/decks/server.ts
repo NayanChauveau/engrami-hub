@@ -15,6 +15,8 @@ import type {
 } from './application/catalogue'
 import * as useCases from './application/decks'
 import * as reviewUseCases from './application/review'
+import * as mediaUseCases from './application/media'
+import type { MissingResult, UploadResult } from './application/media'
 import * as publishUseCase from './application/publish'
 import type { PublishResult } from './application/publish'
 import * as statsUseCase from './application/stats'
@@ -27,6 +29,7 @@ import {
   decksDeps,
   devices,
   follows,
+  mediaDeps,
   publishDeps,
   ratings,
   serveDeps,
@@ -48,6 +51,7 @@ export type {
 } from './domain/model'
 export type { DeckStatus } from './domain/status'
 export type { PublishBody, PublishResult } from './application/publish'
+export type { MissingResult, StoredBody, UploadResult } from './application/media'
 export type { ServeRequest, ServeResult } from './application/serve'
 export { deckPagePath, editionAddress, previewPath, servePath } from './domain/serving'
 export { CATALOGUE_SORTS } from './application/catalogue'
@@ -141,6 +145,18 @@ export const publishEdition = (
   payload: Payload,
   input: { token: string; edition: string; archive: Upload },
 ): Promise<PublishResult> => publishUseCase.publishEdition(publishDeps(payload), input)
+
+/** Which of these media the deck's author does not hold yet (`POST /api/publish-missing`). */
+export const missingMedia = (
+  payload: Payload,
+  input: { token: string; body: () => Promise<unknown> },
+): Promise<MissingResult> => mediaUseCases.missingMedia(mediaDeps(payload), input)
+
+/** Stores a chunk of media sent ahead of an edition (`POST /api/publish-media`). */
+export const uploadMedia = (
+  payload: Payload,
+  input: { token: string; archive: Upload },
+): Promise<UploadResult> => mediaUseCases.uploadMedia(mediaDeps(payload), input)
 
 /** Resolves a public `/d/<handle>/<deck-id>/<path>` request (index.json, deck.json, media). */
 export const serveDeckFile = (payload: Payload, request: ServeRequest): Promise<ServeResult> =>

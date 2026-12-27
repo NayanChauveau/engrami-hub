@@ -10,7 +10,7 @@ export const MAX_DECKS_PER_AUTHOR = 10
 export const MAX_PENDING_DECK_VERSIONS = 3
 
 /**
- * Bytes stored for one author (2 GiB): the size of every file of every version of their decks,
- * each version counted with all its files (the blobs shared by content are not deducted).
+ * Bytes stored for one author (2 GiB): the size of the distinct files (by content) across every
+ * version of their decks. A file shared by several versions or decks counts once.
  */
 export const MAX_AUTHOR_STORED_BYTES = 2 * 1024 * 1024 * 1024
