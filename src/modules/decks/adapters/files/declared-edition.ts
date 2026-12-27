@@ -1,5 +1,4 @@
-/** A malformed text: the scan stops, and the edition is unknown. */
-class Malformed extends Error {}
+import { JsonScan, scanOrUndefined } from './json-scan'
 
 /**
  * `deck.edition` of a deck.json text, read without building the document: a single forward scan
@@ -10,117 +9,28 @@ class Malformed extends Error {}
  * JSON.parse and Python's json).
  */
 export function declaredEdition(text: string): string | undefined {
-  let i = 0
-  const n = text.length
-  const spaces = () => {
-    for (;;) {
-      const code = text.charCodeAt(i)
-      if (code === 0x20 || code === 0x09 || code === 0x0a || code === 0x0d) i++
-      else return
-    }
-  }
-  /** Moves past a string starting at `i`; returns where its closing quote is. */
-  const skipString = (): number => {
-    const start = i
-    i++
-    while (i < n) {
-      const code = text.charCodeAt(i)
-      if (code === 0x5c) i += 2
-      else if (code === 0x22) return i++
-      else i++
-    }
-    throw new Malformed(`unterminated string at ${start}`)
-  }
-  const readString = (): string => {
-    const start = i
-    const end = skipString()
-    const value: unknown = JSON.parse(text.slice(start, end + 1))
-    if (typeof value !== 'string') throw new Malformed('not a string')
-    return value
-  }
-  const skipValue = () => {
-    spaces()
-    const char = text[i]
-    if (char === '"') {
-      skipString()
-      return
-    }
-    if (char === '{' || char === '[') {
-      let depth = 0
-      while (i < n) {
-        const c = text[i]
-        if (c === '"') {
-          skipString()
-          continue
-        }
-        if (c === '{' || c === '[') depth++
-        else if (c === '}' || c === ']') {
-          depth--
-          if (depth === 0) {
-            i++
-            return
-          }
-        }
-        i++
-      }
-      throw new Malformed('unterminated container')
-    }
-    // A number, true, false or null: up to the next delimiter.
-    const start = i
-    while (i < n && !',}] \t\n\r'.includes(text[i] ?? '')) i++
-    if (i === start) throw new Malformed(`no value at ${start}`)
-  }
-  /** The members of the object at `i`; `visit` consumes each value. */
-  const members = (visit: (key: string) => void) => {
-    if (text[i] !== '{') throw new Malformed('not an object')
-    i++
-    spaces()
-    if (text[i] === '}') {
-      i++
-      return
-    }
-    for (;;) {
-      spaces()
-      if (text[i] !== '"') throw new Malformed('no key')
-      const key = readString()
-      spaces()
-      if (text[i] !== ':') throw new Malformed('no colon')
-      i++
-      spaces()
-      visit(key)
-      spaces()
-      if (text[i] === ',') i++
-      else if (text[i] === '}') {
-        i++
-        return
-      } else throw new Malformed('no separator')
-    }
-  }
-
-  try {
+  const scan = new JsonScan(text)
+  return scanOrUndefined(() => {
     let edition: string | undefined
-    spaces()
-    members((key) => {
+    scan.spaces()
+    scan.members((key) => {
       if (key !== 'deck') {
-        skipValue()
+        scan.skipValue()
         return
       }
       edition = undefined
-      if (text[i] !== '{') {
-        skipValue()
+      if (scan.peek() !== '{') {
+        scan.skipValue()
         return
       }
-      members((inner) => {
-        if (inner === 'edition' && text[i] === '"') edition = readString()
+      scan.members((inner) => {
+        if (inner === 'edition' && scan.peek() === '"') edition = scan.readString()
         else {
           if (inner === 'edition') edition = undefined
-          skipValue()
+          scan.skipValue()
         }
       })
     })
     return edition
-  } catch (error) {
-    if (error instanceof Malformed || error instanceof SyntaxError) return undefined
-    throw error
-  }
+  })
 }

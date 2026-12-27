@@ -18,6 +18,9 @@ import {
   MAX_SEGMENT_BYTES,
   type ExtractErrorCode,
 } from '../src/modules/decks/adapters/files/extract'
+import { declaredMedia } from '../src/modules/decks/adapters/files/declared-media'
+import { declaredEdition } from '../src/modules/decks/adapters/files/declared-edition'
+import { deckJson } from './support/deck-archive'
 
 const roots: string[] = []
 after(async () => {
@@ -314,4 +317,123 @@ void test('putBlob is idempotent and content-addressed', async () => {
 
   assert.throws(() => blobPath(dataDir, '../../etc/passwd'))
   assert.throws(() => blobPath(dataDir, sha256.toUpperCase()))
+})
+
+void test('declaredMedia reads media[] like JSON.parse does', () => {
+  const media = [
+    { filename: 'a.png', sha256: 'a'.repeat(64), size: 3 },
+    { filename: 'b c.mp3', sha256: 'b'.repeat(64), size: 0 },
+    { filename: '日本.jpg', sha256: 'c'.repeat(64), size: 10_485_760 },
+  ]
+  const text = JSON.stringify({ ...deckJson(), media }, null, 2)
+  assert.deepEqual(declaredMedia(text), media)
+  assert.deepEqual(declaredMedia(text), (JSON.parse(text) as { media: unknown }).media)
+  assert.deepEqual(declaredMedia(JSON.stringify(deckJson({ media: false }))), [])
+})
+
+void test('declaredMedia decodes escaped filenames and ignores extra keys', () => {
+  const text =
+    '{"media":[{"extra":{"x":[1,"]"]},"filename":"a\\u00e9.mp3","sha256":"' +
+    'a'.repeat(64) +
+    '","size":5}]}'
+  assert.deepEqual(declaredMedia(text), [
+    { filename: 'a\u00e9.mp3', sha256: 'a'.repeat(64), size: 5 },
+  ])
+})
+
+void test('declaredMedia finds media before and after notes, and the last media key wins', () => {
+  const one = { filename: 'one.png', sha256: '1'.repeat(64), size: 1 }
+  const two = { filename: 'two.png', sha256: '2'.repeat(64), size: 2 }
+  const notes = [{ fields: { Front: '"]}{' } }]
+  assert.deepEqual(declaredMedia(JSON.stringify({ media: [one], notes })), [one])
+  assert.deepEqual(declaredMedia(JSON.stringify({ notes, media: [one] })), [one])
+  assert.deepEqual(declaredMedia(JSON.stringify({ media: [one], notes, media2: 1 })), [one])
+  assert.deepEqual(
+    declaredMedia('{"media":[' + JSON.stringify(one) + '],"media":[' + JSON.stringify(two) + ']}'),
+    [two],
+  )
+  assert.equal(declaredMedia('{"notes":[]}'), undefined)
+})
+
+void test('declaredMedia is undefined on malformed or incomplete input', () => {
+  const entry = '{"filename":"a","sha256":"' + 'a'.repeat(64) + '","size":1}'
+  assert.equal(declaredMedia('{"media": 3}'), undefined)
+  assert.equal(declaredMedia('{"media": [3]}'), undefined)
+  assert.equal(declaredMedia('[1]'), undefined)
+  assert.equal(declaredMedia(''), undefined)
+  assert.equal(declaredMedia('{"media":[' + entry), undefined)
+  assert.equal(declaredMedia('{"media":[' + entry + '],"notes":["x'), undefined)
+  assert.equal(declaredMedia('{"media":[{"sha256":"a","size":1}]}'), undefined)
+  assert.equal(declaredMedia('{"media":[{"filename":"a","size":1}]}'), undefined)
+  assert.equal(declaredMedia('{"media":[{"filename":"a","sha256":"a"}]}'), undefined)
+  assert.equal(declaredMedia('{"media":[{"filename":"a","sha256":"a","size":1.5}]}'), undefined)
+  assert.equal(declaredMedia('{"media":[{"filename":"a","sha256":"a","size":"1"}]}'), undefined)
+  assert.equal(declaredMedia('{"media":[{"filename":1,"sha256":"a","size":1}]}'), undefined)
+  // A later non-array media key replaces the earlier valid one.
+  assert.equal(declaredMedia('{"media":[' + entry + '],"media":3}'), undefined)
+})
+
+void test('declaredMedia never parses a size that is not a short number', () => {
+  const sha = 'a'.repeat(64)
+  const entry = (size: string) => `{"filename":"a.png","sha256":"${sha}","size":${size},"notes":[]}`
+  const doc = (size: string) =>
+    `{"deck":{"id":"x","edition":"fr"},"media":[${entry(size)}],"notes":[]}`
+  // A hostile size, `[[],[],…]` (3 MB here, 24 MiB in the worst case), skipped without a parse.
+  const hostile = doc('[' + '[],'.repeat(1_000_000) + '[]]')
+  const parsed: number[] = []
+  const parse = JSON.parse
+  JSON.parse = ((text: string, reviver?: Parameters<typeof parse>[1]) => {
+    parsed.push(text.length)
+    return parse(text, reviver) as unknown
+  }) as typeof JSON.parse
+  try {
+    assert.equal(declaredMedia(hostile), undefined)
+    assert.equal(declaredMedia(doc('{"a":1}')), undefined)
+    assert.equal(declaredMedia(doc('"12"')), undefined)
+  } finally {
+    JSON.parse = parse
+  }
+  assert.ok(Math.max(...parsed) < 100, `largest parse: ${Math.max(...parsed)} chars`)
+  // A number token over 32 characters is not read; one of 32 still is.
+  assert.equal(declaredMedia(doc('1' + '0'.repeat(32))), undefined)
+  assert.deepEqual(declaredMedia(doc('1' + '0'.repeat(31))), [
+    { filename: 'a.png', sha256: sha, size: 1e31 },
+  ])
+  assert.deepEqual(declaredMedia(doc('7' + ' '.repeat(40))), [
+    { filename: 'a.png', sha256: sha, size: 7 },
+  ])
+  assert.deepEqual(declaredMedia(doc('1e3')), [{ filename: 'a.png', sha256: sha, size: 1000 }])
+  // The edition is still read from the same documents.
+  assert.equal(declaredEdition(hostile), 'fr')
+  assert.equal(declaredEdition(doc('1' + '0'.repeat(32))), 'fr')
+})
+
+void test('declaredMedia scans 50 000 entries (20 MB) in under a second', () => {
+  const filler = 'x'.repeat(300)
+  const entries = Array.from(
+    { length: 50_000 },
+    (_, i) => `{"filename":"f${i}.mp3","sha256":"${'a'.repeat(64)}","size":${i}}`,
+  )
+  const text = `{"notes":["${filler.repeat(60_000)}"],"media":[${entries.join(',')}]}`
+  assert.ok(text.length > 20_000_000)
+  // CPU time of this process, not wall-clock time, and the fastest of three runs: a loaded shared
+  // machine slows the wall clock down, not the CPU time the scan spends (as decks.preview.test.ts).
+  const cpuMs = () => {
+    const { user, system } = process.cpuUsage()
+    return (user + system) / 1000
+  }
+  let fastest = Infinity
+  let result: ReturnType<typeof declaredMedia> = undefined
+  for (let run = 0; run < 3; run++) {
+    const start = cpuMs()
+    result = declaredMedia(text)
+    fastest = Math.min(fastest, cpuMs() - start)
+  }
+  assert.ok(result)
+  assert.equal(result.length, 50_000)
+  assert.equal(result[49_999]?.filename, 'f49999.mp3')
+  // GitHub's runners measure coverage and run about three times slower than a laptop; a quadratic
+  // scan of 50 000 entries would still take far longer than either bound.
+  const limitMs = process.env['CI'] ? 3000 : 1000
+  assert.ok(fastest < limitMs, `took ${fastest} ms of CPU time (limit ${limitMs} ms)`)
 })

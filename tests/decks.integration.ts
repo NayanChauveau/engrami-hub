@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { sql } from '@payloadcms/db-postgres'
 import { makeSignature } from 'better-auth/crypto'
 import { getPayload } from 'payload'
 import config from '../src/payload.config'
@@ -17,6 +18,10 @@ import {
   revokeToken,
 } from '../src/modules/decks/server'
 import { payloadDecksStore } from '../src/modules/decks/adapters/payload/store'
+import { payloadHoldingsStore } from '../src/modules/decks/adapters/payload/holdings-store'
+import { payloadPublishStore } from '../src/modules/decks/adapters/payload/publish-store'
+import type { FileMap, NewVersion } from '../src/modules/decks/application/publish'
+import type { MediaRef } from '../src/modules/decks/domain/media'
 import type { DeckId } from '../src/modules/decks/domain/handle'
 import { payloadApi } from './support/payload-api'
 import { present } from './support/present'
@@ -469,6 +474,126 @@ try {
   // A customer without a handle is deleted as before.
   const erin = await visitor()
   await payload.delete({ collection: 'customers', id: erin.customerId, overrideAccess: true })
+
+  // Media holdings at the record of a version (light editions): the archive's files become
+  // referenced holdings, the linked ones are marked referenced, and a linked holding that no longer
+  // exists (or is another author's) refuses the whole record. The quota reads only the author's own.
+  {
+    const publishStore = payloadPublishStore(payload)
+    const holdings = payloadHoldingsStore(payload)
+    const { deck: mediaDeck } = await createDeck(payload, bob.customerId, 'media-dedup', TEST_TAGS)
+    const run = randomUUID()
+    const ref = (label: string, size: number): MediaRef => ({
+      sha256: hashToken(`${label}-${run}`),
+      size,
+    })
+    const rowsOf = async (author: number) =>
+      new Map(
+        (
+          await payload.db.drizzle.execute<{ sha256: string; referenced: boolean }>(
+            sql`SELECT sha256, referenced FROM media_holdings WHERE author_id = ${author}`,
+          )
+        ).rows.map((row) => [row.sha256, row.referenced]),
+      )
+    const baseline = await publishStore.authorHeldBytes(mediaDeck.id)
+    const sent = ref('sent ahead', 100)
+    const again = ref('sent ahead, also in the archive', 7)
+    const fresh = ref('in the archive', 200)
+    const deckFile = ref('deck.json v1', 10)
+    const alicesOnly = ref("alice's", 5000)
+    await holdings.addUnreferenced(bobAuthor.id, [sent, again])
+    await holdings.addUnreferenced(aliceAuthor.id, [alicesOnly])
+    assert.equal(await publishStore.authorHeldBytes(mediaDeck.id), baseline + 107)
+    // Each distinct sha256 once; another author's holding is not this author's.
+    assert.equal(
+      await publishStore.unheldBytes(mediaDeck.id, {
+        'deck.json': deckFile,
+        'media/sent.png': sent,
+        'media/fresh.png': fresh,
+        'media/fresh-copy.png': fresh,
+        'media/alice.png': alicesOnly,
+      }),
+      10 + 200 + 5000,
+    )
+    const version = (
+      name: string,
+      files: FileMap,
+      move: { received: MediaRef[]; linked: string[]; expectedLatest: number | null },
+    ): NewVersion => ({
+      deck: mediaDeck.id,
+      edition: 'fr',
+      version: name,
+      summary: {
+        name: 'Media',
+        description: null,
+        languages: ['fr'],
+        license: null,
+        homepage: null,
+        notes: 1,
+        size: 0,
+        search: 'media',
+      },
+      preview: { notetypes: [], notes: [], media: [], language: 'fr' },
+      files,
+      deckJsonSha256: present(files['deck.json']).sha256,
+      ...move,
+    })
+    assert.equal(
+      await publishStore.record(
+        version(
+          'v1',
+          {
+            'deck.json': deckFile,
+            'media/sent.png': sent,
+            'media/again.png': again,
+            'media/fresh.png': fresh,
+          },
+          { received: [deckFile, again, fresh], linked: [sent.sha256], expectedLatest: null },
+        ),
+      ),
+      'created',
+    )
+    const afterV1 = await rowsOf(bobAuthor.id)
+    for (const file of [sent, again, fresh, deckFile])
+      assert.equal(afterV1.get(file.sha256), true, `referenced: ${file.size}`)
+    assert.equal(await publishStore.authorHeldBytes(mediaDeck.id), baseline + 100 + 7 + 200 + 10)
+    const v1 = present(present(await publishStore.edition(mediaDeck.id, 'fr')).latest)
+    assert.equal(v1.version, 'v1')
+
+    // A linked holding deleted meanwhile (the collection): 'holding_gone', nothing written.
+    const gone = ref('collected', 30)
+    const deckFile2 = ref('deck.json v2', 11)
+    const fresh2 = ref('in the second archive', 40)
+    await holdings.addUnreferenced(bobAuthor.id, [gone])
+    await payload.db.drizzle.execute(
+      sql`DELETE FROM media_holdings WHERE author_id = ${bobAuthor.id} AND sha256 = ${gone.sha256}`,
+    )
+    const heldBefore = await publishStore.authorHeldBytes(mediaDeck.id)
+    for (const linked of [gone, alicesOnly])
+      assert.equal(
+        await publishStore.record(
+          version(
+            'v2',
+            { 'deck.json': deckFile2, 'media/linked.png': linked, 'media/fresh2.png': fresh2 },
+            {
+              received: [deckFile2, fresh2],
+              linked: [sent.sha256, linked.sha256],
+              expectedLatest: v1.id,
+            },
+          ),
+        ),
+        'holding_gone',
+        `linked ${linked.size}`,
+      )
+    const edition = present(await publishStore.edition(mediaDeck.id, 'fr'))
+    assert.equal(present(edition.latest).id, v1.id, 'the latest version is unchanged')
+    assert.equal(await publishStore.version(edition.id, 'v2'), null, 'no version written')
+    const afterGone = await rowsOf(bobAuthor.id)
+    assert.ok(!afterGone.has(fresh2.sha256) && !afterGone.has(deckFile2.sha256), 'no holding')
+    assert.ok(!afterGone.has(alicesOnly.sha256), "alice's holding is not given to bob")
+    assert.equal(await publishStore.authorHeldBytes(mediaDeck.id), heldBefore)
+    assert.equal((await rowsOf(aliceAuthor.id)).get(alicesOnly.sha256), false, 'alice untouched')
+  }
 
   console.log('Decks : pseudos et decks uniques, jetons, accès des visiteurs, versions immuables.')
   console.log(

@@ -1,15 +1,28 @@
 import { deckFacts, isEditionCode, type DeckFacts } from '../domain/edition'
-import type { RecordId } from '../domain/model'
+import type { MediaRef } from '../domain/media'
+import type { Deck, RecordId } from '../domain/model'
 import { previewOf, type DeckPreview } from '../domain/preview'
 import { MAX_AUTHOR_STORED_BYTES, MAX_PENDING_DECK_VERSIONS } from '../domain/quotas'
 import { searchText } from '../domain/search'
 import { findDeckByToken, recordTokenUse } from './decks'
-import type { DecksDeps } from './ports'
+import type { DecksDeps, HoldingsStore } from './ports'
 
 /** One error or refusal, shown line by line by the Engrami Action. */
 export interface PublishIssue {
   where: string
   message: string
+}
+
+/** Most issues returned for one request; the rest are counted in a last line. */
+export const MAX_ISSUES = 100
+
+/** At most `MAX_ISSUES` lines: the first ones, then `more` saying how many were left out. */
+export function cappedIssues(
+  issues: readonly PublishIssue[],
+  more: (count: number) => PublishIssue,
+): PublishIssue[] {
+  if (issues.length <= MAX_ISSUES) return [...issues]
+  return [...issues.slice(0, MAX_ISSUES - 1), more(issues.length - MAX_ISSUES + 1)]
 }
 
 /** Files of an edition by relative path (`deck.json`, `media/<file>`). */
@@ -37,14 +50,32 @@ export interface EditionWorkspace {
    * `edition` is the one of the URL.
    */
   unpack(edition: string): Promise<PublishIssue[]>
+  /** Bytes of the unpacked `deck.json` (0 before `unpack` accepted it). */
+  deckJsonBytes(): number
+  /**
+   * A light edition: each `media[]` entry of `deck.json` whose file the archive omits is
+   * hard-linked from the blob the author holds into `media/<filename>`. `held` is asked once, with
+   * every such sha256. One issue per entry that cannot be linked (an invalid name, checked before
+   * anything is created, or a file the author does not hold), at most `MAX_ISSUES`: the edition is
+   * then refused. Nothing is done when `media[]` cannot be read: the checker reports it. A held
+   * sha256 whose blob file is gone is reported as not held, and passed to `forget` once (all of
+   * them together), so that the next "missing" query asks for it again.
+   */
+  materialize(
+    held: (sha256s: string[]) => Promise<Set<string>>,
+    forget: (sha256s: string[]) => Promise<void>,
+  ): Promise<PublishIssue[]>
   /** `engrami check --non-strict` on the unpacked edition. */
   check(): Promise<PublishIssue[]>
   /** The parsed `deck.json`, once `check` passed (it is not parsed before). */
   deckJson(): Promise<unknown>
+  /** Every file of the edition once materialized: those of the archive and the linked ones. */
   files(): Promise<FileMap>
+  /** The files that came in the archive (a subset of `files()`). */
+  received(): Promise<FileMap>
   /** The notetype changes from the stored `deck.json` with this hash to the new one. */
   compat(previousDeckJsonSha256: string): Promise<NotetypeChange[]>
-  /** Stores every file of the edition, by content. */
+  /** Stores the files that came in the archive (`received()`), by content. */
   keep(): Promise<void>
   dispose(): Promise<void>
 }
@@ -86,6 +117,10 @@ export interface NewVersion {
   deckJsonSha256: string
   /** The latest version the checks compared against (`null`: the edition had none). */
   expectedLatest: RecordId | null
+  /** The distinct files of the archive: they become the author's holdings, referenced. */
+  received: MediaRef[]
+  /** The sha256s linked from the author's holdings (none of `received`): marked referenced. */
+  linked: string[]
 }
 
 export interface PublishStore {
@@ -96,31 +131,47 @@ export interface PublishStore {
    * the edition's latest version, which becomes the new one: the latest is always the version
    * received last, in the order the lock serialises. `receivedAt` is the time the lock was
    * acquired, so the order of reception and of `latestVersion` agree. Nothing is written when the version was
-   * already taken (`exists`: a concurrent publish won the unique index) or when the edition's
+   * already taken (`exists`: a concurrent publish won the unique index), when the edition's
    * latest version is no longer `expectedLatest` (`stale`: another version was recorded since the
-   * checks ran).
+   * checks ran), or when a `linked` holding of the author no longer exists (`holding_gone`: the
+   * collection removed it). In the same transaction, `received` become holdings of the author and
+   * they and `linked` are marked referenced.
    */
-  record(version: NewVersion): Promise<'created' | 'exists' | 'stale'>
+  record(version: NewVersion): Promise<'created' | 'exists' | 'stale' | 'holding_gone'>
   /** Versions the deck received, all editions together. */
   versionCount(deck: RecordId): Promise<number>
-  /**
-   * Bytes stored for the author of the deck: the sizes of the files of every version of every
-   * deck of that author, each version counted with all its files.
-   */
-  authorStoredBytes(deck: RecordId): Promise<number>
+  /** Bytes the author of the deck holds: each distinct sha256 of their holdings once. */
+  authorHeldBytes(deck: RecordId): Promise<number>
+  /** Bytes of the distinct sha256s of `files` that the author of the deck does not hold. */
+  unheldBytes(deck: RecordId, files: FileMap): Promise<number>
 }
+
+/**
+ * A deck.json over 16 MiB takes both publish slots: measured on a 24 MiB worst case (`[[],[],…]`),
+ * the checker takes about 680 MiB and the parse in Node about 850 MiB, so two of them side by side
+ * do not fit in the 1.5 GB container (see the limits table of the media spec).
+ */
+export const EXCLUSIVE_DECK_JSON_BYTES = 16_777_216
 
 export interface PublishDeps<Archive> {
   decks: DecksDeps
   store: PublishStore
+  /** Which files the author holds: a light edition's omitted media are linked from them. */
+  holdings: HoldingsStore
+  /**
+   * Runs `fn`, the work from storing blobs to recording their holdings (`keep` and `record`),
+   * where the media collection cannot unlink a blob it relies on.
+   */
+  blobWindow: <T>(fn: () => Promise<T>) => Promise<T>
   workspace: (archive: Archive) => EditionWorkspace
   /** `null` when the deck may publish now, otherwise the seconds to wait. */
   rateLimit: (deck: RecordId) => number | null
   /**
    * One of the few process-wide publish slots (uploads, extraction and the checker are costly):
-   * its release function, or `null` when none freed up in time.
+   * its release function, or `null` when none freed up in time. A `weight` of 2 takes both slots
+   * (see `EXCLUSIVE_DECK_JSON_BYTES`).
    */
-  slot: () => Promise<(() => void) | null>
+  slot: (weight?: 1 | 2) => Promise<(() => void) | null>
   /** Seconds a client should wait after `slot` gave up. */
   busyRetryAfter: number
   clock: () => Date
@@ -144,7 +195,8 @@ export interface PublishResult {
   retryAfter?: number
 }
 
-const refused = (
+/** A refusal in the Action's shape (also the media routes', application/media.ts). */
+export const refused = (
   httpStatus: Exclude<PublishResult['httpStatus'], 200>,
   errors: PublishIssue[],
   facts?: DeckFacts,
@@ -190,24 +242,93 @@ const versionTaken = (facts: DeckFacts, existing: StoredVersion, files: FileMap)
 
 const gib = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(2)} GiB`
 
-/** Why the author's quotas refuse a new version of `size` bytes, or `null`. */
+/**
+ * Why the author's quotas refuse a new version with these files, or `null`. The bytes count is
+ * what the author holds plus the files of the version they do not hold yet.
+ */
 async function quotaRefusal(
   store: PublishStore,
   deck: { id: RecordId; status: string },
-  size: number,
+  files: FileMap,
 ): Promise<PublishIssue | null> {
   if (deck.status === 'pending' && (await store.versionCount(deck.id)) >= MAX_PENDING_DECK_VERSIONS)
     return {
       where: 'quota',
       message: `This deck awaits approval and already has ${MAX_PENDING_DECK_VERSIONS} versions, the most a deck can receive before an administrator reviews it. Wait for the review, then publish again.`,
     }
-  const stored = await store.authorStoredBytes(deck.id)
-  if (stored + size > MAX_AUTHOR_STORED_BYTES)
+  return storageRefusal(
+    await store.authorHeldBytes(deck.id),
+    await store.unheldBytes(deck.id, files),
+    'This version',
+  )
+}
+
+/**
+ * Why the author's storage quota refuses `unheld` new bytes on top of the `held` ones, or `null`.
+ * `subject` names what would bring them (`This version`, `These media`).
+ */
+export function storageRefusal(held: number, unheld: number, subject: string): PublishIssue | null {
+  if (held + unheld > MAX_AUTHOR_STORED_BYTES)
     return {
       where: 'quota',
-      message: `This version (${gib(size)}) would take your decks past the ${gib(MAX_AUTHOR_STORED_BYTES)} the hub stores per author (${gib(stored)} used). Make the deck smaller, or contact the hub's administrator.`,
+      message: `${subject} (${gib(unheld)}) would take your decks past the ${gib(MAX_AUTHOR_STORED_BYTES)} the hub stores per author (${gib(held)} used). Make the deck smaller, or contact the hub's administrator.`,
     }
   return null
+}
+
+/** The 503 of a request that found no publish slot in time. */
+export const busyResult = (retryAfter: number): PublishResult => ({
+  ...refused(503, [
+    { where: 'server', message: 'The hub is busy with other publications. Retry shortly.' },
+  ]),
+  retryAfter,
+})
+
+/**
+ * The checks every request with a publish token starts with, in this order: the token (401), the
+ * deck's `rateLimit` (429, `what` names the requests counted), a hidden deck (410). A request that
+ * passes them records the token's last use, and gets its deck.
+ */
+export async function admitPublisher(
+  decks: DecksDeps,
+  token: string,
+  rateLimit: (deck: RecordId) => number | null,
+  what = 'publish requests',
+): Promise<{ deck: Deck; refusal?: never } | { deck?: never; refusal: PublishResult }> {
+  const deck = await findDeckByToken(decks, token)
+  if (!deck)
+    return {
+      refusal: refused(401, [{ where: 'token', message: 'Invalid or revoked publish token.' }]),
+    }
+  const wait = rateLimit(deck.id)
+  if (wait !== null)
+    return {
+      refusal: {
+        ...refused(429, [
+          { where: 'rate', message: `Too many ${what} for this deck. Retry in ${wait} s.` },
+        ]),
+        retryAfter: wait,
+      },
+    }
+  if (deck.status === 'hidden')
+    return {
+      refusal: refused(410, [
+        { where: 'deck', message: 'This deck has been removed from the hub.' },
+      ]),
+    }
+  // The token's last use: a request that got this far (not rate limited, deck not hidden).
+  await recordTokenUse(decks, deck)
+  return { deck }
+}
+
+/** The distinct files of `received`, and the sha256s of `files` that only linking provided. */
+function holdingsMove(files: FileMap, received: FileMap) {
+  const refs = new Map<string, MediaRef>()
+  for (const file of Object.values(received))
+    refs.set(file.sha256, { sha256: file.sha256, size: file.size })
+  const linked = new Set<string>()
+  for (const file of Object.values(files)) if (!refs.has(file.sha256)) linked.add(file.sha256)
+  return { received: [...refs.values()], linked: [...linked] }
 }
 
 const breakingMessage = (change: NotetypeChange) =>
@@ -222,31 +343,16 @@ export async function publishEdition<Archive>(
   deps: PublishDeps<Archive>,
   input: { token: string; edition: string; archive: Archive },
 ): Promise<PublishResult> {
-  // 1. The token, then the per-deck rate limit.
-  const deck = await findDeckByToken(deps.decks, input.token)
-  if (!deck) return refused(401, [{ where: 'token', message: 'Invalid or revoked publish token.' }])
-  const wait = deps.rateLimit(deck.id)
-  if (wait !== null) {
-    const result = refused(429, [
-      { where: 'rate', message: `Too many publish requests for this deck. Retry in ${wait} s.` },
-    ])
-    return { ...result, retryAfter: wait }
-  }
-  // 2. A hidden deck takes nothing.
-  if (deck.status === 'hidden')
-    return refused(410, [{ where: 'deck', message: 'This deck has been removed from the hub.' }])
-  // The token's last use: a request that got this far (not rate limited, deck not hidden).
-  await recordTokenUse(deps.decks, deck)
+  // 1. The token, then the per-deck rate limit. 2. A hidden deck takes nothing.
+  const admitted = await admitPublisher(deps.decks, input.token, deps.rateLimit)
+  if (admitted.refusal) return admitted.refusal
+  const { deck } = admitted
   if (!isEditionCode(input.edition))
     return refused(422, [{ where: 'edition', message: 'Invalid edition in the URL.' }])
 
-  const release = await deps.slot()
-  if (!release) {
-    const result = refused(503, [
-      { where: 'server', message: 'The hub is busy with other publications. Retry shortly.' },
-    ])
-    return { ...result, retryAfter: deps.busyRetryAfter }
-  }
+  const busy = () => busyResult(deps.busyRetryAfter)
+  let release: (() => void) | null = await deps.slot()
+  if (!release) return busy()
   let workspace: EditionWorkspace | null = null
   try {
     workspace = deps.workspace(input.archive)
@@ -266,6 +372,23 @@ export async function publishEdition<Archive>(
     // 4. Safe extraction and layout.
     const unpacked = await workspace.unpack(input.edition)
     if (unpacked.length) return refused(422, unpacked)
+    // A light edition: the media it omits are linked from the author's holdings. Before the slot
+    // is retaken for a large deck.json: it costs no more memory than unpack (a scan of deck.json,
+    // not a parse), and an edition missing files is refused without waiting for both slots.
+    const authorId = deck.authorId
+    const missing = await workspace.materialize(
+      (sha256s) => deps.holdings.held(authorId, sha256s),
+      // A holding whose blob is gone: dropped, so "missing" asks for the file again.
+      (sha256s) => deps.holdings.forget(authorId, sha256s),
+    )
+    if (missing.length) return refused(422, missing)
+    // A large deck.json takes about 15 times its size in memory in the worst case: it runs alone,
+    // on both slots. The size is known only now, so the slot is given back and taken again.
+    if (workspace.deckJsonBytes() > EXCLUSIVE_DECK_JSON_BYTES) {
+      release()
+      release = await deps.slot(2)
+      if (!release) return busy()
+    }
     // 5. The official checker, non-strict as any consumer.
     const issues = await workspace.check()
     if (issues.length) return refused(422, issues)
@@ -307,6 +430,7 @@ export async function publishEdition<Archive>(
         facts,
       )
     const files = await workspace.files()
+    const move = holdingsMove(files, await workspace.received())
     const deckJsonSha256 = files['deck.json']?.sha256 ?? ''
     const summary: VersionSummary = {
       name: facts.name,
@@ -329,7 +453,7 @@ export async function publishEdition<Archive>(
       if (existing) return versionTaken(facts, existing, files)
       // The author's quotas, before anything is stored. Two concurrent publishes may both pass
       // at a limit (by one version at most per publish slot).
-      const quota = await quotaRefusal(deps.store, deck, summary.size)
+      const quota = await quotaRefusal(deps.store, deck, files)
       if (quota) return refused(403, [quota], facts)
       // 9. Notetype structure against the latest version of the edition.
       const warnings: string[] = []
@@ -351,17 +475,22 @@ export async function publishEdition<Archive>(
           )
       }
       // 10. Files first (by content, never rewritten), then the records in one transaction that
-      // locks the edition and checks its latest version is still the one compared at step 9.
-      await workspace.keep()
-      const outcome = await deps.store.record({
-        deck: deck.id,
-        edition: input.edition,
-        version: facts.version,
-        summary,
-        preview,
-        files,
-        deckJsonSha256,
-        expectedLatest: edition?.latest?.id ?? null,
+      // locks the edition and checks its latest version is still the one compared at step 9, both
+      // where the media collection unlinks no blob.
+      const kept = workspace
+      const outcome = await deps.blobWindow(async () => {
+        await kept.keep()
+        return deps.store.record({
+          deck: deck.id,
+          edition: input.edition,
+          version: facts.version,
+          summary,
+          preview,
+          files,
+          deckJsonSha256,
+          expectedLatest: edition?.latest?.id ?? null,
+          ...move,
+        })
       })
       if (outcome === 'created') {
         // The new version changes what the catalogue shows (the display edition, name, languages).
@@ -375,6 +504,17 @@ export async function publishEdition<Archive>(
         if (!stored) throw new Error('Version reported as existing but not found')
         return versionTaken(facts, stored, files)
       }
+      if (outcome === 'holding_gone')
+        return refused(
+          409,
+          [
+            {
+              where: 'media',
+              message: 'Some media expired while publishing. Re-run the workflow.',
+            },
+          ],
+          facts,
+        )
       // 'stale': another version became the latest meanwhile; judged again once.
     }
     return refused(
@@ -392,7 +532,7 @@ export async function publishEdition<Archive>(
     try {
       await workspace?.dispose()
     } finally {
-      release()
+      release?.()
     }
   }
 }

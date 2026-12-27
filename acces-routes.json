@@ -8,6 +8,8 @@
     "GET /api/anki/follows": "jeton d'appareil Bearer vérifié par devices.deviceIdentity (service injecté) : seuls les suivis de son compte",
     "DELETE /api/anki/follows": "jeton d'appareil Bearer vérifié par devices.deviceIdentity (service injecté) : seuls les suivis de son compte",
     "POST /api/envois/publish/[edition]": "jeton de publication du deck (Bearer) vérifié par publishEdition ; archive lue en flux, taille bornée",
+    "POST /api/envois/publish-media": "jeton de publication du deck (Bearer) vérifié par uploadMedia avant la lecture du flux ; archive lue en flux, taille bornée",
+    "POST /api/publish-missing": "jeton de publication du deck (Bearer) vérifié par missingMedia avant la lecture du JSON ; corps borné à 8 Mio ; répond seulement sur les médias détenus par l'auteur du deck",
     "GET /api/tags/suggest": "suggestions publiques de tags par préfixe : lecture seule, limite de débit, fermée pendant la maintenance",
     "GET /d/[[...path]]": "fichiers publiés des decks (index, deck, médias) : publics et en lecture seule, comme le format de publication le veut",
     "HEAD /d/[[...path]]": "fichiers publiés des decks (index, deck, médias) : publics et en lecture seule, comme le format de publication le veut",

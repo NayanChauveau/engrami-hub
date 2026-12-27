@@ -15,6 +15,10 @@ export interface ExtractLimits {
   maxBytes: number
   /** Regular files; directory entries are bounded by the same number, separately. */
   maxFiles: number
+  /** Bytes of one file, when set (a media chunk): refused as soon as the header or data exceeds it. */
+  maxFileBytes?: number
+  /** What the refusals call the archive's contents: `The edition` by default. */
+  subject?: string
 }
 
 export const EDITION_LIMITS: ExtractLimits = {
@@ -113,12 +117,13 @@ export async function extractEdition(
   limits: ExtractLimits,
 ): Promise<void> {
   const root = resolve(dir)
+  const subject = limits.subject ?? 'The edition'
   const streamBudget =
     limits.maxBytes + (2 * limits.maxFiles + 2) * STREAM_OVERHEAD_PER_ENTRY + STREAM_OVERHEAD
   const tooLarge = () =>
     new ExtractError(
       'too_large',
-      `The edition is larger than ${limits.maxBytes} bytes once decompressed.`,
+      `${subject} is larger than ${limits.maxBytes} bytes once decompressed.`,
     )
 
   let streamed = 0
@@ -205,7 +210,7 @@ export async function extractEdition(
         if (directories > limits.maxFiles)
           throw new ExtractError(
             'too_many_files',
-            `The edition has more than ${limits.maxFiles} directories.`,
+            `${subject} has more than ${limits.maxFiles} directories.`,
           )
         await mkdir(target, { recursive: true, mode: 0o755 })
         await drain(entry)
@@ -216,17 +221,28 @@ export async function extractEdition(
       if (files > limits.maxFiles)
         throw new ExtractError(
           'too_many_files',
-          `The edition has more than ${limits.maxFiles} files.`,
+          `${subject} has more than ${limits.maxFiles} files.`,
         )
       // The header announces the size: refuse early, then still count what really arrives.
       if (bytes + header.size > limits.maxBytes) throw tooLarge()
+      const maxFile = limits.maxFileBytes
+      const fileTooLarge = () =>
+        new ExtractError(
+          'too_large',
+          `Archive member ${quoted(path)} is larger than ${maxFile} bytes.`,
+          path,
+        )
+      if (maxFile !== undefined && header.size > maxFile) throw fileTooLarge()
       await mkdir(dirname(target), { recursive: true, mode: 0o755 })
       const file = await open(target, 'wx', 0o644)
+      let written = 0
       try {
         for await (const chunk of entry) {
           const data = chunk as Buffer
           bytes += data.length
+          written += data.length
           if (bytes > limits.maxBytes) throw tooLarge()
+          if (maxFile !== undefined && written > maxFile) throw fileTooLarge()
           await file.write(data)
         }
       } finally {
