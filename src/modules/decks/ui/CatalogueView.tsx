@@ -35,7 +35,7 @@ const focus = menuFocus
 // Links dressed as the design system's buttons, at the controls' height (44 px).
 const primary = cn(buttonVariants({ size: 'lg' }))
 const ghost = cn(buttonVariants({ variant: 'outline', size: 'lg' }))
-const chip = `inline-flex min-h-9 max-w-full items-center rounded-md border px-3 text-sm font-medium wrap-anywhere transition ${focus}`
+const chip = `inline-flex min-h-9 max-w-full items-center rounded-label border px-3 text-sm font-medium wrap-anywhere transition ${focus}`
 const chipOn = `${chip} border-primary bg-primary text-primary-foreground`
 const panel =
   'flex flex-col items-center gap-3 rounded-[var(--radius)] border border-dashed border-border bg-card px-6 py-10 text-center'
@@ -187,7 +187,7 @@ export function CatalogueView({
               <SlidersHorizontalIcon aria-hidden="true" className="size-4 text-muted-foreground" />
               {t.filters}
               {active > 0 ? (
-                <span className="inline-flex min-w-5 items-center justify-center rounded-md bg-primary px-1.5 text-xs leading-5 text-primary-foreground">
+                <span className="inline-flex min-w-5 items-center justify-center rounded-label bg-primary px-1.5 text-xs leading-5 text-primary-foreground">
                   <span className="sr-only">, </span>
                   {active}
                 </span>

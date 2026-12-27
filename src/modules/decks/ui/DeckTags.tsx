@@ -147,7 +147,7 @@ function AuthorTags({
                   <Button
                     type="button"
                     variant="outline"
-                    size="sm"
+                    size="lg"
                     disabled={busy}
                     aria-label={t.actionLabel(t.remove, tag.label)}
                     onClick={() => {
@@ -159,7 +159,7 @@ function AuthorTags({
                   <Button
                     type="button"
                     variant="destructive"
-                    size="sm"
+                    size="lg"
                     disabled={busy}
                     aria-label={t.actionLabel(t.removeBlock, tag.label)}
                     onClick={() => {
@@ -201,7 +201,7 @@ function AuthorTags({
                 <span className="flex flex-wrap gap-2">
                   <Button
                     type="button"
-                    size="sm"
+                    size="lg"
                     disabled={busy}
                     aria-label={t.actionLabel(t.accept, tag.label)}
                     onClick={() => {
@@ -213,7 +213,7 @@ function AuthorTags({
                   <Button
                     type="button"
                     variant="outline"
-                    size="sm"
+                    size="lg"
                     disabled={busy}
                     aria-label={t.actionLabel(t.reject, tag.label)}
                     onClick={() => {
@@ -225,7 +225,7 @@ function AuthorTags({
                   <Button
                     type="button"
                     variant="destructive"
-                    size="sm"
+                    size="lg"
                     disabled={busy}
                     aria-label={t.actionLabel(t.rejectBlock, tag.label)}
                     onClick={() => {
@@ -309,7 +309,7 @@ function FollowerTags({
             {...form.register('label')}
           />
           <div>
-            <Button type="submit" disabled={isSubmitting || busy}>
+            <Button size="lg" type="submit" disabled={isSubmitting || busy}>
               {isSubmitting ? deckMessages[locale].common.busy : t.suggestSubmit}
             </Button>
           </div>
@@ -330,7 +330,7 @@ function FollowerTags({
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
+                  size="lg"
                   disabled={busy || isSubmitting}
                   aria-label={t.withdrawLabel(tag.label)}
                   onClick={() => {

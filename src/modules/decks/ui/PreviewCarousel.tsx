@@ -8,7 +8,7 @@ import { catalogueMessages } from '../catalogue-messages'
 
 const SIDES = ['front', 'back'] as const
 // Round pill buttons, 40 px (a comfortable touch target).
-const arrow = 'size-10 rounded-full'
+const arrow = 'size-11'
 
 /**
  * The preview's carousel: one note at a time, its front and back side by side (stacked on a

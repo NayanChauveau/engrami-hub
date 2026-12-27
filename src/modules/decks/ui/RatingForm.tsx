@@ -27,7 +27,7 @@ import type { ActionError, RatingResult } from './results'
 import { formatDate } from './format'
 
 const focusRing =
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+  'outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
 
 /** The refusals a rating form shows under one of its fields; the others are the form's. */
 const fieldOf = (error: ActionError): keyof RatingInput | null =>
@@ -161,11 +161,17 @@ export function RatingForm({
       </Field>
       {failure && <Notice tone="error">{ratingErrorText(locale, failure)}</Notice>}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={isSubmitting}>
+        <Button size="lg" type="submit" disabled={isSubmitting}>
           {initial ? t.save : t.publish}
         </Button>
         {onCancel && (
-          <Button type="button" variant="outline" disabled={isSubmitting} onClick={onCancel}>
+          <Button
+            size="lg"
+            type="button"
+            variant="outline"
+            disabled={isSubmitting}
+            onClick={onCancel}
+          >
             {deckMessages[locale].common.cancel}
           </Button>
         )}
@@ -289,10 +295,17 @@ export function OwnRating({
       {confirming ? (
         <div className="flex flex-wrap items-center gap-3">
           <p className="text-sm">{t.deleteConfirm}</p>
-          <Button type="button" variant="destructive" disabled={busy} onClick={confirmDelete}>
+          <Button
+            size="lg"
+            type="button"
+            variant="destructive"
+            disabled={busy}
+            onClick={confirmDelete}
+          >
             {t.deleteYes}
           </Button>
           <Button
+            size="lg"
             type="button"
             variant="outline"
             disabled={busy}
@@ -307,6 +320,7 @@ export function OwnRating({
         <div className="flex flex-wrap gap-2">
           {canEdit && (
             <Button
+              size="lg"
               ref={editButton}
               type="button"
               variant="outline"
@@ -321,6 +335,7 @@ export function OwnRating({
             </Button>
           )}
           <Button
+            size="lg"
             type="button"
             variant="outline"
             onClick={() => {

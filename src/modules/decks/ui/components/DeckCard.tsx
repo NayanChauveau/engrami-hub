@@ -4,10 +4,10 @@ import { languageAutonym } from '../format'
 import { DeckIcon } from './DeckIcon'
 
 const chip =
-  'max-w-full rounded-md bg-muted px-2 py-0.5 text-xs wrap-anywhere text-muted-foreground'
+  'max-w-full rounded-label bg-muted px-2 py-0.5 text-xs wrap-anywhere text-muted-foreground'
 // Above the card's stretched link (its ::after), so that each tag is a link of its own.
 const tagLink =
-  'relative z-10 inline-flex min-h-6 max-w-full items-center rounded-md border border-border px-2 text-xs font-medium wrap-anywhere text-foreground outline-none hover:text-brand focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
+  'relative z-10 inline-flex min-h-6 max-w-full items-center rounded-label border border-border px-2 text-xs font-medium wrap-anywhere text-foreground outline-none hover:text-brand focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
 
 /**
  * A deck of the catalogue, clickable as a whole through one link: icon, name, a short description,

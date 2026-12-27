@@ -31,7 +31,8 @@ export interface RatingsProps {
   chooseHandle: (input: HandleInput) => Promise<HandleResult>
 }
 
-const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+const focus =
+  'outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
 const pageLink = `inline-flex min-h-9 items-center font-medium text-brand underline-offset-2 hover:underline ${focus}`
 
 function Item({

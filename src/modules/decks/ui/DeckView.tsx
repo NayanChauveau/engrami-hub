@@ -19,10 +19,14 @@ export const ADDON_URL = 'https://ankiweb.net/shared/info/33416300'
 
 type Found = Extract<DeckPageResult, { kind: 'found' }>
 
-const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
-const tab = `inline-flex min-h-9 max-w-full items-center rounded-full border px-3.5 text-sm font-medium wrap-anywhere transition ${focus}`
-const tabOn = `${tab} border-primary bg-primary text-primary-foreground`
-const tabOff = `${tab} border-border bg-card text-foreground hover:text-brand`
+const focus =
+  'outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
+const tab = `inline-flex min-h-11 max-w-full items-center rounded-lg border px-4 text-sm font-medium wrap-anywhere transition ${focus}`
+// The edition shown: outlined in the accent, so « Suivre dans Anki » stays the one filled action.
+const tabOn = `${tab} border-primary bg-accent font-semibold text-brand`
+const tabOff = `${tab} border-border bg-background text-foreground hover:bg-muted`
+// The deck's tags under its title: small labels (links to their pages), not buttons.
+const tagLabel = `inline-flex min-h-8 max-w-full items-center rounded-label border border-border bg-background px-3 text-sm font-medium wrap-anywhere text-foreground transition hover:text-brand ${focus}`
 const inlineLink = `font-medium text-brand underline-offset-2 hover:underline ${focus}`
 // Links of the author's description: inline, not the site's editorial `.text-link`.
 const prose =
@@ -162,7 +166,7 @@ export function DeckView({
         >
           {tags.tags.shown.map((tag) => (
             <li key={tag.slug} className="max-w-full">
-              <Link href={tagPath(locale, tag.slug)} className={tabOff}>
+              <Link href={tagPath(locale, tag.slug)} className={tagLabel}>
                 {tag.label}
               </Link>
             </li>
@@ -171,7 +175,7 @@ export function DeckView({
       ) : null}
 
       {page.status === 'pending' && (
-        <p role="note" className="rounded-xl border border-border bg-muted p-4 text-sm">
+        <p role="note" className="rounded-lg border border-border bg-muted p-4 text-sm">
           {t.pending}
         </p>
       )}
@@ -208,7 +212,7 @@ export function DeckView({
               )}
               <details className="group rounded-lg border border-border">
                 <summary
-                  className={`flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-3 text-sm font-medium ${focus}`}
+                  className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3 text-sm font-medium ${focus}`}
                 >
                   {t.addByHand}
                 </summary>
