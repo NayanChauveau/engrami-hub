@@ -22,7 +22,7 @@ type LegalTexts = Record<Locale, Record<LegalPageKey, { title: string; body: Leg
  * the owner: a non-professional publisher, Nayan Chauveau; host Hostinger (as for the owner's other
  * sites). The migration `20261130_200000_legal_texts` loads them over untouched placeholders only.
  * These are the texts of 2026-11-30, kept to recognise a page that still holds them (see
- * `replacePlaceholderLegalPages`); `reviewsLegalTexts`, `keptDecksLegalTexts`, `statsLegalTexts`, `googleLegalTexts`, `tagsLegalTexts`, `analyticsLegalTexts` and `reportsLegalTexts` build on them.
+ * `replacePlaceholderLegalPages`); `reviewsLegalTexts`, `keptDecksLegalTexts`, `statsLegalTexts`, `googleLegalTexts`, `tagsLegalTexts`, `analyticsLegalTexts`, `reportsLegalTexts` and `errorTrackingLegalTexts` build on them.
  */
 export const previousLegalTexts: LegalTexts = {
   fr: {
@@ -464,6 +464,69 @@ export const reportsLegalTexts: LegalTexts = {
   },
 }
 
+/**
+ * The reports texts plus the error tracking (Sentry, site.config.json `errorTracking`; the kit's
+ * filter, packages/errors, keeps no IP address, email, cookie or query string and masks the
+ * private pages), in the privacy policy only: the terms, unchanged, stay 2026-12-30. Sentry's
+ * organisation is in the EU region (Frankfurt), its retention 90 days at most.
+ */
+export const errorTrackingLegalTexts: LegalTexts = {
+  fr: {
+    ...reportsLegalTexts.fr,
+    privacy: {
+      ...reportsLegalTexts.fr.privacy,
+      body: insertAfter(
+        replaceBlock(
+          replaceBlock(
+            insertAfter(reportsLegalTexts.fr.privacy.body, 'Journaux techniques :', [
+              'Erreurs techniques : quand une page ou le serveur rencontre une erreur, Engrami l’envoie à Sentry pour pouvoir la corriger : le message d’erreur, la page concernée (sans ses paramètres), le navigateur, le système et le type d’appareil. Les données personnelles sont filtrées avant l’envoi : ni votre adresse IP, ni votre adresse e-mail, ni vos cookies ne sont transmis, et l’adresse des pages du compte et de celle qui relie un appareil est masquée.',
+            ]),
+            'Ces données servent uniquement',
+            [
+              'Ces données servent uniquement à fournir le service décrit dans les conditions d’utilisation (exécution du contrat), à en assurer la sécurité, à corriger ses erreurs et à mesurer sa fréquentation (intérêt légitime). Elles ne sont ni vendues ni cédées.',
+            ],
+          ),
+          'Les données ne sont accessibles',
+          [
+            'Les données ne sont accessibles qu’à l’éditeur. Elles sont hébergées par Hostinger International Ltd., en France ; les e-mails sont envoyés par la messagerie Hostinger. Les erreurs techniques sont transmises à Sentry (Functional Software, Inc.), qui les héberge dans l’Union européenne, à Francfort (Allemagne).',
+            'Functional Software, Inc. étant une société des États-Unis, ces erreurs peuvent y être traitées. Ce transfert éventuel repose sur le cadre de protection des données entre l’Union européenne et les États-Unis ou sur les clauses contractuelles types de la Commission européenne. Aucune autre donnée n’est transférée hors de l’Union européenne.',
+          ],
+        ),
+        'L’adresse e-mail donnée avec un signalement',
+        [
+          'Les erreurs techniques sont conservées 90 jours au plus chez Sentry, puis supprimées automatiquement.',
+        ],
+      ),
+    },
+  },
+  en: {
+    ...reportsLegalTexts.en,
+    privacy: {
+      ...reportsLegalTexts.en.privacy,
+      body: insertAfter(
+        replaceBlock(
+          replaceBlock(
+            insertAfter(reportsLegalTexts.en.privacy.body, 'Technical logs:', [
+              'Technical errors: when a page or the server runs into an error, Engrami sends it to Sentry so that it can be fixed: the error message, the page concerned (without its parameters), the browser, the operating system and the device type. Personal data is filtered out before sending: neither your IP address, nor your email address, nor your cookies are sent, and the address of the account pages and of the page that connects a device is masked.',
+            ]),
+            'This data is used only',
+            [
+              'This data is used only to provide the service described in the terms of use (performance of the contract), and to keep it secure, fix its errors and measure its audience (legitimate interest). It is never sold or passed on.',
+            ],
+          ),
+          'Only the publisher can access the data',
+          [
+            'Only the publisher can access the data. It is hosted by Hostinger International Ltd., in France; emails are sent through Hostinger’s mail service. Technical errors are sent to Sentry (Functional Software, Inc.), which hosts them in the European Union, in Frankfurt (Germany).',
+            'As Functional Software, Inc. is a United States company, these errors may be processed there. This possible transfer relies on the EU–US Data Privacy Framework or on the European Commission’s standard contractual clauses. No other data is transferred outside the European Union.',
+          ],
+        ),
+        'The email address given with a deck report',
+        ['Technical errors are kept for at most 90 days at Sentry, then deleted automatically.'],
+      ),
+    },
+  },
+}
+
 /** Every version a page may still hold, oldest first (see `replacePlaceholderLegalPages`). */
 export const earlierLegalTexts: readonly LegalTexts[] = [
   previousLegalTexts,
@@ -473,10 +536,11 @@ export const earlierLegalTexts: readonly LegalTexts[] = [
   googleLegalTexts,
   tagsLegalTexts,
   analyticsLegalTexts,
+  reportsLegalTexts,
 ]
 
 /** The texts the site carries: always the newest. */
-export const engramiLegalTexts: LegalTexts = reportsLegalTexts
+export const engramiLegalTexts: LegalTexts = errorTrackingLegalTexts
 
 const node = { direction: 'ltr' as const, format: '' as const, indent: 0, version: 1 }
 const text = (value: string) => ({

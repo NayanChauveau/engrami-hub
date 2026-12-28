@@ -57,6 +57,9 @@
     "websiteId": "047962a2-d077-4047-8161-c9e2ad08a0b4",
     "privatePaths": ["/{locale}/compte", "/{locale}/anki/autoriser"]
   },
+  "errorTracking": {
+    "dsn": "https://21da4a10f7c76e27f47529d1bb3caf68@o4512678710870016.ingest.de.sentry.io/4512678713950288"
+  },
   "legal": {
     "terms": "use"
   },

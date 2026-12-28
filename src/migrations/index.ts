@@ -32,6 +32,7 @@ import * as migration_20261229_000100_tag_proposals_settled from './20261229_000
 import * as migration_20261230_000000_deck_reports from './20261230_000000_deck_reports'
 import * as migration_20261230_000100_legal_texts_reports from './20261230_000100_legal_texts_reports'
 import * as migration_20261230_000200_versions_content_sha256 from './20261230_000200_versions_content_sha256'
+import * as migration_20261230_000300_legal_texts_error_tracking from './20261230_000300_legal_texts_error_tracking'
 
 export const migrations = [
   {
@@ -203,5 +204,10 @@ export const migrations = [
     up: migration_20261230_000200_versions_content_sha256.up,
     down: migration_20261230_000200_versions_content_sha256.down,
     name: '20261230_000200_versions_content_sha256',
+  },
+  {
+    up: migration_20261230_000300_legal_texts_error_tracking.up,
+    down: migration_20261230_000300_legal_texts_error_tracking.down,
+    name: '20261230_000300_legal_texts_error_tracking',
   },
 ]
