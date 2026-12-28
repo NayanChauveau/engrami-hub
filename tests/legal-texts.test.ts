@@ -5,6 +5,7 @@ import {
   analyticsLegalTexts,
   earlierLegalTexts,
   engramiLegalTexts,
+  errorTrackingLegalTexts,
   googleLegalTexts,
   keptDecksLegalTexts,
   LEGAL_TEXTS_VERSION,
@@ -12,10 +13,13 @@ import {
   plainText,
   previousLegalTexts,
   replacePlaceholderLegalPages,
+  reportsLegalTexts,
   statsLegalTexts,
   tagsLegalTexts,
 } from '../src/site/legal-texts'
 import { legalPlaceholders } from '../src/site/legal-placeholders'
+import { activeErrorTracking } from '../src/core/errors/tracking'
+import { devOrigin, site } from '../src/core/site'
 
 void test('legal: terms of use, not terms of sale', () => {
   // legal.terms: 'use' of site.config.json.
@@ -544,7 +548,7 @@ void test('legal: a page still holding the Google texts gets the tags paragraphs
 })
 
 void test('legal: the audience measurement (Umami), in the privacy policy, FR and EN; the terms do not change', () => {
-  const read = (l: 'fr' | 'en') => plainText(legalRichText(engramiLegalTexts[l].privacy.body))
+  const read = (l: 'fr' | 'en') => plainText(legalRichText(analyticsLegalTexts[l].privacy.body))
   const fr = read('fr')
   const en = read('en')
   // What the infra's Umami does (infra-traefik README, « Statistiques (Umami) »).
@@ -689,4 +693,102 @@ void test('legal: the deck reports procedure in the terms, and what a report kee
   assert.match(enPrivacy, /Deck reports/)
   assert.match(enPrivacy, /at the latest 180 days/)
   assert.match(enPrivacy, /one year after it was settled/)
+})
+
+void test('legal: the error tracking (Sentry) in the privacy policy, FR and EN, and only there', () => {
+  const read = (l: 'fr' | 'en') => plainText(legalRichText(engramiLegalTexts[l].privacy.body))
+  const fr = read('fr')
+  assert.match(fr, /Erreurs techniques : quand une page ou le serveur rencontre une erreur/)
+  assert.match(fr, /ni votre adresse IP, ni votre adresse e-mail, ni vos cookies ne sont transmis/)
+  assert.match(
+    fr,
+    /Sentry \(Functional Software, Inc\.\), qui les héberge dans l’Union européenne, à Francfort/,
+  )
+  assert.match(
+    fr,
+    /cadre de protection des données entre l’Union européenne et les États-Unis ou sur les clauses contractuelles types/,
+  )
+  assert.match(fr, /Aucune autre donnée n’est transférée hors de l’Union européenne\./)
+  assert.doesNotMatch(fr, /Aucune donnée n’est transférée hors/)
+  assert.match(fr, /90 jours au plus chez Sentry/)
+  assert.match(fr, /à corriger ses erreurs et à mesurer sa fréquentation \(intérêt légitime\)/)
+  const en = read('en')
+  assert.match(en, /Technical errors: when a page or the server runs into an error/)
+  assert.match(en, /neither your IP address, nor your email address, nor your cookies are sent/)
+  assert.match(
+    en,
+    /Sentry \(Functional Software, Inc\.\), which hosts them in the European Union, in Frankfurt/,
+  )
+  assert.match(
+    en,
+    /EU–US Data Privacy Framework or on the European Commission’s standard contractual clauses/,
+  )
+  assert.match(en, /No other data is transferred outside the European Union\./)
+  assert.doesNotMatch(en, /No data is transferred outside/)
+  assert.match(en, /at most 90 days at Sentry/)
+  const section = (body: typeof engramiLegalTexts.fr.privacy.body, start: string) => {
+    const at = body.findIndex((b) => typeof b === 'string' && b.startsWith(start))
+    assert.ok(at >= 0, start)
+    const heading = body.slice(0, at).findLast((b) => typeof b !== 'string')
+    return heading && typeof heading !== 'string' ? heading.h : null
+  }
+  const frBody = engramiLegalTexts.fr.privacy.body
+  const enBody = engramiLegalTexts.en.privacy.body
+  assert.equal(section(frBody, 'Erreurs techniques :'), 'Données traitées')
+  assert.equal(section(frBody, 'Les erreurs techniques sont conservées'), 'Durées de conservation')
+  assert.equal(section(frBody, 'Functional Software, Inc. étant'), 'Destinataires')
+  assert.equal(section(enBody, 'Technical errors:'), 'Data processed')
+  assert.equal(section(enBody, 'Technical errors are kept'), 'Retention')
+  assert.equal(section(enBody, 'As Functional Software'), 'Recipients')
+  for (const l of ['fr', 'en'] as const) {
+    assert.equal(engramiLegalTexts, errorTrackingLegalTexts)
+    assert.equal(
+      errorTrackingLegalTexts[l].privacy.body.length,
+      reportsLegalTexts[l].privacy.body.length + 3,
+    )
+    assert.deepEqual(errorTrackingLegalTexts[l].terms, reportsLegalTexts[l].terms)
+    assert.deepEqual(errorTrackingLegalTexts[l].legalNotice, reportsLegalTexts[l].legalNotice)
+  }
+  assert.ok(earlierLegalTexts.includes(reportsLegalTexts))
+})
+
+void test('legal: a page still holding the reports texts gets the error tracking in its privacy policy; the terms keep 2026-12-30', async () => {
+  const pages: Record<string, Record<string, unknown>> = {}
+  for (const locale of ['fr', 'en'] as const) {
+    pages[locale] = {}
+    for (const key of legalPageKeys)
+      pages[locale][key] = {
+        title: reportsLegalTexts[locale][key].title,
+        body: legalRichText(reportsLegalTexts[locale][key].body),
+        ...(key === 'terms' ? { version: '2026-12-30' } : {}),
+      }
+  }
+  const written: Record<string, Record<string, { body?: unknown; version?: unknown }>> = {}
+  const payload = {
+    findGlobal: async ({ locale }: { locale: 'fr' | 'en' }) => pages[locale],
+    updateGlobal: async ({
+      locale,
+      data,
+    }: {
+      locale: string
+      data: Record<string, { body?: unknown; version?: unknown }>
+    }) => {
+      written[locale] = data
+      return data
+    },
+  } as unknown as Parameters<typeof replacePlaceholderLegalPages>[0]
+  assert.equal(LEGAL_TEXTS_VERSION, '2026-12-30')
+  assert.deepEqual(await replacePlaceholderLegalPages(payload), ['fr:privacy', 'en:privacy'])
+  assert.equal(written['fr']?.['terms'], undefined)
+  assert.match(plainText(written['fr']?.['privacy']?.body), /Functional Software, Inc\./)
+  assert.match(plainText(written['en']?.['privacy']?.body), /Functional Software, Inc\./)
+})
+
+void test('legal: the policy names Sentry because site.config.json turns it on, for the site’s own domain only', () => {
+  assert.ok(site.errorTracking?.dsn.includes('.ingest.de.sentry.io/'))
+  const own = `https://${site.identity.domain}`
+  const on = activeErrorTracking(site, { NODE_ENV: 'production', APP_URL: own })
+  assert.equal(on?.origin, 'https://o4512678710870016.ingest.de.sentry.io')
+  assert.equal(activeErrorTracking(site, { NODE_ENV: 'production', APP_URL: devOrigin }), null)
+  assert.equal(activeErrorTracking(site, { NODE_ENV: 'development', APP_URL: own }), null)
 })
