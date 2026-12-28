@@ -199,3 +199,18 @@ Une erreur à l’étape *Publish to Engrami hub* vient de ce site ; le tableau 
 
 > **Note**
 > Une modification de la structure d’un type de note déjà publié (retirer, renommer ou réordonner ses champs) est refusée, pour protéger la progression des apprenants. Cela ne concerne que ceux qui modifient les types de notes du compilateur (`compiler/notetypes.py`) : écrire vos notes ou changer leur `type` ne touche pas à cette structure. Voir [Le format en détail](/fr/guide/format#ce-qui-casse-la-compatibilite).
+
+## 11. Ajouter le badge à votre README
+
+Le badge **Follow on Engrami** se place en haut du fichier `README.md` de votre dépôt : il mène à la page du deck sur ce site, où chacun peut le suivre dans Anki, et affiche le nombre d’abonnés une fois le deck validé.
+
+1. Dans votre espace auteur, ouvrez la page du deck : la section **Badge du README** donne l’extrait prêt à copier, avec le bouton **Copier l’extrait**.
+2. Ouvrez `README.md` dans votre dépôt et modifiez-le comme à l’étape 4 : collez l’extrait sur la première ligne, sous le titre, puis enregistrez.
+
+L’extrait a cette forme, avec votre pseudo et l’identifiant du deck :
+
+```markdown
+[![Follow on Engrami](https://engrami.app/badge/votre-pseudo/capitales-europe.svg)](https://engrami.app/fr/d/votre-pseudo/capitales-europe)
+```
+
+Tant que le deck attend sa validation, ou s’il est masqué, le badge reste neutre et n’affiche aucun chiffre. GitHub garde l’image en cache : le nombre d’abonnés se met à jour en une heure environ.

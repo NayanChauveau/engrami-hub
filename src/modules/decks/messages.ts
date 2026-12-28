@@ -182,6 +182,12 @@ const fr = {
     ciVariable: 'Variable',
     ciOutro:
       'Poussez ensuite sur main : l’étape de publication du workflow envoie chaque édition à Engrami.',
+    badgeTitle: 'Badge du README',
+    badgeIntro:
+      'Collez cet extrait en haut du README de votre dépôt : le badge mène à la page du deck et affiche ses abonnés une fois le deck validé.',
+    badgeLabel: 'Extrait Markdown',
+    badgeCopy: 'Copier l’extrait',
+    badgePreview: 'Aperçu du badge',
     lastUsed: (date: string) => `Dernière utilisation du jeton : ${date}.`,
     neverUsed: 'Le jeton n’a pas encore servi.',
   },
@@ -389,6 +395,12 @@ const en: DeckMessages = {
     ciSecretValue: 'this deck’s publish token',
     ciVariable: 'Variable',
     ciOutro: 'Then push to main: the workflow’s publish step sends each edition to Engrami.',
+    badgeTitle: 'README badge',
+    badgeIntro:
+      'Paste this snippet at the top of your repository’s README: the badge leads to the deck’s page and shows its followers once the deck is approved.',
+    badgeLabel: 'Markdown snippet',
+    badgeCopy: 'Copy the snippet',
+    badgePreview: 'Badge preview',
     lastUsed: (date: string) => `Token last used: ${date}.`,
     neverUsed: 'The token has not been used yet.',
   },

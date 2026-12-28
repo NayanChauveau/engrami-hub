@@ -529,6 +529,37 @@ void test('once a version is received, the guide gives way to the versions and t
   assert.ok(screen.getByText('ENGRAMI_TOKEN', { exact: true }))
   assert.ok(screen.getByText('ENGRAMI_HUB_URL', { exact: true }))
   assert.ok(screen.getByRole('button', { name: t.token.regenerate }))
+  // A hidden deck's badge is neutral: nothing to put in a README.
+  assert.equal(screen.queryByRole('region', { name: t.deck.badgeTitle }), null)
+})
+
+void test('once a version is received, the README badge snippet is ready to copy, with its preview', async () => {
+  const t = deckMessages.fr
+  const copied = recordClipboard()
+  render(
+    <AuthorDeckView
+      {...authorDeckProps}
+      deck={pendingDeck}
+      summary={summarizeDeck(pendingDeck, [], 'fr')}
+      editions={[
+        {
+          code: 'fr',
+          versions: [{ version: 'v1', receivedAt: new Date('2026-11-25T10:00:00Z'), notes: 10 }],
+        },
+      ]}
+    />,
+  )
+  const region = screen.getByRole('region', { name: t.deck.badgeTitle })
+  const snippet =
+    '[![Follow on Engrami](https://hub.example/badge/alice/verbs.svg)](https://hub.example/fr/d/alice/verbs)'
+  assert.equal(within(region).getByTestId('deck-badge-markdown').textContent, snippet)
+  assert.equal(
+    within(region).getByRole('img', { name: t.deck.badgePreview }).getAttribute('src'),
+    '/badge/alice/verbs.svg',
+  )
+  fireEvent.click(within(region).getByRole('button', { name: t.deck.badgeCopy }))
+  await within(region).findByText(t.token.copied)
+  assert.deepEqual(copied, [snippet])
 })
 
 void test('a click beside the token dialog keeps it open: only a deliberate close drops the token', async () => {
