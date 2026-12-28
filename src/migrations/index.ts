@@ -31,6 +31,7 @@ import * as migration_20261229_000000_media_holdings from './20261229_000000_med
 import * as migration_20261229_000100_tag_proposals_settled from './20261229_000100_tag_proposals_settled'
 import * as migration_20261230_000000_deck_reports from './20261230_000000_deck_reports'
 import * as migration_20261230_000100_legal_texts_reports from './20261230_000100_legal_texts_reports'
+import * as migration_20261230_000200_versions_content_sha256 from './20261230_000200_versions_content_sha256'
 
 export const migrations = [
   {
@@ -197,5 +198,10 @@ export const migrations = [
     up: migration_20261230_000100_legal_texts_reports.up,
     down: migration_20261230_000100_legal_texts_reports.down,
     name: '20261230_000100_legal_texts_reports',
+  },
+  {
+    up: migration_20261230_000200_versions_content_sha256.up,
+    down: migration_20261230_000200_versions_content_sha256.down,
+    name: '20261230_000200_versions_content_sha256',
   },
 ]

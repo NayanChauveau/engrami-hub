@@ -355,6 +355,7 @@ try {
       preview: { notetypes: [], notes: [], media: [], language: 'fr' },
       files,
       deckJsonSha256: present(files['deck.json']).sha256,
+      contentSha256: `content of ${name}`,
       ...move,
     })
 

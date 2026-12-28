@@ -1,3 +1,4 @@
+import { contentText } from '../domain/content'
 import { deckFacts, isEditionCode, type DeckFacts } from '../domain/edition'
 import type { MediaRef } from '../domain/media'
 import type { Deck, RecordId } from '../domain/model'
@@ -82,7 +83,13 @@ export interface EditionWorkspace {
 
 export interface PublishedEdition {
   id: RecordId
-  latest: { id: RecordId; version: string; deckJsonSha256: string } | null
+  latest: {
+    id: RecordId
+    version: string
+    deckJsonSha256: string
+    /** What the version gives subscribers (domain/content.ts); `null` before it was recorded. */
+    contentSha256: string | null
+  } | null
 }
 
 export interface StoredVersion {
@@ -115,6 +122,8 @@ export interface NewVersion {
   preview: DeckPreview
   files: FileMap
   deckJsonSha256: string
+  /** sha256 of `contentText` (domain/content.ts): equal for two versions with the same content. */
+  contentSha256: string
   /** The latest version the checks compared against (`null`: the edition had none). */
   expectedLatest: RecordId | null
   /** The distinct files of the archive: they become the author's holdings, referenced. */
@@ -177,7 +186,12 @@ export interface PublishDeps<Archive> {
   clock: () => Date
 }
 
-export type PublishStatus = 'published' | 'already_published' | 'pending_review'
+/**
+ * `unchanged`: the content equals the edition's latest version (domain/content.ts), under another
+ * version stamp; nothing is recorded and `version` is that latest version. A 200 like the others:
+ * clients that predate it print the status and succeed.
+ */
+export type PublishStatus = 'published' | 'already_published' | 'pending_review' | 'unchanged'
 
 /** The JSON body the Engrami Action reads, for successes and refusals alike. */
 export interface PublishBody {
@@ -211,9 +225,14 @@ export const refused = (
   },
 })
 
-const accepted = (status: PublishStatus, facts: DeckFacts, warnings: string[]): PublishResult => ({
+const accepted = (
+  status: PublishStatus,
+  facts: DeckFacts,
+  warnings: string[],
+  version = facts.version,
+): PublishResult => ({
   httpStatus: 200,
-  body: { status, version: facts.version, notes: facts.notes, warnings, errors: [] },
+  body: { status, version, notes: facts.notes, warnings, errors: [] },
 })
 
 /** Same version, same bytes: the same paths with the same hashes. */
@@ -337,7 +356,8 @@ const breakingMessage = (change: NotetypeChange) =>
 /**
  * Publishes one compiled edition sent by a deck's CI. The checks run in the order of the spec and
  * stop at the first refusal; the workspace is disposed of in every case. A re-run of the same CI
- * job (same version, same files) is `already_published`, even for a pending deck.
+ * job (same version, same files) is `already_published`, even for a pending deck; a new version
+ * whose content equals the edition's latest one is `unchanged`, and records nothing.
  */
 export async function publishEdition<Archive>(
   deps: PublishDeps<Archive>,
@@ -432,6 +452,7 @@ export async function publishEdition<Archive>(
     const files = await workspace.files()
     const move = holdingsMove(files, await workspace.received())
     const deckJsonSha256 = files['deck.json']?.sha256 ?? ''
+    const contentSha256 = deps.decks.hash(contentText(json, files))
     const summary: VersionSummary = {
       name: facts.name,
       description: facts.description,
@@ -451,6 +472,11 @@ export async function publishEdition<Archive>(
       const edition = await deps.store.edition(deck.id, input.edition)
       const existing = edition && (await deps.store.version(edition.id, facts.version))
       if (existing) return versionTaken(facts, existing, files)
+      // The same content as the latest version under a new stamp (a commit that changed only the
+      // README): subscribers would get an empty update. Before the quotas: nothing is stored.
+      const latest = edition?.latest
+      if (latest?.contentSha256 === contentSha256)
+        return accepted('unchanged', facts, [], latest.version)
       // The author's quotas, before anything is stored. Two concurrent publishes may both pass
       // at a limit (by one version at most per publish slot).
       const quota = await quotaRefusal(deps.store, deck, files)
@@ -488,6 +514,7 @@ export async function publishEdition<Archive>(
           preview,
           files,
           deckJsonSha256,
+          contentSha256,
           expectedLatest: edition?.latest?.id ?? null,
           ...move,
         })

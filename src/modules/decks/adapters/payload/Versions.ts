@@ -53,5 +53,12 @@ export const Versions: CollectionConfig = {
       required: true,
     },
     { name: 'deckJsonSha256', label: 'Empreinte de deck.json', type: 'text', required: true },
+    {
+      // sha256 of what the version gives subscribers (domain/content.ts): a publish whose content
+      // equals the edition's latest version is `unchanged`. Empty on versions received before it.
+      name: 'contentSha256',
+      label: 'Empreinte du contenu',
+      type: 'text',
+    },
   ],
 }

@@ -92,6 +92,7 @@ When the upload is accepted, the HTTP status is 200 and `status` is:
 | `pending_review` | First version of a new deck: received, it awaits an administrator’s approval. The deck is not in the catalogue yet, but it can already be tested with its address. |
 | `published` | New version of an approved deck: published straight away. |
 | `already_published` | This version was already received with exactly the same files: nothing changes. Sending the same version again is therefore safe. |
+| `unchanged` | A new version, but with the same content as the edition’s latest one (only `deck.version` or `deck.generator` differ): nothing is created, and `version` is that latest version. |
 
 Adding a field at the end of a note type is accepted with a warning: learners will need a full sync with AnkiWeb.
 

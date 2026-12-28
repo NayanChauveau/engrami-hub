@@ -104,11 +104,12 @@ Les images et les sons vont dans le dossier `media/` du dépôt et s’utilisent
 
 ## Les versions
 
-Chaque publication crée une **version** de chaque édition. La CI du modèle lui donne pour nom la date et l’heure du commit (en temps universel) suivies de son identifiant court, par exemple `2026-11-26T10:00:00Z+a1b2c3d`.
+Chaque publication crée une **version** de chaque édition dont le contenu a changé. La CI du modèle lui donne pour nom la date et l’heure du commit (en temps universel) suivies de son identifiant court, par exemple `2026-11-26T10:00:00Z+a1b2c3d`.
 
 - Le site range les versions dans leur ordre d’arrivée : la dernière reçue est celle que reçoivent les apprenants.
 - Relancer la CI sur le même commit renvoie la même version avec les mêmes fichiers : le site répond `already_published`, rien ne change.
 - Une même version avec des fichiers différents est refusée : faites un nouveau commit, qui donnera une nouvelle version.
+- Une nouvelle version dont le contenu est celui de la dernière (un commit qui ne touche que le README, par exemple) ne crée rien : le site répond `unchanged` avec la dernière version, et les apprenants ne reçoivent pas de mise à jour vide. Le contenu, c’est tout `deck.json` sauf `deck.version` et `deck.generator`, plus les fichiers des médias.
 - Un deck compilé sur votre ordinateur sans version porte la version `"dev"`, que le site refuse : publiez depuis la CI, ou donnez une version (voir [Publier sans GitHub](/fr/guide/publier-sans-github)).
 
 ## Ce qui casse la compatibilité

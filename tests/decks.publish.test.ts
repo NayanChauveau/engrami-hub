@@ -14,6 +14,7 @@ import {
 } from '../src/modules/decks/application/publish'
 import type { HoldingsStore } from '../src/modules/decks/application/ports'
 import type { MediaRef } from '../src/modules/decks/domain/media'
+import { contentText } from '../src/modules/decks/domain/content'
 import { isEditionCode } from '../src/modules/decks/domain/edition'
 import {
   MAX_AUTHOR_STORED_BYTES,
@@ -46,6 +47,10 @@ const deckJson = (over: Record<string, unknown> = {}) => ({
   notes: [{}, {}, {}],
   media: [],
 })
+
+/** A version whose content differs from the others' (it is not `unchanged`). */
+const release = (version: string, over: Record<string, unknown> = {}) =>
+  deckJson({ version, description: `Irregular verbs (${version})`, ...over })
 
 /** One upload's scripted outcomes; every call is recorded. */
 interface Script {
@@ -131,6 +136,8 @@ interface Stored {
   version: string
   deckJsonSha256: string
   files: FileMap
+  /** The content fingerprint (domain/content.ts); absent on versions recorded before it. */
+  contentSha256?: string | null
 }
 function inMemoryPublishStore() {
   const editions: { id: number; deck: number; code: string; latest: number | null }[] = []
@@ -176,7 +183,12 @@ function inMemoryPublishStore() {
       return {
         id: edition.id,
         latest: latest
-          ? { id: latest.id, version: latest.version, deckJsonSha256: latest.deckJsonSha256 }
+          ? {
+              id: latest.id,
+              version: latest.version,
+              deckJsonSha256: latest.deckJsonSha256,
+              contentSha256: latest.contentSha256 ?? null,
+            }
           : null,
       }
     },
@@ -210,6 +222,7 @@ function inMemoryPublishStore() {
         edition: edition.id,
         version: input.version,
         deckJsonSha256: input.deckJsonSha256,
+        contentSha256: input.contentSha256,
         files: input.files,
         summary: input.summary,
         preview: input.preview,
@@ -581,7 +594,7 @@ void test('notetype changes: breaking is 409, appended fields a warning', async 
   await run(ctx.deps({}).deps, ctx.token)
   const first = ctx.publish.versions[0]
   const breaking = ctx.deps({
-    deck: deckJson({ version: 'v2' }),
+    deck: release('v2'),
     compat: [
       { notetype: 'basic', kind: 'breaking', detail: 'a field was removed, renamed or reordered' },
     ],
@@ -593,7 +606,7 @@ void test('notetype changes: breaking is 409, appended fields a warning', async 
   assert.equal(refused.body.errors[0]?.where, 'notetypes: basic')
   const appended = await run(
     ctx.deps({
-      deck: deckJson({ version: 'v3' }),
+      deck: release('v3'),
       files: { 'deck.json': { sha256: sha('c'), size: 12 } },
       compat: [{ notetype: 'basic', kind: 'appended_fields', detail: 'fields added: Extra' }],
     }).deps,
@@ -741,10 +754,10 @@ void test('another version recorded meanwhile: steps 8-9 run again against it, o
   {
     // v1 published; then v3 commits between our step 9 and step 10.
     const ctx = await setup()
-    await run(ctx.deps({ deck: deckJson({ version: 'v1' }), files: files('1') }).deps, ctx.token)
+    await run(ctx.deps({ deck: release('v1'), files: files('1') }).deps, ctx.token)
     const v1 = ctx.publish.versions[0]
     ctx.publish.interleave({ version: 'v3', deckJsonSha256: sha('3'), files: files('3') })
-    const { deps, calls } = ctx.deps({ deck: deckJson({ version: 'v2' }), files: files('2') })
+    const { deps, calls } = ctx.deps({ deck: release('v2'), files: files('2') })
     const result = await run(deps, ctx.token)
     assert.equal(result.httpStatus, 200, JSON.stringify(result.body))
     assert.deepEqual(
@@ -760,11 +773,11 @@ void test('another version recorded meanwhile: steps 8-9 run again against it, o
   {
     // The newer latest version is incompatible: 409 from the second compat.
     const ctx = await setup()
-    await run(ctx.deps({ deck: deckJson({ version: 'v1' }), files: files('1') }).deps, ctx.token)
+    await run(ctx.deps({ deck: release('v1'), files: files('1') }).deps, ctx.token)
     ctx.publish.interleave({ version: 'v3', deckJsonSha256: sha('3'), files: files('3') })
     const result = await run(
       ctx.deps({
-        deck: deckJson({ version: 'v2' }),
+        deck: release('v2'),
         files: files('2'),
         compat: [{ notetype: 'basic', kind: 'breaking', detail: 'changed' }],
       }).deps,
@@ -775,15 +788,12 @@ void test('another version recorded meanwhile: steps 8-9 run again against it, o
   {
     // It changes again: 409, retry.
     const ctx = await setup()
-    await run(ctx.deps({ deck: deckJson({ version: 'v1' }), files: files('1') }).deps, ctx.token)
+    await run(ctx.deps({ deck: release('v1'), files: files('1') }).deps, ctx.token)
     ctx.publish.interleave(
       { version: 'v3', deckJsonSha256: sha('3'), files: files('3') },
       { version: 'v4', deckJsonSha256: sha('4'), files: files('4') },
     )
-    const result = await run(
-      ctx.deps({ deck: deckJson({ version: 'v2' }), files: files('2') }).deps,
-      ctx.token,
-    )
+    const result = await run(ctx.deps({ deck: release('v2'), files: files('2') }).deps, ctx.token)
     assert.equal(result.httpStatus, 409)
     assert.match(result.body.errors[0]?.message ?? '', /at the same time/)
     assert.equal(ctx.publish.versions.filter((v) => v.version === 'v2').length, 0)
@@ -875,7 +885,7 @@ void test('a pending deck receives at most 3 versions until it is approved', asy
   const ctx = await setup()
   for (const n of [1, 2, 3]) {
     const { deps } = ctx.deps({
-      deck: deckJson({ version: `v${n}` }),
+      deck: release(`v${n}`),
       files: { 'deck.json': { sha256: sha(`v${n}`), size: 10 } },
     })
     assert.equal((await run(deps, ctx.token)).body.status, 'pending_review')
@@ -894,7 +904,7 @@ void test('a pending deck receives at most 3 versions until it is approved', asy
   assert.equal(ctx.publish.versions.length, 3)
   // A re-run of a received version is still recognised.
   const rerun = ctx.deps({
-    deck: deckJson({ version: 'v2' }),
+    deck: release('v2'),
     files: { 'deck.json': { sha256: sha('v2'), size: 10 } },
   })
   assert.equal((await run(rerun.deps, ctx.token)).body.status, 'already_published')
@@ -909,7 +919,7 @@ void test('an author stores at most 2 GiB, each distinct file they hold counted 
   await ctx.setStatus('approved')
   ctx.publish.useBytes(MAX_AUTHOR_STORED_BYTES - 100)
   const fits = ctx.deps({
-    deck: deckJson({ version: 'v1' }),
+    deck: release('v1'),
     files: {
       'deck.json': { sha256: sha('v1'), size: 60 },
       'media/a.png': { sha256: sha('a'), size: 40 },
@@ -918,7 +928,7 @@ void test('an author stores at most 2 GiB, each distinct file they hold counted 
   assert.equal((await run(fits.deps, ctx.token)).body.status, 'published')
   // The same media again in a new version counts no more; one new byte is over the limit.
   const over = ctx.deps({
-    deck: deckJson({ version: 'v2' }),
+    deck: release('v2'),
     files: {
       'deck.json': { sha256: sha('v2'), size: 1 },
       'media/a.png': { sha256: sha('a'), size: 40 },
@@ -1128,4 +1138,175 @@ void test('a linked holding gone before the record is 409 on media, nothing publ
   assert.equal(ctx.publish.versions.length, 0)
   assert.deepEqual(ctx.upserts, [])
   assert.equal(calls.at(-1), 'dispose')
+})
+
+void test('the same content under another version is unchanged: no version, nothing stored', async () => {
+  const ctx = await setup()
+  await ctx.setStatus('approved')
+  const media = { sha256: sha('m'), size: 40 }
+  const files = (tag: string) => ({
+    'deck.json': { sha256: sha(tag), size: 10 },
+    'media/a.png': media,
+  })
+  const first = await run(
+    ctx.deps({ deck: deckJson({ version: 'v1' }), files: files('v1') }).deps,
+    ctx.token,
+  )
+  assert.equal(first.body.status, 'published')
+  const upserts = ctx.upserts.length
+  // A README-only commit: a new version stamp (so a new deck.json hash), the same notes and media.
+  const again = ctx.deps({
+    deck: deckJson({ version: 'v2', generator: 'engrami 0.7.0' }),
+    files: files('v2'),
+  })
+  const result = await run(again.deps, ctx.token)
+  assert.equal(result.httpStatus, 200)
+  assert.deepEqual(result.body, {
+    status: 'unchanged',
+    version: 'v1',
+    notes: 3,
+    warnings: [],
+    errors: [],
+  })
+  assert.equal(ctx.publish.versions.length, 1)
+  assert.ok(!again.calls.includes('keep'), 'nothing stored')
+  assert.ok(!again.calls.some((call) => call.startsWith('compat:')), 'nothing compared')
+  assert.equal(ctx.upserts.length, upserts, 'the catalogue is not touched')
+  assert.ok(again.calls.includes('dispose'))
+  // The key order of deck.json changes nothing either.
+  const reordered = ctx.deps({
+    deck: {
+      media: [],
+      notes: [{}, {}, {}],
+      notetypes: [],
+      deck: { ...deckJson({ version: 'v3' }).deck },
+      format: 'engrami/1',
+    },
+    files: files('v3'),
+  })
+  assert.equal((await run(reordered.deps, ctx.token)).body.status, 'unchanged')
+  assert.equal(ctx.publish.versions.length, 1)
+})
+
+void test('a change of a note, a media file or a visible deck key is a new version', async () => {
+  const base = { 'deck.json': { sha256: sha('v1'), size: 10 } }
+  const changes: [string, Script][] = [
+    ['a note', { deck: { ...deckJson({ version: 'v2' }), notes: [{}, {}, { guid: 'x' }] } }],
+    ['a notetype', { deck: { ...deckJson({ version: 'v2' }), notetypes: [{ id: 'basic' }] } }],
+    [
+      'a media file',
+      {
+        deck: deckJson({ version: 'v2' }),
+        files: { ...base, 'media/a.png': { sha256: sha('new'), size: 1 } },
+      },
+    ],
+    ['the description', { deck: deckJson({ version: 'v2', description: 'Verbes irréguliers' }) }],
+    ['the name', { deck: deckJson({ version: 'v2', name: 'Verbs!' }) }],
+    ['the icon', { deck: deckJson({ version: 'v2', icon: '📘' }) }],
+    ['the study options', { deck: deckJson({ version: 'v2', options: { new_per_day: 5 } }) }],
+  ]
+  for (const [what, script] of changes) {
+    const ctx = await setup()
+    await ctx.setStatus('approved')
+    await run(ctx.deps({ deck: deckJson({ version: 'v1' }), files: base }).deps, ctx.token)
+    const result = await run(
+      ctx.deps({ files: { 'deck.json': { sha256: sha('v2'), size: 10 } }, ...script }).deps,
+      ctx.token,
+    )
+    assert.equal(result.body.status, 'published', what)
+    assert.equal(result.body.version, 'v2', what)
+    assert.equal(ctx.publish.versions.length, 2, what)
+  }
+  // The same media file under another sha256 (its bytes changed) is a change too.
+  const ctx = await setup()
+  await ctx.setStatus('approved')
+  const withMedia = (version: string, media: string) =>
+    ctx.deps({
+      deck: deckJson({ version }),
+      files: {
+        'deck.json': { sha256: sha(version), size: 10 },
+        'media/a.png': { sha256: sha(media), size: 1 },
+      },
+    }).deps
+  await run(withMedia('v1', 'old bytes'), ctx.token)
+  assert.equal((await run(withMedia('v2', 'new bytes'), ctx.token)).body.status, 'published')
+  // And going back to the first content is a change from the latest.
+  assert.equal((await run(withMedia('v3', 'old bytes'), ctx.token)).body.status, 'published')
+  assert.equal(ctx.publish.versions.length, 3)
+})
+
+void test('unchanged is judged per edition, against its latest version', async () => {
+  const ctx = await setup()
+  await ctx.setStatus('approved')
+  const edition = (code: string, version: string, over: Record<string, unknown> = {}) =>
+    ctx.deps({
+      deck: deckJson({ version, edition: code, ...over }),
+      files: { 'deck.json': { sha256: sha(`${code} ${version}`), size: 10 } },
+    }).deps
+  // The two editions of one build: the second's content equals the first's, in another edition.
+  assert.equal((await run(edition('en', 'v1'), ctx.token, 'en')).body.status, 'published')
+  assert.equal((await run(edition('fr', 'v1'), ctx.token, 'fr')).body.status, 'published')
+  // The next build changes only the French edition.
+  const en = await run(edition('en', 'v2'), ctx.token, 'en')
+  assert.equal(en.body.status, 'unchanged')
+  assert.equal(en.body.version, 'v1')
+  const fr = await run(edition('fr', 'v2', { name: 'Verbes' }), ctx.token, 'fr')
+  assert.equal(fr.body.status, 'published')
+  assert.equal(fr.body.version, 'v2')
+  assert.equal(ctx.publish.versions.length, 3)
+  // Unchanged against the latest version, not an older one: v3 of fr equals v1 of fr.
+  assert.equal((await run(edition('fr', 'v3'), ctx.token, 'fr')).body.status, 'published')
+})
+
+void test('a pending deck gets unchanged too, and it counts no version against its quota', async () => {
+  const ctx = await setup()
+  for (const n of [1, 2, 3, 4]) {
+    const result = await run(
+      ctx.deps({
+        deck: deckJson({ version: `v${n}` }),
+        files: { 'deck.json': { sha256: sha(`v${n}`), size: 10 } },
+      }).deps,
+      ctx.token,
+    )
+    assert.equal(result.body.status, n === 1 ? 'pending_review' : 'unchanged')
+  }
+  assert.equal(ctx.publish.versions.length, 1)
+})
+
+void test('a latest version recorded before fingerprints is not unchanged', async () => {
+  const ctx = await setup()
+  await ctx.setStatus('approved')
+  await run(ctx.deps({ deck: deckJson({ version: 'v1' }) }).deps, ctx.token)
+  // As a version received before this change: no fingerprint.
+  present(ctx.publish.versions[0]).contentSha256 = null
+  const result = await run(
+    ctx.deps({
+      deck: deckJson({ version: 'v2' }),
+      files: { 'deck.json': { sha256: sha('v2'), size: 10 } },
+    }).deps,
+    ctx.token,
+  )
+  assert.equal(result.body.status, 'published')
+  assert.equal(ctx.publish.versions.length, 2)
+})
+
+void test('a concurrent publish of the same content wins: the other one is unchanged', async () => {
+  const ctx = await setup()
+  await ctx.setStatus('approved')
+  await run(
+    ctx.deps({ deck: deckJson({ version: 'v1', name: 'Old' }), files: DECK_ONLY }).deps,
+    ctx.token,
+  )
+  const files = { 'deck.json': { sha256: sha('v3'), size: 10 } }
+  // v2, with the content v3 brings, commits between our step 9 and step 10.
+  ctx.publish.interleave({
+    version: 'v2',
+    deckJsonSha256: sha('v2'),
+    files,
+    contentSha256: hash(contentText(deckJson({ version: 'v2' }), files)),
+  })
+  const result = await run(ctx.deps({ deck: deckJson({ version: 'v3' }), files }).deps, ctx.token)
+  assert.equal(result.body.status, 'unchanged')
+  assert.equal(result.body.version, 'v2')
+  assert.equal(ctx.publish.versions.length, 2)
 })

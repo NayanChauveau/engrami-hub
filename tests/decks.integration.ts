@@ -536,6 +536,7 @@ try {
       preview: { notetypes: [], notes: [], media: [], language: 'fr' },
       files,
       deckJsonSha256: present(files['deck.json']).sha256,
+      contentSha256: `content of ${name}`,
       ...move,
     })
     assert.equal(
@@ -559,6 +560,8 @@ try {
     assert.equal(await publishStore.authorHeldBytes(mediaDeck.id), baseline + 100 + 7 + 200 + 10)
     const v1 = present(present(await publishStore.edition(mediaDeck.id, 'fr')).latest)
     assert.equal(v1.version, 'v1')
+    // The content fingerprint is kept, for the next publish to compare (unchanged).
+    assert.equal(v1.contentSha256, 'content of v1')
 
     // A linked holding deleted meanwhile (the collection): 'holding_gone', nothing written.
     const gone = ref('collected', 30)
