@@ -286,7 +286,7 @@ try {
       data: { status: 'approved' },
       overrideAccess: true,
     })
-    const en2 = edition('en', '2026-11-26-v2', 'Irregular verbs', ['en'])
+    const en2 = edition('en', '2026-11-26-v2', 'Irregular verbs, revised', ['en'])
     await publish('en', await archiveOf(en2), frank.token)
     const next = await get(`${base}/index.json`)
     assert.equal(next.text, indexOf(en2, fr1))

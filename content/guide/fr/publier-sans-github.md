@@ -92,6 +92,7 @@ Quand l’envoi est accepté, le code HTTP est 200 et `status` vaut :
 | `pending_review` | Première version d’un nouveau deck : reçue, elle attend la validation d’un administrateur. Le deck n’est pas encore au catalogue, mais il est déjà testable avec son adresse. |
 | `published` | Nouvelle version d’un deck validé : publiée directement. |
 | `already_published` | Cette version a déjà été reçue avec exactement les mêmes fichiers : rien ne change. Renvoyer la même version est donc sans risque. |
+| `unchanged` | Une nouvelle version, mais avec le contenu de la dernière version de l’édition (seuls `deck.version` ou `deck.generator` diffèrent) : rien n’est créé, et `version` est cette dernière version. |
 
 Un ajout de champ à la fin d’un type de note est accepté avec un avertissement : les apprenants devront faire une synchronisation complète avec AnkiWeb.
 

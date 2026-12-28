@@ -376,6 +376,7 @@ export interface Version {
     | boolean
     | null;
   deckJsonSha256: string;
+  contentSha256?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -935,6 +936,7 @@ export interface VersionsSelect<T extends boolean = true> {
   preview?: T;
   files?: T;
   deckJsonSha256?: T;
+  contentSha256?: T;
   updatedAt?: T;
   createdAt?: T;
 }

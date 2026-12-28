@@ -183,7 +183,13 @@ void test('« Publier sans GitHub » shows engrami publish and the curl request'
     assert.match(html, /engrami publish dist --hub/, locale)
     assert.match(html, /curl /, locale)
     assert.match(html, /POST \/api\/publish\/&lt;(édition|edition)&gt;/, locale)
-    for (const status of ['published', 'pending_review', 'already_published', 'rejected'])
+    for (const status of [
+      'published',
+      'pending_review',
+      'already_published',
+      'unchanged',
+      'rejected',
+    ])
       assert.ok(html.includes(status), `${locale}: ${status}`)
   }
 })

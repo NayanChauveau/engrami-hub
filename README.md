@@ -228,13 +228,15 @@ Un deck a trois états : `pending` (en attente), `approved` (validé) et `hidden
 envoyée par la CI d’un auteur avec `Authorization: Bearer <jeton du deck>` (commande `publish` de
 l’Action Engrami). La réponse est toujours du JSON :
 `{"status", "version", "notes", "warnings": [...], "errors": [{"where", "message"}]}`, avec
-`status` = `published`, `already_published`, `pending_review` ou `rejected`.
+`status` = `published`, `already_published`, `pending_review`, `unchanged` ou `rejected`.
 
 - Contrôles, dans l’ordre : jeton (401), limite par deck (429, `Retry-After`), deck masqué (410),
   édition de l’adresse (422), taille (413), envoi reçu en 120 s (408), décompression sûre et disposition `deck.json` +
   `media/<fichier>` (422), `engrami check --non-strict` (422, une erreur par ligne), `deck.id` et
   `deck.edition` (409), version `dev` (422), version déjà reçue (200 `already_published` si mêmes
-  fichiers, sinon 409), quotas de l’auteur (403 : 3 versions pour un deck en attente, 2 Gio par
+  fichiers, sinon 409), contenu identique à la dernière version de l’édition (200 `unchanged` avec
+  cette version, rien n’est écrit : `deck.json` sans `deck.version` ni `deck.generator`, en JSON
+  canonique, plus les médias par sha256, `versions.contentSha256`), quotas de l’auteur (403 : 3 versions pour un deck en attente, 2 Gio par
   auteur), `engrami compat` avec la dernière version (409 si cassant, avertissement
   si un champ est ajouté à la fin). Puis les fichiers vont dans `HUB_DATA_DIR/blobs`, et
   l’édition, la version et la dernière version sont écrites dans une seule transaction.

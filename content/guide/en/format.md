@@ -104,11 +104,12 @@ Images and sounds go in the repository’s `media/` folder and are used with the
 
 ## Versions
 
-Each publication creates a **version** of each edition. The template’s CI names it after the commit’s date and time (in universal time) followed by its short id, for example `2026-11-26T10:00:00Z+a1b2c3d`.
+Each publication creates a **version** of each edition whose content changed. The template’s CI names it after the commit’s date and time (in universal time) followed by its short id, for example `2026-11-26T10:00:00Z+a1b2c3d`.
 
 - The site orders versions by arrival: the last one received is the one learners get.
 - Re-running CI on the same commit sends the same version with the same files: the site answers `already_published`, and nothing changes.
 - The same version with different files is refused: make a new commit, which gives a new version.
+- A new version whose content is the same as the latest one (a commit that only changes the README, say) creates nothing: the site answers `unchanged` with the latest version, and learners receive no empty update. The content is everything in `deck.json` except `deck.version` and `deck.generator`, plus the media files.
 - A deck compiled on your computer without a version carries the version `"dev"`, which the site refuses: publish from CI, or set a version (see [Publish without GitHub](/en/guide/publish-without-github)).
 
 ## What breaks compatibility

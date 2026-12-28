@@ -9,6 +9,9 @@ const idOf = (value: unknown): number | null => {
   return typeof raw === 'number' ? raw : null
 }
 
+const textOrNull = (value: unknown): string | null =>
+  typeof value === 'string' && value !== '' ? value : null
+
 function toFiles(value: unknown): FileMap {
   const files: Record<string, { sha256: string; size: number }> = {}
   if (typeof value !== 'object' || value === null) return files
@@ -116,6 +119,7 @@ export function payloadPublishStore(
               id: Number(get(latest, 'id')),
               version: String(get(latest, 'version')),
               deckJsonSha256: String(get(latest, 'deckJsonSha256')),
+              contentSha256: textOrNull(get(latest, 'contentSha256')),
             }
           : null,
       }
@@ -166,6 +170,7 @@ export function payloadPublishStore(
               preview: { ...input.preview },
               files: { ...input.files },
               deckJsonSha256: input.deckJsonSha256,
+              contentSha256: input.contentSha256,
             },
             req,
             ...system,

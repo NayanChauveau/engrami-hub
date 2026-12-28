@@ -176,7 +176,7 @@ try {
     })
     const answer = await publish(
       'en',
-      await editionArchive(deckJson({ version: '2026-11-26-v2' })),
+      await editionArchive(deckJson({ version: '2026-11-26-v2', note: { tags: ['v2'] } })),
       alice.token,
     )
     assert.equal(answer.status, 200, answer.text)
@@ -217,7 +217,11 @@ try {
   // Two simultaneous publishes of the same new version: one row, both succeed.
   {
     const body = await editionArchive(
-      deckJson({ version: '2026-11-26-v5', fields: ['Front', 'Back', 'Extra'] }),
+      deckJson({
+        version: '2026-11-26-v5',
+        fields: ['Front', 'Back', 'Extra'],
+        note: { tags: ['v5'] },
+      }),
     )
     const answers = await Promise.all([
       publish('en', body, alice.token),
@@ -246,12 +250,16 @@ try {
     const answers = await Promise.all([
       publish(
         'en',
-        await editionArchive(deckJson({ version: '2026-11-26-v6', fields })),
+        await editionArchive(
+          deckJson({ version: '2026-11-26-v6', fields, note: { tags: ['v6'] } }),
+        ),
         alice.token,
       ),
       publish(
         'en',
-        await editionArchive(deckJson({ version: '2026-11-26-v7', fields })),
+        await editionArchive(
+          deckJson({ version: '2026-11-26-v7', fields, note: { tags: ['v7'] } }),
+        ),
         alice.token,
       ),
     ])
@@ -283,6 +291,19 @@ try {
       ).docs[0],
     )
     assert.equal(edition.latestVersion, last.id)
+
+    // A commit that changes only the README: a new version stamp, the content of the latest
+    // version. Unchanged, with that version, and nothing recorded.
+    const tag = last.version.slice(-2)
+    const same = await publish(
+      'en',
+      await editionArchive(deckJson({ version: '2026-11-26-v8', fields, note: { tags: [tag] } })),
+      alice.token,
+    )
+    assert.equal(same.status, 200, same.text)
+    assert.equal(same.json.status, 'unchanged')
+    assert.equal(same.json.version, last.version)
+    assert.equal((await versionsOf(alice.deck.id)).length, versions.length)
   }
 
   // Refusals, on another deck (its own rate limit window).
@@ -404,7 +425,8 @@ try {
   // Quotas (403): a pending deck receives at most 3 versions, an author stores at most 2 GiB.
   {
     const quinn = await author('quinn', 'limits')
-    const limits = (version: string) => deckJson({ id: 'limits', version })
+    const limits = (version: string) =>
+      deckJson({ id: 'limits', version, note: { tags: [version.slice(-2)] } })
     for (const n of [1, 2, 3]) {
       const answer = await publish(
         'en',
