@@ -5,7 +5,12 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { getPathMatch } from 'next/dist/shared/lib/router/utils/path-match.js'
 import config from '../next.config.mjs'
-import { DECK_FILES_POLICY, PREVIEW_POLICY, PREVIEW_SCRIPT_HASH } from '../src/site/headers.mjs'
+import {
+  BADGE_POLICY,
+  DECK_FILES_POLICY,
+  PREVIEW_POLICY,
+  PREVIEW_SCRIPT_HASH,
+} from '../src/site/headers.mjs'
 
 interface Rule {
   source: string
@@ -39,6 +44,11 @@ void test('a deck file never runs, loads nor is framed: sandbox, nothing allowed
   for (const path of ['/d/lea/deck-1/en/media/a.svg', '/d/lea/deck-1/en/index.json'])
     assert.equal(await header(path, 'Content-Security-Policy'), DECK_FILES_POLICY, path)
   assert.equal(DECK_FILES_POLICY, "default-src 'none'; frame-ancestors 'none'; sandbox")
+})
+
+void test('a deck badge, opened on its own, runs, loads and is framed no more than a deck file', async () => {
+  assert.equal(await header('/badge/lea/deck-1.svg', 'Content-Security-Policy'), BADGE_POLICY)
+  assert.equal(BADGE_POLICY, DECK_FILES_POLICY)
 })
 
 void test('a card preview keeps its sandbox, as before: the header and the document together', async () => {
@@ -82,6 +92,8 @@ void test('every other path keeps the kit baseline', async () => {
     '/previews',
     '/preview',
     '/fr/preview/x',
+    '/badge',
+    '/badges/a',
   ])
     assert.equal(
       await header(path, 'Content-Security-Policy'),

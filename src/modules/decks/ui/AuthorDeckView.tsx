@@ -2,6 +2,7 @@ import Link from 'next/link'
 import type { Locale } from '@/core/i18n/locales'
 import type { AuthorDeckSummary } from '../application/author-space'
 import type { DeckStats } from '../application/stats'
+import { badgeMarkdown, badgePath } from '../domain/badge'
 import type { Deck, EditionHistory } from '../domain/model'
 import { deckMessages } from '../messages'
 import { authorSpacePath, deckPagePath, publishGuidePath } from '../paths'
@@ -27,7 +28,8 @@ const code = 'rounded-label bg-muted px-1 py-0.5 font-mono text-xs wrap-anywhere
  * and status (a hidden deck's reason with it). Until a first version is received, the 3-step guide
  * (the `ENGRAMI_TOKEN` secret, the `ENGRAMI_HUB_URL` variable with the hub's address to copy, the
  * push), then the editions with their addresses and versions, and the token (regenerate, revoke).
- * Once a version is in, a short CI reminder takes the guide's place, after the token.
+ * Once a version is in, a short CI reminder takes the guide's place, after the token, and the
+ * README badge's Markdown is offered to copy (not for a hidden deck, whose badge is neutral).
  */
 export function AuthorDeckView({
   locale,
@@ -212,6 +214,31 @@ export function AuthorDeckView({
           />
         </div>
       </Section>
+
+      {received && deck.status !== 'hidden' && (
+        <Section id="deck-badge" title={t.badgeTitle}>
+          <div className="flex flex-col gap-4 text-sm">
+            <p className="text-muted-foreground">{t.badgeIntro}</p>
+            <p>
+              {/* eslint-disable-next-line @next/next/no-img-element -- The hub's own small SVG; next/image adds nothing. */}
+              <img
+                src={badgePath(handle, deck.deckId)}
+                alt={t.badgePreview}
+                data-testid="deck-badge-preview"
+              />
+            </p>
+            <CopyField
+              key={origin}
+              label={t.badgeLabel}
+              value={badgeMarkdown(origin, locale, handle, deck.deckId)}
+              testId="deck-badge-markdown"
+              copy={t.badgeCopy}
+              copied={messages.token.copied}
+              failed={messages.token.copyFailed}
+            />
+          </div>
+        </Section>
+      )}
 
       {received && (
         <Section id="deck-ci" title={t.ciTitle}>

@@ -14,6 +14,7 @@
     "GET /d/[[...path]]": "fichiers publiés des decks (index, deck, médias) : publics et en lecture seule, comme le format de publication le veut",
     "HEAD /d/[[...path]]": "fichiers publiés des decks (index, deck, médias) : publics et en lecture seule, comme le format de publication le veut",
     "GET /decks-sitemap.xml": "plan du site des decks publics : public, comme le sitemap du kit",
-    "GET /decks-sitemap/[page]": "page du plan du site des decks publics : public, comme le sitemap du kit"
+    "GET /decks-sitemap/[page]": "page du plan du site des decks publics : public, comme le sitemap du kit",
+    "GET /badge/[handle]/[deck]": "badge « Follow on Engrami » d'un deck, en SVG : public et en lecture seule, ne dit que ce que le catalogue montre (abonnés d'un deck publié), neutre sinon"
   }
 }

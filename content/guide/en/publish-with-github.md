@@ -199,3 +199,18 @@ An error in the *Publish to Engrami hub* step comes from this site; the table of
 
 > **Note**
 > Changing the structure of a note type that is already published (removing, renaming or reordering its fields) is refused, to protect learners’ progress. This only concerns people who change the compiler’s note types (`compiler/notetypes.py`): writing your notes or changing their `type` does not touch that structure. See [The format in detail](/en/guide/format#what-breaks-compatibility).
+
+## 11. Add the badge to your README
+
+The **Follow on Engrami** badge goes at the top of your repository’s `README.md` file: it leads to the deck’s page on this site, where anyone can follow it in Anki, and shows the number of followers once the deck is approved.
+
+1. In your author space, open the deck’s page: the **README badge** section gives the snippet ready to copy, with the **Copy the snippet** button.
+2. Open `README.md` in your repository and edit it as in step 4: paste the snippet on the first line under the title, then commit.
+
+The snippet looks like this, with your handle and the deck’s id:
+
+```markdown
+[![Follow on Engrami](https://engrami.app/badge/your-handle/european-capitals.svg)](https://engrami.app/en/d/your-handle/european-capitals)
+```
+
+While the deck awaits approval, or if it is hidden, the badge stays neutral and shows no number. GitHub caches the image: the number of followers updates within about an hour.

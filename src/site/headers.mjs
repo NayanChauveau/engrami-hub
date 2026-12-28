@@ -34,6 +34,13 @@ export const PREVIEW_POLICY = [
  */
 export const DECK_FILES_POLICY = "default-src 'none'; frame-ancestors 'none'; sandbox"
 
+/**
+ * A deck's « Follow on Engrami » badge (/badge/…, src/modules/decks/adapters/http/badge-route.ts):
+ * an SVG the hub draws itself, shown as an image in READMEs. Opened on its own, it may still not
+ * run, load nor be framed, like a deck's files.
+ */
+export const BADGE_POLICY = DECK_FILES_POLICY
+
 export const siteHeaders = [
   {
     source: '/preview/:path+',
@@ -42,5 +49,9 @@ export const siteHeaders = [
   {
     source: '/d/:path*',
     headers: [{ key: 'Content-Security-Policy', value: DECK_FILES_POLICY }],
+  },
+  {
+    source: '/badge/:path+',
+    headers: [{ key: 'Content-Security-Policy', value: BADGE_POLICY }],
   },
 ]
