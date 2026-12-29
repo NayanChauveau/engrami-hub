@@ -19,6 +19,7 @@ import { payloadSuggestionReportsStore } from './adapters/payload/suggestion-rep
 import { suggestionReportNotifier } from './adapters/email/suggestion-report-notice'
 import { githubApp } from './adapters/github/app'
 import { fakeGitHubFile, fileGitHub } from './adapters/github/fake'
+import { githubPrivateKey } from './adapters/github/private-key'
 import {
   payloadGithubLinksStore,
   purgeExpiredGithubLinkStates,
@@ -479,6 +480,20 @@ const warnIgnoredFakeGitHub = (env: Record<string, string | undefined>) => {
   logger.warn('ENGRAMI_FAKE_GITHUB_FILE est ignorée en production : le faux GitHub est désactivé.')
 }
 
+let unreadableKeyLogged = false
+/** The App's configuration; an unreadable private key turns the feature off, said once by name. */
+const readGitHubConfig = (env: Record<string, string | undefined>, slug: string) => {
+  const config = githubConfig(env, slug)
+  if (!config) return null
+  try {
+    return { ...config, privateKey: githubPrivateKey(config.privateKey) }
+  } catch (error) {
+    if (!unreadableKeyLogged) logger.error((error as Error).message)
+    unreadableKeyLogged = true
+    return null
+  }
+}
+
 /**
  * The Engrami GitHub App, or null (the feature is off: no button, no callback) unless the four
  * `DECKS_GITHUB_APP_*` secrets are set and the App's slug is in `modules.decks.githubApp` (the test
@@ -486,7 +501,7 @@ const warnIgnoredFakeGitHub = (env: Record<string, string | undefined>) => {
  */
 export const githubClient = (env: Record<string, string | undefined> = process.env) => {
   const slug = decksSettings.githubApp?.slug
-  const config = slug ? githubConfig(env, slug) : null
+  const config = slug ? readGitHubConfig(env, slug) : null
   if (config) return githubApp(config)
   // The browser journeys' fake GitHub: only the suite's development server sets the file, never
   // production (fakeGitHubFile), and never beside the real App's secrets.

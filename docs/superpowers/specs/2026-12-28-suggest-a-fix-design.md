@@ -296,8 +296,10 @@ fake GitHub is an in-process implementation of the ports, switched on by the tes
    permissions Issues: read and write (Metadata read is automatic), « Any account » can install.
 2. Note the App ID, the Client ID and the slug; generate a client secret and a private key (.pem).
 3. In `NayanChauveau/engrami-hub` → Settings → Secrets and variables → Actions, add
-   `DECKS_GITHUB_APP_ID`, `DECKS_GITHUB_APP_CLIENT_ID`, `DECKS_GITHUB_APP_CLIENT_SECRET`,
-   `DECKS_GITHUB_APP_PRIVATE_KEY` (the whole .pem).
+   `DECKS_GITHUB_APP_ID`, `DECKS_GITHUB_APP_CLIENT_ID`, `DECKS_GITHUB_APP_CLIENT_SECRET` and
+   `DECKS_GITHUB_APP_PRIVATE_KEY`. The deploy refuses a secret with a line break, so the private
+   key goes in as the .pem in base64, on one line:
+   `base64 -i <fichier>.pem | tr -d '\n' | gh secret set DECKS_GITHUB_APP_PRIVATE_KEY -R NayanChauveau/engrami-hub`.
 4. Tell the session the slug; it goes in `site.config.json`.
 
 ## Left to the builder
