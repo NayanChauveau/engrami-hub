@@ -209,3 +209,59 @@ void test('cardLabel: the first field without a template, cut with an ellipsis w
   assert.equal(Array.from(question).length, CARD_LABEL_LENGTH)
   assert.ok(question.endsWith('…'))
 })
+
+void test('cardLabel: the answer, not the map credit the back shows first', () => {
+  // As the geography deck: one question for many departments, the map (with its credit) before
+  // the answer on the back.
+  const departments = card(
+    '<h1>{{Question}}</h1><div class="map">{{MapFront}}</div>',
+    '{{FrontSide}}<div class="map">{{MapBack}}</div><h2>{{Answer}}</h2><details>{{Sources}}</details>',
+  )
+  const map = (credit: string) =>
+    `<svg viewBox="0 0 9 9"><use href="geo.svg#dep"></use><text>${credit}</text></svg>`
+  const note = (answer: string, credit: string) =>
+    cardLabel(departments, [
+      ['NoteId', `fr-geo-departement-${answer}`],
+      ['Question', 'Quel est le nom du département surligné ?'],
+      ['MapFront', map(credit)],
+      ['MapBack', map(credit)],
+      ['Answer', answer],
+      ['Sources', 'Source : INSEE'],
+    ])
+  assert.deepEqual(note('Paris', 'Cartographie : Etalab / IGN · 2025 · ODbL 1.0'), {
+    question: 'Quel est le nom du département surligné ?',
+    answer: 'Paris',
+  })
+  assert.deepEqual(note('Hauts-de-Seine', '© OpenStreetMap contributors · ODbL 1.0'), {
+    question: 'Quel est le nom du département surligné ?',
+    answer: 'Hauts-de-Seine',
+  })
+  // Without a field named like an answer, the back's first field that is not a credit; only
+  // credits: no answer at all rather than one.
+  const back = (fields: [string, string][]) =>
+    cardLabel(card('{{Recto}}', '{{Carte}}{{Crédits}}{{Lieu}}'), [['Recto', 'Où ?'], ...fields])
+  assert.equal(
+    back([
+      ['Carte', 'Cartographie : IGN'],
+      ['Crédits', 'Wikimedia'],
+      ['Lieu', 'Lyon'],
+    ]).answer,
+    'Lyon',
+  )
+  assert.equal(
+    back([
+      ['Carte', '© OpenStreetMap'],
+      ['Crédits', 'Wikimedia'],
+    ]).answer,
+    '',
+  )
+  // The answer field is matched without case, even when the back shows it after another field.
+  assert.equal(
+    cardLabel(card('{{Recto}}', '{{Extra}}{{VERSO}}'), [
+      ['Recto', 'Capitale ?'],
+      ['Extra', 'Indice'],
+      ['VERSO', 'Paris'],
+    ]).answer,
+    'Paris',
+  )
+})

@@ -228,11 +228,29 @@ const cutLabel = (text: string): string => {
         .trimEnd()}…`
 }
 
+/** Field names that say « this is the answer », compared without case. */
+const ANSWER_NAMES = new Set(['answer', 'back', 'réponse', 'reponse', 'verso'])
+/** Field names of a source or a credit, compared without case: never shown as the answer. */
+const CREDIT_NAMES = new Set([
+  'source',
+  'sources',
+  'credit',
+  'credits',
+  'crédit',
+  'crédits',
+  'attribution',
+  'copyright',
+])
+/** Text of a source or a credit (a map's « Cartographie : … · ODbL 1.0 »): never the answer. */
+const CREDIT_TEXT = /^(?:©|\(c\)|(?:cartographie|sources?|cr[ée]dits?|attribution)\s*:)/i
+
 /**
  * What a search result shows of a note, as its first card reads in Anki: the question is the first
  * field the front shows that has text (the note's first field when none has, or when the notetype is
- * unknown); the answer, the first field with text the back shows and the front does not (empty when
- * none). Many notes share a question (« Which river is highlighted? ») and differ by their answer.
+ * unknown). The answer, which tells apart the notes that ask the same thing (« Which river is
+ * highlighted? »), is a field the front does not show: first one named like an answer (`Answer`,
+ * `Back`, `Réponse`, `Verso`), else the first the back shows; never a source or a credit, by its
+ * name or its text (a map's attribution), and empty rather than one.
  */
 export function cardLabel(
   notetype: Pick<Notetype, 'templates'> | undefined,
@@ -240,18 +258,23 @@ export function cardLabel(
 ): { question: string; answer: string } {
   const values = new Map(fields)
   const template = notetype?.templates[0]
-  const firstWithText = (refs: readonly FieldReference[]): string => {
+  const firstWithText = (refs: readonly FieldReference[], skipCredits = false): string => {
     for (const ref of refs) {
       const html = values.get(ref.name)
       if (html === undefined) continue
+      if (skipCredits && CREDIT_NAMES.has(ref.name.trim().toLowerCase())) continue
       const text = labelText(html, ref.cloze)
-      if (text !== '') return text
+      if (text !== '' && !(skipCredits && CREDIT_TEXT.test(text))) return text
     }
     return ''
   }
   const front = template ? shownFields(template.front) : []
   const frontNames = new Set(front.map((ref) => ref.name))
   const back = template ? shownFields(template.back).filter((ref) => !frontNames.has(ref.name)) : []
+  const named = fields
+    .filter(([name]) => ANSWER_NAMES.has(name.trim().toLowerCase()) && !frontNames.has(name))
+    .map(([name]) => ({ name, cloze: back.some((ref) => ref.name === name && ref.cloze) }))
   const question = firstWithText(front) || labelText(fields[0]?.[1] ?? '', false)
-  return { question: cutLabel(question), answer: cutLabel(firstWithText(back)) }
+  const answer = template ? firstWithText(named, true) || firstWithText(back, true) : ''
+  return { question: cutLabel(question), answer: cutLabel(answer) }
 }
