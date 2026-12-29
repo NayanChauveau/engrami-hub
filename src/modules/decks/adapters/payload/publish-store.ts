@@ -1,6 +1,8 @@
 import { sql } from '@payloadcms/db-postgres'
 import { ValidationError, type Payload, type PayloadRequest } from 'payload'
 import type { FileMap, PublishStore, StoredVersion } from '../../application/publish'
+import { payloadNoteSearchStore } from './note-search-store'
+import { transactionDb } from './transaction-db'
 import { payloadHoldingsStore, referenceHoldings, unheldBytesOf } from './holdings-store'
 
 const get = (doc: unknown, key: string): unknown => Reflect.get(Object(doc), key)
@@ -182,6 +184,13 @@ export function payloadPublishStore(
             req,
             ...system,
           })
+          // The edition's note index follows its latest version, in the same transaction.
+          await payloadNoteSearchStore(payload).replace(
+            editionId,
+            input.notes,
+            input.notetypes,
+            await transactionDb(payload, req),
+          )
           await payload.db.commitTransaction(transactionID)
           return 'created'
         } catch (error) {

@@ -61,6 +61,13 @@ void test('a tools report may name the site it measures, and nothing else beside
   assert.equal(isAllowed('docs/audits/outils/lire.mjs'), false)
 })
 
+void test('the starter’s new-project workflow may name its throwaway project, no other workflow', () => {
+  // Série 57 (29 December 2026): init-site refused the CI's own project (« jetable »), whose
+  // values its workflow writes; every new-project job failed before writing anything.
+  assert.ok(isAllowed('.github/workflows/nouveau-projet.yml'))
+  assert.equal(isAllowed('.github/workflows/ci.yml'), false)
+})
+
 void test('per-site values are matched as whole words, case-insensitively', () => {
   const config = {
     ...site,

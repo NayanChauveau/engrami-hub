@@ -14,6 +14,7 @@ import type {
   Viewer,
 } from './application/catalogue'
 import * as useCases from './application/decks'
+import { DecksError } from './domain/errors'
 import * as reviewUseCases from './application/review'
 import * as mediaUseCases from './application/media'
 import type { MissingResult, UploadResult } from './application/media'
@@ -24,20 +25,29 @@ import type { DeckStats } from './application/stats'
 import * as serveUseCase from './application/serve'
 import type { ServeRequest, ServeResult } from './application/serve'
 import {
+  cardSuggestions,
   catalogueDeps,
   deckRatingFacts,
   deckReports,
   decksDeps,
   devices,
   follows,
+  githubClient,
+  githubLinkOf,
+  githubLinks,
+  linkedDecks,
   mediaDeps,
   publishDeps,
   ratings,
   serveDeps,
   statsDeps,
+  suggestionModeration,
+  suggestionReporting,
   tags,
 } from './composition'
 import type { PreviewLabels } from './application/catalogue'
+import type { SuggestionInput } from './domain/card-suggestion'
+import { previewNoteCard } from './application/note-preview'
 import type { DeckReportInput } from './domain/deck-report'
 import type { Author, Deck, EditionHistory, PendingDeck, RecordId } from './domain/model'
 
@@ -323,3 +333,147 @@ export { parseUserCode, formatUserCode } from './domain/device'
 /** Tags on decks (author's, proposals, moderation), bound to the site's adapters. */
 export const deckTags = (payload: Payload) => tags(payload)
 export type { ProposalResult } from './application/tags'
+
+/** Whether the GitHub App is configured: without it the corrections' link is not offered. */
+export const githubLinkingEnabled = (): boolean => githubClient() !== null
+
+/** The numeric id of the customer's deck (`not_found` for another author's deck or an unknown one). */
+const ownDeck = async (payload: Payload, customerId: RecordId, deckId: string) =>
+  (await authorSpaceUseCases.authorDeck(decksDeps(payload), customerId, deckId)).deck.id
+
+const linkingOf = (payload: Payload) => {
+  const links = githubLinks(payload)
+  if (!links) throw new DecksError('not_found')
+  return links
+}
+
+/** The deck's link to its repository (null: not linked); for the deck's author. */
+export const deckGithubLink = async (payload: Payload, customerId: RecordId, deckId: string) =>
+  githubLinkOf(payload, await ownDeck(payload, customerId, deckId))
+
+/** Which of the author's decks have a link (by numeric id). */
+export const linkedGithubDecks = (payload: Payload, decks: readonly RecordId[]) =>
+  linkedDecks(payload, decks)
+
+/** The address that starts the installation (or only the authorization) on GitHub. */
+export const startGithubLink = async (
+  payload: Payload,
+  customerId: RecordId,
+  deckId: string,
+  method: 'install' | 'oauth',
+) => linkingOf(payload).start(customerId, await ownDeck(payload, customerId, deckId), method)
+
+export const unlinkGithub = async (payload: Payload, customerId: RecordId, deckId: string) =>
+  linkingOf(payload).unlink(customerId, await ownDeck(payload, customerId, deckId))
+
+/** The repositories waiting for the author's pick on this state, if it is still good. */
+export const pendingGithubPick = async (
+  payload: Payload,
+  customerId: RecordId,
+  deckId: string,
+  state: string,
+) => {
+  const links = githubLinks(payload)
+  const pending = links ? await links.pending(customerId, state) : null
+  if (!pending) return null
+  return pending.deck === (await ownDeck(payload, customerId, deckId)) ? pending : null
+}
+
+export const pickGithubRepository = async (
+  payload: Payload,
+  customerId: RecordId,
+  deckId: string,
+  repositoryId: number,
+  state: string,
+) =>
+  linkingOf(payload).pick(
+    customerId,
+    await ownDeck(payload, customerId, deckId),
+    repositoryId,
+    state,
+  )
+export type { DeckLink, PickableRepository } from './application/github-links'
+
+/**
+ * Whether a published deck takes suggestions: the GitHub App is configured and the deck's link to
+ * its repository works. The deck page shows « Suggérer une correction » only then.
+ */
+export const deckTakesSuggestions = async (payload: Payload, deck: RecordId): Promise<boolean> =>
+  githubLinkingEnabled() && (await githubLinkOf(payload, deck))?.broken === null
+
+const deckRefOf = (handle: string, deckId: string) => ({ handle, deckId })
+
+/** The suggestion page's view of an edition: open, or why not. */
+export const suggestionAccess = (
+  payload: Payload,
+  input: { handle: string; deckId: string; edition: string },
+) => cardSuggestions(payload).access(deckRefOf(input.handle, input.deckId), input.edition)
+
+/** The note's fields, as stored and as text, or null. */
+export const suggestionNote = (
+  payload: Payload,
+  input: { handle: string; deckId: string; edition: string; guid: string },
+) => cardSuggestions(payload).note(deckRefOf(input.handle, input.deckId), input.edition, input.guid)
+
+/** The notes of the edition that match the query (at most 20). */
+export const searchSuggestionNotes = (
+  payload: Payload,
+  input: { handle: string; deckId: string; edition: string; query: string },
+) =>
+  cardSuggestions(payload).search(deckRefOf(input.handle, input.deckId), input.edition, input.query)
+
+/**
+ * Sends a learner's suggestion. Without a request: its limits count rows other sends created a
+ * moment ago, which only an autocommit read sees.
+ */
+export const sendSuggestion = (
+  payload: Payload,
+  customer: RecordId,
+  deck: { handle: string; deckId: string },
+  input: SuggestionInput,
+) => cardSuggestions(payload).send(customer, deckRefOf(deck.handle, deck.deckId), input)
+
+/** `/preview/<handle>/<deck-id>/<edition>/note/<guid>/<side>`: one side of a note, from the note index. */
+export const previewNote = async (
+  payload: Payload,
+  input: {
+    handle: string
+    deckId: string
+    edition: string
+    guid: string
+    side: string
+    labels: PreviewLabels
+  },
+): Promise<PreviewResult> => {
+  if (input.side !== 'front' && input.side !== 'back') return { kind: 'missing' }
+  const card = await cardSuggestions(payload).card(
+    deckRefOf(input.handle, input.deckId),
+    input.edition,
+    input.guid,
+  )
+  if (!card) return { kind: 'missing' }
+  return previewNoteCard(catalogueDeps(payload), card, { ...input, side: input.side })
+}
+export type { SuggestionSendRefusal } from './application/card-suggestions'
+export type { NoteHit } from './application/note-search'
+export type { SuggestionInput } from './domain/card-suggestion'
+
+/**
+ * « Signaler un abus »: the facts of the suggestion whose report link this is; `null` for a wrong
+ * token or an unknown id, the same for both.
+ */
+export const suggestionReportView = (payload: Payload, id: number, token: string) =>
+  suggestionReporting(payload).view(id, token)
+
+/** An abuse report from an issue's link; `key` is the visitor's address, for the rate limit. */
+export const reportSuggestion = (
+  payload: Payload,
+  key: string,
+  id: number,
+  token: string,
+  note: string,
+) => suggestionReporting(payload).report(key, id, token, note)
+
+/** The open abuse reports on suggestions, oldest first (the administration's panel). */
+export const reportedSuggestions = (payload: Payload) => suggestionModeration(payload).queue()
+export type { ReportedSuggestion } from './adapters/payload/suggestion-reports-store'

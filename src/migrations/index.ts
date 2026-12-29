@@ -33,6 +33,11 @@ import * as migration_20261230_000000_deck_reports from './20261230_000000_deck_
 import * as migration_20261230_000100_legal_texts_reports from './20261230_000100_legal_texts_reports'
 import * as migration_20261230_000200_versions_content_sha256 from './20261230_000200_versions_content_sha256'
 import * as migration_20261230_000300_legal_texts_error_tracking from './20261230_000300_legal_texts_error_tracking'
+import * as migration_20261231_000000_note_search from './20261231_000000_note_search'
+import * as migration_20261231_000100_note_search_backfill from './20261231_000100_note_search_backfill'
+import * as migration_20261231_000200_github_links from './20261231_000200_github_links'
+import * as migration_20261231_000300_card_suggestions from './20261231_000300_card_suggestions'
+import * as migration_20261231_000400_legal_texts_suggestions from './20261231_000400_legal_texts_suggestions'
 
 export const migrations = [
   {
@@ -209,5 +214,30 @@ export const migrations = [
     up: migration_20261230_000300_legal_texts_error_tracking.up,
     down: migration_20261230_000300_legal_texts_error_tracking.down,
     name: '20261230_000300_legal_texts_error_tracking',
+  },
+  {
+    up: migration_20261231_000000_note_search.up,
+    down: migration_20261231_000000_note_search.down,
+    name: '20261231_000000_note_search',
+  },
+  {
+    up: migration_20261231_000100_note_search_backfill.up,
+    down: migration_20261231_000100_note_search_backfill.down,
+    name: '20261231_000100_note_search_backfill',
+  },
+  {
+    up: migration_20261231_000200_github_links.up,
+    down: migration_20261231_000200_github_links.down,
+    name: '20261231_000200_github_links',
+  },
+  {
+    up: migration_20261231_000300_card_suggestions.up,
+    down: migration_20261231_000300_card_suggestions.down,
+    name: '20261231_000300_card_suggestions',
+  },
+  {
+    up: migration_20261231_000400_legal_texts_suggestions.up,
+    down: migration_20261231_000400_legal_texts_suggestions.down,
+    name: '20261231_000400_legal_texts_suggestions',
   },
 ]

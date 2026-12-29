@@ -16,6 +16,7 @@ import { currentOpeningRefusals, openToPublic } from '@/core/payload/globals/Sit
 import { site } from '@/core/site'
 import { openPath, openToAccount } from './maintenance-paths'
 import { PATHNAME_HEADER } from './proxy'
+import { siteSettingsOf } from './site-settings-cache'
 
 export interface MaintenanceState {
   /** The "Site en maintenance" box is ticked in the administration. */
@@ -41,7 +42,8 @@ export async function maintenanceState(
 ): Promise<MaintenanceState> {
   try {
     const payload = await getPayload({ config })
-    const settings = await payload.findGlobal({ slug: 'site-settings', depth: 0 })
+    // Read at most every few seconds, forgotten as soon as they are saved (site-settings-cache).
+    const settings = await siteSettingsOf(payload)
     // Unticked, but a module refuses the opening now (Stripe back in test mode): closed again.
     if (openToPublic(settings.maintenance, currentOpeningRefusals(payload)))
       return { active: false, visitorBlocked: false }

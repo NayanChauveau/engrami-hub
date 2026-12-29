@@ -6,7 +6,7 @@ import { newTotpSecret, totpCode } from './support/totp'
 
 void test('test TOTP helper matches the RFC 6238 SHA-1 vectors', () => {
   // RFC 6238 appendix B secret "12345678901234567890" in base32, last 6 digits of the 8-digit values.
-  const secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'
+  const secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ' // gitleaks:allow
   assert.equal(totpCode(secret, 59_000), '287082')
   assert.equal(totpCode(secret, 1_111_111_109_000), '081804')
   assert.equal(totpCode(secret, 2_000_000_000_000), '279037')

@@ -31,10 +31,10 @@ const starter: Record<string, unknown> = {
   },
 }
 
-const PRIVATE_KEY = 'PRIVATE-KEY-SENTINEL-0001'
+const PRIVATE_KEY = 'PRIVATE-KEY-SENTINEL-0001' // gitleaks:allow
 const GENERATED = 'GENERATED-SECRET-SENTINEL'
 const ADMIN_PASSWORD = 'admin-password-sentinel-42'
-const STRIPE_KEY = 'sk_test_SENTINEL0001'
+const STRIPE_KEY = 'sk_test_SENTINEL0001' // gitleaks:allow
 const STRIPE_WEBHOOK = 'whsec_SENTINEL0001'
 const VPS = '192.0.2.10'
 

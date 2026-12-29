@@ -147,3 +147,13 @@ void test('date fields of forms read in French, day-only ones without the time',
   assert.equal(format(tabs?.tabs?.[0]?.fields[0]), DATE_DISPLAY)
   assert.equal(format(text), undefined)
 })
+
+void test('the administration has no Open Graph image: /api/og answers 400 without drawing it', async () => {
+  // Payload drew it with the site's icon, which its image library cannot read there: a relative URL
+  // (« Image source must be an absolute URL: /site-icon.svg ») and no import map in an API route,
+  // so each link preview of an admin page logged an error and answered 502. The administration is
+  // private: with 'off', Payload's route answers 400 without drawing nor logging, and its pages
+  // carry no og:image (@payloadcms/next, routes/rest/og and utilities/meta).
+  const config = await builtConfig([])
+  assert.equal(config.admin.meta.defaultOGImageType, 'off')
+})

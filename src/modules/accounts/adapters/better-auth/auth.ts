@@ -98,6 +98,8 @@ export interface AuthSenders {
    * address may open one.
    */
   refusesNewAccount?: (email: string) => Promise<boolean>
+  /** B4: wrong codes across the site reached the hour's alert (FAILURE_ALERT_PER_HOUR); once. */
+  codesWave?: (failures: number) => void
 }
 
 /** The code of the refusal of a new account: the clients word it (« Ce compte ne peut pas être créé »). */
@@ -313,7 +315,8 @@ export function getAuthOptions(
         if (!ctx.context.rateLimit.enabled || emailLimitedPath(ctx.path) !== 'verify') return
         const email = bodyEmail(ctx.body)
         if (email && isAPIError(ctx.context.returned))
-          await countFailure(getPool(), email, Date.now())
+          // B4: a wave of wrong codes across the site is told once an hour, by the module.
+          await countFailure(getPool(), email, Date.now(), senders.codesWave)
       }),
     },
     advanced: {
@@ -408,12 +411,28 @@ export async function deleteAuthUser(auth: Auth, userId: string): Promise<void> 
 /** Rate limit rows older than this are read by no window (Better Auth's are seconds long). */
 export const RATE_LIMIT_RETENTION_MS = 60 * 60 * 1000
 
+/** Sessions expired for longer than this are erased (a session row keeps a device and an address). */
+export const SESSION_RETENTION_DAYS = 30
+
+/** A session as the sweep reads it before erasing it: whose, and when it was last used. */
+export interface ExpiredSession {
+  userId: string
+  updatedAt: Date | null
+  createdAt: Date | null
+}
+
 /**
  * Removes the expired verification rows (an unclicked sign-in link holds the address it was sent
- * to; Better Auth only cleans them up on a later lookup) and the rate limit rows no window still
- * reads. Run by the hourly orphan sweep.
+ * to; Better Auth only cleans them up on a later lookup), the rate limit rows no window still
+ * reads, and the sessions expired for more than `SESSION_RETENTION_DAYS`: `sessionsEnding` hears of
+ * those first (the site keeps each account's last sign-in); if it fails, they stay. Run by the
+ * hourly orphan sweep.
  */
-export async function purgeExpiredAuthRecords(auth: Auth, now: Date): Promise<void> {
+export async function purgeExpiredAuthRecords(
+  auth: Auth,
+  now: Date,
+  sessionsEnding?: (sessions: readonly ExpiredSession[]) => Promise<void>,
+): Promise<void> {
   const { adapter } = await auth.$context
   await adapter.deleteMany({
     model: 'verification',
@@ -425,6 +444,14 @@ export async function purgeExpiredAuthRecords(auth: Auth, now: Date): Promise<vo
       { field: 'lastRequest', operator: 'lt', value: now.getTime() - RATE_LIMIT_RETENTION_MS },
     ],
   })
+  // Last: a module that fails keeps the sessions, never the other rows.
+  const cutoff = new Date(now.getTime() - SESSION_RETENTION_DAYS * 24 * 60 * 60 * 1000)
+  const expired = [{ field: 'expiresAt', operator: 'lt' as const, value: cutoff }]
+  if (sessionsEnding) {
+    const sessions = await adapter.findMany<ExpiredSession>({ model: 'session', where: expired })
+    if (sessions.length > 0) await sessionsEnding(sessions)
+  }
+  await adapter.deleteMany({ model: 'session', where: expired })
 }
 
 /** Which of these Better Auth users still exist. */

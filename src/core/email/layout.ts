@@ -139,6 +139,10 @@ export function kitEmailLayout(
     `<img src="${escapeHtml(image.url)}" alt="${escapeHtml(image.alt)}" width="${width}" style="display:block;border:0;${style}">`
 
   function sectionHtml(section: EmailSection) {
+    // Above the heading, the section's full width; the plain text leaves it out (renderEmailText).
+    const picture = section.image
+      ? `<div style="margin:0 0 12px;">${img(section.image, 'width:100%;height:auto;', 496)}</div>`
+      : ''
     const heading = section.heading
       ? `<p style="margin:0 0 8px;font-family:${sans};font-size:12px;line-height:16px;letter-spacing:1px;text-transform:uppercase;color:${colors.muted};">${escapeHtml(section.heading)}</p>`
       : ''
@@ -159,7 +163,7 @@ export function kitEmailLayout(
     const lines = section.lines?.length
       ? `<p style="margin:0;font-family:${sans};font-size:15px;line-height:24px;color:${colors.text};">${section.lines.map(escapeHtml).join('<br>')}</p>`
       : ''
-    return row(`${heading}${table}${lines}`, '0 0 24px')
+    return row(`${picture}${heading}${table}${lines}`, '0 0 24px')
   }
 
   const image = doc.image ? row(img(doc.image, 'width:100%;height:auto;', 496)) : ''

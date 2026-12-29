@@ -47,6 +47,9 @@ export async function databaseStages({ stage, payload, database, withoutTotp }) 
         'tests/decks.backfill.integration.ts',
         'tests/decks.moderation.integration.ts',
         'tests/decks.deck-reports.integration.ts',
+        'tests/decks.note-search.integration.ts',
+        'tests/decks.github-links.integration.ts',
+        'tests/decks.card-suggestions.integration.ts',
         'tests/decks.catalogue-repair.integration.ts',
         'tests/decks.catalogue-rebuild-migration.integration.ts',
         'tests/decks.media.integration.ts',
@@ -107,6 +110,9 @@ export const browser = {
   // The deck statistics reach the database within a test's wait (tests/e2e/decks-author.spec.ts).
   env: ({ directory }) => ({
     DECK_STATS_FLUSH_MS: '300',
+    // The fake GitHub of tests/e2e/suggest-fix.spec.ts: the development server holds its issues here
+    // (src/modules/decks/adapters/github/fake.ts; refused in production, so not in the web stage).
+    ENGRAMI_FAKE_GITHUB_FILE: join(directory, 'fake-github.json'),
     ...(existsSync('tests/e2e/decks-author.spec.ts')
       ? checker(join(directory, 'hub'))
       : { HUB_DATA_DIR: join(directory, 'hub') }),
@@ -115,5 +121,8 @@ export const browser = {
   async setup({ payload, withoutTotp }, env) {
     if (existsSync('tests/e2e/decks-catalogue.setup.ts'))
       await payload(['run', 'tests/e2e/decks-catalogue.setup.ts'], withoutTotp(env))
+    // The decks of the « Suggérer une correction » journey (tests/e2e/suggest-fix.spec.ts).
+    if (existsSync('tests/e2e/suggest-fix.setup.ts'))
+      await payload(['run', 'tests/e2e/suggest-fix.setup.ts'], withoutTotp(env))
   },
 }

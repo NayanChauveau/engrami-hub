@@ -32,12 +32,24 @@ try {
   } else {
     const queue = task.schedule?.[0]?.queue ?? 'default'
     // Queued by code, due now: what a migration or a module does, and what the server must pick up.
-    const job = await payload.jobs.queue({ task: String(task.slug) as TaskType, queue, input: {} })
+    // Typed loosely: a site whose modules schedule no task has no payload-jobs collection in its
+    // generated types (init-site without any module, série 58), though this branch never runs there.
+    const job = (await payload.jobs.queue({
+      task: task.slug as TaskType,
+      queue,
+      input: {},
+    })) as { id: number | string }
+    // Payload's queue, read from the configuration: only a site that schedules a task has it in
+    // its generated types.
+    // Compared as a plain string: in a site without it, 'payload-jobs' is no slug of its types.
+    const queues = new Set<string>(['payload-jobs'])
+    const jobsCollection = payload.config.collections.find(({ slug }) => queues.has(slug))?.slug
+    assert.ok(jobsCollection, 'Une tâche est planifiée, mais Payload n’a pas sa file payload-jobs.')
     const start = Date.now()
     let left = false
     while (Date.now() - start < WITHIN_MS) {
       const found = await payload.find({
-        collection: 'payload-jobs',
+        collection: jobsCollection,
         where: { id: { equals: job.id } },
         depth: 0,
       })

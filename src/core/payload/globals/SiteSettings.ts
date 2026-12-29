@@ -6,11 +6,13 @@ import {
   isAdmin,
   isVerifiedAdmin,
   publicRead,
+  serverOrVerifiedAdmin,
   testerListProblem,
   tidyTesterList,
 } from '@/core/payload/access'
 import { extensionsOf } from '@/core/modules/resolve'
 import { site, type SiteConfig } from '@/core/site'
+import { forgetSiteSettings } from '@/core/http/site-settings-cache'
 
 /**
  * What a module adds to the site settings (extension `site-settings`): the reason the site cannot
@@ -114,7 +116,8 @@ export const SiteSettings: GlobalConfig = {
   access: { read: publicRead, update: adminOnly },
   // Public read without a session: excluded from the payload-totp wrapper (writes stay wrapped).
   custom: { totp: { disableAccessWrapper: { read: true } } },
-  hooks: { beforeChange: [refuseUnreadyOpening] },
+  // Saved: the maintenance's next reading takes the new settings at once (site-settings-cache).
+  hooks: { beforeChange: [refuseUnreadyOpening], afterChange: [forgetSiteSettings] },
   admin: {
     group: 'Site',
     description:
@@ -151,6 +154,9 @@ export const SiteSettings: GlobalConfig = {
       hooks: { beforeChange: [({ value }) => tidyTesterList(value as string | null | undefined)] },
       admin: {
         condition: (data) => data['maintenance'] === true,
+        // The wrong line stays named after a refused save, even when a late answer of the form
+        // marks the field valid again (erreur-comptes-test-cote-client).
+        components: { afterInput: ['/core/admin/components/TesterListProblem#TesterListProblem'] },
         description:
           'Pendant la maintenance, ces comptes utilisent le vrai site et l’app, pour les essayer avant l’ouverture. Une adresse email par ligne, celle avec laquelle la personne se connecte. Seuls les administrateurs voient cette liste.',
       },
@@ -171,7 +177,13 @@ export const SiteSettings: GlobalConfig = {
       },
     },
     { name: 'siteName', label: 'Nom du site', type: 'text', required: true },
-    { name: 'contactEmail', label: 'Email public de contact', type: 'email' },
+    {
+      // Shown on the pages (src/core/ui/ContactEmail.tsx), never served by the public API.
+      name: 'contactEmail',
+      label: 'Email public de contact',
+      type: 'email',
+      access: { read: serverOrVerifiedAdmin },
+    },
     {
       // K8c: the one address the site writes to its team; never public, though these settings are.
       name: 'teamEmail',

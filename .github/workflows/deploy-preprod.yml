@@ -80,7 +80,7 @@ jobs:
       packages: read
     env:
       DEPLOY_STAGE: preprod
-      # The 4-digit code that opens the stage (src/core/http/stage-access.ts).
+      # The 8-digit code that opens the stage (src/core/http/stage-access.ts).
       STAGE_ACCESS_CODE: ${{ secrets.PREPROD_ACCESS_CODE }}
       WEB_IMAGE: ${{ needs.ci.outputs.image }}
       OPS_IMAGE: ${{ needs.ci.outputs.ops }}
@@ -97,6 +97,10 @@ jobs:
       GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
       GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
       GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      DECKS_GITHUB_APP_ID: '' # production seule
+      DECKS_GITHUB_APP_CLIENT_ID: '' # production seule
+      DECKS_GITHUB_APP_CLIENT_SECRET: '' # production seule
+      DECKS_GITHUB_APP_PRIVATE_KEY: '' # production seule
       # Fin des secrets du site.
       STRIPE_MODE: ${{ vars.STRIPE_MODE || 'test' }}
       STRIPE_TEST_SECRET_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY }}

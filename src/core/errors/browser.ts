@@ -23,6 +23,7 @@ export function readConfig(doc: Pick<Document, 'querySelector'>): ActiveErrorTra
       dsn: parsed.dsn,
       origin: new URL(parsed.dsn).origin,
       environment: parsed.environment,
+      ...(typeof parsed.release === 'string' ? { release: parsed.release } : {}),
       ...(pages ? { privatePages: pages } : {}),
     }
   } catch {

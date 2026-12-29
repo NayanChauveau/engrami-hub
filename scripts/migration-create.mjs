@@ -10,8 +10,10 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 /**
- * A migration as Payload writes it, with type-only imports and without the arguments it never
- * reads. Anything else is left as it is.
+ * A migration as Payload writes it, with type-only imports and, in each function, only the
+ * arguments its own body reads: none at all becomes `_args` (a removal migration with nothing to
+ * run, série 57, 29 December 2026: its `db` and `sql` failed the type check). `sql` is imported
+ * only when the file uses it, and the types alone by `import type` (no-import-type-side-effects). Anything else is left as it is.
  * @param {string} source
  * @returns {string}
  */
@@ -20,15 +22,22 @@ export function tidyMigration(source) {
     /^import \{ MigrateUpArgs, MigrateDownArgs, sql \} from/m,
     'import { type MigrateDownArgs, type MigrateUpArgs, sql } from',
   )
-  const signature = /(export async function (?:up|down)\(\{ )([^}]*)( \}: Migrate)/g
-  const body = tidy.replace(signature, '')
-  tidy = tidy.replace(signature, (_, start, names, end) => {
+  const fn =
+    /(export async function (?:up|down)\()\{ ([^}]*) \}(: Migrate\w+\): Promise<void> \{\n)([\s\S]*?)(^\})/gm
+  tidy = tidy.replace(fn, (_, start, names, end, body, close) => {
     const kept = names
       .split(',')
       .map((name) => name.trim())
-      .filter((name) => name === 'db' || new RegExp(`\\b${name}\\b`).test(body))
-    return `${start}${kept.join(', ')}${end}`
+      .filter((name) => name && new RegExp(`\\b${name}\\b`).test(body))
+    const args = kept.length ? `{ ${kept.join(', ')} }` : '_args'
+    return `${start}${args}${end}${body}${close}`
   })
+  const code = tidy.replace(/^import [^\n]*\n/gm, '')
+  if (!/\bsql\b/.test(code))
+    tidy = tidy.replace(
+      /^import \{ type MigrateDownArgs, type MigrateUpArgs, sql \} from/m,
+      'import type { MigrateDownArgs, MigrateUpArgs } from',
+    )
   return tidy
 }
 

@@ -226,3 +226,37 @@ void test('K8b: without a second action, nothing changes', () => {
   assert.equal(renderEmailHtml(doc, brand).includes('undefined'), false)
   assert.equal(renderEmailText(doc).includes('undefined'), false)
 })
+
+void test('a section may carry an image: above its heading, full width, its alt escaped; the plain text leaves it out', () => {
+  const doc = document({
+    sections: [
+      {
+        image: {
+          url: 'https://shop.example.test/media/vue.jpg?w=1&h=2',
+          alt: 'Vue « l\'atelier » <nuit> & "jour"',
+        },
+        heading: 'Avant tout le monde',
+        lines: ['Trois jours pour regarder.'],
+      },
+    ],
+  })
+  const html = renderEmailHtml(doc, brand)
+  const image = html.indexOf('<img src="https://shop.example.test/media/vue.jpg?w=1&amp;h=2"')
+  const heading = html.indexOf('Avant tout le monde')
+  assert.ok(image > 0, 'the section’s image is drawn')
+  assert.ok(heading > image, 'above the section’s heading')
+  const tag = html.slice(image, html.indexOf('>', image) + 1)
+  assert.match(tag, /alt="Vue « l&#39;atelier » &lt;nuit&gt; &amp; &quot;jour&quot;"/)
+  assert.match(tag, /width:100%;height:auto;/)
+  // In the section's own cell, like its heading.
+  assert.equal(html.lastIndexOf('<td', image), html.lastIndexOf('<td', heading))
+  const text = renderEmailText(doc)
+  assert.match(text, /Avant tout le monde/)
+  assert.equal(text.includes('vue.jpg'), false)
+  assert.equal(text.includes('atelier'), false)
+})
+
+void test('without a section image, the section draws no image', () => {
+  const doc = document({ sections: [{ heading: 'Récapitulatif', lines: ['Une ligne.'] }] })
+  assert.equal(renderEmailHtml(doc, brand).includes('<img'), false)
+})

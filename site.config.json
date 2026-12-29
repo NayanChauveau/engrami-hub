@@ -16,7 +16,10 @@
       "adminSignIn": true
     },
     "decks": {
-      "maxUploadBytes": 104857600
+      "maxUploadBytes": 104857600,
+      "githubApp": {
+        "slug": "engrami"
+      }
     }
   },
   "deploy": {
@@ -45,12 +48,26 @@
     "protectedHealthUrl": "https://manonkarsenti.com/api/health",
     "opsJobs": ["migrate", "bootstrap-admin"],
     "requiredSecrets": ["POSTGRES_PASSWORD", "PAYLOAD_SECRET", "BETTER_AUTH_SECRET"],
-    "optionalSecrets": ["GOOGLE_MAPS_API_KEY", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
+    "optionalSecrets": [
+      "GOOGLE_MAPS_API_KEY",
+      "GOOGLE_CLIENT_ID",
+      "GOOGLE_CLIENT_SECRET",
+      "DECKS_GITHUB_APP_ID",
+      "DECKS_GITHUB_APP_CLIENT_ID",
+      "DECKS_GITHUB_APP_CLIENT_SECRET",
+      "DECKS_GITHUB_APP_PRIVATE_KEY"
+    ],
     "payments": false,
     "email": true,
     "quietWindow": true,
     "wwwRedirect": false,
-    "composeFiles": ["deploy/compose.hub.yml"]
+    "composeFiles": ["deploy/compose.hub.yml"],
+    "productionOnlySecrets": [
+      "DECKS_GITHUB_APP_ID",
+      "DECKS_GITHUB_APP_CLIENT_ID",
+      "DECKS_GITHUB_APP_CLIENT_SECRET",
+      "DECKS_GITHUB_APP_PRIVATE_KEY"
+    ]
   },
   "analytics": {
     "host": "https://stats.fontus.fr",
@@ -123,12 +140,17 @@
       "BOOTSTRAP_ADMIN_EMAIL",
       "BOOTSTRAP_ADMIN_NAME",
       "BOOTSTRAP_ADMIN_PASSWORD",
+      "DECKS_GITHUB_APP_CLIENT_ID",
+      "DECKS_GITHUB_APP_CLIENT_SECRET",
+      "DECKS_GITHUB_APP_ID",
+      "DECKS_GITHUB_APP_PRIVATE_KEY",
       "GOOGLE_CLIENT_ID",
       "GOOGLE_CLIENT_SECRET",
       "GOOGLE_MAPS_API_KEY",
       "PAYLOAD_SECRET",
       "POSTGRES_PASSWORD",
       "PREPROD_ACCESS_CODE",
+      "SENTRY_AUTH_TOKEN",
       "SMTP_URL",
       "SSH_HOST",
       "SSH_KEY",
@@ -179,6 +201,9 @@
       }
     ],
     "streamMiddlewares": ["publish-ratelimit"]
+  },
+  "architecture": {
+    "domainPackages": ["parse5"]
   },
   "designSystem": {
     "components": {

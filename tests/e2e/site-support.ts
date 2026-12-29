@@ -84,14 +84,33 @@ export async function accessibilityViolations(page: Page) {
  * The page's script errors and console errors from now on (a hydration mismatch is one): the array
  * fills as the page runs. A 404 page's own response is not an error of the page.
  */
-export function pageErrors(page: Page): string[] {
+export function pageErrors(page: Page, options: PageErrorsOptions = {}): string[] {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(`${page.url()}: ${error.message}`))
   page.on('console', (message) => {
-    if (message.type() === 'error' && !message.text().includes('status of 404'))
-      errors.push(`${page.url()}: ${message.text()}`)
+    const entry = { type: message.type(), text: message.text(), url: message.location().url }
+    if (options.ignore?.(entry, page.url())) return
+    if (entry.type === 'error' && !entry.text.includes('status of 404'))
+      errors.push(`${page.url()}: ${entry.text}`)
   })
   return errors
+}
+
+/** A console message, as Playwright gives it: its type, its text and the document that logged it. */
+export interface ConsoleEntry {
+  type: string
+  text: string
+  /** `message.location().url`: the address of the document that logged it (an iframe's own), or empty. */
+  url: string
+}
+
+export interface PageErrorsOptions {
+  /**
+   * A console message that is not an error of the page, for a journey that expects one precise
+   * message (a card preview's policy refusing the card's own script). Keep it as narrow as the
+   * expected message: anything else is still collected. Script errors (`pageerror`) are never ignored.
+   */
+  ignore?: (entry: ConsoleEntry, pageUrl: string) => boolean
 }
 
 /** Horizontal overflow of the page, in pixels (0 or less: nothing sticks out). */

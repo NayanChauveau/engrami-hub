@@ -26,6 +26,8 @@ export interface ActiveErrorTracking {
   /** Origin events are posted to, for the Content Security Policy of the public pages. */
   origin: string
   environment: string
+  /** The image's release (its git commit, SENTRY_RELEASE), the one its source maps carry. */
+  release?: string | undefined
   /**
    * The pages whose address carries a secret (the orders module's, `analytics.privatePaths`):
    * their secret segments never reach the tracker, whatever they look like (MES-005). Carried to
@@ -39,7 +41,11 @@ export function activeErrorTracking(
   config: Partial<Pick<SiteConfig, 'errorTracking'>> &
     Pick<SiteConfig, 'identity'> &
     Partial<Pick<PrivatePages, 'modules' | 'analytics'>>,
-  env: { NODE_ENV?: string | undefined; APP_URL?: string | undefined },
+  env: {
+    NODE_ENV?: string | undefined
+    APP_URL?: string | undefined
+    SENTRY_RELEASE?: string | undefined
+  },
 ): ActiveErrorTracking | null {
   const tracking = config.errorTracking
   if (!tracking || env.NODE_ENV !== 'production' || !env.APP_URL) return null
@@ -47,10 +53,12 @@ export function activeErrorTracking(
   const domain = config.identity.domain
   if (host !== domain && host !== `www.${domain}`) return null
   const orders = config.modules?.orders
+  const release = env.SENTRY_RELEASE?.trim()
   return {
     dsn: tracking.dsn,
     origin: new URL(tracking.dsn).origin,
     environment: 'production',
+    ...(release ? { release } : {}),
     privatePages: {
       identity: { locales: config.identity.locales },
       modules: orders
@@ -82,6 +90,7 @@ export function sentryOptions(tracking: ActiveErrorTracking) {
   return {
     dsn: tracking.dsn,
     environment: tracking.environment,
+    ...(tracking.release ? { release: tracking.release } : {}),
     sendDefaultPii: false,
     // Errors only. Leaving tracesSampleRate unset keeps tracing off entirely.
     sampleRate: 1,

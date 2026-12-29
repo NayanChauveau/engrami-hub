@@ -534,6 +534,8 @@ try {
         search: 'media',
       },
       preview: { notetypes: [], notes: [], media: [], language: 'fr' },
+      notes: [],
+      notetypes: [],
       files,
       deckJsonSha256: present(files['deck.json']).sha256,
       contentSha256: `content of ${name}`,

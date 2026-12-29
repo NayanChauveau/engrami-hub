@@ -61,6 +61,11 @@ import {
   type AccountCreationExtension,
 } from './application/account-creation'
 import { requestLocale, requestSignInLink } from './application/sign-in-link'
+import {
+  isAccountSessionsExtension,
+  lastUseByAccount,
+  type AccountSessionsExtension,
+} from './application/account-sessions'
 import { deletedPath, signInPath, type SignInMethod } from './paths'
 import { mobileScheme } from '@/core/mobile-scheme'
 
@@ -110,6 +115,22 @@ export function deletionExtensions(payload: Payload): AccountDeletionExtension[]
   return extensionsOf(payload, 'accounts', isAccountDeletionExtension).map(
     (entry) => entry.deletion,
   )
+}
+
+/** The modules told of an account's sessions before they go (extension `accounts`, key `sessions`). */
+export function sessionsExtensions(payload: Payload): AccountSessionsExtension[] {
+  return extensionsOf(payload, 'accounts', isAccountSessionsExtension).map(
+    (entry) => entry.sessions,
+  )
+}
+
+/** Every module hears of the last use of each account's sessions that go; one failure keeps them. */
+export async function tellSessionsEnding(
+  extensions: readonly AccountSessionsExtension[],
+  sessions: readonly { userId: string; updatedAt: Date | null; createdAt: Date | null }[],
+): Promise<void> {
+  const ended = lastUseByAccount(sessions)
+  for (const extension of extensions) await extension.sessionsEnding(ended)
 }
 
 /** What the site's modules add to the opening of an account (extension `accounts`, key `creation`). */
@@ -201,7 +222,10 @@ export const adminDeletion = {
  * (sign-in links that were never opened, old rate limit rows), then the orphan customers.
  */
 export async function sweepOrphans(payload: Payload, now = new Date()) {
-  await purgeExpiredAuthRecords(getAuth(), now)
+  // The sessions expired for a month go; each module keeps the last sign-in it needs first.
+  await purgeExpiredAuthRecords(getAuth(), now, (sessions) =>
+    tellSessionsEnding(sessionsExtensions(payload), sessions),
+  )
   const swept = await sweepOrphanCustomers(accountRecords(payload), reportDeletion, now)
   await sweepAccountOpenings(payload)
   return swept
@@ -302,6 +326,17 @@ export function requestLanguage(headers: Headers): Locale {
   return isLocale(locale) ? locale : 'fr'
 }
 
+/**
+ * The account that has this email now, or null. A failing read throws: « no account » would
+ * file a person who has an account by their email.
+ */
+export async function accountIdByEmail(email: string): Promise<string | null> {
+  const found = await (
+    await getAuth().$context
+  ).internalAdapter.findUserByEmail(email.trim().toLowerCase())
+  return found?.user.id ?? null
+}
+
 /** The one Better Auth instance of the process, created on first use, with the site's emails. */
 export function getAuth(): Auth {
   if (instance) return instance
@@ -355,6 +390,10 @@ export function getAuth(): Auth {
       // The relay account of Apple, joined to the one of the real address: its customer goes (CPT-073).
       afterRelayLinked: async ({ from }) => deleteCustomer(await sitePayload(), from),
       reviewAccount: reviewAccountOn(site) ? reviewAccountGate : noReviewAccount,
+      // B4: wrong codes across the site, past the hour's alert: the error tracking tells the team.
+      codesWave: (failures) => {
+        logger.error({ failures }, 'Codes de connexion : trop d’échecs sur le site en une heure.')
+      },
     },
     authBaseURL(process.env),
     { mobileScheme: mobileScheme() },

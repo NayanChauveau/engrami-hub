@@ -24,7 +24,11 @@ import { SiteSettings } from '@/core/payload/globals/SiteSettings'
 import { authEmailAdapter } from '@/core/email/auth-email'
 import { logger } from '@/core/logger'
 import { totpPlugins } from '@/core/admin/totp'
-import { ADMIN_GUARD_PROVIDER, UNAUTHORIZED_VIEW } from '@/core/admin/admin-guard'
+import {
+  ADMIN_GUARD_PROVIDER,
+  FRENCH_DATES_PROVIDER,
+  UNAUTHORIZED_VIEW,
+} from '@/core/admin/admin-guard'
 import { adminTranslations } from '@/core/admin/translations'
 import { ADMIN_GRAPHICS, ADMIN_ICON } from '@/core/admin/graphics'
 import { assertAdminLinks } from '@/core/admin/links'
@@ -107,7 +111,7 @@ export function buildSiteConfig(options: {
       importMap: { baseDir: options.baseDir },
       // First provider, so before payload-totp's: a visitor never reaches its enrolment redirect.
       components: {
-        providers: [ADMIN_GUARD_PROVIDER],
+        providers: [ADMIN_GUARD_PROVIDER, FRENCH_DATES_PROVIDER],
         // Its button suits the session: Payload's logout cannot end a visitor's (admin-guard.ts).
         views: { unauthorized: { Component: UNAUTHORIZED_VIEW } },
         beforeDashboard: [...resolved.dashboard],
@@ -127,6 +131,9 @@ export function buildSiteConfig(options: {
       meta: {
         titleSuffix: ` - ${site.identity.displayName}`,
         icons: [{ rel: 'icon', type: 'image/svg+xml', url: ADMIN_ICON }],
+        // No Open Graph image: the administration is private, and Payload's /api/og could not draw
+        // the site's icon (a relative URL, no import map in an API route): it answered 502.
+        defaultOGImageType: 'off',
       },
       // Payload's built-in avatar instead of Gravatar: no hash of the admin's email sent to a third
       // party, and nothing loaded from outside under the CSP (src/core/http/csp.ts).

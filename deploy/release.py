@@ -161,8 +161,9 @@ def stage_settings(values, inputs):
         raise ValueError('EMAIL_ALLOWED_RECIPIENTS requis hors production avec EMAIL_MODE=smtp.')
     # Named, never printed: the code opens the stage (src/core/http/stage-access.ts).
     code = (inputs.get('STAGE_ACCESS_CODE') or '').strip()
-    if not re.fullmatch(r'\d{4,8}', code):
-        raise ValueError('STAGE_ACCESS_CODE requis hors production : 4 à 8 chiffres.')
+    # 8 digits, no fewer, no more (audit of 10 December 2026, B1): the server takes no other.
+    if not re.fullmatch(r'\d{8}', code):
+        raise ValueError('STAGE_ACCESS_CODE requis hors production : 8 chiffres.')
     values['STAGE_ACCESS_CODE'] = code
 
 

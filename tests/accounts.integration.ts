@@ -26,6 +26,8 @@ import {
   NETWORK_LIMITS,
   codesBlocked,
   countFailure,
+  FAILURE_ALERT_PER_HOUR,
+  SITE_FAILURES_KEY,
   countNetwork,
   countSend,
   emailLimitKeys,
@@ -949,6 +951,16 @@ try {
     // A failure after the block starts a new count.
     await countFailure(client, email, start + 9 + EMAIL_LIMITS.windowMs)
     assert.equal(await codesBlocked(client, email, start + 10 + EMAIL_LIMITS.windowMs), false)
+    // B4: wrong codes from many addresses add up for the whole site; the team is told once an hour.
+    // The suite runs this file twice on one base, its hours made up: the site's count starts afresh.
+    await client.query('DELETE FROM auth."rateLimit" WHERE key = $1', [SITE_FAILURES_KEY])
+    const wave = start + 10 * EMAIL_LIMITS.windowMs
+    const told: number[] = []
+    for (let failure = 0; failure < FAILURE_ALERT_PER_HOUR + 5; failure++)
+      await countFailure(client, `vague-${String(failure)}@example.test`, wave + failure, (count) =>
+        told.push(count),
+      )
+    assert.deepEqual(told, [FAILURE_ALERT_PER_HOUR])
     const rows = await client.query<{ key: string }>(
       'SELECT key FROM auth."rateLimit" WHERE key = ANY($1)',
       [Object.values(emailLimitKeys(email))],

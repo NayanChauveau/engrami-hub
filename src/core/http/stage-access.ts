@@ -12,9 +12,12 @@ import { preproductionStage, type StageEnvironment } from '../stage'
  * - Wrong codes are limited: 5 per address and per 15 minutes, 200 per hour for everyone. The
  *   right code passes before the hour's limit for everyone (a stranger's guesses never close the
  *   stage to those who have it), never before an address's wait (else waiting would not stop
- *   guessing). The app's header has its own count per address, apart from the typed codes: an
- *   app with a wrong code never blocks the browser of the same house. That count keeps only
- *   different wrong codes: the app repeating its one wrong code counts once, guessing does not.
+ *   guessing). One count per address, typed codes and the app's header together (audit of
+ *   10 December 2026, B1: two counts doubled an address's tries). From the header, only different
+ *   wrong codes count: the app repeating its one wrong code takes one try of the browser of the
+ *   same house, never more; guessing through the header is limited like typing.
+ * - The code has 8 digits (audit of 10 December 2026, B1: 4 digits fell in 50 hours): any other
+ *   length is no code, and the stage stays closed to everyone (deploy/release.py refuses it too).
  * - Open without the code: the access page and what it needs, and the deploy's health routes.
  */
 export const ACCESS_COOKIE = 'stage_access'
@@ -26,7 +29,7 @@ const DAY = 24 * 60 * 60 * 1000
 export const COOKIE_DAYS = 30
 export const PER_ADDRESS = { attempts: 5, windowMs: 15 * 60 * 1000 }
 export const EVERYONE = { attempts: 200, windowMs: 60 * 60 * 1000 }
-const CODE = /^\d{4,8}$/
+const CODE = /^\d{8}$/
 
 /**
  * The paths open without the code: the access page, its assets, the deploy's health checks, and
@@ -108,32 +111,29 @@ interface Count {
 const digest = (code: string) => createHash('sha256').update(code).digest('base64url').slice(0, 16)
 
 /**
- * Wrong codes, counted in memory (one server; a restart forgets them): per address and per
+ * Wrong codes, counted in memory (one server; a restart forgets them): per address, whatever their
  * source, then for everyone. `check` answers a code; `blocked` says whether this address, or
  * everyone, must wait.
  */
 export class WrongCodes {
-  private readonly byAddress: Record<CodeSource, Map<string, Count>> = {
-    typed: new Map(),
-    app: new Map(),
-  }
+  private readonly byAddress = new Map<string, Count>()
   private everyone = { count: 0, since: 0 }
 
   private hour(now: number) {
     if (now - this.everyone.since >= EVERYONE.windowMs) this.everyone = { count: 0, since: now }
   }
 
-  private waiting(address: string, now: number, from: CodeSource): Count | null {
-    const entry = this.byAddress[from].get(address)
+  private waiting(address: string, now: number): Count | null {
+    const entry = this.byAddress.get(address)
     return entry && now - entry.since < PER_ADDRESS.windowMs && entry.count >= PER_ADDRESS.attempts
       ? entry
       : null
   }
 
-  blocked(address: string, now: number, from: CodeSource = 'typed'): 'address' | 'everyone' | null {
+  blocked(address: string, now: number): 'address' | 'everyone' | null {
     this.hour(now)
     if (this.everyone.count >= EVERYONE.attempts) return 'everyone'
-    return this.waiting(address, now, from) ? 'address' : null
+    return this.waiting(address, now) ? 'address' : null
   }
 
   /**
@@ -147,7 +147,7 @@ export class WrongCodes {
     now: number,
     from: CodeSource = 'typed',
   ): { refused: Refusal | null; until: number | null } {
-    const waiting = this.waiting(address, now, from)
+    const waiting = this.waiting(address, now)
     if (waiting) return { refused: 'address', until: waiting.since + PER_ADDRESS.windowMs }
     if (rightCode(access, code)) return { refused: null, until: null }
     this.hour(now)
@@ -161,7 +161,7 @@ export class WrongCodes {
   }
 
   wrong(address: string, now: number, from: CodeSource = 'typed', code = '') {
-    const counts = this.byAddress[from]
+    const counts = this.byAddress
     let entry = counts.get(address)
     if (!entry || now - entry.since >= PER_ADDRESS.windowMs) {
       entry = { count: 0, since: now, codes: new Set() }

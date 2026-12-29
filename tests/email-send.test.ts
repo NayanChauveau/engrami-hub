@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { sendEmailNow, type SentEmail } from '../src/core/email/send'
+import { envelope, sendEmailNow, type SentEmail } from '../src/core/email/send'
+import { mailSettings } from '../src/core/email/smtp'
 
 // CPT-043: one sender for the site's emails, which writes each email sent at once in the site's
 // one journal (the `email-journal` extension), never the words of a one-time code or link.
@@ -82,5 +83,58 @@ void test('CPT-043: with a mail server, the email leaves through the site’s tr
         EMAIL_FROM: 'Atelier <bonjour@atelier.test>',
       },
     }),
+  )
+})
+
+// Kit series 35: an email may carry attachments (a ticket's PDF, a receipt): at most 10, 10 MB in
+// all; they leave with the email, and the journal keeps their names only, never their content.
+const ticket = {
+  filename: 'billet-1.pdf',
+  contentType: 'application/pdf',
+  content: new TextEncoder().encode('%PDF-1.7 exemple'),
+}
+
+void test('kit 35: the attachments leave with the email, as the transport takes them', () => {
+  const sent = envelope(
+    { ...code, secret: false, attachments: [ticket] },
+    mailSettings({ NODE_ENV: 'test' }),
+  )
+  assert.deepEqual(sent.attachments, [
+    {
+      filename: 'billet-1.pdf',
+      contentType: 'application/pdf',
+      content: Buffer.from(ticket.content),
+    },
+  ])
+  // Without attachments, the message has none.
+  assert.equal(
+    envelope({ ...code, secret: false }, mailSettings({ NODE_ENV: 'test' })).attachments,
+    undefined,
+  )
+})
+
+void test('kit 35: the journal keeps the names of the attachments, never their content', async () => {
+  const { payload, recorded } = journaled()
+  await sendEmailNow(
+    { ...code, secret: false, attachments: [ticket] },
+    { environment: {}, payload },
+  )
+  assert.deepEqual(recorded[0]?.attachments, ['billet-1.pdf'])
+  assert.doesNotMatch(JSON.stringify(recorded), /PDF-1\.7/)
+})
+
+void test('kit 35: more than 10 attachments, or more than 10 MB in all, are refused before sending', async () => {
+  const many = Array.from({ length: 11 }, (_, n) => ({
+    ...ticket,
+    filename: `billet-${String(n)}.pdf`,
+  }))
+  await assert.rejects(
+    sendEmailNow({ ...code, attachments: many }, { environment: {} }),
+    /pièces jointes/,
+  )
+  const heavy = { ...ticket, content: new Uint8Array(10 * 1024 * 1024 + 1) }
+  await assert.rejects(
+    sendEmailNow({ ...code, attachments: [heavy] }, { environment: {} }),
+    /pièces jointes/,
   )
 })

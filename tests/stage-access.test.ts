@@ -27,7 +27,7 @@ import {
 } from '../src/core/http/stage-access'
 
 const site = 'https://preprod.shop.example'
-const access: StageAccess = { stage: 'preprod', code: '4821', secret: 's'.repeat(40) }
+const access: StageAccess = { stage: 'preprod', code: '48213705', secret: 's'.repeat(40) }
 const now = Date.UTC(2026, 11, 6, 12)
 let addresses = 0
 
@@ -52,7 +52,7 @@ void test('production, and any server that is no preproduction stage, has no gat
       DEPLOY_STAGE: 'production',
       DATABASE_URL: 'postgresql://x:y@postgres/shop',
       APP_URL: 'https://shop.example',
-      STAGE_ACCESS_CODE: '4821',
+      STAGE_ACCESS_CODE: '48213705',
     }),
     null,
   )
@@ -61,10 +61,10 @@ void test('production, and any server that is no preproduction stage, has no gat
     DEPLOY_STAGE: 'preprod',
     DATABASE_URL: 'postgresql://x:y@postgres/shop_preprod',
     APP_URL: site,
-    STAGE_ACCESS_CODE: '4821',
+    STAGE_ACCESS_CODE: '48213705',
     PAYLOAD_SECRET: 'secret',
   })
-  assert.deepEqual(stage, { stage: 'preprod', code: '4821', secret: 'secret' })
+  assert.deepEqual(stage, { stage: 'preprod', code: '48213705', secret: 'secret' })
 })
 
 void test('without the code: the access page, health and assets only; pages go there, the rest is 404', async () => {
@@ -108,7 +108,7 @@ void test('a site may open a few public prefixes under /api/, none by default', 
 })
 
 void test('the right code typed: a signed cookie for 30 days, then the page asked', async () => {
-  const body = new URLSearchParams({ code: '4821', suite: '/fr/expositions' })
+  const body = new URLSearchParams({ code: '48213705', suite: '/fr/expositions' })
   const response = await stageGate(
     ask('/api/acces', {
       method: 'POST',
@@ -138,7 +138,7 @@ void test('the cookie: voided by a new code, a new secret, its end or a forged s
   const { value } = accessCookie(access, now)
   assert.equal(validCookie(access, value, now + 29 * 86400_000), true)
   assert.equal(validCookie(access, value, now + 31 * 86400_000), false)
-  assert.equal(validCookie({ ...access, code: '1111' }, value, now), false)
+  assert.equal(validCookie({ ...access, code: '11112222' }, value, now), false)
   assert.equal(validCookie({ ...access, secret: 't'.repeat(40) }, value, now), false)
   assert.equal(validCookie(access, `${value.split('.')[0] ?? ''}.forged`, now), false)
   assert.equal(validCookie(access, 'garbage', now), false)
@@ -147,7 +147,7 @@ void test('the cookie: voided by a new code, a new secret, its end or a forged s
 })
 
 void test('a link with the code opens, and the code leaves the address', async () => {
-  const response = await stageGate(ask('/fr/artistes?code=4821&ref=qr'), access, now)
+  const response = await stageGate(ask('/fr/artistes?code=48213705&ref=qr'), access, now)
   assert.ok(response)
   assert.equal(response.status, 303)
   assert.equal(response.headers.get('location'), `${site}/fr/artistes?ref=qr`)
@@ -160,7 +160,7 @@ void test('a link with the code opens, and the code leaves the address', async (
 void test("the stage's app: the code in a header of every request and image", async () => {
   const app = (code: string) =>
     ask('/api/media/file/a.jpg', { headers: { 'x-stage-access': code, accept: '*/*' } })
-  assert.equal(await stageGate(app('4821'), access, now), null)
+  assert.equal(await stageGate(app('48213705'), access, now), null)
   assert.equal((await stageGate(app('4822'), access, now))?.status, 404)
 })
 
@@ -177,9 +177,9 @@ void test('5 wrong codes per address and per 15 minutes, then wait, even with th
     )
   for (let attempt = 0; attempt < PER_ADDRESS.attempts; attempt += 1)
     assert.match((await post('0000'))?.headers.get('location') ?? '', /erreur=code/)
-  assert.match((await post('4821'))?.headers.get('location') ?? '', /erreur=attente/)
+  assert.match((await post('48213705'))?.headers.get('location') ?? '', /erreur=attente/)
   // A quarter of an hour later, the right code opens.
-  const later = await post('4821', now + PER_ADDRESS.windowMs)
+  const later = await post('48213705', now + PER_ADDRESS.windowMs)
   assert.ok(later?.cookies.get(ACCESS_COOKIE))
 })
 
@@ -197,12 +197,12 @@ void test("the right code still opens when everyone is over the hour's wrong cod
     codes.wrong(`10.2.${String(attempt)}.1`, now)
   // A stranger is refused, the code holder gets in (audit of 8 December 2026, B1).
   assert.equal(codes.check('203.0.113.9', '0000', access, now).refused, 'everyone')
-  assert.equal(codes.check('203.0.113.9', '4821', access, now).refused, null)
+  assert.equal(codes.check('203.0.113.9', '48213705', access, now).refused, null)
   // The wait of an address holds even for the right code: else waiting would not stop guessing.
   for (let attempt = 0; attempt < PER_ADDRESS.attempts; attempt += 1)
     codes.check('198.51.100.4', '0000', access, now + EVERYONE.windowMs)
   assert.equal(
-    codes.check('198.51.100.4', '4821', access, now + EVERYONE.windowMs).refused,
+    codes.check('198.51.100.4', '48213705', access, now + EVERYONE.windowMs).refused,
     'address',
   )
 })
@@ -213,13 +213,16 @@ void test("over the hour's wrong codes, an address still gets its few tries and 
     codes.wrong(`10.3.${String(attempt)}.1`, now)
   // Not counted, they let a new address try every code: the right one still opens (audit of
   // 10 December 2026, M1).
-  for (const from of ['typed', 'app'] as const) {
+  for (const [from, address] of [
+    ['typed', '203.0.113.9'],
+    ['app', '203.0.113.10'],
+  ] as const) {
     for (let attempt = 0; attempt < PER_ADDRESS.attempts; attempt += 1)
       assert.equal(
-        codes.check('203.0.113.9', `000${String(attempt)}`, access, now, from).refused,
+        codes.check(address, `000${String(attempt)}`, access, now, from).refused,
         'everyone',
       )
-    assert.equal(codes.check('203.0.113.9', '4821', access, now, from).refused, 'address')
+    assert.equal(codes.check(address, '48213705', access, now, from).refused, 'address')
   }
 })
 
@@ -260,7 +263,7 @@ void test('the access page tells the time to try again, Paris time', async () =>
   assert.equal(stageAccessMessage(fr, 'code', '18 h 43'), 'c')
 })
 
-void test("a wrong code from the app's header never blocks the browser of the same address", async () => {
+void test("a wrong code from the app's header takes one try of the browser of the same address, never more", async () => {
   const home = { 'x-real-ip': '192.0.2.77' }
   const app = (code: string) =>
     new NextRequest(`${site}/api/artworks`, {
@@ -272,12 +275,39 @@ void test("a wrong code from the app's header never blocks the browser of the sa
     new NextRequest(`${site}/api/acces`, {
       method: 'POST',
       headers: { ...home, 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ code: '4821', suite: '/fr' }),
+      body: new URLSearchParams({ code: '48213705', suite: '/fr' }),
     }),
     access,
     now,
   )
   assert.ok(typed?.cookies.get(ACCESS_COOKIE))
+})
+
+void test("one count per address: typed codes and the app's different codes add up", () => {
+  // Audit of 10 December 2026, B1: two counts gave an address 10 tries a quarter of an hour.
+  const codes = new WrongCodes()
+  const address = '192.0.2.90'
+  for (let guess = 0; guess < 3; guess += 1)
+    assert.equal(codes.check(address, String(10000000 + guess), access, now, 'app').refused, 'code')
+  for (let guess = 0; guess < PER_ADDRESS.attempts - 3; guess += 1)
+    assert.equal(codes.check(address, String(20000000 + guess), access, now).refused, 'code')
+  assert.equal(codes.check(address, '48213705', access, now).refused, 'address')
+  assert.equal(codes.check(address, '48213705', access, now, 'app').refused, 'address')
+  assert.equal(codes.blocked(address, now), 'address')
+})
+
+void test('the code has 8 digits: another length closes the stage', () => {
+  const stage = (code: string) =>
+    stageAccess({
+      DEPLOY_STAGE: 'preprod',
+      DATABASE_URL: 'postgresql://x:y@postgres/shop_preprod',
+      APP_URL: site,
+      STAGE_ACCESS_CODE: code,
+      PAYLOAD_SECRET: 'secret',
+    })?.code
+  assert.equal(stage('48213705'), '48213705')
+  for (const code of ['4821', '1234567', '123456789', '4821370a', ''])
+    assert.equal(stage(code), '', code)
 })
 
 void test("the app's header: the same wrong code counts once, different ones are limited like typed ones", async () => {
@@ -290,11 +320,11 @@ void test("the app's header: the same wrong code counts once, different ones are
       now,
     )
   for (let call = 0; call < 40; call += 1) await app('7777', '192.0.2.88')
-  assert.equal(await app('4821', '192.0.2.88'), null)
+  assert.equal(await app('48213705', '192.0.2.88'), null)
   // Guessing through the header: after 5 different wrong codes, even the right one waits.
   for (let guess = 0; guess < PER_ADDRESS.attempts; guess += 1)
     await app(String(1000 + guess), '192.0.2.89')
-  assert.equal((await app('4821', '192.0.2.89'))?.status, 404)
+  assert.equal((await app('48213705', '192.0.2.89'))?.status, 404)
 })
 
 void test('a refused app header says so in the 404, without the code', async () => {

@@ -1,4 +1,6 @@
 import type { DeckReportsRefusal } from '../application/deck-reports'
+import type { SuggestionSendRefusal } from '../application/card-suggestions'
+import type { NoteHit } from '../application/note-search'
 import type { RatingRefusal } from '../application/ratings'
 import type { DecksErrorCode } from '../domain/errors'
 
@@ -29,3 +31,27 @@ export type ProposeTagResult = { ok: true; outcome: 'shown' | 'pending' } | Fail
 /** « Signaler ce deck »: no session needed, so no `signed_out`. */
 export type DeckReportResult =
   { ok: true } | { ok: false; error: DeckReportsRefusal | 'maintenance' | 'unexpected' }
+
+/** « Recevoir les corrections »: GitHub's address to send the author to. */
+export type GithubStartResult = { ok: true; url: string } | Failed
+export type GithubUnlinkResult = { ok: true } | Failed
+/** The pick's own refusals (`link_state`, `link_repository`) come with the others. */
+export type GithubPickResult =
+  { ok: true } | { ok: false; error: ActionError | 'link_state' | 'link_repository' }
+
+/** « Suggérer une correction »: the notes found (at most 20), or why the search could not run. */
+export type SearchNotesResult = { ok: true; hits: NoteHit[] } | Failed
+/**
+ * The suggestion sent: where its issue is, only when that is a GitHub address (`null` otherwise:
+ * the page then only says thanks), or the refusal.
+ */
+export type SendSuggestionResult =
+  { ok: true; issueUrl: string | null } | { ok: false; error: SuggestionSendRefusal | ActionError }
+
+/** « Signaler un abus »: the report is taken, or why not (the link is the same refusal for any wrong part). */
+export type SuggestionReportResult =
+  | { ok: true }
+  | {
+      ok: false
+      error: 'invalid_link' | 'too_long' | 'rate_limited' | 'maintenance' | 'unexpected'
+    }

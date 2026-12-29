@@ -78,6 +78,10 @@ export interface Config {
     ratings: Rating;
     'rating-reports': RatingReport;
     'deck-reports': DeckReport;
+    'deck-github-links': DeckGithubLink;
+    'github-link-states': GithubLinkState;
+    'card-suggestions': CardSuggestion;
+    'suggestion-blocks': SuggestionBlock;
     tags: Tag;
     'deck-tags': DeckTag;
     'tag-proposals': TagProposal;
@@ -106,6 +110,10 @@ export interface Config {
     ratings: RatingsSelect<false> | RatingsSelect<true>;
     'rating-reports': RatingReportsSelect<false> | RatingReportsSelect<true>;
     'deck-reports': DeckReportsSelect<false> | DeckReportsSelect<true>;
+    'deck-github-links': DeckGithubLinksSelect<false> | DeckGithubLinksSelect<true>;
+    'github-link-states': GithubLinkStatesSelect<false> | GithubLinkStatesSelect<true>;
+    'card-suggestions': CardSuggestionsSelect<false> | CardSuggestionsSelect<true>;
+    'suggestion-blocks': SuggestionBlocksSelect<false> | SuggestionBlocksSelect<true>;
     tags: TagsSelect<false> | TagsSelect<true>;
     'deck-tags': DeckTagsSelect<false> | DeckTagsSelect<true>;
     'tag-proposals': TagProposalsSelect<false> | TagProposalsSelect<true>;
@@ -152,6 +160,8 @@ export interface Config {
       'decks-tag-rewrite': TaskDecksTagRewrite;
       'decks-media-gc': TaskDecksMediaGc;
       'decks-reports-purge': TaskDecksReportsPurge;
+      'decks-suggestions-purge': TaskDecksSuggestionsPurge;
+      'decks-note-search-backfill': TaskDecksNoteSearchBackfill;
       inline: {
         input: unknown;
         output: unknown;
@@ -435,6 +445,87 @@ export interface DeckReport {
   createdAt: string;
 }
 /**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "deck-github-links".
+ */
+export interface DeckGithubLink {
+  id: number;
+  deck: number | Deck;
+  installation: number;
+  repositoryId: number;
+  owner: string;
+  name: string;
+  ownerId: number;
+  defaultBranch: string;
+  private?: boolean | null;
+  linkedAt: string;
+  linkedBy?: (number | null) | Customer;
+  broken?: ('uninstalled' | 'issues_disabled') | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "github-link-states".
+ */
+export interface GithubLinkState {
+  id: number;
+  tokenHash: string;
+  customer: number | Customer;
+  deck: number | Deck;
+  expiresAt: string;
+  usedAt?: string | null;
+  pickedAt?: string | null;
+  repositories?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "card-suggestions".
+ */
+export interface CardSuggestion {
+  id: number;
+  deck: number | Deck;
+  edition: string;
+  version: string;
+  guid: string;
+  field: string;
+  /**
+   * Effacé après 90 jours, ou à la suppression du compte.
+   */
+  customer?: (number | null) | Customer;
+  issueNumber?: number | null;
+  issueUrl?: string | null;
+  reportTokenHash: string;
+  reportedAt?: string | null;
+  reportNote?: string | null;
+  settledAt?: string | null;
+  outcome?: ('dismissed' | 'blocked') | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "suggestion-blocks".
+ */
+export interface SuggestionBlock {
+  id: number;
+  customer: number | Customer;
+  reason: string;
+  at: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * Fusionner une étiquette dans une autre y range tous ses decks (son adresse redirige) ; la bannir la retire de tous les decks. Une fusion est définitive.
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -650,7 +741,9 @@ export interface PayloadJob {
           | 'decks-catalogue-rebuild'
           | 'decks-tag-rewrite'
           | 'decks-media-gc'
-          | 'decks-reports-purge';
+          | 'decks-reports-purge'
+          | 'decks-suggestions-purge'
+          | 'decks-note-search-backfill';
         taskID: string;
         input?:
           | {
@@ -693,6 +786,8 @@ export interface PayloadJob {
         | 'decks-tag-rewrite'
         | 'decks-media-gc'
         | 'decks-reports-purge'
+        | 'decks-suggestions-purge'
+        | 'decks-note-search-backfill'
       )
     | null;
   queue?: string | null;
@@ -982,6 +1077,72 @@ export interface DeckReportsSelect<T extends boolean = true> {
   contact?: T;
   settledAt?: T;
   outcome?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "deck-github-links_select".
+ */
+export interface DeckGithubLinksSelect<T extends boolean = true> {
+  deck?: T;
+  installation?: T;
+  repositoryId?: T;
+  owner?: T;
+  name?: T;
+  ownerId?: T;
+  defaultBranch?: T;
+  private?: T;
+  linkedAt?: T;
+  linkedBy?: T;
+  broken?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "github-link-states_select".
+ */
+export interface GithubLinkStatesSelect<T extends boolean = true> {
+  tokenHash?: T;
+  customer?: T;
+  deck?: T;
+  expiresAt?: T;
+  usedAt?: T;
+  pickedAt?: T;
+  repositories?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "card-suggestions_select".
+ */
+export interface CardSuggestionsSelect<T extends boolean = true> {
+  deck?: T;
+  edition?: T;
+  version?: T;
+  guid?: T;
+  field?: T;
+  customer?: T;
+  issueNumber?: T;
+  issueUrl?: T;
+  reportTokenHash?: T;
+  reportedAt?: T;
+  reportNote?: T;
+  settledAt?: T;
+  outcome?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "suggestion-blocks_select".
+ */
+export interface SuggestionBlocksSelect<T extends boolean = true> {
+  customer?: T;
+  reason?: T;
+  at?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -1448,6 +1609,22 @@ export interface TaskDecksMediaGc {
  * via the `definition` "TaskDecks-reports-purge".
  */
 export interface TaskDecksReportsPurge {
+  input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskDecks-suggestions-purge".
+ */
+export interface TaskDecksSuggestionsPurge {
+  input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskDecks-note-search-backfill".
+ */
+export interface TaskDecksNoteSearchBackfill {
   input?: unknown;
   output?: unknown;
 }

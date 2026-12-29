@@ -389,10 +389,18 @@ void test('a migration keeps the arguments it reads and imports its types as typ
   const written = (body: string) =>
     `import { MigrateUpArgs, MigrateDownArgs, sql } from '@payloadcms/db-postgres'\n\nexport async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {\n${body}\n}\n\nexport async function down({ db, payload, req }: MigrateDownArgs): Promise<void> {\n}\n`
   const tidy = tidyMigration(written('  await payload.find({ collection: "x", req })'))
-  assert.match(tidy, /^import \{ type MigrateDownArgs, type MigrateUpArgs, sql \} from/)
-  // Each signature keeps what the file reads; the generated SQL reads only db.
-  assert.match(tidy, /up\(\{ db, payload, req \}: MigrateUpArgs/)
-  assert.match(tidyMigration(written('  await db.execute(sql``)')), /up\(\{ db \}: MigrateUpArgs/)
+  // Each signature keeps what its body reads; the generated SQL reads only db.
+  assert.match(tidy, /up\(\{ payload, req \}: MigrateUpArgs/)
+  const generated = tidyMigration(written('  await db.execute(sql``)'))
+  assert.match(generated, /^import \{ type MigrateDownArgs, type MigrateUpArgs, sql \} from/)
+  assert.match(generated, /up\(\{ db \}: MigrateUpArgs/)
+  // Each function on its own: an empty down reads nothing.
+  assert.match(tidy, /down\(_args: MigrateDownArgs/)
+  // Série 57 (29 December 2026): a removal with nothing to run read neither db nor sql, and the
+  // type check of the modules job failed on both (TS6133).
+  const empty = tidyMigration(written(''))
+  assert.match(empty, /^import type \{ MigrateDownArgs, MigrateUpArgs \} from/)
+  assert.match(empty, /up\(_args: MigrateUpArgs/)
 })
 
 void test(

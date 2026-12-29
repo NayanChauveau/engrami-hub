@@ -8,6 +8,7 @@ export async function resetAdminPassword(payload: Payload, email: string, passwo
     collection: 'users',
     overrideAccess: true,
     limit: 1,
+    pagination: false,
     where: { email: { equals: normalizedEmail } },
   })
   const admin = found.docs[0]

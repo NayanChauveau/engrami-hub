@@ -87,9 +87,10 @@ test('404 : rendue sur le serveur dans le layout public, sombre dès le chargeme
   expect(script, 'script de thème').toBeGreaterThan(-1)
   expect(script, 'avant <body>').toBeLessThan(html.indexOf('<body'))
   expect(html).toContain('Cette page est introuvable')
-  // An internal link: a back arrow before the text, never the external-link arrow.
+  // An internal link back home, never the external-link arrow; its own arrow is the kit's frame's
+  // (tests/state-screen-parts.test.tsx), a site's frame drawing its own link from the parts.
   expect(html).not.toContain('↗')
-  expect(html).toContain('← ')
+  expect(html).toMatch(/<a [^>]*href="\/fr"/)
 
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -329,6 +330,60 @@ function formStateWatch(page: Page) {
     }
   }
 }
+
+test('« Comptes de test » : la ligne fausse reste dite, même quand la réponse du formulaire revient après l’enregistrement refusé', async ({
+  page,
+}) => {
+  // erreur-comptes-test-cote-client: Payload sends the form's state 250 ms after the last key,
+  // without validating it; its answer, back after the refused save, marked the field valid again
+  // and hid « Ligne N : … ». Saved here once that request has left, its answer held back as on the
+  // CI runner: the line stays named, from the list as it is shown.
+  await signInAdmin(page)
+  const save = async (settings: Record<string, unknown>) =>
+    page.evaluate(
+      async (body) =>
+        (
+          await fetch('/api/globals/site-settings', {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          })
+        ).status,
+      settings,
+    )
+  await page.goto('/admin/globals/site-settings')
+  await page.waitForLoadState('networkidle')
+  expect(await save({ maintenance: true, maintenanceTesters: '' })).toBe(200)
+  try {
+    await page.reload()
+    await page.waitForLoadState('networkidle')
+    await lateFormState(page)
+    const quiet = formStateWatch(page)
+    const field = page.getByLabel('Comptes de test')
+    // Saved once the form's state has left, its answer held back: it comes after the refusal.
+    const sent = page.waitForRequest(
+      (request) =>
+        request.method() === 'POST' &&
+        new URL(request.url()).pathname.startsWith('/admin/') &&
+        request.headers()['next-action'] !== undefined,
+    )
+    await field.fill('ana@exemple.test\npas-une-adresse')
+    await sent
+    await page.getByRole('button', { name: 'Sauvegarder' }).click()
+    await expect(
+      page.getByText('Le champ suivant n’est pas valide : Comptes de test'),
+    ).toBeVisible()
+    // Every late answer of the form back.
+    await quiet()
+    await expect(
+      page.getByText('Ligne 2 : « pas-une-adresse » n’est pas une adresse email.').first(),
+    ).toBeVisible()
+    await expect(field).toHaveValue('ana@exemple.test\npas-une-adresse')
+  } finally {
+    expect(await save({ maintenance: false, maintenanceTesters: '' })).toBe(200)
+  }
+})
 
 test('« Comptes de test » : on tape une adresse librement, vérifiée seulement à l’enregistrement', async ({
   page,

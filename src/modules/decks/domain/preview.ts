@@ -57,7 +57,7 @@ function toTemplate(value: unknown): CardTemplate | null {
   return isString(name) && isString(front) && isString(back) ? { name, front, back } : null
 }
 
-function toNotetype(value: unknown): Notetype | null {
+export function toNotetype(value: unknown): Notetype | null {
   const id = get(value, 'id')
   const name = get(value, 'name')
   const kind = get(value, 'kind')

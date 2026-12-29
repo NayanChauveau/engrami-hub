@@ -11,6 +11,18 @@ import { PROPOSAL_RATE, tagsUseCases } from './application/tags'
 import { deckRatingSubjects } from './application/deck-ratings'
 import { ratingsUseCases } from './application/ratings'
 import { deckReportsUseCases } from './application/deck-reports'
+import { githubConfig } from './application/github'
+import { githubLinksUseCases } from './application/github-links'
+import { cardSuggestionsUseCases, suggestionRetention } from './application/card-suggestions'
+import { payloadCardSuggestionsStore } from './adapters/payload/card-suggestions-store'
+import { payloadSuggestionReportsStore } from './adapters/payload/suggestion-reports-store'
+import { suggestionReportNotifier } from './adapters/email/suggestion-report-notice'
+import { githubApp } from './adapters/github/app'
+import { fakeGitHubFile, fileGitHub } from './adapters/github/fake'
+import {
+  payloadGithubLinksStore,
+  purgeExpiredGithubLinkStates,
+} from './adapters/payload/github-links-store'
 import { hideDeck } from './application/review'
 import { payloadDeckReportsStore } from './adapters/payload/deck-reports-store'
 import { deckReportNotifier } from './adapters/email/deck-report-notice'
@@ -38,6 +50,8 @@ import { withBlobLock } from './adapters/payload/blob-lock'
 import { blobFiles } from './adapters/files/blob-store'
 import { collectMedia, type GcCounts } from './application/media-gc'
 import { payloadPublishStore } from './adapters/payload/publish-store'
+import { backfillNoteSearch } from './adapters/payload/note-search-backfill'
+import { payloadNoteSearchStore } from './adapters/payload/note-search-store'
 import { payloadServeStore } from './adapters/payload/serve-store'
 import { payloadDecksStore } from './adapters/payload/store'
 import { cardRenderer } from './adapters/preview/card-document'
@@ -46,7 +60,7 @@ import type { CatalogueDeps } from './application/catalogue'
 import { PREVIEW_HEIGHT_SCRIPT } from './application/preview-height'
 import type { DecksDeps } from './application/ports'
 import type { MediaDeps } from './application/media'
-import type { PublishDeps } from './application/publish'
+import { EXCLUSIVE_DECK_JSON_BYTES, type PublishDeps } from './application/publish'
 import type { ServeDeps } from './application/serve'
 
 /** sha256 of a string's UTF-8 bytes, in lowercase hexadecimal (the stored token hash). */
@@ -162,7 +176,14 @@ export function maxUploadBytes(env: Record<string, string | undefined> = process
  * checks its part of the file itself.
  */
 const decksSettings = z
-  .object({ maxUploadBytes: z.number().int().positive().optional() })
+  .object({
+    maxUploadBytes: z.number().int().positive().optional(),
+    // The Engrami GitHub App's slug (« Suggérer une correction »); without it the feature is off.
+    githubApp: z
+      .object({ slug: z.string().min(1) })
+      .strict()
+      .optional(),
+  })
   .strict()
   .parse((siteConfig.modules as Record<string, unknown>)['decks'] ?? {})
 
@@ -432,3 +453,173 @@ export const statsDeps = (payload: Payload): StatsDeps => ({
   ratings: (deck) => payloadRatingsStore(payload).summary(deck),
   clock: () => new Date(),
 })
+
+/** Fills the note index of the editions published before it existed (module.ts). */
+export const NOTE_SEARCH_BACKFILL_TASK = 'decks-note-search-backfill'
+
+export const noteSearchBackfill = (payload: Payload) =>
+  backfillNoteSearch(payload, {
+    dataDir: hubDataDir(),
+    slot: (weight) => publishSlots.acquire(weight),
+    exclusiveBytes: EXCLUSIVE_DECK_JSON_BYTES,
+    log: (message, data) => {
+      logger.warn(data, message)
+    },
+  })
+
+/** The search over the notes of an edition's latest version. */
+export const noteSearch = (payload: Payload) => payloadNoteSearchStore(payload)
+
+let fakeGitHubWarned = false
+/** The fake GitHub's file set under production: ignored, said once (never its value). */
+const warnIgnoredFakeGitHub = (env: Record<string, string | undefined>) => {
+  if (fakeGitHubWarned || env['NODE_ENV'] !== 'production') return
+  if (!env['ENGRAMI_FAKE_GITHUB_FILE']?.trim()) return
+  fakeGitHubWarned = true
+  logger.warn('ENGRAMI_FAKE_GITHUB_FILE est ignorée en production : le faux GitHub est désactivé.')
+}
+
+/**
+ * The Engrami GitHub App, or null (the feature is off: no button, no callback) unless the four
+ * `DECKS_GITHUB_APP_*` secrets are set and the App's slug is in `modules.decks.githubApp` (the test
+ * suite's fake GitHub aside, see `fakeGitHubFile`).
+ */
+export const githubClient = (env: Record<string, string | undefined> = process.env) => {
+  const slug = decksSettings.githubApp?.slug
+  const config = slug ? githubConfig(env, slug) : null
+  if (config) return githubApp(config)
+  // The browser journeys' fake GitHub: only the suite's development server sets the file, never
+  // production (fakeGitHubFile), and never beside the real App's secrets.
+  const file = fakeGitHubFile(env)
+  if (!file) warnIgnoredFakeGitHub(env)
+  return file ? fileGitHub(file, env['APP_URL'] ?? '') : null
+}
+
+/** A new linking state: 32 random bytes in base64url (only their sha256 is stored). */
+const newLinkState = () => randomBytes(32).toString('base64url')
+
+/** Linking a deck to its repository (author space and the App's callback); null when the feature is off. */
+export const githubLinks = (payload: Payload, req?: Partial<PayloadRequest>) => {
+  const github = githubClient()
+  if (!github) return null
+  const decksStore = payloadDecksStore(payload, req)
+  return githubLinksUseCases({
+    store: payloadGithubLinksStore(payload, { token: newLinkState, hash: sha256Hex }, req),
+    github,
+    owner: async (deck) => {
+      const found = await decksStore.deckById(deck)
+      return found ? ((await decksStore.authorById(found.authorId))?.customerId ?? null) : null
+    },
+    now: () => new Date(),
+  })
+}
+
+/** The stored link of a deck, for the author space (read model; works with the feature off). */
+export const githubLinkOf = (payload: Payload, deck: number) =>
+  payloadGithubLinksStore(payload, { token: newLinkState, hash: sha256Hex }).forDeck(deck)
+
+/** The decks (by numeric id) that have a link, for the author list's mark. */
+export const linkedDecks = (payload: Payload, decks: readonly number[]) =>
+  payloadGithubLinksStore(payload, { token: newLinkState, hash: sha256Hex }).linked(decks)
+
+/** Suggestions sent from the whole site: 120 per hour (per process, see rate-limit.ts), a backstop. */
+export const CARD_SUGGESTION_TOTAL = { limit: 120, windowMs: 60 * 60 * 1000 }
+const cardSuggestionsTotal = windowRateLimiter({ ...CARD_SUGGESTION_TOTAL, clock: Date.now })
+
+/** The daily purge of the suggestions' accounts and old rows (module.ts). */
+export const CARD_SUGGESTIONS_PURGE_TASK = 'decks-suggestions-purge'
+
+/**
+ * Card suggestions (« Suggérer une correction »): finding a note, sending a suggestion as a GitHub
+ * issue, the abuse reports and blocks. Without the GitHub App (the feature is off) a send answers
+ * `unavailable`; reports, dismissals and blocks of existing rows still work.
+ */
+export const cardSuggestions = (payload: Payload, req?: Partial<PayloadRequest>) =>
+  cardSuggestionsUseCases({
+    store: payloadCardSuggestionsStore(payload, req),
+    notes: payloadNoteSearchStore(payload),
+    links: payloadGithubLinksStore(payload, { token: newLinkState, hash: sha256Hex }, req),
+    github: githubClient() ?? {
+      createIssue: () => Promise.resolve({ ok: false, error: 'unavailable' }),
+    },
+    allow: () => cardSuggestionsTotal('all') === null,
+    now: () => new Date(),
+    token: newLinkState,
+    hash: sha256Hex,
+    log: (message, data) => {
+      logger.error(data, message)
+    },
+    notify: suggestionReportNotifier(payload, async (id) => {
+      const found = await payloadSuggestionReportsStore(payload).one(id)
+      return found && { ...found, deck: found.path }
+    }),
+    origin: payload.config.serverURL.replace(/\/+$/, ''),
+    site: siteConfig.identity.domain,
+  })
+
+/** Erases the accounts of old suggestions and deletes the oldest rows, whatever the feature's state. */
+export const purgeCardSuggestions = async (
+  payload: Payload,
+  at = new Date(),
+  purgeStates: (payload: Payload, at: Date) => Promise<number> = purgeExpiredGithubLinkStates,
+) => {
+  const purged = await payloadCardSuggestionsStore(payload).purge(suggestionRetention(at))
+  // The expired linking states (repository list, customer, deck) go the same day, linking or not.
+  await purgeStates(payload, at)
+  return purged
+}
+
+/**
+ * Abuse reports on suggestions accepted per visitor address: 5 per hour; and 60 per hour from
+ * everyone, which bounds the editor's e-mails (per process, see rate-limit.ts). No account needed.
+ */
+export const SUGGESTION_REPORT_RATE = { limit: 5, windowMs: 60 * 60 * 1000 }
+export const SUGGESTION_REPORT_TOTAL = { limit: 60, windowMs: 60 * 60 * 1000 }
+const suggestionReportsByVisitor = windowRateLimiter({
+  ...SUGGESTION_REPORT_RATE,
+  clock: Date.now,
+})
+const suggestionReportsTotal = windowRateLimiter({ ...SUGGESTION_REPORT_TOTAL, clock: Date.now })
+
+/**
+ * The visitor's side of « Signaler un abus »: the facts the page shows once the token checks, and
+ * the report. Every report attempt counts against the visitor's address, a wrong token included.
+ * Showing the page is not counted: the token is 256 random bits, and a wrong one and an unknown
+ * id look the same.
+ */
+export const suggestionReporting = (payload: Payload) => {
+  const reports = payloadSuggestionReportsStore(payload)
+  const allow = (key: string) =>
+    suggestionReportsByVisitor(key) === null && suggestionReportsTotal('all') === null
+  return {
+    async view(id: number, token: string) {
+      return reports.view(id, sha256Hex(token))
+    },
+    async report(key: string, id: number, token: string, note: string) {
+      if (!allow(key)) return { ok: false, error: 'rate_limited' } as const
+      return cardSuggestions(payload).report(id, token, note)
+    },
+  }
+}
+
+/** The editor's side: the open reports, and « Ignorer » / « Bloquer » on one of them. */
+export const suggestionModeration = (payload: Payload, req?: Partial<PayloadRequest>) => {
+  const reports = payloadSuggestionReportsStore(payload, req)
+  const use = cardSuggestions(payload, req)
+  return {
+    queue: () => reports.open(),
+    async dismiss(id: number) {
+      return (await use.dismiss(id))
+        ? ({ ok: true } as const)
+        : ({ ok: false, error: 'not_found' } as const)
+    },
+    /** Blocks the account of the reported suggestion (its other open reports settle with it). */
+    async block(id: number, reason: string) {
+      const report = await reports.openOne(id)
+      if (!report) return { ok: false, error: 'not_found' } as const
+      if (report.customer === null) return { ok: false, error: 'no_account' } as const
+      return use.block(report.customer, reason)
+    },
+  }
+}
+export type SuggestionModeration = ReturnType<typeof suggestionModeration>

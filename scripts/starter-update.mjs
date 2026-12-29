@@ -44,7 +44,7 @@ import {
   resolveRef,
   show,
 } from './starter/git.mjs'
-import { effectsTable, siblingSites } from './starter/effects.mjs'
+import { effectsTable, siblingSites, siteIn } from './starter/effects.mjs'
 import {
   handedOverReason,
   handedOverTo,
@@ -917,10 +917,10 @@ function effects({ depuis = 'origin/main', jusqua = 'HEAD', sites } = {}) {
       'effets se lance dans le dépôt du starter lui-même (starter.json, sans .starter.json).',
     )
   const manifest = parseManifest(readFileSync('starter.json', 'utf8'))
+  // --sites reads those folders alone, never the rest of their parent (the system's temporary
+  // folder, in the tests, where other runs come and go: série 56, 29 December 2026).
   const followers = sites
-    ? sites
-        .split(',')
-        .flatMap((dir) => siblingSites(dirname(dir)).filter((site) => site.name === basename(dir)))
+    ? sites.split(',').flatMap((dir) => siteIn(dir))
     : siblingSites(dirname(process.cwd()))
   console.log(effectsTable({ dir: '.', from: depuis, to: jusqua, manifest, sites: followers }))
   return 0

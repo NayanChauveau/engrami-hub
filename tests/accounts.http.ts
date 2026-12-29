@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises'
 import pg from 'pg'
 import { z } from 'zod'
 import { present } from './support/present'
+import { untilServerReads } from './support/maintenance'
 import { openPath } from '../src/core/http/maintenance-paths'
 import {
   NETWORK_LIMITS,
@@ -85,6 +86,7 @@ await client.connect()
 async function maintenance(on: boolean) {
   const updated = await client.query('UPDATE site_settings SET maintenance = $1', [on])
   assert.equal(updated.rowCount, 1)
+  await untilServerReads(origin, on)
 }
 try {
   // magic link signs in and lands on /fr/compte (and /en/compte in English)

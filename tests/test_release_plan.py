@@ -32,6 +32,8 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 DEPLOY = ROOT / 'deploy'
 FIXTURE = ROOT / 'tests' / 'fixtures' / 'release-plan.json'
+# The site's own configuration, which sample_config starts from (patched by a test).
+SITE_FILE = ROOT / 'site.config.json'
 sys.path.insert(0, str(DEPLOY))
 
 
@@ -298,7 +300,7 @@ class ReleasePlanTest(unittest.TestCase):
 
 def sample_config(**deploy):
     """Another site made from this kit: no media, one ops job, www redirect, its own timings."""
-    data = json.loads((ROOT / 'site.config.json').read_text())
+    data = json.loads(SITE_FILE.read_text())
     data['slug'] = 'sample'
     data['app']['port'] = 3900
     for key in ('payments', 'email', 'realtime'):
@@ -311,6 +313,8 @@ def sample_config(**deploy):
         'defaultHost': 'sample.example.org', 'protectedHosts': ['other.example.org'],
         'protectedHealthUrl': 'https://other.example.org/api/health',
         'opsJobs': ['migrate'], 'requiredSecrets': ['POSTGRES_PASSWORD'], 'optionalSecrets': ['SENTRY_DSN'],
+        # The site's production-only secrets are among its own optional ones, replaced above.
+        'productionOnlySecrets': [],
         'quietWindow': False, 'wwwRedirect': True, 'timings': {'healthTimeoutSeconds': 180},
     })
     data['deploy'].update(deploy)
@@ -331,6 +335,25 @@ def kit_for(config):
                 spec.loader.exec_module(loaded[name])
     shutil.rmtree(temporary)
     return loaded
+
+
+class SampleConfigTest(unittest.TestCase):
+    def test_another_site_holds_whatever_this_site_keeps_for_production(self):
+        # sample_config replaces the optional secrets: this site's production-only ones, among
+        # them, must not stay behind (deploy.productionOnlySecrets must be among optionalSecrets).
+        data = json.loads(SITE_FILE.read_text())
+        data['deploy']['optionalSecrets'] = [*data['deploy'].get('optionalSecrets', []), 'SITE_APP_PRIVATE_KEY']
+        data['deploy']['productionOnlySecrets'] = ['SITE_APP_PRIVATE_KEY']
+        temporary = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, temporary)
+        site_file = temporary / 'site.config.json'
+        site_file.write_text(json.dumps(data))
+        with mock.patch(f'{__name__}.SITE_FILE', site_file):
+            sample = sample_config()
+        self.assertEqual(sample['deploy']['productionOnlySecrets'], [])
+        self.assertIn('release', kit_for(sample))
+        own = kit_for(sample_config(optionalSecrets=['SENTRY_DSN'], productionOnlySecrets=['SENTRY_DSN']))
+        self.assertTrue(own['release'].site_config.production_only('SENTRY_DSN', own['release'].SITE))
 
 
 SAMPLE_INPUTS = {

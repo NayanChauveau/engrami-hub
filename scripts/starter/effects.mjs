@@ -3,7 +3,7 @@
 // For each commit: the pieces it touches, the sites that have one of them, and what asks a look at
 // their update (a migration, site.config.json, the dependencies, a workflow, the production
 // compose file, a migration step of the starter). Standard library and the git CLI only.
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { changedFiles, commitsBetween, log } from './git.mjs'
 import { isPerSite, pieceOf } from './manifest.mjs'
@@ -19,27 +19,31 @@ const LOOKS = [
 ]
 
 /**
- * The sites that follow the starter, next to it: each folder of `parent` with a `.starter.json`
- * naming the starter (its `repository` ends with « site-starter »).
+ * The site in `dir`, if it follows the starter: a `.starter.json` naming the starter (its
+ * `repository` ends with « site-starter »). A folder without one, or whose file goes away or is
+ * half written while it is read (another process's folder, next to it), is no site.
+ * @returns {{ name: string, pieces: string[], version: string }[]}
+ */
+export function siteIn(dir) {
+  let record
+  try {
+    record = JSON.parse(readFileSync(join(dir, '.starter.json'), 'utf8'))
+  } catch {
+    return []
+  }
+  return /site-starter$/.test(String(record?.repository ?? ''))
+    ? [{ name: basename(resolve(dir)), pieces: record.pieces ?? [], version: record.version ?? '' }]
+    : []
+}
+
+/**
+ * The sites that follow the starter, next to it: each folder of `parent` that is one (siteIn).
  * @returns {{ name: string, pieces: string[], version: string }[]}
  */
 export function siblingSites(parent) {
   return readdirSync(parent, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
-    .map((entry) => join(parent, entry.name, '.starter.json'))
-    .filter((file) => existsSync(file))
-    .flatMap((file) => {
-      const record = JSON.parse(readFileSync(file, 'utf8'))
-      return /site-starter$/.test(String(record.repository ?? ''))
-        ? [
-            {
-              name: basename(resolve(file, '..')),
-              pieces: record.pieces ?? [],
-              version: record.version ?? '',
-            },
-          ]
-        : []
-    })
+    .flatMap((entry) => siteIn(join(parent, entry.name)))
 }
 
 /**

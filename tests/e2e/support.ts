@@ -1,6 +1,8 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { randomBytes } from 'node:crypto'
+import { join } from 'node:path'
+import { recallAdmin, rememberAdmin } from '../support/browser-admin'
 import { totpCode } from '../support/totp'
 
 /** Content Security Policy violations seen by the browser in the current test (src/core/http/csp.ts). */
@@ -35,7 +37,10 @@ export function guardEveryPage() {
   })
 }
 
-/** Browser administrator, created by the first test that needs it and reused by the others. */
+/**
+ * Browser administrator, created by the first test that needs it and reused by the others, those
+ * of a worker Playwright restarts after a failure included (tests/support/browser-admin.ts).
+ */
 export const admin = {
   email: 'browser-admin@example.test',
   password: randomBytes(24).toString('hex'),
@@ -49,6 +54,42 @@ export async function typeTotpCode(page: Page, secret: string) {
   await page.keyboard.type(totpCode(secret))
 }
 
+/**
+ * Types the code into the form of `endpoint` (verify-totp or setup-totp) and ends as soon as the
+ * page leaves the form, which it does only for an accepted code (payload-totp: a refused code
+ * empties the form, which stays): the session then carries the second factor. It never waits for
+ * the page the form opens, which no caller needs (each goes on to a page or a request of its own):
+ * after an accepted code, that page (the dashboard, through /admin/login) took more than 20 s to
+ * load on a loaded machine, and failed the sign-in (a site's journey of its administration, 26
+ * December 2026); in the Linux rehearsal, rendering it got the development server killed for lack
+ * of memory.
+ */
+async function typeAcceptedCode(
+  page: Page,
+  secret: string,
+  endpoint: 'verify-totp' | 'setup-totp',
+) {
+  // The form leaves the moment its answer comes back: an instant, not a page load.
+  const leaving = page
+    .waitForRequest(
+      (request) =>
+        request.isNavigationRequest() &&
+        request.frame() === page.mainFrame() &&
+        !new URL(request.url()).pathname.endsWith(`/${endpoint}`),
+      { timeout: 20_000 },
+    )
+    .then(
+      () => undefined,
+      (error: unknown) =>
+        new Error(`Code TOTP refusé par /api/${endpoint} : la page est restée sur le formulaire`, {
+          cause: error,
+        }),
+    )
+  await typeTotpCode(page, secret)
+  const refused = await leaving
+  if (refused) throw refused
+}
+
 /** First sign-in: the setup view shows the key, as an authenticator app or password manager reads it. */
 export async function enrolTotp(page: Page): Promise<string> {
   await expect(page).toHaveURL(/\/admin\/setup-totp/)
@@ -57,8 +98,7 @@ export async function enrolTotp(page: Page): Promise<string> {
   await page.getByRole('button', { name: 'Ajouter le code manuellement' }).click()
   const secret = (await page.locator('code').first().innerText()).replace(/\s/g, '')
   expect(secret).toMatch(/^[A-Z2-7]{32,}$/)
-  await typeTotpCode(page, secret)
-  await expect(page).not.toHaveURL(/setup-totp/)
+  await typeAcceptedCode(page, secret, 'setup-totp')
   return secret
 }
 
@@ -67,6 +107,8 @@ export async function enrolTotp(page: Page): Promise<string> {
  * and enrols it, the next ones sign in with the password and a TOTP code.
  */
 export async function signInAdmin(page: Page) {
+  const saved = join(test.info().project.outputDir, 'browser-admin.json')
+  if (!admin.secret) Object.assign(admin, recallAdmin(saved))
   if (!admin.secret) {
     const registration = await page.request.post('/api/users/first-register', {
       data: { email: admin.email, name: 'Administration navigateur', password: admin.password },
@@ -75,6 +117,7 @@ export async function signInAdmin(page: Page) {
     // Signed in by the password only: the administration first requires the TOTP enrolment.
     await page.goto('/admin')
     admin.secret = await enrolTotp(page)
+    rememberAdmin(saved, admin)
     return
   }
   await page.goto('/admin/login')
@@ -83,8 +126,7 @@ export async function signInAdmin(page: Page) {
   await page.getByLabel('Mot de passe', { exact: true }).fill(admin.password)
   await page.getByRole('button', { name: 'Se connecter' }).click()
   await expect(page).toHaveURL(/\/admin\/verify-totp/)
-  await typeTotpCode(page, admin.secret)
-  await expect(page).not.toHaveURL(/verify-totp/)
+  await typeAcceptedCode(page, admin.secret, 'verify-totp')
 }
 
 export async function accessibilityViolations(page: Page) {

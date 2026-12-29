@@ -149,3 +149,34 @@ export const previewPath = (
   locale: string,
 ): string =>
   `${['', 'preview', handle, deckId, edition, String(index), side].map(encodeSegment).join('/')}?locale=${encodeURIComponent(locale)}`
+
+/**
+ * The preview document of one side of a note picked by its guid (the suggestion page), read from
+ * the note index: `/preview/<handle>/<deck-id>/<edition>/note/<guid>/<side>?locale=<locale>`.
+ */
+export const previewNotePath = (
+  handle: string,
+  deckId: string,
+  edition: string,
+  guid: string,
+  side: 'front' | 'back',
+  locale: string,
+): string =>
+  `${['', 'preview', handle, deckId, edition, 'note', guid, side].map(encodeSegment).join('/')}?locale=${encodeURIComponent(locale)}`
+
+/**
+ * The decoded segments (handle, deck id, edition, `note`, guid, side) of a note preview address
+ * `/preview/<handle>/<deck-id>/<edition>/note/<guid>/<side>`, or `null` for any other path. Each
+ * segment is percent-decoded once.
+ */
+export function parsePreviewNotePath(pathname: string): string[] | null {
+  const parts = pathname.split('/')
+  if (parts[0] !== '' || parts[1] !== 'preview' || parts[5] !== 'note' || parts.length !== 8) {
+    return null
+  }
+  try {
+    return parts.slice(2).map((part) => decodeURIComponent(part))
+  } catch {
+    return null
+  }
+}

@@ -72,6 +72,12 @@ const root: Workspace = {
   ignore: ['src/payload-types.ts'],
 }
 
+/**
+ * The app's socle (the kit's `app` piece, mobile/src/core): its whole surface, whatever a site's
+ * app uses of it today. Added to the site's own `mobile` workspace when the site has the piece.
+ */
+const appSocle: Workspace = { entry: ['src/core/*.{ts,tsx}'] }
+
 const lists = ['entry', 'project', 'ignore', 'ignoreDependencies', 'ignoreBinaries'] as const
 
 /** The starter's workspace with a site's additions: lists appended, other settings merged. */
@@ -94,6 +100,12 @@ export default async function config(): Promise<KnipConfiguration> {
     // An export used in its own file is not dead code, only exported for no one.
     ignoreExportsUsedInFile: true,
     compilers: { css },
-    workspaces: { '.': withSite(root, site.root), ...site.workspaces },
+    workspaces: {
+      '.': withSite(root, site.root),
+      ...site.workspaces,
+      ...(existsSync('mobile/src/core')
+        ? { mobile: withSite(appSocle, site.workspaces?.['mobile']) }
+        : {}),
+    },
   }
 }

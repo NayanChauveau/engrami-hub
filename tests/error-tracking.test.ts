@@ -19,6 +19,7 @@ import {
   type ScopeLike,
 } from '../src/core/errors/sink'
 import { activeErrorTracking, sentryOptions } from '../src/core/errors/tracking'
+import { sourceMapUpload } from '../src/core/errors/source-maps.mjs'
 import { contentSecurityPolicy } from '../src/core/http/csp'
 import { createLogger } from '../src/core/logger'
 import { parseSite } from '../src/core/site'
@@ -329,4 +330,66 @@ void test('MES-005: the private pages lose their secret segments, with or withou
     request: { url: `https://example.test/fr/p/${token}` },
   })
   assert.doesNotMatch(JSON.stringify(fromBrowser), new RegExp(token))
+})
+
+void test('the release of the image names its errors, on the server and in the browser', () => {
+  const config = { identity, errorTracking: { dsn: DSN } }
+  const tracking = activeErrorTracking(config, { ...production, SENTRY_RELEASE: 'abc123' })
+  assert.equal(tracking?.release, 'abc123')
+  assert.ok(tracking)
+  assert.equal(sentryOptions(tracking).release, 'abc123')
+  // Without one (a local build), no release: Sentry groups the events without it.
+  const local = activeErrorTracking(config, production)
+  assert.ok(local)
+  assert.equal('release' in local, false)
+  assert.equal('release' in sentryOptions(local), false)
+  const page = (content: string) => ({
+    querySelector: () => ({ getAttribute: () => content }) as unknown as Element,
+  })
+  const json = JSON.stringify({ dsn: DSN, environment: 'production', release: 'abc123' })
+  assert.equal(readConfig(page(json))?.release, 'abc123')
+})
+
+void test('source maps go to Sentry only when the site names its project and the build has the token', () => {
+  const sourceMaps = { org: 'example', project: 'example-site', url: 'https://de.sentry.io/' }
+  const site = { errorTracking: { dsn: DSN, sourceMaps } }
+  const env = { SENTRY_AUTH_TOKEN: 'token', SENTRY_RELEASE: 'abc123' }
+  const upload = sourceMapUpload(site, env)
+  assert.ok(upload)
+  assert.equal(upload.org, 'example')
+  assert.equal(upload.project, 'example-site')
+  assert.equal(upload.sentryUrl, 'https://de.sentry.io/')
+  assert.equal(upload.authToken, 'token')
+  assert.deepEqual(upload.release, { name: 'abc123', inject: false })
+  // The client maps leave the image once sent: the public pages never serve them.
+  assert.equal(upload.sourcemaps.deleteSourcemapsAfterUpload, true)
+  assert.equal(upload.telemetry, false)
+  // A failed upload never fails the build: the site still ships, with unreadable stacks.
+  assert.equal(typeof upload.errorHandler, 'function')
+  // Off by default: no project named, no token (a pull request, a local build), no tracking.
+  assert.equal(sourceMapUpload({ errorTracking: { dsn: DSN } }, env), null)
+  assert.equal(sourceMapUpload(site, { SENTRY_RELEASE: 'abc123' }), null)
+  assert.equal(sourceMapUpload(site, { ...env, SENTRY_AUTH_TOKEN: '' }), null)
+  assert.equal(sourceMapUpload({}, env), null)
+  assert.equal(sourceMapUpload(site, { SENTRY_AUTH_TOKEN: 'token' })?.release, undefined)
+})
+
+void test('site.config.json names the Sentry project of its source maps, or nothing', () => {
+  const raw = JSON.parse(readFileSync('site.config.json', 'utf8')) as Record<string, unknown>
+  const sourceMaps = { org: 'example', project: 'example-site', url: 'https://de.sentry.io/' }
+  const parsed = parseSite({ ...raw, errorTracking: { dsn: DSN, sourceMaps } })
+  assert.deepEqual(parsed.errorTracking?.sourceMaps, sourceMaps)
+  assert.equal(
+    parseSite({ ...raw, errorTracking: { dsn: DSN } }).errorTracking?.sourceMaps,
+    undefined,
+  )
+  for (const wrong of [
+    { org: 'example' },
+    { ...sourceMaps, url: 'http://de.sentry.io/' },
+    { ...sourceMaps, token: 'never here' },
+  ])
+    assert.throws(
+      () => parseSite({ ...raw, errorTracking: { dsn: DSN, sourceMaps: wrong } }),
+      /errorTracking/,
+    )
 })

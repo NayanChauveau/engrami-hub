@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { getPayload } from 'payload'
 import config from '../src/payload.config'
-import { isMaintenancePage } from './support/maintenance'
+import { isMaintenancePage, untilServerReads } from './support/maintenance'
 import { newTotpSecret } from './support/totp'
 import { passwordLogin, sameOrigin, setCookie, totpLogin } from './support/admin-session'
 import { totpCode } from './support/totp'
@@ -67,16 +67,23 @@ try {
     }),
   )
   const [a, b] = [present(accounts[0]), present(accounts[1])]
-  await payload.updateGlobal({ slug: 'site-settings', data: { maintenance: true } })
+  const contact = `contact-${randomBytes(4).toString('hex')}@atelier-test.fr`
+  await payload.updateGlobal({
+    slug: 'site-settings',
+    data: { maintenance: true, contactEmail: contact },
+  })
+  await untilServerReads(origin, true)
 
   // The public site stays readable without any session (opt-out of the wrapper, reads only).
-  for (const path of [
-    '/api/globals/site-content',
-    '/api/globals/site-settings',
-    '/api/globals/legal-pages',
-    '/api/media',
-  ])
+  for (const path of ['/api/globals/site-content', '/api/globals/site-settings', '/api/media'])
     assert.equal((await get(path)).status, 200, `${path} lisible anonymement`)
+  // The contact address is never served whole by the API to a visitor: address harvesters read
+  // JSON as well as HTML. The pages render it from the server (Local API), split in two.
+  const publicSettings = await (await get('/api/globals/site-settings')).text()
+  assert.ok(!publicSettings.includes(contact), 'Adresse de contact absente de l’API publique')
+  assert.ok(!publicSettings.includes('contactEmail'), publicSettings)
+  // The legal texts hold the publisher's address as typed: no public API read, the pages show them.
+  assert.equal((await get('/api/globals/legal-pages')).status, 403, 'Pages légales hors API')
   if (withOrders) assert.equal((await get(ORDER_SETTINGS)).status, 403)
   assert.equal((await get('/api/users')).status, 403)
 
@@ -122,6 +129,11 @@ try {
   assert.ok(await secretOf(a.id), 'Clé enregistrée côté serveur')
   assert.equal((await get('/api/users', aSession.cookie)).status, 200)
   if (withOrders) assert.equal((await get(ORDER_SETTINGS, aSession.cookie)).status, 200)
+  assert.equal((await get('/api/globals/legal-pages', aSession.cookie)).status, 200)
+  assert.ok(
+    (await (await get('/api/globals/site-settings', aSession.cookie)).text()).includes(contact),
+    'L’administrateur lit l’adresse de contact',
+  )
   assert.equal((await get('/api/payload-jobs/run?queue=commerce', aSession.cookie)).status, 200)
   assert.equal((await get('/admin', aSession.cookie)).status, 200)
   assert.ok(!isMaintenancePage(await (await get('/fr', aSession.cookie)).text()))

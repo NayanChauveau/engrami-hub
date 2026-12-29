@@ -12,6 +12,7 @@ import {
 } from '../src/site/legal-texts'
 import { legalPath } from '../src/core/i18n/legal'
 import { site } from '../src/core/site'
+import { untilServerReads } from './support/maintenance'
 
 // Engrami's home and public frame (perSite in starter.json, as its home is): tests/run.mjs runs it
 // after the kit's tests/public-site.integration.ts, on the same production build. The home is
@@ -43,8 +44,12 @@ try {
   })
   const user = { ...account, collection: 'users' as const }
   const options = { overrideAccess: false, user }
-  const maintenance = (on: boolean) =>
-    payload.updateGlobal({ ...options, slug: 'site-settings', data: { maintenance: on } })
+  // Saved from this process: the server keeps its reading of the settings a few seconds
+  // (src/core/http/site-settings-cache.ts), so wait until it shows the new box.
+  const maintenance = async (on: boolean) => {
+    await payload.updateGlobal({ ...options, slug: 'site-settings', data: { maintenance: on } })
+    await untilServerReads(origin, on)
+  }
   const read = async (path: string, cookie?: string) =>
     (await fetch(origin + path, cookie ? { headers: { Cookie: cookie } } : {})).text()
 
