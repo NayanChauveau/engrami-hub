@@ -70,3 +70,12 @@ void test('both tasks let a failure through, so that the job is retried', async 
       slug,
     )
 })
+
+void test('the note index backfill: queued by its migration, and every hour', () => {
+  // The migration's job alone was not enough: during the deploy of 29 December 2026 the previous
+  // web container, which did not know the task, took it first and failed it for good. The hourly
+  // schedule fills what is left (an edition with rows is skipped).
+  const task = taskOf('decks-note-search-backfill')
+  assert.deepEqual(task.schedule, [{ cron: '5 * * * *', queue: 'decks' }])
+  assert.equal(task.retries, 3)
+})

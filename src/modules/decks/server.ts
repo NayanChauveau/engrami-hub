@@ -361,7 +361,9 @@ export const startGithubLink = async (
   customerId: RecordId,
   deckId: string,
   method: 'install' | 'oauth',
-) => linkingOf(payload).start(customerId, await ownDeck(payload, customerId, deckId), method)
+  locale?: string,
+) =>
+  linkingOf(payload).start(customerId, await ownDeck(payload, customerId, deckId), method, locale)
 
 export const unlinkGithub = async (payload: Payload, customerId: RecordId, deckId: string) =>
   linkingOf(payload).unlink(customerId, await ownDeck(payload, customerId, deckId))

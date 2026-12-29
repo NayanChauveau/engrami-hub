@@ -68,7 +68,7 @@ void test('unlinked: the invitation, « Recevoir les corrections » sends the au
     fireEvent.click(screen.getByRole('button', { name: t.start }))
   })
   assert.deepEqual(calls, [
-    ['start', 'demo-deck', 'install'],
+    ['start', 'demo-deck', 'install', 'fr'],
     ['go', 'https://github.test/apps/engrami/installations/new?state=s1'],
   ])
 })
@@ -78,7 +78,7 @@ void test('« J’ai déjà installé l’App » runs the authorization step onl
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: t.alreadyInstalled }))
   })
-  assert.deepEqual(calls[0], ['start', 'demo-deck', 'oauth'])
+  assert.deepEqual(calls[0], ['start', 'demo-deck', 'oauth', 'fr'])
 })
 
 void test('a refused start is told, and the author stays on the page', async () => {
@@ -110,7 +110,7 @@ void test('broken: the reason, « Relier à nouveau » and the way out', async (
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: t.relink }))
   })
-  assert.deepEqual(calls[0], ['start', 'demo-deck', 'install'])
+  assert.deepEqual(calls[0], ['start', 'demo-deck', 'install', 'fr'])
 })
 
 void test('issues disabled says so', () => {

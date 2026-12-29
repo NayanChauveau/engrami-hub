@@ -1,6 +1,7 @@
 import siteConfig from '../../../../../site.config.json'
 import { getPayload } from 'payload'
-import type { CallbackResult } from '../../application/github-links'
+import { splitLinkState, type CallbackResult } from '../../application/github-links'
+import { isLocale } from '@/core/i18n/locales'
 import { authorDeckPath, authorSpacePath } from '../../paths'
 import { githubLinks } from '../../composition'
 import { payloadDecksStore } from '../payload/store'
@@ -46,16 +47,17 @@ export function createGithubRoutes(deps: {
   async function callback(request: Request): Promise<Response> {
     const links = await deps.links()
     if (!links) return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } })
-    const locale = localeOf(request)
+    const query = new URL(request.url).searchParams
+    // The page's language travels in the state (splitLinkState); the browser's for an older one.
+    const { locale: started, token: state } = splitLinkState(query.get('state') ?? '')
+    const locale = started !== null && isLocale(started) ? started : localeOf(request)
     const space = authorSpacePath(locale)
     const see = (location: string) =>
       new Response(null, { status: 303, headers: redirectHeaders(location) })
     if (await deps.blocked(request)) return see(space)
-    const query = new URL(request.url).searchParams
     const customer = await deps.customer(request)
     // Signed out: the author space sends them to sign in; the state stays unused.
     if (customer === null) return see(space)
-    const state = query.get('state') ?? ''
     const code = query.get('code') ?? ''
     // GitHub's own refusal (the author declined the authorization) or a request without a state.
     if (query.has('error')) return see(`${space}?github=error-denied`)

@@ -8,6 +8,7 @@ import '@/core/zod'
 import type { z } from 'zod'
 import { requestMaintenance } from '@/core/http/maintenance'
 import { logger } from '@/core/logger'
+import { isLocale } from '@/core/i18n/locales'
 import {
   approveDevice,
   denyDevice,
@@ -409,6 +410,7 @@ const isReportRefusal = (code: unknown): code is DeckReportRefusal =>
 export async function startGithubLinkAction(
   deckId: string,
   method: 'install' | 'oauth',
+  locale?: string,
 ): Promise<GithubStartResult> {
   return asAuthor<GithubStartResult>('start-github-link', async (payload, customerId) => ({
     ok: true,
@@ -417,6 +419,8 @@ export async function startGithubLinkAction(
       customerId,
       asText(deckId),
       method === 'oauth' ? 'oauth' : 'install',
+      // The callback answers in this language: only one of the site's.
+      typeof locale === 'string' && isLocale(locale) ? locale : undefined,
     ),
   }))
 }

@@ -10,6 +10,20 @@ import { DecksError } from '../domain/errors'
 import type { RecordId } from '../domain/model'
 import type { GitHubLinking, RepositoryDetails } from './github'
 
+/** Between the page's language and the token in the state sent to GitHub (base64url has no dot). */
+const LOCALE_SEPARATOR = '.'
+
+/**
+ * The state GitHub sends back: the language of the page the author started from (`fr.<token>`),
+ * so the callback, which has no path, answers in it, and the token. An older state has no language.
+ */
+export function splitLinkState(state: string): { locale: string | null; token: string } {
+  const at = state.indexOf(LOCALE_SEPARATOR)
+  return at < 0
+    ? { locale: null, token: state }
+    : { locale: state.slice(0, at), token: state.slice(at + 1) }
+}
+
 /** How long the author has to come back from GitHub, then to pick a repository. */
 export const LINK_STATE_MINUTES = 10
 
@@ -122,9 +136,11 @@ export function githubLinksUseCases(deps: GithubLinksDeps) {
       customer: RecordId,
       deck: RecordId,
       method: 'install' | 'oauth' = 'install',
+      locale?: string,
     ): Promise<string> {
       await own(customer, deck)
-      const state = await store.newState(customer, deck, deps.now())
+      const token = await store.newState(customer, deck, deps.now())
+      const state = locale ? `${locale}${LOCALE_SEPARATOR}${token}` : token
       return method === 'oauth' ? deps.github.oauthUrl(state) : deps.github.installUrl(state)
     },
 
