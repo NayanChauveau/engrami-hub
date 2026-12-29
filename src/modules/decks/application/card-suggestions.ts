@@ -13,7 +13,7 @@ import {
   type SuggestionRefusal,
 } from '../domain/card-suggestion'
 import type { RecordId } from '../domain/model'
-import { searchableText } from '../domain/note-index'
+import { cardLabel } from '../domain/note-index'
 import { deckPagePath } from '../domain/serving'
 import type { Note, Notetype } from '../domain/preview'
 import { visibleText, type FieldText } from '../domain/visible-text'
@@ -245,7 +245,15 @@ export function cardSuggestionsUseCases(deps: CardSuggestionsDeps) {
     async search(ref: DeckRef, edition: string, query: string): Promise<NoteHit[]> {
       const found = await open(ref, edition)
       if ('error' in found) return []
-      return notes.search(found.target.edition, query, NOTE_SEARCH_LIMIT)
+      const hits = await notes.search(found.target.edition, query, NOTE_SEARCH_LIMIT)
+      const used = [...new Set(hits.map((hit) => hit.notetype))]
+      const notetypes = new Map(
+        (await notes.notetypes(found.target.edition, used)).map((one) => [one.id, one]),
+      )
+      return hits.map((hit) => ({
+        guid: hit.guid,
+        ...cardLabel(notetypes.get(hit.notetype), hit.fields),
+      }))
     },
 
     /** Opens the issue for the signed-in learner's suggestion. */
@@ -273,8 +281,6 @@ export function cardSuggestionsUseCases(deps: CardSuggestionsDeps) {
       const field = visibleText(stored)
       const checked = checkSuggestion(input, field, stored)
       if (!checked.ok) return refuse(checked.error)
-      const first = note.fields[0]?.[1] ?? ''
-      const firstVisible = visibleText(first)
       const [notetype] = await notes.notetypes(target.edition, [note.notetype])
       const token = deps.token()
       const render = (id: number) =>
@@ -286,7 +292,7 @@ export function cardSuggestionsUseCases(deps: CardSuggestionsDeps) {
           guid: clip(note.guid),
           notetype: clip(notetype?.name ?? note.notetype),
           field: clip(fieldName),
-          firstField: firstVisible.kind === 'rich' ? searchableText(first) : firstVisible.text,
+          question: cardLabel(notetype, note.fields).question,
           stored,
           currentText: field.kind === 'rich' ? null : field.text,
           proposedText: field.kind === 'rich' ? null : (input.text ?? null),

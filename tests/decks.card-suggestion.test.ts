@@ -17,7 +17,7 @@ const base: IssueFacts = {
   guid: 'abc123',
   notetype: 'Basic',
   field: 'Verso',
-  firstField: 'Capitale de la France ?',
+  question: 'Capitale de la France ?',
   stored: 'Paris<br>France',
   currentText: 'Paris\nFrance',
   proposedText: 'Paris\nFrance entière',
@@ -46,18 +46,20 @@ void test('fence is one backtick longer than the longest run, at least three', (
   assert.equal(SUGGESTION_LABEL, 'engrami-suggestion')
 })
 
-void test('title: prefix, field and the first 50 characters of the first field', () => {
-  const fr = renderIssue({ ...base, firstField: 'x'.repeat(80) })
-  assert.equal(fr.title, `Correction suggérée · Verso · ${'x'.repeat(50)}`)
+void test("title: prefix, field and the card's question, cut at 80 characters with an ellipsis", () => {
+  const fr = renderIssue({ ...base, question: 'x'.repeat(100) })
+  assert.equal(fr.title, `Correction suggérée · Verso · ${'x'.repeat(79)}…`)
+  const whole = renderIssue({ ...base, question: 'x'.repeat(80) })
+  assert.equal(whole.title, `Correction suggérée · Verso · ${'x'.repeat(80)}`)
   const en = renderIssue({ ...base, locale: 'en' })
   assert.equal(en.title, 'Suggested fix · Verso · Capitale de la France ?')
-  const lines = renderIssue({ ...base, firstField: 'a\nb' })
+  const lines = renderIssue({ ...base, question: 'a\nb' })
   assert.equal(lines.title, 'Correction suggérée · Verso · a b')
 })
 
 void test('title does not break a surrogate pair', () => {
-  const { title } = renderIssue({ ...base, firstField: `${'a'.repeat(49)}😀😀` })
-  assert.equal(title, `Correction suggérée · Verso · ${'a'.repeat(49)}😀`)
+  const { title } = renderIssue({ ...base, question: `${'a'.repeat(78)}😀😀😀` })
+  assert.equal(title, `Correction suggérée · Verso · ${'a'.repeat(78)}😀…`)
 })
 
 void test('body of a text field lists the sections in order with a changed-lines diff', () => {

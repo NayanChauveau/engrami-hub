@@ -14,6 +14,7 @@ import type { BrokenReason, DeckLink } from '../src/modules/decks/application/gi
 import type { StoredNote } from '../src/modules/decks/application/note-search'
 import { cleanIndexText } from '../src/modules/decks/domain/note-index'
 import type { SuggestionInput } from '../src/modules/decks/domain/card-suggestion'
+import type { CardTemplate } from '../src/modules/decks/domain/preview'
 
 const NOW = new Date('2026-12-29T10:00:00Z')
 const HANDLE = 'ada'
@@ -159,6 +160,15 @@ const NOTES: StoredNote[] = [
   },
   { guid: LONG, notetype: LONG, fields: [[LONG, 'Paris']] },
   { guid: 'sp ace', notetype: 'basic', fields: [['Back', 'Paris']] },
+  {
+    guid: 'fr-geo-loire',
+    notetype: 'basic',
+    fields: [
+      ['NoteId', 'fr-geo-loire'],
+      ['Question', 'Quel cours d’eau est surligné sur la carte ?'],
+      ['Answer', 'Loire'],
+    ],
+  },
 ]
 const NOTE: StoredNote = {
   guid: 'abc123',
@@ -176,6 +186,7 @@ function setup(
     at?: () => Date
     allow?: () => boolean
     notetypes?: () => Promise<never>
+    templates?: CardTemplate[]
   } = {},
 ) {
   const memory = memoryStore(options)
@@ -204,7 +215,11 @@ function setup(
     notes: {
       search: (_edition, query) =>
         Promise.resolve(
-          query === 'paris' ? [{ guid: 'abc123', label: 'Capitale de la France' }] : [],
+          NOTES.filter(
+            (note) =>
+              (query === 'paris' && note.guid === 'abc123') ||
+              (query === 'loire' && note.guid === 'fr-geo-loire'),
+          ),
         ),
       note: (edition, guid) =>
         Promise.resolve(
@@ -220,7 +235,7 @@ function setup(
             name: 'Basique',
             kind: 'standard',
             fields: ['Front', 'Back'],
-            templates: [],
+            templates: options.templates ?? [],
             css: '',
           },
         ]),
@@ -576,8 +591,46 @@ void test('note() and search() answer for a working link: fields as text and sto
   })
   assert.equal(await use.note(REF, 'capitales', 'gone'), null)
   assert.deepEqual(await use.search(REF, 'capitales', 'paris'), [
-    { guid: 'abc123', label: 'Capitale de la France' },
+    { guid: 'abc123', question: 'Capitale de la France', answer: '' },
   ])
+})
+
+// The deck's first field is the note's id, which learners never see: results and the issue's title
+// show the question its card asks, the result also the answer that tells apart same questions.
+const ID_FIRST: CardTemplate[] = [
+  {
+    name: 'Carte',
+    front: '<div class="eyebrow">GÉOGRAPHIE</div><h1>{{Question}}</h1>',
+    back: '{{FrontSide}}<h2>{{Answer}}</h2>',
+  },
+]
+
+void test("search shows the card's question and answer, never the note's id", async () => {
+  const { use } = setup({ templates: ID_FIRST })
+  assert.deepEqual(await use.search(REF, 'capitales', 'loire'), [
+    {
+      guid: 'fr-geo-loire',
+      question: 'Quel cours d’eau est surligné sur la carte ?',
+      answer: 'Loire',
+    },
+  ])
+})
+
+void test("the issue's title shows the card's question, its body the note's id", async () => {
+  const { use, github } = setup({ templates: ID_FIRST })
+  const result = await use.send(
+    CUSTOMER,
+    REF,
+    input({ guid: 'fr-geo-loire', field: 'Answer', text: 'La Loire' }),
+  )
+  assert.equal(result.ok, true)
+  const [sent] = github.issues
+  assert.ok(sent)
+  assert.equal(
+    sent.issue.title,
+    'Correction suggérée · Answer · Quel cours d’eau est surligné sur la carte ?',
+  )
+  assert.ok(sent.issue.body.includes('`fr-geo-loire`'))
 })
 
 void test('an abuse report needs the token: wrong token refused, the first note is kept, the editor told once', async () => {

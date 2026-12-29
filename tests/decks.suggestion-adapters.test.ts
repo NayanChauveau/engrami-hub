@@ -91,7 +91,7 @@ void test('the note search: a query becomes one escaped pattern per folded word,
 
 void test('the note search reads: hits, a stored note, its notetypes; empty queries ask nothing', async () => {
   const { payload, statements } = fakeDb(
-    [{ guid: 'g1', label: 'Capitale de la France' }],
+    [{ guid: 'g1', notetype: 'basic', fields: [['Front', 'Capitale de la France']] }],
     [
       {
         guid: 'g1',
@@ -116,7 +116,7 @@ void test('the note search reads: hits, a stored note, its notetypes; empty quer
   )
   const store = payloadNoteSearchStore(payload)
   assert.deepEqual(await store.search(1, 'france', 10), [
-    { guid: 'g1', label: 'Capitale de la France' },
+    { guid: 'g1', notetype: 'basic', fields: [['Front', 'Capitale de la France']] },
   ])
   assert.deepEqual(await store.search(1, '   ', 10), [])
   assert.deepEqual(await store.note(1, 'g1'), {

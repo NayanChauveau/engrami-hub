@@ -12,7 +12,8 @@ export const MAX_WHY = 1000
 export const MAX_NAME = 60
 /** GitHub refuses a body over 65,536 characters; the issue stays well under. */
 export const MAX_BODY = 60_000
-const TITLE_FIRST_FIELD = 50
+/** Longest part of the card's question in the issue's title (characters). */
+const TITLE_QUESTION = 80
 
 export type SuggestionLocale = 'fr' | 'en'
 
@@ -80,8 +81,11 @@ export interface IssueFacts {
   guid: string
   notetype: string
   field: string
-  /** Visible text of the note's first field, already computed by the caller. */
-  firstField: string
+  /**
+   * The card's question as the learner reads it (note-index `cardLabel`), already computed by the
+   * caller: the title shows it, the body names the note by its guid.
+   */
+  question: string
   stored: string
   currentText: string | null
   proposedText: string | null
@@ -199,8 +203,15 @@ function lineDiff(current: string, proposed: string): string {
 function titleOf(facts: IssueFacts, t: IssueTexts): string {
   const flat = (value: string) => value.replace(/\s*[\r\n]+\s*/g, ' ').trim()
   // Cut by code points so a surrogate pair is never split.
-  const first = Array.from(flat(facts.firstField)).slice(0, TITLE_FIRST_FIELD).join('').trim()
-  return [t.titlePrefix, flat(facts.field), first].filter((part) => part !== '').join(' · ')
+  const chars = Array.from(flat(facts.question))
+  const question =
+    chars.length <= TITLE_QUESTION
+      ? chars.join('')
+      : `${chars
+          .slice(0, TITLE_QUESTION - 1)
+          .join('')
+          .trimEnd()}…`
+  return [t.titlePrefix, flat(facts.field), question].filter((part) => part !== '').join(' · ')
 }
 
 /** The first `units` UTF-16 units of the text, cut on a code point boundary, then the marker. */

@@ -38,7 +38,7 @@ interface Calls {
 function mount(
   state: SuggestFixState,
   answers: {
-    hits?: { guid: string; label: string }[] | Error
+    hits?: { guid: string; question: string; answer: string }[] | Error
     sent?: SendSuggestionResult | Error
   } = {},
 ) {
@@ -87,8 +87,8 @@ void test('the search waits for the pause, asks the edition, and lists the label
     { kind: 'search', unknownNote: false },
     {
       hits: [
-        { guid: 'a/1', label: 'Capitale de la France' },
-        { guid: 'b2', label: '' },
+        { guid: 'a/1', question: 'Capitale de la France', answer: 'Paris' },
+        { guid: 'b2', question: '', answer: '' },
       ],
     },
   )
@@ -101,7 +101,9 @@ void test('the search waits for the pause, asks the edition, and lists the label
   const list = screen.getByRole('list', { name: t.resultsList })
   const [first, second] = within(list).getAllByRole('link')
   assert.ok(first && second)
-  assert.equal(first.textContent, 'Capitale de la France')
+  // The question, then in small the answer; never the guid.
+  assert.equal(first.textContent, 'Capitale de la FranceParis')
+  assert.ok(within(first).getByText('Paris').className.includes('text-xs'))
   assert.equal(
     first.getAttribute('href'),
     '/fr/d/ada/demo-deck/corriger?edition=capitales&note=a%2F1',
@@ -113,7 +115,7 @@ void test('the search waits for the pause, asks the edition, and lists the label
 void test('keystrokes in a burst make one search; an empty query shows nothing', async () => {
   const calls = mount(
     { kind: 'search', unknownNote: false },
-    { hits: [{ guid: 'a', label: 'Paris' }] },
+    { hits: [{ guid: 'a', question: 'Paris', answer: '' }] },
   )
   const box = screen.getByLabelText(t.search)
   for (const value of ['p', 'pa', 'par']) fireEvent.change(box, { target: { value } })

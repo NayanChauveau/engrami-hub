@@ -19,8 +19,9 @@ const focus =
 /**
  * « Chercher la note »: a search field over the notes of the edition (a server action, started
  * 300 ms after the last keystroke; an older answer never replaces a newer one). Each result is a
- * link to the suggestion page of that note, labelled with its first field. An empty query shows
- * nothing.
+ * link to the suggestion page of that note, labelled as its first card reads: the question, and in
+ * small the answer, which tells apart the notes that ask the same thing. Never the note's guid. An
+ * empty query shows nothing.
  */
 export function NoteSearch({
   locale,
@@ -101,9 +102,14 @@ export function NoteSearch({
             <li key={hit.guid}>
               <Link
                 href={suggestFixPath(locale, handle, deckId, edition, hit.guid)}
-                className={`flex min-h-11 items-center rounded-lg border border-border px-3 py-2 text-sm hover:bg-accent ${focus}`}
+                className={`flex min-h-11 flex-col justify-center gap-0.5 rounded-lg border border-border px-3 py-2 text-sm hover:bg-accent ${focus}`}
               >
-                {hit.label.trim() === '' ? t.emptyLabel : hit.label}
+                <span className="wrap-anywhere">
+                  {hit.question.trim() === '' ? t.emptyLabel : hit.question}
+                </span>
+                {hit.answer.trim() !== '' && (
+                  <span className="text-xs wrap-anywhere text-muted-foreground">{hit.answer}</span>
+                )}
               </Link>
             </li>
           ))}
