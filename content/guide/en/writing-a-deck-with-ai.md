@@ -74,4 +74,4 @@ Add the es edition: add es to editions in engrami.yaml, then an es: block to eve
 
 - **A deck is not edited from Anki, by design.** The deck has one source, the repository: that is what guarantees every learner has the same version, reviewed and checked. A learner who spots a mistake reports it to the author, for example with the *Card problem* form in the repository's *issues*.
 - **The checks cover the form, not the substance.** They check the YAML, the ids, the media and the multiple-choice notes; only your review makes an answer right.
-- **The agent works on your computer**, in a copy of the repository: this workflow means installing an agent and uv, whereas [Publish with GitHub](/en/guide/publish-with-github) happens entirely in the browser.
+- **The agent works on your computer**, in a copy of the repository: this workflow means installing Git, uv and the agent, as shown in [Publish with GitHub](/en/guide/publish-with-github#4-edit-the-deck-on-your-computer).

@@ -74,4 +74,4 @@ Ajoute l’édition es : ajoute es à editions dans engrami.yaml, puis un bloc e
 
 - **On ne modifie pas un deck depuis Anki, et c’est voulu.** Le deck n’a qu’une source, le dépôt : c’est ce qui garantit que tous les apprenants ont la même version, relue et vérifiée. Un apprenant qui repère une erreur la signale à l’auteur, par exemple avec le formulaire *Card problem* des *issues* du dépôt.
 - **Les vérifications portent sur la forme, pas sur le fond.** Elles contrôlent le YAML, les identifiants, les médias et les choix multiples ; la justesse d’une réponse, seule votre relecture la garantit.
-- **L’agent travaille sur votre ordinateur**, dans une copie du dépôt : ce déroulé demande d’installer un agent et uv, là où [Publier avec GitHub](/fr/guide/publier-avec-github) se fait entièrement dans le navigateur.
+- **L’agent travaille sur votre ordinateur**, dans une copie du dépôt : ce déroulé demande d’installer Git, uv et l’agent, comme l’explique [Publier avec GitHub](/fr/guide/publier-avec-github#4-modifier-le-deck-sur-votre-ordinateur).

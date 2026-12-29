@@ -207,6 +207,39 @@ void test('« Publier avec GitHub » keeps marked screenshot placeholders, not r
   }
 })
 
+void test('« Publier avec GitHub » edits the deck locally, with an AI agent or an editor', () => {
+  for (const [locale, slug, aiSlug, anchor] of [
+    [
+      'fr',
+      'publier-avec-github',
+      'ecrire-un-deck-avec-une-ia',
+      '4-modifier-le-deck-sur-votre-ordinateur',
+    ],
+    ['en', 'publish-with-github', 'writing-a-deck-with-ai', '4-edit-the-deck-on-your-computer'],
+  ] as const) {
+    const html = guidePage(locale, slug)?.html ?? ''
+    // The template's real commands (see its README and AGENTS.md).
+    for (const word of [
+      'git clone',
+      'uv run compile --validate-only',
+      'git commit',
+      'git push',
+      'Claude Code',
+      'VS Code',
+    ])
+      assert.ok(html.includes(word), `${locale}: ${word}`)
+    assert.ok(html.includes(`href="/${locale}/guide/${aiSlug}"`), `${locale}: link to the AI page`)
+    assert.match(html, new RegExp(`<h2 id="${anchor}"`), `${locale}: anchor`)
+    // The AI page sends readers to this step, by its anchor.
+    assert.ok(
+      (guidePage(locale, aiSlug)?.html ?? '').includes(`/${locale}/guide/${slug}#${anchor}`),
+      `${locale}: AI page links to the step`,
+    )
+    // GitHub's web editor is only a fallback, no longer a step of its own.
+    assert.doesNotMatch(html, /<h2[^>]*>[^<]*(GitHub website|site de GitHub)/, locale)
+  }
+})
+
 void test('« Écrire un deck avec une IA » shows the real commands, the pull request and the limits', () => {
   for (const [locale, slug] of [
     ['fr', 'ecrire-un-deck-avec-une-ia'],
