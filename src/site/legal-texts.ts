@@ -22,7 +22,7 @@ type LegalTexts = Record<Locale, Record<LegalPageKey, { title: string; body: Leg
  * the owner: a non-professional publisher, Nayan Chauveau; host Hostinger (as for the owner's other
  * sites). The migration `20261130_200000_legal_texts` loads them over untouched placeholders only.
  * These are the texts of 2026-11-30, kept to recognise a page that still holds them (see
- * `replacePlaceholderLegalPages`); `reviewsLegalTexts`, `keptDecksLegalTexts`, `statsLegalTexts`, `googleLegalTexts`, `tagsLegalTexts`, `analyticsLegalTexts`, `reportsLegalTexts` and `errorTrackingLegalTexts` build on them.
+ * `replacePlaceholderLegalPages`); `reviewsLegalTexts`, `keptDecksLegalTexts`, `statsLegalTexts`, `googleLegalTexts`, `tagsLegalTexts`, `analyticsLegalTexts`, `reportsLegalTexts`, `errorTrackingLegalTexts` and `suggestionsLegalTexts` build on them.
  */
 export const previousLegalTexts: LegalTexts = {
   fr: {
@@ -527,6 +527,49 @@ export const errorTrackingLegalTexts: LegalTexts = {
   },
 }
 
+/**
+ * The error tracking texts plus the card suggestions (« Suggérer une correction »): what is kept for a
+ * suggestion, what is published (a public GitHub issue, and nothing of the learner but the name
+ * they type), the abuse report and the blocks, and the retention. The terms keep their version
+ * 2026-12-30. A draft for legal review.
+ */
+export const suggestionsLegalTexts: LegalTexts = {
+  fr: {
+    ...errorTrackingLegalTexts.fr,
+    privacy: {
+      ...errorTrackingLegalTexts.fr.privacy,
+      body: insertAfter(
+        insertAfter(errorTrackingLegalTexts.fr.privacy.body, 'Signalements de decks', [
+          'Suggestions de corrections : quand vous proposez une correction à un deck dont l’auteur a lié son dépôt GitHub, Engrami ouvre une issue publique sur ce dépôt, au nom de l’application GitHub d’Engrami. Elle contient le deck, l’édition, la version et la note concernés, le type de note et le champ, la valeur enregistrée du champ (en HTML), le texte actuel et le texte que vous proposez, ou la correction que vous décrivez, la raison si vous en donnez une, et le nom que vous avez saisi, s’il y en a un. Rien d’autre de vous n’est publié : ni votre compte, ni votre adresse e-mail, ni votre pseudo. Une issue publique est lisible par tout le monde, et son auteur ou GitHub peuvent la conserver : ne mettez dans une suggestion rien que vous ne voulez pas rendre public. Engrami ne garde pas le texte que vous proposez une fois l’issue ouverte.',
+          'Pour limiter les abus, Engrami conserve, pour chaque suggestion : le deck, l’édition, la version, l’identifiant de la note, le champ concerné, le lien avec votre compte, la date, le numéro et l’adresse de l’issue, et l’empreinte d’un jeton qui sert au signalement d’abus. Quiconque lit l’issue peut signaler une suggestion abusive depuis son pied de page, sans compte, avec une note facultative que seul l’éditeur voit ; l’éditeur peut alors écarter le signalement ou empêcher votre compte de suggérer des corrections, en gardant le motif et la date de ce blocage jusqu’à la suppression de votre compte. Ce traitement repose sur l’intérêt légitime de protéger le service et les auteurs contre les abus.',
+          'Côté auteur : quand vous liez un deck à un dépôt GitHub, Engrami conserve l’identifiant de l’installation de l’application GitHub, l’identifiant du dépôt, son propriétaire et son nom (un identifiant GitHub), l’identifiant numérique GitHub du propriétaire, la branche par défaut du dépôt et le fait qu’il soit privé ou non, le compte qui a fait la liaison et la date. La liaison passe par une autorisation GitHub (OAuth) : le jeton de votre compte GitHub n’est jamais conservé, et seule la liste des dépôts proposés attend, au plus quelques minutes, dans une ligne temporaire effacée au plus tard un jour après son expiration. GitHub reçoit les issues que le site crée sur votre dépôt. La liaison est supprimée par « Ne plus recevoir les corrections », avec le deck, ou avec votre compte.',
+        ]),
+        'L’adresse e-mail donnée avec un signalement de deck',
+        [
+          'Pour une suggestion de correction, le lien avec votre compte est effacé 90 jours après son envoi, ou dès la suppression de votre compte. La ligne elle-même (sans le texte proposé) est supprimée un an après l’envoi. Un signalement d’abus et sa note font partie de la ligne de la suggestion : ils sont supprimés avec elle, un an après l’envoi de la suggestion, traités ou non. Le blocage d’un compte (motif et date) est supprimé avec le compte. L’issue publique reste sur GitHub, hors du contrôle d’Engrami.',
+        ],
+      ),
+    },
+  },
+  en: {
+    ...errorTrackingLegalTexts.en,
+    privacy: {
+      ...errorTrackingLegalTexts.en.privacy,
+      body: insertAfter(
+        insertAfter(errorTrackingLegalTexts.en.privacy.body, 'Deck reports', [
+          'Suggested fixes: when you suggest a fix to a deck whose author has linked their GitHub repository, Engrami opens a public issue on that repository, as Engrami’s GitHub App. It holds the deck, edition, version and note concerned, the note type and field, the stored value of the field (as HTML), the current text and the text you propose, or the fix you describe, the reason if you give one, and the name you typed, if any. Nothing else about you is published: not your account, not your email address, not your handle. A public issue can be read by anyone, and its owner or GitHub may keep it: put nothing in a suggestion that you do not want to make public. Engrami does not keep the text you propose once the issue is opened.',
+          'To limit abuse, Engrami keeps, for each suggestion: the deck, edition, version, note identifier, field concerned, the link to your account, the date, the issue’s number and address, and the fingerprint of a token used for the abuse report. Anyone who reads the issue can report an abusive suggestion from its footer, without an account, with an optional note that only the publisher sees; the publisher can then dismiss the report or stop your account from suggesting fixes, keeping the reason and date of that block until your account is deleted. This processing rests on the legitimate interest of protecting the service and authors against abuse.',
+          'Author side: when you link a deck to a GitHub repository, Engrami keeps the GitHub App installation identifier, the repository identifier, its owner and name (a GitHub login), the owner’s numeric GitHub identifier, the repository’s default branch and whether it is private, the account that made the link and the date. The link goes through a GitHub authorisation (OAuth): the token of your GitHub account is never kept, and only the list of repositories offered waits, for a few minutes at most, in a temporary row erased at the latest a day after it expires. GitHub receives the issues the site creates on your repository. The link is deleted by “Stop receiving corrections”, with the deck, or with your account.',
+        ]),
+        'The email address given with a deck report',
+        [
+          'For a suggested fix, the link to your account is erased 90 days after it was sent, or as soon as you delete your account. The row itself (without the proposed text) is deleted one year after it was sent. An abuse report and its note are part of the suggestion’s row: they are deleted with it, one year after the suggestion was sent, settled or not. An account block (reason and date) is deleted with the account. The public issue stays on GitHub, outside Engrami’s control.',
+        ],
+      ),
+    },
+  },
+}
+
 /** Every version a page may still hold, oldest first (see `replacePlaceholderLegalPages`). */
 export const earlierLegalTexts: readonly LegalTexts[] = [
   previousLegalTexts,
@@ -537,10 +580,11 @@ export const earlierLegalTexts: readonly LegalTexts[] = [
   tagsLegalTexts,
   analyticsLegalTexts,
   reportsLegalTexts,
+  errorTrackingLegalTexts,
 ]
 
 /** The texts the site carries: always the newest. */
-export const engramiLegalTexts: LegalTexts = errorTrackingLegalTexts
+export const engramiLegalTexts: LegalTexts = suggestionsLegalTexts
 
 const node = { direction: 'ltr' as const, format: '' as const, indent: 0, version: 1 }
 const text = (value: string) => ({

@@ -125,6 +125,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      # What production runs, for the checks that compare with it (a site's migrations against
+      # production's): the checkout above takes only the commit tested.
+      - run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
           version: 11.28.2
@@ -287,7 +290,13 @@ jobs:
           context: .
           target: production
           load: true
-          build-args: SYSTEM_UPDATES=${{ steps.week.outputs.week }}
+          # The release names the build's source maps; Sentry's token is a build secret, absent
+          # (nothing sent) when the repository has no SENTRY_AUTH_TOKEN (src/core/errors/source-maps.mjs).
+          build-args: |
+            SYSTEM_UPDATES=${{ steps.week.outputs.week }}
+            SENTRY_RELEASE=${{ github.sha }}
+          secrets: |
+            sentry_auth_token=${{ secrets.SENTRY_AUTH_TOKEN }}
           tags: app:ci
           # One cache scope per target: a shared scope would keep only the last build's manifest.
           cache-from: type=gha,scope=web
@@ -316,6 +325,15 @@ jobs:
         run: python3 deploy/smoke.py
       # The images just built, before anything publishes them: flaws of the system packages and of
       # the dependencies they ship (scripts/security-scan.mjs, same thresholds and exceptions).
+      # Room for Trivy's database: the two images and the builder's cache filled the runner's disk
+      # (« no space left on device », série 57, 29 December 2026). The cache is exported already;
+      # the runner's Android and .NET toolchains serve no job here.
+      - name: Room on the runner's disk
+        run: |
+          set -euo pipefail
+          docker buildx prune --all --force
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet
+          df -h /
       - uses: ./.github/actions/trivy
       - name: Trivy on the tested images
         run: node scripts/security-scan.mjs --image app:ci --image app:ci-ops

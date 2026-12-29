@@ -2,7 +2,8 @@ import { contentText } from '../domain/content'
 import { deckFacts, isEditionCode, type DeckFacts } from '../domain/edition'
 import type { MediaRef } from '../domain/media'
 import type { Deck, RecordId } from '../domain/model'
-import { previewOf, type DeckPreview } from '../domain/preview'
+import { noteIndexOf, notetypesOf, type IndexedNote } from '../domain/note-index'
+import { previewOf, type DeckPreview, type Notetype } from '../domain/preview'
 import { MAX_AUTHOR_STORED_BYTES, MAX_PENDING_DECK_VERSIONS } from '../domain/quotas'
 import { searchText } from '../domain/search'
 import { findDeckByToken, recordTokenUse } from './decks'
@@ -120,6 +121,10 @@ export interface NewVersion {
   summary: VersionSummary
   /** The deck page's preview: a few notes, their notetypes and media (domain/preview.ts). */
   preview: DeckPreview
+  /** The notes of the version for the suggestion page's search; they replace the edition's index. */
+  notes: IndexedNote[]
+  /** The notetypes those notes use, for the suggestion page's card preview. */
+  notetypes: Notetype[]
   files: FileMap
   deckJsonSha256: string
   /** sha256 of `contentText` (domain/content.ts): equal for two versions with the same content. */
@@ -465,6 +470,8 @@ export async function publishEdition<Archive>(
       search: searchText(facts.name, facts.description),
     }
     const preview = previewOf(json)
+    const notes = noteIndexOf(json)
+    const notetypes = notetypesOf(json, notes)
     // Steps 8 to 10 run twice at most: when another version of the edition was recorded since
     // step 9 read the latest one, they are judged again against that newer latest version.
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -512,6 +519,8 @@ export async function publishEdition<Archive>(
           version: facts.version,
           summary,
           preview,
+          notes,
+          notetypes,
           files,
           deckJsonSha256,
           contentSha256,

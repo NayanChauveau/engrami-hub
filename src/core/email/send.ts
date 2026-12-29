@@ -2,6 +2,14 @@ import type { SendMailOptions } from 'nodemailer'
 import { extensionsOf } from '@/core/modules/resolve'
 import { mailSettings, parseSender, smtpTransport } from './smtp'
 
+import type { EmailAttachment } from '../domain/email-document'
+
+export type { EmailAttachment }
+
+/** The attachments of one email, at most: beyond, the email is refused before it leaves. */
+export const ATTACHMENTS_MAX = 10
+export const ATTACHMENTS_MAX_BYTES = 10 * 1024 * 1024
+
 /** One email ready to leave: its words already rendered. */
 export interface OutgoingEmail {
   /** What it is, for the journal (« signInCode », « orderConfirmation »…). */
@@ -25,6 +33,8 @@ export interface OutgoingEmail {
    * its subject, recipient and date.
    */
   secret?: boolean
+  /** Files joined to it, at most ATTACHMENTS_MAX and ATTACHMENTS_MAX_BYTES in all; none: none. */
+  attachments?: readonly EmailAttachment[]
 }
 
 /** What the journal keeps of an email that left at once. */
@@ -34,6 +44,8 @@ export interface SentEmail {
   subject: string
   /** Null when the email was secret. */
   text: string | null
+  /** The names of its attachments, never their content; absent without any. */
+  attachments?: string[]
   sentAt: Date
   simulated: boolean
 }
@@ -69,6 +81,7 @@ export async function sendEmailNow(
     log?: (error: unknown) => void
   } = {},
 ): Promise<'sent' | 'simulated'> {
+  checkAttachments(email.attachments ?? [])
   const environment = options.environment ?? process.env
   const settings = mailSettings(environment as NodeJS.ProcessEnv)
   const simulated = !settings.smtp
@@ -85,8 +98,17 @@ export async function sendEmailNow(
   return simulated ? 'simulated' : 'sent'
 }
 
+/** Too many attachments, or too heavy, are refused before anything leaves. */
+function checkAttachments(attachments: readonly EmailAttachment[]) {
+  const bytes = attachments.reduce((sum, file) => sum + file.content.byteLength, 0)
+  if (attachments.length > ATTACHMENTS_MAX || bytes > ATTACHMENTS_MAX_BYTES)
+    throw new Error(
+      `Trop de pièces jointes : ${String(ATTACHMENTS_MAX)} au plus, ${String(ATTACHMENTS_MAX_BYTES / 1024 / 1024)} Mo en tout.`,
+    )
+}
+
 /** The message as the transport takes it: the site's sender and reply unless the email says. */
-function envelope(
+export function envelope(
   email: OutgoingEmail,
   settings: ReturnType<typeof mailSettings>,
 ): SendMailOptions {
@@ -100,6 +122,15 @@ function envelope(
     text: email.text,
     ...(email.html ? { html: email.html } : {}),
     ...(email.messageId ? { messageId: email.messageId } : {}),
+    ...(email.attachments?.length
+      ? {
+          attachments: email.attachments.map((file) => ({
+            filename: file.filename,
+            contentType: file.contentType,
+            content: Buffer.from(file.content),
+          })),
+        }
+      : {}),
     ...(email.unsubscribe
       ? {
           list: { unsubscribe: { url: email.unsubscribe.url, comment: email.unsubscribe.comment } },
@@ -123,6 +154,9 @@ async function journal(
         to: email.to,
         subject: email.subject,
         text: email.secret ? null : email.text,
+        ...(email.attachments?.length
+          ? { attachments: email.attachments.map((file) => file.filename) }
+          : {}),
         sentAt: new Date(),
         simulated,
       })

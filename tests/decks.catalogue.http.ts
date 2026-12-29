@@ -10,6 +10,7 @@ import { approveDeck, chooseHandle, createDeck, hideDeck } from '../src/modules/
 import { catalogueArchive, catalogueDeck } from './support/catalogue-seed'
 import { present } from './support/present'
 import { TEST_TAGS } from './support/in-memory-tags'
+import { untilServerReads } from './support/maintenance'
 
 // The public catalogue, the deck page and the isolated card preview, on the production build of
 // the decks stage (tests/run.mjs), after the publish and serving scripts. Decks are published
@@ -125,6 +126,8 @@ try {
     assert.ok(!(await get('/fr/decks/tag/test')).text.includes('Verbes irréguliers'))
   }
   await payload.updateGlobal({ slug: 'site-settings', data: { maintenance: false } })
+  // The server keeps its reading of the settings a few seconds (src/core/http/site-settings-cache.ts).
+  await untilServerReads(origin, false)
 
   // The catalogue: approved decks only, searched without case or accents, filtered by language.
   {

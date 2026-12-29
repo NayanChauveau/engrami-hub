@@ -42,6 +42,7 @@ export function AuthorDecksView({
   decks,
   chooseHandle,
   createDeck,
+  linked,
 }: {
   locale: Locale
   /** The author's handle, or null before it is chosen. */
@@ -49,6 +50,8 @@ export function AuthorDecksView({
   decks: readonly AuthorDeckSummary[]
   chooseHandle: (input: HandleInput) => Promise<HandleResult>
   createDeck: (input: NewDeckInput) => Promise<CreateDeckResult>
+  /** The decks (by record id) that receive corrections; left out: the App is not configured, no mark. */
+  linked?: ReadonlySet<number> | undefined
 }) {
   const messages = deckMessages[locale]
   const t = messages.space
@@ -91,8 +94,16 @@ export function AuthorDecksView({
                         </p>
                       </div>
                       {/* Under the name on a phone, at the end of the row on a wider screen. */}
-                      <div className="flex min-w-0 basis-full pl-13 sm:ml-auto sm:max-w-[45%] sm:basis-auto sm:justify-end sm:pl-0">
+                      <div className="flex min-w-0 basis-full flex-wrap items-center gap-x-3 gap-y-1 pl-13 sm:ml-auto sm:max-w-[45%] sm:basis-auto sm:justify-end sm:pl-0">
                         <Status locale={locale} summary={summary} />
+                        {linked && !linked.has(deck.id) && (
+                          <span
+                            className="min-w-0 rounded-label bg-muted px-2 py-0.5 text-xs wrap-anywhere text-muted-foreground"
+                            data-testid="deck-no-corrections"
+                          >
+                            {t.noCorrections}
+                          </span>
+                        )}
                       </div>
                     </li>
                   )

@@ -102,8 +102,8 @@ void test('the sitemap lists the order page only for a site with the orders modu
 void test('point 8: the 404 and the error page draw their content in the frames of their slots', () => {
   const notFound = readFileSync('src/app/(frontend)/[locale]/not-found.tsx', 'utf8')
   assert.match(notFound, /import \{ NotFoundFrame \} from '@slot\/NotFoundFrame'/)
-  assert.match(notFound, /<NotFoundFrame locale=\{locale\}>/)
+  assert.match(notFound, /<NotFoundFrame\s+locale=\{locale\}/)
   const error = readFileSync('src/app/(frontend)/[locale]/error.tsx', 'utf8')
   assert.match(error, /import \{ ErrorFrame \} from '@slot\/ErrorFrame'/)
-  assert.match(error, /<ErrorFrame locale=\{language\}>/)
+  assert.match(error, /<ErrorFrame\s+locale=\{language\}/)
 })

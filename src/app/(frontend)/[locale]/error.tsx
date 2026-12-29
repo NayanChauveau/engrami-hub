@@ -22,7 +22,15 @@ export default function ErrorPage({
     reportClientError(error, { digest: error.digest })
   }, [error])
   return (
-    <ErrorFrame locale={language}>
+    <ErrorFrame
+      locale={language}
+      parts={{
+        siteName: displayName,
+        title: t.errorTitle,
+        text: t.errorText,
+        retry: { label: t.retry, onRetry: retry },
+      }}
+    >
       <p className="eyebrow">{displayName}</p>
       <h1>{t.errorTitle}</h1>
       <p>{t.errorText}</p>

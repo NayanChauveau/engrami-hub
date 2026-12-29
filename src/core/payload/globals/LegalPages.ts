@@ -1,6 +1,6 @@
 import type { Field, GlobalBeforeChangeHook, GlobalConfig } from 'payload'
 import { translationStatusField } from '@/core/payload/fields/translation-status'
-import { adminOnly, publicRead } from '@/core/payload/access'
+import { adminOnly, serverOrVerifiedAdmin } from '@/core/payload/access'
 import { termsKind, termsLabels } from '@/core/i18n/legal'
 
 const page = (name: string, label: string, extra: Field[] = []): Field => ({
@@ -57,8 +57,10 @@ const versionChangedTerms: GlobalBeforeChangeHook = ({ data, originalDoc, req })
 export const LegalPages: GlobalConfig = {
   slug: 'legal-pages',
   label: 'Pages légales',
-  access: { read: publicRead, update: adminOnly },
-  // Public read without a session: excluded from the payload-totp wrapper (writes stay wrapped).
+  // The pages show the texts; the API does not serve them to visitors, since they hold the
+  // publisher's contact address as typed. Reads checked by serverOrVerifiedAdmin, so excluded
+  // from the payload-totp wrapper (writes stay wrapped).
+  access: { read: serverOrVerifiedAdmin, update: adminOnly },
   custom: { totp: { disableAccessWrapper: { read: true } } },
   admin: {
     group: 'Site',

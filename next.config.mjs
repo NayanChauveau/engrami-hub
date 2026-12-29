@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { readSiteHeaders } from './src/core/http/site-headers.mjs'
 import { siteRedirects } from './src/core/http/site-redirects.mjs'
 import { checkedBodyLimits, largestBodyLimit } from './src/core/http/body-limits.mjs'
+import { sourceMapUpload } from './src/core/errors/source-maps.mjs'
 
 const noindex = { key: 'X-Robots-Tag', value: 'noindex, nofollow' }
 const security = [
@@ -117,4 +118,9 @@ config.headers = async () => [
   { source: '/api/:path*', headers: [{ key: 'Critical-CH', value: '' }] },
 ]
 
-export default config
+// The build's source maps to Sentry, when the site names its project and the CI gives the token
+// (src/core/errors/source-maps.mjs); otherwise the configuration as it is.
+const upload = sourceMapUpload(siteConfig, process.env)
+export default upload
+  ? (await import('@sentry/nextjs/config')).withSentryConfig(config, upload)
+  : config

@@ -15,6 +15,8 @@ export interface EmailImage {
   alt: string
 }
 export interface EmailSection {
+  /** A picture above the section's heading, the section's full width. HTML only: none by default. */
+  image?: EmailImage
   heading?: string
   rows?: (readonly [string, string])[]
   /** The last row is the total: shown in bold above a rule. */
@@ -59,4 +61,11 @@ export interface EmailBrand {
   domain: string
   /** How its amounts are written (`prices.style` of site.config.json); absent: `intl`. */
   prices?: PriceStyle
+}
+
+/** A file joined to an email (a ticket's PDF, a receipt): its name, its type, its bytes. */
+export interface EmailAttachment {
+  filename: string
+  contentType: string
+  content: Uint8Array
 }

@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import type { Locale } from '@/core/i18n/locales'
+import { buttonVariants } from '@ds/primitives/button'
 import type { DeckPageResult } from '../application/catalogue'
 import { catalogueMessages } from '../catalogue-messages'
 import { truncateDescription } from '../domain/markdown'
@@ -77,6 +78,7 @@ export function DeckView({
   ratings,
   tags,
   report,
+  suggest,
 }: {
   locale: Locale
   page: Found
@@ -89,6 +91,8 @@ export function DeckView({
   tags?: DeckTagsProps | undefined
   /** « Signaler ce deck », for a published deck (left out: none). */
   report?: ((deck: number, input: DeckReportFormInput) => Promise<DeckReportResult>) | undefined
+  /** « Suggérer une correction », for a published deck with a working link (left out: none). */
+  suggest?: { href: string } | undefined
 }) {
   const t = catalogueMessages[locale].deck
   const shown = page.edition
@@ -310,6 +314,17 @@ export function DeckView({
               </div>
             ) : (
               <p className="text-sm text-muted-foreground">{t.noPreview}</p>
+            )}
+            {suggest && (
+              <div className="mt-4 flex flex-col items-start gap-2 border-t border-border pt-4">
+                <p className="text-sm text-muted-foreground">{t.suggestFixHint}</p>
+                <Link
+                  href={suggest.href}
+                  className={buttonVariants({ variant: 'outline', size: 'lg' })}
+                >
+                  {t.suggestFix}
+                </Link>
+              </div>
             )}
           </Section>
 

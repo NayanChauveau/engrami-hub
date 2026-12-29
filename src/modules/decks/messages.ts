@@ -90,6 +90,7 @@ const fr = {
     noVersion: 'Aucune version reçue',
     lastVersion: (version: string) => `version ${version}`,
     nav: 'Espace auteur',
+    noCorrections: 'Corrections non reçues',
   },
   status: {
     pending: 'En attente de validation',
@@ -190,6 +191,42 @@ const fr = {
     badgePreview: 'Aperçu du badge',
     lastUsed: (date: string) => `Dernière utilisation du jeton : ${date}.`,
     neverUsed: 'Le jeton n’a pas encore servi.',
+  },
+  github: {
+    title: 'Corrections des apprenants',
+    intro: 'Recevez les corrections des apprenants en issues GitHub',
+    help: 'Installez l’App Engrami sur le dépôt du deck : Engrami y ouvrira une issue pour chaque correction proposée. Il faut en être administrateur.',
+    start: 'Recevoir les corrections',
+    alreadyInstalled: 'J’ai déjà installé l’App',
+    linkedTo: 'Les corrections arrivent en issues dans',
+    issuesOf: (repository: string) => `Issues de ${repository}`,
+    unlink: 'Ne plus recevoir les corrections',
+    relink: 'Relier à nouveau',
+    unlinked: 'Les corrections ne sont plus reçues.',
+    broken: {
+      uninstalled:
+        'L’App Engrami n’est plus installée sur ce dépôt (ou n’y a plus accès) : les corrections ne peuvent plus arriver.',
+      issues_disabled:
+        'Les issues sont désactivées sur ce dépôt : activez-les, ou reliez le deck à un autre dépôt.',
+    },
+    notices: {
+      linked: 'Le deck est relié : les corrections arriveront en issues dans ce dépôt.',
+      pick: 'Plusieurs dépôts conviennent : choisissez celui du deck.',
+      'error-state': 'Ce lien a expiré ou a déjà servi. Recommencez depuis cette page.',
+      'error-denied': 'GitHub n’a pas confirmé que vous aviez accès à cette installation.',
+      'error-no_admin_repository':
+        'Aucun dépôt de cette installation ne vous donne le droit d’administrateur. Seul un administrateur d’un dépôt peut y recevoir les corrections.',
+      'error-unavailable': 'GitHub ne répond pas pour le moment. Réessayez dans quelques instants.',
+    },
+    pickTitle: 'Choisissez le dépôt du deck',
+    pickIntro: 'Les dépôts de l’installation dont vous êtes administrateur :',
+    pick: (repository: string) => `Choisir ${repository}`,
+    pickErrors: {
+      state:
+        'Ce choix a expiré ou a déjà servi. Recommencez depuis le bouton « Recevoir les corrections ».',
+      repository:
+        'Ce dépôt ne fait pas partie de la liste. Recommencez depuis le bouton « Recevoir les corrections ».',
+    },
   },
   token: {
     title: 'Jeton de publication',
@@ -306,6 +343,7 @@ const en: DeckMessages = {
     noVersion: 'No version received yet',
     lastVersion: (version: string) => `version ${version}`,
     nav: 'Author space',
+    noCorrections: 'Corrections not received',
   },
   status: {
     pending: 'Awaiting approval',
@@ -403,6 +441,42 @@ const en: DeckMessages = {
     badgePreview: 'Badge preview',
     lastUsed: (date: string) => `Token last used: ${date}.`,
     neverUsed: 'The token has not been used yet.',
+  },
+  github: {
+    title: 'Learners’ corrections',
+    intro: 'Receive learners’ corrections as GitHub issues',
+    help: 'Install the Engrami App on the deck’s repository: Engrami opens an issue there for each correction proposed. You must be its administrator.',
+    start: 'Receive corrections',
+    alreadyInstalled: 'I have already installed the App',
+    linkedTo: 'Corrections arrive as issues in',
+    issuesOf: (repository: string) => `Issues of ${repository}`,
+    unlink: 'Stop receiving corrections',
+    relink: 'Link again',
+    unlinked: 'Corrections are no longer received.',
+    broken: {
+      uninstalled:
+        'The Engrami App is no longer installed on this repository (or lost access to it): corrections cannot arrive any more.',
+      issues_disabled:
+        'Issues are disabled on this repository: enable them, or link the deck to another repository.',
+    },
+    notices: {
+      linked: 'The deck is linked: corrections will arrive as issues in this repository.',
+      pick: 'Several repositories qualify: choose the deck’s.',
+      'error-state': 'This link has expired or was already used. Start again from this page.',
+      'error-denied': 'GitHub did not confirm that you have access to this installation.',
+      'error-no_admin_repository':
+        'No repository of this installation gives you administrator rights. Only a repository’s administrator can receive corrections there.',
+      'error-unavailable': 'GitHub is not answering right now. Try again in a few moments.',
+    },
+    pickTitle: 'Choose the deck’s repository',
+    pickIntro: 'The repositories of the installation you administer:',
+    pick: (repository: string) => `Choose ${repository}`,
+    pickErrors: {
+      state:
+        'This choice has expired or was already used. Start again with the « Receive corrections » button.',
+      repository:
+        'This repository is not in the list. Start again with the « Receive corrections » button.',
+    },
   },
   token: {
     title: 'Publish token',

@@ -531,3 +531,47 @@ void test('« Se connecter comme administrateur »: the visitor session closes b
   assert.equal(await signInAsAdministrator(exit, (to) => opened.push(to), offline), false)
   assert.deepEqual(opened, ['/admin/login'])
 })
+
+void test('contact address and legal texts: read by server rendering and verified administrators, never by an anonymous API call', async () => {
+  const field = SiteSettings.fields.find(
+    (entry) => 'name' in entry && entry.name === 'contactEmail',
+  )
+  assert.ok(field && 'access' in field && typeof field.access.read === 'function')
+  const fieldRead = field.access.read
+  const globalRead = LegalPages.access?.read
+  assert.ok(typeof globalRead === 'function')
+  const req = (payloadAPI: string, user: unknown) => ({
+    payloadAPI,
+    user,
+    payload: {
+      config: { custom: { totp: { pluginOptions: { collection: 'users', forceSetup: true } } } },
+    },
+  })
+  const verified = { collection: 'users', role: 'admin', _strategy: 'totp', hasTotp: true }
+  const cases = [
+    ['local', null, true, 'the pages, rendered on the server'],
+    ['REST', null, false, 'an anonymous REST call'],
+    ['GraphQL', null, false, 'an anonymous GraphQL call'],
+    ['REST', { collection: 'customers', email: 'a@b.test' }, false, 'a visitor’s session'],
+    [
+      'REST',
+      { collection: 'users', role: 'admin', _strategy: 'local-jwt' },
+      false,
+      'a password alone',
+    ],
+    ['REST', verified, true, 'an administrator past the second factor'],
+  ] as const
+  for (const [api, user, expected, label] of cases) {
+    const args = { req: req(api, user) }
+    assert.equal(
+      await fieldRead(args as unknown as Parameters<typeof fieldRead>[0]),
+      expected,
+      `contactEmail: ${label}`,
+    )
+    assert.equal(
+      await globalRead(args as unknown as Parameters<typeof globalRead>[0]),
+      expected,
+      `legal-pages: ${label}`,
+    )
+  }
+})

@@ -169,7 +169,7 @@ class StageDeployTest(unittest.TestCase):
             'TRAEFIK_HOST': site.default_host, 'POSTGRES_PASSWORD': 'p' * 32,
             **{key: 's' * 40 for key in site.required_secrets if key != 'POSTGRES_PASSWORD'},
             'EMAIL_MODE': 'smtp', 'SMTP_URL': 'smtps://user:pass@smtp.mail.test:465', 'EMAIL_FROM': 'shop@mail.test',
-            'EMAIL_ALLOWED_RECIPIENTS': 'owner@mail.test', 'STAGE_ACCESS_CODE': '1234',
+            'EMAIL_ALLOWED_RECIPIENTS': 'owner@mail.test', 'STAGE_ACCESS_CODE': '12345678',
             # deploy.realtime: stand-ins, read only by a site that sets it (PEM header checked only).
             'REALTIME_API_KEY': 'r' * 40,
             'REALTIME_TOKEN_PRIVATE_KEY': base64.b64encode(b'-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----\n').decode(),  # gitleaks:allow (fausse valeur de test)
@@ -183,7 +183,7 @@ class StageDeployTest(unittest.TestCase):
         self.assertEqual(config['PUBLIC_INDEXING'], 'false')
         self.assertEqual(config['X_ROBOTS_TAG'], 'noindex, nofollow')
         self.assertEqual(config['EMAIL_ALLOWED_RECIPIENTS'], 'owner@mail.test')
-        self.assertEqual(config['STAGE_ACCESS_CODE'], '1234')
+        self.assertEqual(config['STAGE_ACCESS_CODE'], '12345678')
         # The access code is a stage's input only: production never receives one.
         self.assertIn('STAGE_ACCESS_CODE', site_config.input_keys(self.preprod.SITE))
         self.assertNotIn('STAGE_ACCESS_CODE', site_config.input_keys(self.production.SITE))
@@ -191,7 +191,9 @@ class StageDeployTest(unittest.TestCase):
                         {'EMAIL_ALLOWED_RECIPIENTS': ''}, {'EMAIL_ALLOWED_RECIPIENTS': 'not an address'},
                         {'STRIPE_MODE': 'live', 'STRIPE_LIVE_SECRET_KEY': 'sk_live_' + 'x' * 20, 'STRIPE_LIVE_WEBHOOK_SECRET': 'whsec_x'},
                         {'TRAEFIK_HOST': self.production.SITE.default_host},
-                        {'STAGE_ACCESS_CODE': ''}, {'STAGE_ACCESS_CODE': '12a4'}, {'STAGE_ACCESS_CODE': '123'}]:
+                        {'STAGE_ACCESS_CODE': ''}, {'STAGE_ACCESS_CODE': '12a4'}, {'STAGE_ACCESS_CODE': '123'},
+                        # Audit of 10 December 2026, B1: 8 digits, no fewer, no more.
+                        {'STAGE_ACCESS_CODE': '1234'}, {'STAGE_ACCESS_CODE': '1234567'}, {'STAGE_ACCESS_CODE': '123456789'}]:
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 self.preprod.runtime_config(self.inputs(self.preprod, **changes))
 

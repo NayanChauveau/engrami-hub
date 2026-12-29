@@ -4,9 +4,16 @@ import { moderatorFrom } from '../adapters/payload/access'
 import { cache } from 'react'
 import { catalogueMessages } from '../catalogue-messages'
 import { markdownText } from '../domain/markdown'
-import { deckPagePath } from '../paths'
+import { deckPagePath, suggestFixPath } from '../paths'
 import { signInPath } from '@/modules/accounts/paths'
-import { deckPage, deckTags, isFollowing, listDevices, ratingsPage } from '../server'
+import {
+  deckPage,
+  deckTags,
+  deckTakesSuggestions,
+  isFollowing,
+  listDevices,
+  ratingsPage,
+} from '../server'
 import {
   acceptTagAction,
   answerRatingAction,
@@ -136,6 +143,11 @@ export default async function DeckPage({ params, searchParams }: Props) {
         remove: removeTagAction,
       },
     }
+    // Only a published deck whose link to its repository works takes suggestions.
+    const suggest =
+      page.status === 'approved' && (await deckTakesSuggestions(payload, page.id))
+        ? { href: suggestFixPath(locale, page.handle, page.deckId, page.edition.code) }
+        : undefined
     return (
       <DeckView
         locale={locale}
@@ -146,6 +158,7 @@ export default async function DeckPage({ params, searchParams }: Props) {
         tags={tags ?? undefined}
         // Anyone may report a published deck, signed in or not.
         report={page.status === 'approved' ? reportDeckAction : undefined}
+        suggest={suggest}
       />
     )
   })

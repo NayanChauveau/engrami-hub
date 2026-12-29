@@ -40,6 +40,7 @@ async function findCustomer(
     collection: 'customers',
     where: { authUserId: { equals: authUserId } },
     limit: 1,
+    pagination: false,
     depth: 0,
     overrideAccess: true,
   })

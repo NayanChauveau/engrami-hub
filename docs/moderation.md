@@ -66,3 +66,30 @@ tard ; une adresse jamais traitée est effacée au bout de 180 jours (tâche quo
 
 À venir, hors de ce lot : bloquer l’empreinte (sha256) d’un média retiré, pour qu’il ne puisse
 pas être republié.
+
+## Suggestions de corrections (« Suggérer une correction »)
+
+Un apprenant connecté propose une correction d’une carte ; l’application GitHub d’Engrami ouvre
+une issue **publique** sur le dépôt que l’auteur du deck a lié. Rien d’autre de l’apprenant n’y
+figure que le nom qu’il a saisi. La fonction est éteinte tant que les quatre secrets
+`DECKS_GITHUB_APP_*` (production seule) ne sont pas posés ; en préproduction elle n’existe pas.
+
+**Signaler** : le pied de l’issue renvoie vers « Signaler un abus », ouvert à quiconque a lu
+l’issue (le lien contient un jeton propre à la suggestion, sans compte). Une note facultative,
+que seul l’éditeur voit, peut l’accompagner. Chaque signalement prévient l’éditeur par e-mail
+(sans la note) et rejoint la file d’administration « Suggestions signalées », avec le deck, le
+lien de l’issue et le nombre de suggestions du compte.
+
+1. **Lire** : ouvrir l’issue et la note. Une correction mal intentionnée ou hors sujet se juge
+   sur l’issue ; ce que le compte a envoyé d’autre se voit à son nombre de suggestions.
+2. **Ignorer** : le signalement est clos, le compte peut continuer à suggérer.
+3. **Bloquer le compte** : avec une raison, le compte ne peut plus suggérer de corrections (il voit
+   « Vous ne pouvez plus suggérer de corrections »). Tous les signalements ouverts sur ses
+   suggestions sont traités d’un coup. Un compte supprimé ne peut plus être bloqué : il n’y a
+   plus rien à bloquer.
+4. **L’issue** reste sur GitHub : la fermer ou la supprimer est l’affaire de l’auteur du deck, qui
+   en est propriétaire. Engrami ne la modifie plus.
+
+**Conservation** (tâche quotidienne `decks-suggestions-purge`) : le lien d’une suggestion avec le
+compte est effacé après 90 jours, ou à la suppression du compte ; la ligne (sans le texte proposé,
+jamais gardé) est supprimée au bout d’un an, avec le signalement et sa note qui en sont des colonnes (traité ou non) ; le blocage d’un compte (motif et date) est supprimé avec le compte.

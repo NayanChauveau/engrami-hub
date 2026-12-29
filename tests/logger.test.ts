@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Writable } from 'node:stream'
+import { Forbidden, UnauthorizedError } from 'payload'
 import { createLogger } from '../src/core/logger'
 import { reportRequestError } from '../src/core/http/request-error'
 import { site } from '../src/core/site'
@@ -64,4 +65,21 @@ void test('reports an unhandled Next.js request error with its route, without th
   assert.equal(entry.digest, '42')
   assert.match(entry.err.stack, /render failed/)
   assert.doesNotMatch(lines[0] ?? '', /token=secret/)
+})
+
+void test('an expected access refusal (401, 403) logged as an error is written as a warning', () => {
+  // Payload's admin (form state, server functions) and Next's onRequestError log a refused
+  // action at `error`: « Vous n’êtes pas autorisé à effectuer cette action. » is not a fault.
+  const { lines, log } = capture()
+  const t = ((key: string) => key) as never
+  log.error({ err: new Forbidden(t), msg: 'There was an error building form state' })
+  log.error({ err: new UnauthorizedError(t) }, 'request_failed')
+  log.error({ err: Object.assign(new Error('refusé'), { status: 403 }) }, 'request_failed')
+  log.error({ err: Object.assign(new Error('panne'), { status: 500 }) }, 'request_failed')
+  log.error({ err: new Error('boom') }, 'request_failed')
+  assert.deepEqual(
+    lines.map((line) => parse(line).level),
+    ['warn', 'warn', 'warn', 'error', 'error'],
+  )
+  assert.match(parse(lines[0]).err.stack, /Forbidden/)
 })

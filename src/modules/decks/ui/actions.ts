@@ -21,11 +21,17 @@ import {
   removeRatingAnswer,
   reportRating,
   reportDeck,
+  reportSuggestion,
   chooseHandle,
   createDeck,
   deckTags,
   regenerateToken,
   revokeToken,
+  pickGithubRepository,
+  searchSuggestionNotes,
+  sendSuggestion,
+  startGithubLink,
+  unlinkGithub,
 } from '../server'
 import { handleSchema, type HandleInput } from './account-forms'
 import { runAuthorAction, type AuthorActionEnv } from './author-action'
@@ -35,10 +41,16 @@ import type {
   DeckReportResult,
   Failed,
   FollowResult,
+  GithubPickResult,
+  GithubStartResult,
+  GithubUnlinkResult,
   HandleResult,
   RatingResult,
   ProposeTagResult,
   RevokeResult,
+  SearchNotesResult,
+  SendSuggestionResult,
+  SuggestionReportResult,
   TagResult,
   TokenResult,
 } from './results'
@@ -59,6 +71,7 @@ import {
   type RatingInput,
   type ReportInput,
 } from './rating-forms'
+import { suggestionSchema, type SuggestionFormInput } from './suggest-fix-forms'
 import { signedInCustomer, sitePayload } from './session'
 import { DecksError } from '../domain/errors'
 import type { DeckReportRefusal } from '../domain/deck-report'
@@ -391,3 +404,132 @@ const reportRefusals: readonly string[] = [
 ] satisfies DeckReportRefusal[]
 const isReportRefusal = (code: unknown): code is DeckReportRefusal =>
   typeof code === 'string' && reportRefusals.includes(code)
+
+/** « Recevoir les corrections »: GitHub's address, where the author installs the App (or only authorizes it). */
+export async function startGithubLinkAction(
+  deckId: string,
+  method: 'install' | 'oauth',
+): Promise<GithubStartResult> {
+  return asAuthor<GithubStartResult>('start-github-link', async (payload, customerId) => ({
+    ok: true,
+    url: await startGithubLink(
+      payload,
+      customerId,
+      asText(deckId),
+      method === 'oauth' ? 'oauth' : 'install',
+    ),
+  }))
+}
+
+/** « Ne plus recevoir les corrections »: deletes the deck's link. */
+export async function unlinkGithubAction(deckId: string): Promise<GithubUnlinkResult> {
+  return asAuthor<GithubUnlinkResult>('unlink-github', async (payload, customerId) => {
+    await unlinkGithub(payload, customerId, asText(deckId))
+    refresh()
+    return { ok: true }
+  })
+}
+
+/** The author's pick among the repositories GitHub listed (kept on the state, never in the address). */
+export async function pickGithubRepositoryAction(
+  deckId: string,
+  repositoryId: number,
+  state: string,
+): Promise<GithubPickResult> {
+  return asAuthor<GithubPickResult>('pick-github-repository', async (payload, customerId) => {
+    const picked = Number.isSafeInteger(repositoryId)
+      ? await pickGithubRepository(payload, customerId, asText(deckId), repositoryId, asText(state))
+      : ({ error: 'repository' } as const)
+    if ('error' in picked)
+      return { ok: false, error: picked.error === 'state' ? 'link_state' : 'link_repository' }
+    refresh()
+    return { ok: true }
+  })
+}
+
+/** The longest search a learner may send (the index folds and bounds it again). */
+const MAX_NOTE_QUERY = 200
+
+/**
+ * « Suggérer une correction »: the notes of an edition that match what the learner typed, at most
+ * 20. For a signed-in learner (the page is), so that nobody scans the index anonymously.
+ */
+export async function searchNotesAction(
+  deck: { handle: string; deckId: string },
+  edition: string,
+  query: string,
+): Promise<SearchNotesResult> {
+  return asAuthor<SearchNotesResult>('search-notes', async (payload) => {
+    const text = asText(query).trim().slice(0, MAX_NOTE_QUERY)
+    if (text === '') return { ok: true, hits: [] }
+    return {
+      ok: true,
+      hits: await searchSuggestionNotes(payload, {
+        handle: asText(deck.handle),
+        deckId: asText(deck.deckId),
+        edition: asText(edition),
+        query: text,
+      }),
+    }
+  })
+}
+
+/** The issue's address is shown only when it is on GitHub (never a link the learner did not expect). */
+const githubIssueUrl = (url: string): string | null =>
+  url.startsWith('https://github.com/') ? url : null
+
+/**
+ * « Suggérer une correction »: sends the signed-in learner's suggestion. The form's schema is run
+ * again here and the language is checked (it builds an address in the issue). The use case runs
+ * without the request's transaction: its limits count rows other sends created a moment ago.
+ */
+export async function sendSuggestionAction(
+  deck: { handle: string; deckId: string },
+  input: SuggestionFormInput,
+  locale: string,
+): Promise<SendSuggestionResult> {
+  return asAuthor<SendSuggestionResult>('send-suggestion', async (payload, customerId) => {
+    const parsed = suggestionSchema.safeParse(input)
+    if (!parsed.success || (locale !== 'fr' && locale !== 'en')) {
+      return { ok: false, error: 'invalid' }
+    }
+    const { text, described, why, name, ...rest } = parsed.data
+    const sent = await sendSuggestion(
+      payload,
+      customerId,
+      { handle: asText(deck.handle), deckId: asText(deck.deckId) },
+      {
+        ...rest,
+        ...(text === undefined ? {} : { text }),
+        ...(described === undefined ? {} : { described }),
+        ...(why === undefined ? {} : { why }),
+        ...(name === undefined ? {} : { name }),
+        locale,
+      },
+    )
+    return sent.ok ? { ok: true, issueUrl: githubIssueUrl(sent.issueUrl) } : sent
+  })
+}
+
+/**
+ * « Signaler un abus » from an issue's link: no account, the token is the proof. Refused during
+ * the maintenance, like every visitor mutation; counted against the visitor's address (5 an
+ * hour). A wrong token and an unknown suggestion answer the same.
+ */
+export async function reportSuggestionAction(
+  id: number,
+  token: string,
+  note: string,
+): Promise<SuggestionReportResult> {
+  try {
+    if (await env.visitorBlocked()) return { ok: false, error: 'maintenance' }
+    if (!isId(id)) return { ok: false, error: 'invalid_link' }
+    const key = requestIdentity(new Request('https://local.invalid', { headers: await headers() }))
+    const result = await reportSuggestion(await sitePayload(), key, id, asText(token), asText(note))
+    if (result.ok) return { ok: true }
+    return { ok: false, error: result.error === 'not_found' ? 'invalid_link' : result.error }
+  } catch (error) {
+    env.report(error, 'report-suggestion')
+    return { ok: false, error: 'unexpected' }
+  }
+}

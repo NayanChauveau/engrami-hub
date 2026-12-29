@@ -9,3 +9,8 @@
 #
 # Passé la date, l’exception ne vaut plus et la vérification la refuse : la retirer si la faille
 # est corrigée, sinon la prolonger en redisant pourquoi.
+
+# parse5 7.3.0 (déni de service sur une entrée Unicode malformée) n'arrive que par l'environnement
+# de test jsdom 26 de jest-expo (l'app, tests seulement, jamais en production) ; parse5 8 demande
+# jsdom 27 ou plus, que jest-environment-jsdom 30 n'accepte pas. Attendre jest-expo sur jsdom 27.
+CVE-2026-133245 exp:2027-02-28

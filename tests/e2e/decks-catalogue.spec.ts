@@ -132,8 +132,12 @@ test('catalogue : recherche sans accents, pastilles de langue et tri', async ({ 
   await sortButton.click()
   const sorts = page.getByRole('list', { name: t.sortLabel })
   await expect(sorts).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(sorts).toBeHidden()
+  // Escape closes the menu once the page is hydrated (LinkMenu's handler): retry it until then (a
+  // loaded machine hydrates after the first press).
+  await expect(async () => {
+    await page.keyboard.press('Escape')
+    await expect(sorts).toBeHidden({ timeout: 1_000 })
+  }).toPass({ timeout: 20_000 })
   await sortButton.click()
   await sorts.getByRole('link', { name: t.sorts.name }).click()
   await expect(page).toHaveURL(/\/fr\/decks\?q=verbs&sort=name$/)

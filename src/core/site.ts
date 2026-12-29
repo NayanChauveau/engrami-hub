@@ -411,6 +411,16 @@ const schema = z.object({
       dsn: z
         .url({ protocol: /^https$/ })
         .refine((value) => URL.canParse(value) && new URL(value).username !== '', 'dsn'),
+      // The Sentry project the build sends its source maps to (src/core/errors/source-maps.mjs),
+      // with SENTRY_AUTH_TOKEN, a build secret. Never the token itself. Absent: nothing is sent.
+      sourceMaps: z
+        .object({
+          org: z.string().min(1),
+          project: z.string().min(1),
+          url: z.url({ protocol: /^https$/ }).optional(),
+        })
+        .strict()
+        .optional(),
     })
     .strict()
     .nullable()

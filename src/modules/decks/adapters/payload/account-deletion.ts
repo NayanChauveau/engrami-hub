@@ -2,6 +2,8 @@ import { isLocale } from '@/core/i18n/locales'
 import type { AccountsExtension } from '@/modules/accounts/extension'
 import { revokeAccountDeckTokens } from '../../application/review'
 import { catalogueIndex, decksDeps, devices, follows, ratings } from '../../composition'
+import { forgetCardSuggestionsOf } from './card-suggestions-store'
+import { removeGithubLinksOfCustomer } from './github-links-store'
 import { deckAccountLinks } from '../../ui/account-links'
 
 /** The most decks whose catalogue row is rewritten by an account deletion. */
@@ -16,6 +18,8 @@ const FOLLOWED_DECKS_REFRESHED = 100
  * - deleting an account keeps its ratings and answers, under the handle (their person becomes
  *   null, before the customer row goes: the foreign keys would set it null anyway on NOT NULL
  *   columns), and deletes the account's reports, in one statement;
+ * - deleting an account deletes the GitHub links of its decks (corrections are no longer received);
+ * - deleting an account erases the account of its card suggestions and deletes its suggestion blocks;
  * - deleting an account also deletes its tag proposals (the foreign key cascades, see `schema` in
  *   module.ts);
  * - the account navigation links to the followed decks, the connected devices and the author
@@ -31,6 +35,10 @@ export const accountsExtension: AccountsExtension = {
     const index = catalogueIndex(req.payload, req)
     for (const deck of followed.slice(0, FOLLOWED_DECKS_REFRESHED)) await index.upsertDeck(deck)
     await ratings(req.payload, req).forgetPerson(customerId)
+    // Their decks stay, but nobody could remove a link to a repository of a deleted account.
+    await removeGithubLinksOfCustomer(req.payload, customerId, req)
+    // Its suggestions lose the account (the issues stay), and its block rows go.
+    await forgetCardSuggestionsOf(req.payload, customerId, req)
     await revokeAccountDeckTokens(decksDeps(req.payload, req), customerId)
   },
   accountLinks: (locale) => (isLocale(locale) ? deckAccountLinks(locale) : []),

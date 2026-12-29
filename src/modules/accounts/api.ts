@@ -22,6 +22,7 @@ export type {
   EmailPage,
 } from './application/account-creation'
 export type { Auth } from './adapters/better-auth/auth'
+export type { AccountSessionsExtension, EndedSessions } from './application/account-sessions'
 // The site's own sign-in by code (src/modules/accounts/site/, perSite): the other modules show it.
 export { CodeSignIn } from './site/CodeSignIn'
 // The sign-in without any look (refonte du kit, K6a): a site's page draws them its own way.

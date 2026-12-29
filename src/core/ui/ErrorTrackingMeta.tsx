@@ -12,6 +12,7 @@ export function ErrorTrackingMeta() {
   const content = JSON.stringify({
     dsn: tracking.dsn,
     environment: tracking.environment,
+    release: tracking.release,
     privatePages: tracking.privatePages,
   })
   return <meta name={META_NAME} content={content} />

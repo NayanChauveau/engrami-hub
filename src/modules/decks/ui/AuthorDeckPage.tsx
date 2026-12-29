@@ -1,10 +1,28 @@
 import { notFound, redirect } from 'next/navigation'
 import { signInPath } from '@/modules/accounts/paths'
 import { deckMessages } from '../messages'
-import { authorDeck, authorDeckStats, authorDeckSummaries, deckTags, DecksError } from '../server'
-import { regenerateTokenAction, revokeTokenAction, setAuthorTagsAction } from './actions'
+import {
+  authorDeck,
+  authorDeckStats,
+  authorDeckSummaries,
+  deckGithubLink,
+  deckTags,
+  DecksError,
+  githubLinkingEnabled,
+  pendingGithubPick,
+} from '../server'
+import {
+  pickGithubRepositoryAction,
+  regenerateTokenAction,
+  revokeTokenAction,
+  setAuthorTagsAction,
+  startGithubLinkAction,
+  unlinkGithubAction,
+} from './actions'
 import { AuthorDeckView } from './AuthorDeckView'
+import { authorDeckPath } from '../paths'
 import { AuthorShell } from './AuthorShell'
+import { githubNoticeOf } from './github-notice'
 import { accountPage, authorMetadata } from './page-shell'
 import { displayedCustomer, sitePayload } from './session'
 import { statsOrNull } from './stats-or-null'
@@ -15,6 +33,8 @@ export const generateMetadata = authorMetadata<{ deckId: string }>(
 
 interface Props {
   params: Promise<{ locale: string; deckId: string }>
+  /** `?github=` and `?state=`: the callback route's answer (never read for anything else). */
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
 }
 
 /**
@@ -42,6 +62,15 @@ export default async function AuthorDeckPage(props: Props) {
         : null
     const shown = await deckTags(payload).tagsOf(customerId, deck.deckId)
     const labels = shown.filter((one) => one.source === 'author').map((one) => one.tag.label)
+    const github = githubLinkingEnabled()
+      ? await githubSection(
+          payload,
+          customerId,
+          deck.deckId,
+          authorDeckPath(locale, deck.deckId),
+          props.searchParams,
+        )
+      : undefined
     return (
       <AuthorShell locale={locale} current="decks">
         <AuthorDeckView
@@ -56,8 +85,35 @@ export default async function AuthorDeckPage(props: Props) {
           regenerate={regenerateTokenAction}
           revoke={revokeTokenAction}
           tags={{ labels, save: setAuthorTagsAction }}
+          github={github}
         />
       </AuthorShell>
     )
   })
+}
+
+/** The corrections' section: the deck's link, what the callback said, the repositories to pick from. */
+async function githubSection(
+  payload: Awaited<ReturnType<typeof sitePayload>>,
+  customerId: number,
+  deckId: string,
+  deckPath: string,
+  searchParams: Props['searchParams'],
+) {
+  const query = (await searchParams) ?? {}
+  const flag = githubNoticeOf(query['github'])
+  const state = typeof query['state'] === 'string' ? query['state'] : ''
+  const link = await deckGithubLink(payload, customerId, deckId)
+  const pending =
+    flag === 'pick' && state ? await pendingGithubPick(payload, customerId, deckId, state) : null
+  return {
+    link: link && { owner: link.owner, name: link.name, broken: link.broken },
+    // A pick that is no longer good (used, expired) is an expired link, not a list to choose from.
+    notice: flag === 'pick' && !pending ? ('error-state' as const) : flag,
+    pick: pending && { state, repositories: pending.repositories },
+    start: startGithubLinkAction,
+    unlink: unlinkGithubAction,
+    choose: pickGithubRepositoryAction,
+    deckPath: `${deckPath}?github=linked`,
+  }
 }

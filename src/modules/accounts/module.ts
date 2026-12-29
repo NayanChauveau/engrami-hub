@@ -67,6 +67,7 @@ export const accountsModule: SiteModule = {
     'tests/accounts.deletion-guard.test.ts',
     'tests/accounts.creation.test.ts',
     'tests/accounts.sign-in.test.ts',
+    'tests/accounts.sessions.test.ts',
     'tests/accounts.google.test.ts',
     'tests/accounts.apple.test.ts',
     'tests/accounts.integration.ts',

@@ -10,6 +10,7 @@ import { fillEmptyLegalPages, legalPlaceholders } from '../src/site/legal-placeh
 import { legalPath } from '../src/core/i18n/legal'
 import { isMaintenancePage } from './support/maintenance'
 import { openPath } from '../src/core/http/maintenance-paths'
+import { SITE_SETTINGS_TTL_MS } from '../src/core/http/site-settings-cache'
 import { modules } from '../src/modules'
 
 // The core's public pages, whatever the site's home says or where `/fr` leads: maintenance, admin
@@ -115,6 +116,11 @@ try {
   const adminHome = await read('/fr', adminCookie)
   assert.ok(!isMaintenancePage(adminHome) && adminHome.includes('Mode maintenance'))
   await payload.updateGlobal({ ...options, slug: 'site-settings', data: { maintenance: false } })
+  // Saved by this script, not by the server: the server reads the settings again within
+  // SITE_SETTINGS_TTL_MS (src/core/http/site-settings-cache.ts), as after a change by another process.
+  const until = Date.now() + SITE_SETTINGS_TTL_MS + 2_000
+  while (isMaintenancePage(await read('/fr')) && Date.now() < until)
+    await new Promise((resolve) => setTimeout(resolve, 250))
 
   const initial = await fetch(`${origin}/`, { redirect: 'manual' })
   assert.equal(initial.status, 307)
@@ -167,6 +173,17 @@ try {
     ),
   )
   assert.equal((await fetch(`${origin}/de`)).status, 404)
+  // The public contact address never reaches the HTML whole, nor as a mailto link: address
+  // harvesters read the server HTML. A footer shows it with src/core/ui/ContactEmail.tsx, which
+  // joins it in the browser once hydrated.
+  const contact = `contact-${randomBytes(4).toString('hex')}@atelier-test.fr`
+  await payload.updateGlobal({ ...options, slug: 'site-settings', data: { contactEmail: contact } })
+  const withoutAddress = (path: string, html: string) => {
+    assert.ok(!html.includes(contact), `${path} : adresse de contact en clair`)
+    assert.ok(!html.includes(contact.replace('@', '\\u0040')), `${path} : adresse échappée`)
+    assert.ok(!html.includes('mailto:'), `${path} : lien mailto dans le HTML du serveur`)
+  }
+  for (const path of ['/fr', '/en']) withoutAddress(path, await (await fetch(origin + path)).text())
   // Legal pages: what the site holds (placeholders from src/site, or its own texts), localized slugs, linked from every footer, crawl rules closed by default.
   for (const locale of ['fr', 'en'] as const)
     for (const key of ['legalNotice', 'terms', 'privacy'] as const) {
@@ -179,6 +196,7 @@ try {
       assert.ok(html.includes(escaped(stored.firstText)), `${path}: its text`)
       if (key === 'terms' && stored.version)
         assert.ok(html.includes(escaped(stored.version)), `${path}: version shown`)
+      withoutAddress(path, html)
       assert.match(
         html,
         /<meta name="robots" content="noindex, nofollow"/,

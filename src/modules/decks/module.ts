@@ -6,6 +6,10 @@ import { Follows } from './adapters/payload/Follows'
 import { MediaHoldings } from './adapters/payload/MediaHoldings'
 import { RatingReports } from './adapters/payload/RatingReports'
 import { DeckReports } from './adapters/payload/DeckReports'
+import { CardSuggestions } from './adapters/payload/CardSuggestions'
+import { SuggestionBlocks } from './adapters/payload/SuggestionBlocks'
+import { DeckGithubLinks } from './adapters/payload/DeckGithubLinks'
+import { GithubLinkStates } from './adapters/payload/GithubLinkStates'
 import { Ratings } from './adapters/payload/Ratings'
 import { TagProposals } from './adapters/payload/TagProposals'
 import { Tags } from './adapters/payload/Tags'
@@ -16,8 +20,12 @@ import { DeckStats } from './adapters/payload/DeckStats'
 import { Decks } from './adapters/payload/Decks'
 import {
   catalogueMaintenance,
+  CARD_SUGGESTIONS_PURGE_TASK,
   collectMediaNow,
+  purgeCardSuggestions,
   DECK_REPORTS_PURGE_TASK,
+  NOTE_SEARCH_BACKFILL_TASK,
+  noteSearchBackfill,
   deckReports,
   MEDIA_GC_TASK,
   rewriteTagDecks,
@@ -44,6 +52,10 @@ export const decksModule: SiteModule = {
     Ratings,
     RatingReports,
     DeckReports,
+    DeckGithubLinks,
+    GithubLinkStates,
+    CardSuggestions,
+    SuggestionBlocks,
     DeckStats,
     Tags,
     DeckTags,
@@ -70,6 +82,31 @@ export const decksModule: SiteModule = {
     },
     // A deck's reports go with it.
     { table: 'deck_reports', onDelete: [{ column: 'deck_id', action: 'cascade' }] },
+    // A deck's link and linking states go with it; the states with their account too, and a link
+    // outlives the account that made it (it belongs to the deck).
+    {
+      table: 'deck_github_links',
+      onDelete: [
+        { column: 'deck_id', action: 'cascade' },
+        { column: 'linked_by_id', action: 'set null' },
+      ],
+    },
+    {
+      table: 'github_link_states',
+      onDelete: [
+        { column: 'deck_id', action: 'cascade' },
+        { column: 'customer_id', action: 'cascade' },
+      ],
+    },
+    // A deck's suggestions go with it; a deleted account's lose it (and its block rows go).
+    {
+      table: 'card_suggestions',
+      onDelete: [
+        { column: 'deck_id', action: 'cascade' },
+        { column: 'customer_id', action: 'set null' },
+      ],
+    },
+    { table: 'suggestion_blocks', onDelete: [{ column: 'customer_id', action: 'cascade' }] },
     {
       table: 'deck_tag_blocks',
       onDelete: [
@@ -82,11 +119,13 @@ export const decksModule: SiteModule = {
   extensions: { accounts: accountsExtension },
   // The review panels: pending decks, "Valider" and "Masquer" (admin/PendingDecks.tsx), then the
   // reported decks, "Masquer le deck" and "Ignorer" (admin/ReportedDecks.tsx), then the reported
-  // ratings, "Masquer" and "Ignorer" (admin/ReportedRatings.tsx).
+  // ratings, "Masquer" and "Ignorer" (admin/ReportedRatings.tsx), then the reported suggestions of
+  // fixes, "Bloquer" and "Ignorer" (admin/ReportedSuggestions.tsx).
   dashboard: [
     '/modules/decks/admin/PendingDecks#PendingDecks',
     '/modules/decks/admin/ReportedDecks#ReportedDecks',
     '/modules/decks/admin/ReportedRatings#ReportedRatings',
+    '/modules/decks/admin/ReportedSuggestions#ReportedSuggestions',
   ],
   // The nightly follows snapshot (utc day, so the deploy's clock does not matter).
   tasks: [
@@ -151,15 +190,40 @@ export const decksModule: SiteModule = {
         output: { ...(await deckReports(req.payload, req).purge()) },
       }),
     },
+    // The suggestions' retention (spec « Limits and abuse »): the account of a suggestion after 90
+    // days, the row after a year.
+    {
+      slug: CARD_SUGGESTIONS_PURGE_TASK,
+      retries: 2,
+      schedule: [{ cron: '40 4 * * *', queue: 'decks' }],
+      handler: async ({ req }) => ({ output: { ...(await purgeCardSuggestions(req.payload)) } }),
+    },
+    // Fills the note index of the editions published before it existed: queued by the migration
+    // that creates it, resumable (an edition that has rows is skipped).
+    {
+      slug: NOTE_SEARCH_BACKFILL_TASK,
+      retries: 3,
+      handler: async ({ req }) => ({ output: { ...(await noteSearchBackfill(req.payload)) } }),
+    },
   ],
   queues: ['decks'],
   // The catalogue's read models (migration 20261228_000100_catalogue_read_model): plain tables
   // rebuilt from the collections, outside Payload's schema, ignored by its schema comparisons.
   readModels: {
-    tables: ['catalogue_entries', 'tag_counts', 'catalogue_meta'],
+    tables: [
+      'catalogue_entries',
+      'tag_counts',
+      'catalogue_meta',
+      'decks_note_search',
+      'decks_note_search_notetypes',
+    ],
     extensions: ['pg_trgm'],
   },
   migrations: [
+    '20261231_000300_card_suggestions',
+    '20261231_000200_github_links',
+    '20261231_000100_note_search_backfill',
+    '20261231_000000_note_search',
     '20261230_000000_deck_reports',
     '20261229_000000_media_holdings',
     '20261228_000400_catalogue_rebuild',
@@ -180,6 +244,9 @@ export const decksModule: SiteModule = {
     'src/app/(frontend)/[locale]/anki/autoriser/page.tsx',
     'src/app/(frontend)/[locale]/compte/appareils/page.tsx',
     'src/app/(frontend)/[locale]/compte/suivis/page.tsx',
+
+    // The Engrami GitHub App's return to the hub (a deck linked to its repository).
+    'src/app/(frontend)/api/decks/github/callback/route.ts',
 
     'src/app/(frontend)/api/anki/device/route.ts',
     'src/app/(frontend)/api/anki/token/route.ts',
@@ -202,7 +269,10 @@ export const decksModule: SiteModule = {
     'src/app/(frontend)/badge/[handle]/[deck]/route.ts',
     'src/app/(frontend)/[locale]/d/[handle]/[deck]/page.tsx',
     'src/app/(frontend)/[locale]/d/[handle]/[deck]/not-found.tsx',
+    'src/app/(frontend)/[locale]/d/[handle]/[deck]/corriger/page.tsx',
+    'src/app/(frontend)/[locale]/suggestions/signaler/[id]/page.tsx',
     'src/app/(frontend)/preview/[handle]/[deck]/[edition]/[note]/[side]/route.ts',
+    'src/app/(frontend)/preview/[handle]/[deck]/[edition]/note/[guid]/[side]/route.ts',
   ],
   files: [
     'tests/support/seed-catalogue.ts',
@@ -233,8 +303,28 @@ export const decksModule: SiteModule = {
     'tests/decks.ranking.test.ts',
     'tests/decks.ratings.test.ts',
     'tests/decks.deck-reports.test.ts',
+    'tests/decks.visible-text.test.ts',
+    'tests/decks.card-suggestion.test.ts',
+    'tests/decks.github.test.ts',
+    'tests/decks.github-links.test.ts',
+    'tests/decks.github-routes.test.ts',
+    'tests/decks.card-suggestions-endpoints.test.ts',
+    'tests/decks.suggestion-collections.test.ts',
+    'tests/decks.suggestion-adapters.test.ts',
+    'tests/decks.suggestion-stores.test.ts',
+    'tests/support/fake-drizzle.ts',
+    'tests/decks.github-links.integration.ts',
+    'tests/decks.card-suggestions.test.ts',
+    'tests/decks.card-suggestions.integration.ts',
+    'tests/decks.github-links.ui.test.tsx',
+    'tests/support/in-memory-github-links.ts',
+    'tests/decks.note-index.test.ts',
+    'tests/decks.note-search.integration.ts',
     'tests/decks.deck-reports.integration.ts',
     'tests/decks.deck-reports.ui.test.tsx',
+    'tests/decks.suggest-fix.ui.test.tsx',
+    'tests/decks.suggestion-reports.ui.test.tsx',
+    'tests/decks.suggest-fix.test.ts',
     'tests/decks.stats.test.ts',
     'tests/decks.ratings.integration.ts',
     'tests/decks.stats.integration.ts',
@@ -262,6 +352,9 @@ export const decksModule: SiteModule = {
     'tests/decks.http.ts',
     'tests/decks.catalogue.http.ts',
     'tests/decks.catalogue.test.ts',
+    'tests/decks.card-preview-console.test.ts',
+    'tests/support/card-preview-console.ts',
+    'tests/decks.legal-suggestions.test.ts',
     'tests/decks.catalogue.ui.test.tsx',
     'tests/decks.integration.ts',
     'tests/decks.page.ui.test.tsx',
@@ -279,6 +372,9 @@ export const decksModule: SiteModule = {
     'tests/e2e/decks-author.spec.ts',
     'tests/e2e/decks-catalogue.setup.ts',
     'tests/e2e/decks-catalogue.spec.ts',
+    'tests/e2e/suggest-fix.setup.ts',
+    'tests/e2e/suggest-fix.spec.ts',
+    'tests/support/suggest-fix-seed.ts',
     'tests/support/catalogue-seed.ts',
     'tests/support/deck-archive.ts',
     'tests/support/in-memory-decks.ts',

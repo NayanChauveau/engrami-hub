@@ -20,6 +20,7 @@ try {
     collection: 'users',
     where: { email: { equals: email } },
     limit: 1,
+    pagination: false,
   })
   const existing = docs[0]
   if (existing)

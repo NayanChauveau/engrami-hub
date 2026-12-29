@@ -4,6 +4,9 @@ import { isAdminCollectionUser } from '@/core/payload/access'
 /** Admin provider (import map path, relative to src) that runs before every other one. */
 export const ADMIN_GUARD_PROVIDER = '/core/admin/components/AdminGuard#AdminGuard'
 
+/** The date picker in French from the first form (kit-dates-admin-francais). */
+export const FRENCH_DATES_PROVIDER = '/core/admin/components/FrenchDatePicker#FrenchDatePicker'
+
 const trimSlash = (path: string) => (path.length > 1 ? path.replace(/\/+$/, '') : path)
 
 /**

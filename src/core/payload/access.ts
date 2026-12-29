@@ -54,41 +54,9 @@ export function canSeeThroughMaintenance(user: unknown, totpIsDisabled: boolean)
   return isTotpVerifiedUser(user) || (hasAdminRole(user) && totpIsDisabled)
 }
 
-/** The addresses of a « Comptes de test » list: one per line, any case, blanks and spaces ignored. */
-export function testerEmails(list: string | null | undefined): Set<string> {
-  return new Set(
-    (list ?? '')
-      .split(/[\s,;]+/)
-      .map((line) => line.trim().toLowerCase())
-      .filter((line) => line.includes('@')),
-  )
-}
-
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-
-/**
- * Why a « Comptes de test » list cannot be saved: the first line that is not an email address,
- * by its number. Only checked on save: while someone types, every line is a draft.
- */
-export function testerListProblem(list: string | null | undefined): string | true {
-  const lines = (list ?? '').split('\n')
-  for (const [index, raw] of lines.entries()) {
-    const line = raw.trim()
-    if (line && !EMAIL.test(line))
-      return `Ligne ${String(index + 1)} : « ${line} » n’est pas une adresse email. Une adresse par ligne.`
-  }
-  return true
-}
-
-/**
- * The list as it is saved: one address per line, in lower case, each once, no blank line. A list
- * with a wrong line is left as typed: Payload runs this hook before the check, which must still see
- * the line, at its number.
- */
-export function tidyTesterList(list: string | null | undefined): string {
-  if (testerListProblem(list) !== true) return list ?? ''
-  return [...testerEmails(list)].join('\n')
-}
+// The « Comptes de test » list, pure, for the server and the administration's page alike
+// (erreur-comptes-test-cote-client).
+export { testerEmails, testerListProblem, tidyTesterList } from '@/core/domain/tester-list'
 
 /**
  * A visitor's session that uses the site during maintenance, to test it before it opens: its account
@@ -124,3 +92,13 @@ export async function isVerifiedAdmin(req: PayloadRequest): Promise<boolean> {
   if ((await verifiedAdminAccess({ req })) !== true) return false
   return pluginDisabled(req) || hasStoredSecret(req.user)
 }
+
+/**
+ * Public on the pages, never in the API: the site's own server rendering (a Local API call,
+ * `overrideAccess: false` included) and an administrator past the second factor read it; an
+ * anonymous REST or GraphQL call does not. For what a page shows in a form address harvesters
+ * cannot read (the contact address, split by src/core/ui/ContactEmail.tsx) but the JSON of the
+ * API would serve whole.
+ */
+export const serverOrVerifiedAdmin = async ({ req }: { req: PayloadRequest }): Promise<boolean> =>
+  req.payloadAPI === 'local' || (await isVerifiedAdmin(req))

@@ -327,9 +327,21 @@ PLACEHOLDERS = {key: 'x' for key in ('WEB_IMAGE', 'OPS_IMAGE', 'DATABASE_URL', '
                                      'SITE_VOLUME_DATABASE', 'SITE_VOLUME_MEDIA')}
 
 
+def network(rehearsal):
+    """How standalone() reaches the server: its ports published on 127.0.0.1, read back by `docker port`
+    (None); in the Linux rehearsal (`rehearsal`, its container's name, TEST_COMME_CI_CONTAINER of
+    tests/support/comme-ci.mjs), inside the rehearsal's own network, on the server's own ports. The
+    tests run there, beside Docker's host, whose 127.0.0.1 they never reach (série 58, 29 December
+    2026, « Serveur temps réel jamais prêt »), as the suite's database does (databaseNetwork)."""
+    if rehearsal:
+        return ['--network', f'container:{rehearsal}'], {PUBLIC_PORT: str(PUBLIC_PORT), INTERNAL_PORT: str(INTERNAL_PORT)}
+    return ['-p', f'127.0.0.1::{PUBLIC_PORT}', '-p', f'127.0.0.1::{INTERNAL_PORT}'], None
+
+
 def standalone():
     """Starts the pinned image alone (ports on 127.0.0.1), runs check(), removes it."""
     name = 'realtime-smoke-' + secrets.token_hex(6)
+    reach, fixed = network(os.environ.get('TEST_COMME_CI_CONTAINER'))
     api_key = secrets.token_hex(24)
     with tempfile.TemporaryDirectory() as directory:
         private, public = generate_keys(directory)
@@ -337,14 +349,14 @@ def standalone():
         other_dir.mkdir()
         other, _ = generate_keys(other_dir)
         env = {**compose_environment(), **environment(public, api_key)}
-        args = ['docker', 'run', '-d', '--rm', '--name', name, '-p', f'127.0.0.1::{PUBLIC_PORT}', '-p', f'127.0.0.1::{INTERNAL_PORT}',
+        args = ['docker', 'run', '-d', '--rm', '--name', name, *reach,
                 '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true']
         for key, value in env.items():
             args += ['-e', f'{key}={value}']
         subprocess.run([*args, image()], check=True, capture_output=True)
         try:
-            ports = {}
-            for port in (PUBLIC_PORT, INTERNAL_PORT):
+            ports = dict(fixed or {})
+            for port in () if fixed else (PUBLIC_PORT, INTERNAL_PORT):
                 out = subprocess.run(['docker', 'port', name, str(port)], check=True, capture_output=True, text=True).stdout
                 ports[port] = out.split()[0].rsplit(':', 1)[1]
             public_url, api_url = f'http://127.0.0.1:{ports[PUBLIC_PORT]}', f'http://127.0.0.1:{ports[INTERNAL_PORT]}'

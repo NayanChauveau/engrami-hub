@@ -740,8 +740,9 @@ void test('legal: the error tracking (Sentry) in the privacy policy, FR and EN, 
   assert.equal(section(enBody, 'Technical errors:'), 'Data processed')
   assert.equal(section(enBody, 'Technical errors are kept'), 'Retention')
   assert.equal(section(enBody, 'As Functional Software'), 'Recipients')
+  // The error tracking is a version of its own; later versions (src/site/legal-texts.ts) build on it.
+  assert.ok(earlierLegalTexts.includes(errorTrackingLegalTexts))
   for (const l of ['fr', 'en'] as const) {
-    assert.equal(engramiLegalTexts, errorTrackingLegalTexts)
     assert.equal(
       errorTrackingLegalTexts[l].privacy.body.length,
       reportsLegalTexts[l].privacy.body.length + 3,

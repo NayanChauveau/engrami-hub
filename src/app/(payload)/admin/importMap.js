@@ -4,6 +4,7 @@ import { ResetTotpButton as ResetTotpButton_8659e7a0df4cbbabf1f14ddef3d61ec6 } f
 import { TOTPField as TOTPField_4eaf6cb33cfb75be01716613e3c9a512 } from 'payload-totp/rsc'
 import { InviteAdministrator as InviteAdministrator_e96611f8a0d613183759016fc6b4d8b3 } from '../../../core/admin/components/InviteAdministrator'
 import { OpeningRefused as OpeningRefused_6e48f40243274d99b2c46855242ce5d6 } from '../../../core/admin/components/OpeningRefused'
+import { TesterListProblem as TesterListProblem_e93ed29269eb809d777ba0e264241103 } from '../../../core/admin/components/TesterListProblem'
 import { SectionTitle as SectionTitle_45e28f8bcaa82526a062569f9ac061d7 } from '../../../core/admin/components/SectionTitle'
 import { RscEntryLexicalCell as RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
 import { RscEntryLexicalField as RscEntryLexicalField_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
@@ -35,7 +36,9 @@ import { AdminLinks as AdminLinks_572a663d0f4398810941e0e582a5b63b } from '../..
 import { PendingDecks as PendingDecks_4e09c84f00ccbc2bffe0779d26f46844 } from '../../../modules/decks/admin/PendingDecks'
 import { ReportedDecks as ReportedDecks_8b481c25d1efca51f8c0343d30953045 } from '../../../modules/decks/admin/ReportedDecks'
 import { ReportedRatings as ReportedRatings_2028984d0c5b48a9b3cd323778147a76 } from '../../../modules/decks/admin/ReportedRatings'
+import { ReportedSuggestions as ReportedSuggestions_a85255cf74362db088e526522209c473 } from '../../../modules/decks/admin/ReportedSuggestions'
 import { AdminGuard as AdminGuard_f2164911d5bd8956acc6337bff29184b } from '../../../core/admin/components/AdminGuard'
+import { FrenchDatePicker as FrenchDatePicker_e4ddc0c264ddb834ecedfd067f70751d } from '../../../core/admin/components/FrenchDatePicker'
 import { TotpGate as TotpGate_9f66444e5bab624adefc7e6de73e889e } from '../../../core/admin/components/TotpGate'
 import { TOTPSetup as TOTPSetup_4eaf6cb33cfb75be01716613e3c9a512 } from 'payload-totp/rsc'
 import { TOTPVerify as TOTPVerify_4eaf6cb33cfb75be01716613e3c9a512 } from 'payload-totp/rsc'
@@ -50,6 +53,7 @@ export const importMap = {
   "payload-totp/rsc#TOTPField": TOTPField_4eaf6cb33cfb75be01716613e3c9a512,
   "/core/admin/components/InviteAdministrator#InviteAdministrator": InviteAdministrator_e96611f8a0d613183759016fc6b4d8b3,
   "/core/admin/components/OpeningRefused#OpeningRefused": OpeningRefused_6e48f40243274d99b2c46855242ce5d6,
+  "/core/admin/components/TesterListProblem#TesterListProblem": TesterListProblem_e93ed29269eb809d777ba0e264241103,
   "/core/admin/components/SectionTitle#SectionTitle": SectionTitle_45e28f8bcaa82526a062569f9ac061d7,
   "@payloadcms/richtext-lexical/rsc#RscEntryLexicalCell": RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e,
   "@payloadcms/richtext-lexical/rsc#RscEntryLexicalField": RscEntryLexicalField_44fe37237e0ebf4470c9990d8cb7b07e,
@@ -81,7 +85,9 @@ export const importMap = {
   "/modules/decks/admin/PendingDecks#PendingDecks": PendingDecks_4e09c84f00ccbc2bffe0779d26f46844,
   "/modules/decks/admin/ReportedDecks#ReportedDecks": ReportedDecks_8b481c25d1efca51f8c0343d30953045,
   "/modules/decks/admin/ReportedRatings#ReportedRatings": ReportedRatings_2028984d0c5b48a9b3cd323778147a76,
+  "/modules/decks/admin/ReportedSuggestions#ReportedSuggestions": ReportedSuggestions_a85255cf74362db088e526522209c473,
   "/core/admin/components/AdminGuard#AdminGuard": AdminGuard_f2164911d5bd8956acc6337bff29184b,
+  "/core/admin/components/FrenchDatePicker#FrenchDatePicker": FrenchDatePicker_e4ddc0c264ddb834ecedfd067f70751d,
   "/core/admin/components/TotpGate#TotpGate": TotpGate_9f66444e5bab624adefc7e6de73e889e,
   "payload-totp/rsc#TOTPSetup": TOTPSetup_4eaf6cb33cfb75be01716613e3c9a512,
   "payload-totp/rsc#TOTPVerify": TOTPVerify_4eaf6cb33cfb75be01716613e3c9a512,

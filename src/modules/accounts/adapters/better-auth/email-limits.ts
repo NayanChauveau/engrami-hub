@@ -25,6 +25,15 @@ export const NETWORK_LIMITS = {
   windowMs: EMAIL_LIMITS.windowMs,
 } as const
 
+/**
+ * Wrong codes across the whole site in an hour, past which the team is told once (security audit
+ * of the 13th of December 2026, B4): codes guessed from many addresses at once, each under its own
+ * limits, still show as one wave. Nothing is refused by it: the per-address limits do that.
+ */
+export const FAILURE_ALERT_PER_HOUR = 300
+/** The counter key of the site's wrong codes (B4), next to Better Auth's own keys. */
+export const SITE_FAILURES_KEY = 'codes-failed:site'
+
 /** The longest account name, and no control characters (it is shown in emails and the admin). */
 export const ACCOUNT_NAME_MAX_LENGTH = 80
 
@@ -140,8 +149,17 @@ export async function countNetwork(
 /**
  * Counts one wrong code for the address. `lastRequest` is the last failure: the count goes on as
  * long as failures come less than an hour apart, and the block lasts an hour after the last one.
+ * Counted for the whole site too: `alert` is called once, when the hour reaches
+ * FAILURE_ALERT_PER_HOUR (B4).
  */
-export async function countFailure(db: LimitQuery, email: string, now: number): Promise<void> {
+export async function countFailure(
+  db: LimitQuery,
+  email: string,
+  now: number,
+  alert?: (failures: number) => void,
+): Promise<void> {
+  const site = await countInWindow(db, SITE_FAILURES_KEY, now)
+  if (site === FAILURE_ALERT_PER_HOUR) alert?.(site)
   const key = emailLimitKeys(email).failure
   await db.query(
     `INSERT INTO ${TABLE} (id, key, count, "lastRequest") VALUES ($1, $1, 1, $2::bigint)

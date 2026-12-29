@@ -141,7 +141,13 @@ interface Stored {
 }
 function inMemoryPublishStore() {
   const editions: { id: number; deck: number; code: string; latest: number | null }[] = []
-  const versions: (Stored & { id: number; summary: unknown; preview?: unknown })[] = []
+  const versions: (Stored & {
+    id: number
+    summary: unknown
+    preview?: unknown
+    notes?: unknown
+    notetypes?: { id: string }[]
+  })[] = []
   /** The `expectedLatest` of every successful `record`. */
   const records: (number | null)[] = []
   /** Set to simulate a concurrent publish that wins the unique index before `record`. */
@@ -226,6 +232,8 @@ function inMemoryPublishStore() {
         files: input.files,
         summary: input.summary,
         preview: input.preview,
+        notes: input.notes,
+        notetypes: input.notetypes,
       })
       edition.latest = id
       for (const file of input.received) holdings.set(file.sha256, file.size)
@@ -432,6 +440,7 @@ void test('a valid new version of a pending deck is pending review and stored', 
   })
   // The deck page's preview, computed once from deck.json (domain/preview.ts).
   assert.deepEqual(version.preview, { notetypes: [], notes: [], media: [], language: 'en' })
+  assert.deepEqual(version.notes, [])
   assert.equal(ctx.publish.editions[0]?.latest, version.id)
 })
 
@@ -469,6 +478,22 @@ void test('the stored version carries the preview notes and the accent-free sear
   )
   assert.deepEqual(Reflect.get(Object(version.preview), 'media'), ['a.png'])
   assert.equal((Reflect.get(Object(version.preview), 'notes') as unknown[]).length, 1)
+  // The notes of the version's search index, from the same deck.json.
+  assert.deepEqual(version.notes, [
+    {
+      guid: 'g1',
+      notetype: 'basic',
+      label: '[image: a.png]',
+      fields: [
+        { name: 'Front', text: '', html: '<img src="a.png">' },
+        { name: 'Back', text: 'b', html: 'b' },
+      ],
+    },
+  ])
+  assert.deepEqual(
+    version.notetypes?.map((type) => type.id),
+    ['basic'],
+  )
 })
 
 void test('an approved deck is published at once', async () => {

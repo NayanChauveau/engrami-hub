@@ -16,6 +16,7 @@ import { AuthorTagsForm } from './AuthorTagsForm'
 import { formatDate, statusLabel } from './format'
 import type { RevokeResult, TagResult, TokenResult } from './results'
 import type { AuthorTagsInput } from './tag-forms'
+import { SuggestionsLinkSection, type SuggestionsLink } from './SuggestionsLinkSection'
 import { TokenPanel } from './TokenPanel'
 
 const focus =
@@ -42,6 +43,7 @@ export function AuthorDeckView({
   regenerate,
   revoke,
   tags,
+  github,
 }: {
   locale: Locale
   /** The hub's public address: `ENGRAMI_HUB_URL` and the editions' addresses. */
@@ -61,6 +63,8 @@ export function AuthorDeckView({
         save: (deckId: string, input: AuthorTagsInput) => Promise<TagResult>
       }
     | undefined
+  /** The deck's link to its GitHub repository (left out: the App is not configured, no section). */
+  github?: SuggestionsLink | undefined
 }) {
   const messages = deckMessages[locale]
   const t = messages.deck
@@ -187,6 +191,8 @@ export function AuthorDeckView({
           </div>
         </Section>
       )}
+
+      {github && <SuggestionsLinkSection locale={locale} deckId={deck.deckId} github={github} />}
 
       {stats && <DeckStatsSection locale={locale} stats={stats} />}
 

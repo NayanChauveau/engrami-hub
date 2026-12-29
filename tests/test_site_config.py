@@ -4,8 +4,11 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
+# The site's own configuration, which the copies start from (patched by a test).
+SITE_FILE = ROOT / 'site.config.json'
 
 
 def module(name):
@@ -31,7 +34,7 @@ class SiteConfigTest(unittest.TestCase):
 
     def write_copy(self, change):
         section, key, value = change
-        data = json.loads((ROOT / 'site.config.json').read_text())
+        data = json.loads(SITE_FILE.read_text())
         data[section][key] = value
         path = Path(self.temp.name) / 'site.config.json'
         path.write_text(json.dumps(data))
@@ -95,15 +98,34 @@ class SiteConfigTest(unittest.TestCase):
 
 
     def write_deploy(self, **changes):
-        data = json.loads((ROOT / 'site.config.json').read_text())
+        data = json.loads(SITE_FILE.read_text())
+        # The site's production-only secrets are among its own optional ones, which a test may
+        # replace: a copy keeps none unless the test gives them.
+        data['deploy'].pop('productionOnlySecrets', None)
         for key, value in changes.items():
-            if value is None and key in ('timings', 'requiredSecrets', 'optionalSecrets', 'payments', 'email'):
+            if value is None and key in ('timings', 'requiredSecrets', 'optionalSecrets', 'productionOnlySecrets', 'payments', 'email'):
                 data['deploy'].pop(key, None)
             else:
                 data['deploy'][key] = value
         path = Path(self.temp.name) / 'site.config.json'
         path.write_text(json.dumps(data))
         return path
+
+    def test_the_copies_hold_for_a_site_with_production_only_secrets(self):
+        # A site may declare production-only secrets among its optional ones: the copies above
+        # replace those, so they must not keep the site's production-only names behind.
+        data = json.loads(SITE_FILE.read_text())
+        data['deploy']['optionalSecrets'] = [*data['deploy'].get('optionalSecrets', []), 'SITE_APP_PRIVATE_KEY']
+        data['deploy']['productionOnlySecrets'] = ['SITE_APP_PRIVATE_KEY']
+        site_file = Path(self.temp.name) / 'site-with-production-only.json'
+        site_file.write_text(json.dumps(data))
+        self.assertEqual(site_config.load(site_file).production_only_secrets, ('SITE_APP_PRIVATE_KEY',))
+        with mock.patch(f'{__name__}.SITE_FILE', site_file):
+            for changes in [{'optionalSecrets': None}, {'optionalSecrets': ['SENTRY_DSN']}, {'timings': None}]:
+                with self.subTest(changes=changes):
+                    self.assertEqual(site_config.load(self.write_deploy(**changes)).production_only_secrets, ())
+            kept = self.write_deploy(optionalSecrets=['SENTRY_DSN'], productionOnlySecrets=['SENTRY_DSN'])
+            self.assertEqual(site_config.load(kept).production_only_secrets, ('SENTRY_DSN',))
 
     def test_this_site_deploy_options(self):
         site = site_config.load()
@@ -128,7 +150,7 @@ class SiteConfigTest(unittest.TestCase):
         self.assertEqual(partial.timings, site_config.Timings(5, 4, 180))
 
     def test_media_volume_may_be_absent(self):
-        data = json.loads((ROOT / 'site.config.json').read_text())
+        data = json.loads(SITE_FILE.read_text())
         volumes = {**data['deploy']['volumes'], 'media': None}
         site = site_config.load(self.write_deploy(volumes=volumes))
         self.assertIsNone(site.media_volume)
@@ -145,7 +167,7 @@ class SiteConfigTest(unittest.TestCase):
                        {'timings': {'healthTimeoutSeconds': 5000}}, {'timings': {'unknown': 3}}]:
             with self.subTest(change=change), self.assertRaises(ValueError):
                 site_config.load(self.write_deploy(**change))
-        data = json.loads((ROOT / 'site.config.json').read_text())
+        data = json.loads(SITE_FILE.read_text())
         for key in ('opsJobs', 'quietWindow', 'wwwRedirect'):
             copy = json.loads(json.dumps(data))
             del copy['deploy'][key]
@@ -169,7 +191,7 @@ class SiteConfigTest(unittest.TestCase):
         self.assertFalse([key for key in keys if key.startswith(('STRIPE_', 'SMTP_', 'EMAIL_', 'BOOTSTRAP_', 'PAYLOAD_'))])
 
     def write_smoke(self, smoke):
-        data = json.loads((ROOT / 'site.config.json').read_text())
+        data = json.loads(SITE_FILE.read_text())
         if smoke is None:
             data.pop('smoke', None)
         else:

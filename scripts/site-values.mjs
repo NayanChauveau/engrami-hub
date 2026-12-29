@@ -26,6 +26,9 @@ export const allowed = [
   /^src\/payload-types\.ts$/,
   // Fixtures of the starter's init script (other sites' slugs, ports, domains); skipped once initialised.
   /^tests\/init-site\.test\.ts$/,
+  // The starter's own run of init-site in its CI: the throwaway project's slug, name, domain and
+  // port, which init-site would otherwise refuse as written in generic code (série 57).
+  /^\.github\/workflows\/nouveau-projet\.yml$/,
   // Fixtures of the matching itself.
   /^tests\/site-values\.test\.ts$/,
 ]

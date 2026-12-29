@@ -44,7 +44,13 @@ ENV NEXT_TELEMETRY_DISABLED=1 NEXT_OUTPUT=standalone
 # at the root and in the workspace packages): the server runs the compiled chunks, so they leave
 # the output here, outside node_modules, .next and public. next.config.mjs cannot exclude them: Next.js matches
 # its patterns anywhere in a path, and would drop the same names inside packages.
-RUN PAYLOAD_SECRET=build-only-placeholder-not-a-runtime-secret-000000 \
+# The image's release (its git commit, given by the CI) names its source maps; Sentry's token is a
+# build secret, read only by this step, never in a layer (src/core/errors/source-maps.mjs). Without
+# them (a local build, a site without `errorTracking.sourceMaps`), nothing is sent.
+ARG SENTRY_RELEASE=
+RUN --mount=type=secret,id=sentry_auth_token,required=false \
+    SENTRY_AUTH_TOKEN="$(cat /run/secrets/sentry_auth_token 2>/dev/null || true)" \
+    PAYLOAD_SECRET=build-only-placeholder-not-a-runtime-secret-000000 \
     DATABASE_URL=postgresql://build:build@127.0.0.1:1/build \
     APP_URL=http://localhost pnpm build \
     && cd .next/standalone \
@@ -89,8 +95,10 @@ CMD ["node", "--import", "tsx", "node_modules/payload/bin.js", "--disable-transp
 
 # Last stage: the default target is the web image.
 FROM runtime AS production
-# The port comes from compose (PORT, site.config.json).
-ENV HOSTNAME=0.0.0.0
+# The port comes from compose (PORT, site.config.json). The release, the one the build's source maps
+# carry: the server and the pages report their errors under it (src/core/errors/tracking.ts).
+ARG SENTRY_RELEASE=
+ENV HOSTNAME=0.0.0.0 SENTRY_RELEASE=${SENTRY_RELEASE}
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/public ./public

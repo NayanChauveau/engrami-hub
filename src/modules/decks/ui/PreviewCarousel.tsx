@@ -1,10 +1,10 @@
 'use client'
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import type { Locale } from '@/core/i18n/locales'
 import { Button } from '@ds/primitives/button'
-import { previewFrameHeight } from '../application/preview-height'
 import { catalogueMessages } from '../catalogue-messages'
+import { PreviewFrame } from './PreviewFrame'
 
 const SIDES = ['front', 'back'] as const
 // Round pill buttons, 40 px (a comfortable touch target).
@@ -27,37 +27,8 @@ export function PreviewCarousel({
 }) {
   const t = catalogueMessages[locale].deck
   const [index, setIndex] = useState(0)
-  // The height each frame posted, by its `src`: a new note's frames start at the fallback.
-  const [heights, setHeights] = useState<Readonly<Record<string, number>>>({})
-  const frontFrame = useRef<HTMLIFrameElement>(null)
-  const backFrame = useRef<HTMLIFrameElement>(null)
   const count = notes.length
   const note = notes[index]
-  const frontSrc = note?.front
-  const backSrc = note?.back
-  useEffect(() => {
-    // A message is taken only from one of our own frames, by its window: the sandbox's origin is
-    // opaque (`'null'`), so the origin says nothing.
-    const onMessage = (event: MessageEvent) => {
-      const height = previewFrameHeight(event.data)
-      if (height === null) return
-      for (const [frame, src] of [
-        [frontFrame.current, frontSrc],
-        [backFrame.current, backSrc],
-      ] as const) {
-        const win = frame?.contentWindow
-        if (!frame || !src || !win || event.source !== win) continue
-        // The frame is border-box: its border comes on top of the document's height, so that the
-        // document's viewport is as tall as the document (no inner scroll).
-        const border = frame.offsetHeight - frame.clientHeight
-        setHeights((current) => ({ ...current, [src]: height + border }))
-      }
-    }
-    window.addEventListener('message', onMessage)
-    return () => {
-      window.removeEventListener('message', onMessage)
-    }
-  }, [frontSrc, backSrc])
   if (!note) return null
   const go = (step: number) => {
     setIndex((current) => (current + step + count) % count)
@@ -82,16 +53,10 @@ export function PreviewCarousel({
                   posts (see previewFrameHeight), plus its own border, which the border-box
                   frame would otherwise take out of the document's viewport; the fixed `h-96` is
                   only the fallback until then. */}
-              <iframe
+              <PreviewFrame
                 key={note[side]}
-                ref={side === 'front' ? frontFrame : backFrame}
                 src={note[side]}
-                style={heights[note[side]] ? { height: `${heights[note[side]]}px` } : undefined}
-                sandbox="allow-scripts"
                 title={t.frameTitle(index + 1, label)}
-                loading="lazy"
-                referrerPolicy="no-referrer"
-                className="block h-96 w-full rounded-md border border-border-strong bg-preview-paper [color-scheme:light]"
               />
             </figure>
           )

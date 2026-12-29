@@ -644,3 +644,18 @@ void test('deck page: the « Avis » section comes after the description, absent
   assert.ok(ids.indexOf('avis') > ids.indexOf('deck-description'))
   assert.ok(ids.indexOf('avis') < ids.indexOf('deck-history'))
 })
+
+void test('« Suggérer une correction » appears under the carousel only when the page can take suggestions', () => {
+  const href = '/fr/d/alice/verbes/corriger?edition=fr'
+  const { container, rerender } = render(<DeckView locale="fr" page={found()} now={NOW} />)
+  assert.equal(screen.queryByRole('link', { name: t.suggestFix }), null)
+  rerender(<DeckView locale="fr" page={found()} now={NOW} suggest={{ href }} />)
+  const link = screen.getByRole('link', { name: t.suggestFix })
+  assert.equal(link.getAttribute('href'), href)
+  assert.match(link.className, /\bh-11\b/)
+  // Under the carousel's frames, inside the preview section.
+  const section = container.querySelector('#deck-preview')
+  assert.ok(section?.contains(link))
+  const frame = section?.querySelector('iframe')
+  assert.ok(frame && frame.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING)
+})
