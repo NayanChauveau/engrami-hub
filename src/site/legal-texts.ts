@@ -17,7 +17,7 @@ const HOST_EN =
 type LegalTexts = Record<Locale, Record<LegalPageKey, { title: string; body: LegalBlock[] }>>
 
 /**
- * Engrami's legal texts (spec 2026-11-30-revue-ux-ouverture, points 1 and 2): a free hub with
+ * Engrami's legal texts (spec 2026-11-30-pre-launch-ux-review, points 1 and 2): a free hub with
  * visitor accounts, connected Anki devices and decks published by their authors. Identity given by
  * the owner: a non-professional publisher, Nayan Chauveau; host Hostinger (as for the owner's other
  * sites). The migration `20261130_200000_legal_texts` loads them over untouched placeholders only.

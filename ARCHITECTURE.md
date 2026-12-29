@@ -1,169 +1,168 @@
-# Architecture : socle, modules et site
+# Architecture: core, modules and site
 
-Le code est découpé en trois couches. Le **socle** sert à tout site du même
-modèle, les **modules** sont des parties optionnelles (commandes, paiement,
-envois de fichiers…) et le **site** contient ce qui n’appartient qu’à ce site
-(textes, pages, identité). `site.config.json` est la source unique des valeurs
-propres au site : nom, domaine, langues, préfixe des références, chemins
-publics des commandes, déploiement.
+The code is split into three layers. The **core** serves any site built on the same
+model, the **modules** are optional parts (orders, payment, file uploads…) and the
+**site** holds what belongs to this site only (texts, pages, identity).
+`site.config.json` is the single source of the site's own values: name, domain,
+languages, reference prefix, public paths of orders, deployment.
 
-Cette organisation garde un monolithe Next.js + Payload : un seul conteneur web,
-une base PostgreSQL, aucun service ajouté.
+This organisation keeps a Next.js + Payload monolith: a single web container, one
+PostgreSQL database, no added service.
 
-## Les trois couches
+## The three layers
 
 ```text
-src/core/      socle : configuration du site, Payload (config, accès, collections
-               de base), HTTP (CSP, garde-fous de requête), email, journaux,
-               i18n, interface commune, registre des modules
-src/modules/   modules optionnels, un dossier par module
-src/site/      ce qui est propre à ce site : textes, pages, messages, habillage
-src/app/       routes Next.js : réexportations des modules ou du site (les pages des
-               modules y sont enveloppées dans le cadre du site, `shellPage`)
+src/core/      core: site configuration, Payload (config, access, base
+               collections), HTTP (CSP, request guards), email, logs,
+               i18n, shared interface, module registry
+src/modules/   optional modules, one folder per module
+src/site/      what belongs to this site: texts, pages, messages, theming
+src/app/       Next.js routes: re-exports of the modules or of the site (module
+               pages are wrapped in the site's frame there, `shellPage`)
 ```
 
-Règles vérifiées par `tests/architecture.test.ts` (analyse de l’AST TypeScript,
-imports de types et imports dynamiques compris) :
+Rules checked by `tests/architecture.test.ts` (analysis of the TypeScript AST,
+type imports and dynamic imports included):
 
-- le socle n’importe ni un module, ni le site, ni `src/app` ;
-- un module n’importe un autre module que s’il le déclare dans `dependsOn`, et
-  jamais le site, `src/app` ni le registre `src/modules/index.ts` ;
-- chaque dossier de `src/modules` est inscrit au registre ;
-- un fichier `route.ts` de `src/app/(frontend)/api` (hors `csp-report`, `health`
-  et `ready`, qui sont au socle) ne fait que réexporter le gestionnaire d’un
-  module, et figure dans les `routes` de ce module ;
-- un fichier hors de `src/modules` qui importe un module (page, script, test)
-  figure dans les `routes` ou les `files` de ce module et n’importe que lui et
-  ses dépendances : le retrait du module l’emporte sans laisser d’import cassé.
+- the core imports neither a module, nor the site, nor `src/app`;
+- a module imports another module only if it declares it in `dependsOn`, and
+  never the site, `src/app` or the registry `src/modules/index.ts`;
+- every folder of `src/modules` is listed in the registry;
+- a `route.ts` file of `src/app/(frontend)/api` (except `csp-report`, `health`
+  and `ready`, which belong to the core) only re-exports the handler of a
+  module, and is listed in that module's `routes`;
+- a file outside `src/modules` that imports a module (page, script, test) is
+  listed in that module's `routes` or `files` and imports only that module and
+  its dependencies: removing the module takes the file with it, leaving no broken import.
 
-## Le registre des modules
+## The module registry
 
-`src/modules/index.ts` liste les modules du site, une ligne chacun.
-`pnpm module:remove <module>…` retire un module : son dossier, sa ligne, ses
-`routes` et ses `files` ; il refuse un module dont un module conservé dépend, et
-affiche la suite (types générés, migration, mentions restantes). Les secrets de
-déploiement que seul ce module lit (`secrets` du manifeste, par exemple
-`BETTER_AUTH_SECRET` pour `accounts`) quittent avec lui `site.config.json`
-(`deploy.requiredSecrets`, `github.secrets`), les workflows,
-`docker-compose.prod.yml`, `.env.example` et les plans enregistrés du déploiement :
-un site sans le module ne les demande nulle part. Les migrations du module
-(`migrations` du manifeste) restent, sauf avec `--delete-migrations`, réservé à un
-site qui ne l’a jamais déployé (`init-site` l’utilise). Le job CI
-`modules` retire chaque module optionnel à tour de rôle et repasse le groupe de
-tests `static`. Chaque module décrit ce qu’il apporte dans son `module.ts`
-(`SiteModule`) : collections, globals, tâches Payload, files de tâches, routes,
-fichiers propres, secrets de déploiement, migrations, exemples d’emails
-(`emailPreviews`) et extensions offertes à un autre module. `buildSiteConfig` assemble la
-configuration Payload à partir de ces manifestes.
+`src/modules/index.ts` lists the site's modules, one line each.
+`pnpm module:remove <module>…` removes a module: its folder, its line, its
+`routes` and its `files`; it refuses a module that a kept module depends on, and
+prints the next steps (generated types, migration, remaining mentions). The deployment
+secrets that only this module reads (`secrets` of the manifest, for example
+`BETTER_AUTH_SECRET` for `accounts`) leave with it from `site.config.json`
+(`deploy.requiredSecrets`, `github.secrets`), the workflows,
+`docker-compose.prod.yml`, `.env.example` and the saved deployment plans:
+a site without the module asks for them nowhere. The module's migrations
+(`migrations` of the manifest) stay, except with `--delete-migrations`, kept for a
+site that has never deployed it (`init-site` uses it). The CI job
+`modules` removes each optional module in turn and runs the `static` test group
+again. Each module describes what it brings in its `module.ts`
+(`SiteModule`): collections, globals, Payload tasks, task queues, routes,
+its own files, deployment secrets, migrations, email samples
+(`emailPreviews`) and extensions offered to another module. `buildSiteConfig` assembles the
+Payload configuration from these manifests.
 
-| Module | Dépend de | Rôle |
+| Module | Depends on | Role |
 | --- | --- | --- |
-| `orders` | — | Commande générique : lignes, paiement, réalisation, suivi privé, emails (outbox), réglages des commandes, tâche de maintenance |
-| `customer-uploads` | — | Fichiers privés envoyés par les clients : contrôle et réencodage des photos, collection `customer-photos` |
-| `accounts` | — | Comptes visiteurs : Better Auth dans son propre schéma Postgres `auth` (pont vers Payload sous `adapters/`) |
-| `addresses` | — | Suggestions d’adresses (BAN en France, Photon en Belgique), `POST /api/addresses` |
-| `payments-stripe` | `orders` | Paiement Stripe Checkout (test ou live), paiement simulé en local, webhook, nouvelle tentative |
+| `orders` | — | Generic order: lines, payment, fulfilment, private tracking, emails (outbox), order settings, maintenance task |
+| `customer-uploads` | — | Private files sent by customers: checking and re-encoding of photos, `customer-photos` collection |
+| `accounts` | — | Visitor accounts: Better Auth in its own Postgres schema `auth` (bridge to Payload under `adapters/`) |
+| `addresses` | — | Address suggestions (BAN in France, Photon in Belgium), `POST /api/addresses` |
+| `payments-stripe` | `orders` | Stripe Checkout payment (test or live), simulated payment locally, webhook, new attempt |
 
-### Ce que le socle prévoit pour un module de comptes visiteurs
+### What the core provides for a visitor accounts module
 
-Un module qui ajoute une collection d’authentification (comme `accounts`) s’appuie
-sur des points génériques du socle, qui ne le nomment pas et restent valables sans
-lui : `isAdmin` et la règle « administrateur vérifié » ne reconnaissent que la
-collection `users` (`src/core/payload/access.ts`) ; la maintenance
-(`src/core/http/maintenance.ts`) ne laisse passer que ces administrateurs ; la garde
-de `/admin` (`src/core/admin/admin-guard.ts`, avec `TotpGate`) envoie tout
-utilisateur d’une autre collection vers `/admin/unauthorized`, dont la vue
-remplacée (`UnauthorizedView.tsx`) ramène au site ; `restrictPayloadInternals`
-(`src/core/payload/internal-access.ts`) ferme les collections et globals
-`payload-*` aux sessions hors `users` ; GraphQL est désactivé ; et un manifeste
-déclare ses `secrets` et ses `migrations` (`SiteModule`).
+A module that adds an authentication collection (such as `accounts`) relies on
+generic points of the core, which do not name it and remain valid without
+it: `isAdmin` and the "verified administrator" rule only recognise the
+`users` collection (`src/core/payload/access.ts`); maintenance
+(`src/core/http/maintenance.ts`) lets only these administrators through; the guard
+of `/admin` (`src/core/admin/admin-guard.ts`, with `TotpGate`) sends any
+user of another collection to `/admin/unauthorized`, whose replaced
+view (`UnauthorizedView.tsx`) leads back to the site; `restrictPayloadInternals`
+(`src/core/payload/internal-access.ts`) closes the `payload-*` collections and globals
+to sessions outside `users`; GraphQL is disabled; and a manifest
+declares its `secrets` and its `migrations` (`SiteModule`).
 
-## Le point d’extension des commandes
+## The orders extension point
 
-`orders` ne sait pas ce qui est vendu. Une commande porte un `kind`, des lignes
-chiffrées (`lines`) et des `details` appartenant au module qui vend. Ce module
-s’y branche par l’emplacement `extensions.orders` de son manifeste, de deux
-façons :
+`orders` does not know what is sold. An order carries a `kind`, priced lines
+(`lines`) and `details` that belong to the module that sells. That module
+plugs in through the `extensions.orders` slot of its manifest, in two
+ways:
 
-- côté application, une `OrderExtension` : réaction aux événements dans la même
-  transaction (`afterEvents`, par exemple un recalcul de planning), droit à une
-  nouvelle tentative de paiement, vue de suivi, lignes ajoutées aux emails,
-  emails propres (`emailFor`, par exemple une confirmation
-  avec des mentions propres à ce qui est vendu), tâche de fin de maintenance ;
-- côté persistance, une `OrderPersistenceExtension` : ses colonnes réelles dans
-  la collection `orders`, la conversion de ses `details`, ses dépôts, et la
-  construction de son `OrderExtension` à chaque requête.
+- on the application side, an `OrderExtension`: reaction to events in the same
+  transaction (`afterEvents`, for example a schedule recalculation), right to a
+  new payment attempt, tracking view, lines added to emails,
+  its own emails (`emailFor`, for example a confirmation
+  with notices specific to what is sold), end-of-maintenance task;
+- on the persistence side, an `OrderPersistenceExtension`: its real columns in
+  the `orders` collection, the conversion of its `details`, its repositories, and the
+  construction of its `OrderExtension` on each request.
 
-`payments-stripe` remplit l’emplacement `payments` du même point d’extension.
-Sans module de paiement, `DisabledPaymentGateway` refuse toute ouverture de
-paiement. Sans module qui vend, les commandes sont de `kind` `plain` (lignes et prix
-seulement) : c’est le cas du starter, dont la commande de démonstration
-(`pnpm commerce:demo`) et les tests d’intégration utilisent ce type. Une commande d’un
-`kind` dont le module a disparu se lit et s’administre avec des `details` vides.
+`payments-stripe` fills the `payments` slot of the same extension point.
+Without a payment module, `DisabledPaymentGateway` refuses to open any
+payment. Without a module that sells, orders are of `kind` `plain` (lines and prices
+only): this is the case of the starter, whose demo order
+(`pnpm commerce:demo`) and integration tests use this type. An order of a
+`kind` whose module is gone can be read and administered with empty `details`.
 
-## Architecture hexagonale dans chaque module
+## Hexagonal architecture in each module
 
 ```text
 src/modules/<module>/
-  domain/        règles, agrégats, objets valeur, événements : aucun import extérieur
-  application/   cas d’usage et ports (dépôts, transaction, paiement, email,
-                 horloge, signature, identifiants)
+  domain/        rules, aggregates, value objects, events: no outside import
+  application/   use cases and ports (repositories, transaction, payment, email,
+                 clock, signature, identifiers)
   adapters/      Payload, Stripe, SMTP, Sharp, HMAC, HTTP
-  composition.ts seul endroit qui relie les ports aux adaptateurs concrets
-  server.ts      accès depuis Next.js
-  module.ts      manifeste du module
+  composition.ts the only place that wires the ports to the concrete adapters
+  server.ts      access from Next.js
+  module.ts      module manifest
 ```
 
-Un fichier `domain` n’importe qu’un dossier `domain` ; un fichier `application`
-n’importe qu’un dossier `domain` ou `application`, de son module ou d’un module
-déclaré. Aucun paquet, ni le socle, ni un adaptateur ; ni `process`, `Buffer`,
-`fetch`, Payload ou Stripe ; ni `new Date()`, `Date.now()` ou `Math.random()` :
-l’horloge et les identifiants sont injectés.
+A `domain` file imports only a `domain` folder; an `application` file
+imports only a `domain` or `application` folder, of its own module or of a declared
+module. No package, nor the core, nor an adapter; nor `process`, `Buffer`,
+`fetch`, Payload or Stripe; nor `new Date()`, `Date.now()` or `Math.random()`:
+the clock and the identifiers are injected.
 
-`Order` est l’agrégat de la commande. Ses méthodes protègent les montants figés
-(somme des lignes et livraison), les transitions de réalisation, l’exigence d’un
-paiement confirmé, les identifiants opaques de paiement et l’acceptation des
-CGV. Les `details` ne changent que par `amendDetails`, qui peut émettre un
-événement d’extension. Les états exposés sont des copies.
+`Order` is the order aggregate. Its methods protect the frozen amounts
+(sum of the lines and delivery), the fulfilment transitions, the requirement of a
+confirmed payment, the opaque payment identifiers and the acceptance of the
+terms of sale. The `details` change only through `amendDetails`, which can emit an
+extension event. The exposed states are copies.
 
-Les événements (paiement confirmé, réalisation, remboursement, événement
-d’extension) deviennent des notifications persistantes dans la même transaction
-que le changement. Un échec annule aussi la déduplication du paiement et
-l’outbox.
+The events (payment confirmed, fulfilment, refund, extension
+event) become persistent notifications in the same transaction
+as the change. A failure also cancels the payment deduplication and
+the outbox.
 
-`UnitOfWork` garantit l’atomicité et sérialise les opérations qui réservent les
-créneaux. Son implémentation PostgreSQL utilise la transaction Payload et un
-verrou consultatif. Un hook d’admin réutilise la transaction existante : il ne
-commet pas une seconde transaction indépendante.
+`UnitOfWork` guarantees atomicity and serialises the operations that book
+slots. Its PostgreSQL implementation uses the Payload transaction and an
+advisory lock. An admin hook reuses the existing transaction: it does not
+commit a second, independent transaction.
 
-Les effets externes gardent leurs limites : création de session de paiement avec
-clé d’idempotence, emails repris à partir de l’outbox, suppression des fichiers
-après validation du détachement en base. Une panne de fournisseur ne justifie
-pas la suppression d’une photo potentiellement payée. SMTP conserve les limites
-de livraison décrites dans `COMMERCE.md`.
+External effects keep their limits: creation of a payment session with an
+idempotency key, emails resumed from the outbox, deletion of files
+after the detachment is committed in the database. A provider outage does not justify
+deleting a photo that may have been paid for. SMTP keeps the
+delivery limits described in `COMMERCE.md`.
 
-## Mapping et administration
+## Mapping and administration
 
-Les types générés Payload ne sortent pas des adaptateurs. Le mapper de `orders`
-traduit les colonnes génériques et délègue celles du module qui vend. Les dépôts
-hydratent les champs internes nécessaires au domaine, même cachés aux API
-publiques. Le suivi public retourne une vue limitée après vérification du jeton.
+The Payload generated types do not leave the adapters. The `orders` mapper
+translates the generic columns and delegates those of the module that sells. The repositories
+hydrate the internal fields the domain needs, even those hidden from the public
+APIs. Public tracking returns a limited view after checking the token.
 
-Les hooks contrôlent la forme des entrées de l’administration et appellent les
-cas d’usage ; la transition et ses invariants restent dans l’agrégat. Les
-écritures des dépôts portent un contexte interne pour ne pas réentrer dans les
+The hooks check the shape of the administration's inputs and call the
+use cases; the transition and its invariants stay in the aggregate. The
+repositories' writes carry an internal context so as not to re-enter the
 hooks.
 
-## Vérifications exécutables
+## Executable checks
 
-`pnpm test` exécute la suite complète décrite dans [TESTING.md](TESTING.md). La
-boucle rapide `pnpm test:unit` comprend les règles du domaine, les cas d’usage
-complets sur des adaptateurs en mémoire (`tests/support/in-memory-*.ts`), les
-tests d’architecture ci-dessus et le contrôle des valeurs propres au site
-(`tests/site-values.test.ts`). `tests/commerce.integration.ts` vérifie les
-adaptateurs réels et les hooks d’administration sur une base `_test` ;
-`tests/commerce.http.ts` vérifie le contrat HTTP.
+`pnpm test` runs the full suite described in [TESTING.md](TESTING.md). The
+fast loop `pnpm test:unit` includes the domain rules, the complete use
+cases on in-memory adapters (`tests/support/in-memory-*.ts`), the
+architecture tests above and the check of the site's own values
+(`tests/site-values.test.ts`). `tests/commerce.integration.ts` checks the
+real adapters and the administration hooks on a `_test` database;
+`tests/commerce.http.ts` checks the HTTP contract.
 
-Une nouvelle règle trouve d’abord sa place dans le domaine du module concerné,
-puis reçoit un adaptateur si elle ajoute une dépendance technique. Une nouvelle
-chose à vendre devient un module qui étend `orders`.
+A new rule first finds its place in the domain of the module concerned,
+then gets an adapter if it adds a technical dependency. A new
+thing to sell becomes a module that extends `orders`.

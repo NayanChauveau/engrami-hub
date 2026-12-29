@@ -1,11 +1,11 @@
-# Commandes et paiements — modules génériques
+# Orders and payments: generic modules
 
-Le starter fournit la commande générique sans rien à vendre : le module qui vend (un catalogue,
-une œuvre sur mesure…) s’ajoute comme un module qui étend `orders` (voir
-[ARCHITECTURE.md](ARCHITECTURE.md), « Le point d’extension des commandes »). Livraison en France
-ou Belgique, en EUR, sans compte client.
+The starter provides the generic order with nothing to sell: the module that sells (a catalogue,
+a custom-made work...) is added as a module that extends `orders` (see
+[ARCHITECTURE.md](ARCHITECTURE.md), « The orders extension point »). Delivery to France
+or Belgium, in EUR, without a customer account.
 
-## Essayer en local
+## Trying it locally
 
 ```sh
 pnpm db:migrate
@@ -13,42 +13,42 @@ pnpm commerce:demo
 pnpm dev
 ```
 
-Dans `.env.local`, utiliser `COMMERCE_PAYMENT_MODE=simulated` et `EMAIL_MODE=simulated`.
-`commerce:demo` (base locale `_dev` ou `_test` uniquement, refusé en production) ouvre les
-commandes pour la France et la Belgique, sort le site de la maintenance et crée une commande de
-démonstration en attente de paiement. Son lien privé s’affiche : il ouvre le suivi, où le bouton
-de simulation locale confirme le paiement. Ce bouton n’est jamais disponible en production.
+In `.env.local`, use `COMMERCE_PAYMENT_MODE=simulated` and `EMAIL_MODE=simulated`.
+`commerce:demo` (local `_dev` or `_test` database only, refused in production) opens orders for
+France and Belgium, takes the site out of maintenance and creates a demo order awaiting payment.
+Its private link is displayed: it opens the tracking page, where the local simulation button
+confirms the payment. This button is never available in production.
 
-Les emails simulés apparaissent dans **Technique → Emails de commande** avec leur sujet et leur
-texte. Aucun email n’est envoyé. Le traitement automatique Payload tourne toutes les 5 minutes
-avec `pnpm dev`/`pnpm start` ; exécution immédiate en local : `pnpm commerce:maintenance`.
+Simulated emails appear in **Technique → Emails de commande** with their subject and their text.
+No email is sent. The Payload automatic processing runs every 5 minutes with
+`pnpm dev`/`pnpm start`; immediate run locally: `pnpm commerce:maintenance`.
 
-## CGV et pages légales
+## Terms of sale and legal pages
 
-Une commande exige l’acceptation des CGV (`terms`) ; le serveur enregistre la date
-d’acceptation et la **version des CGV** saisie dans **Pages légales** : changer cette version à
-chaque modification des CGV. Les pages légales (`/fr/mentions-legales`,
-`/fr/conditions-generales-de-vente`, `/fr/confidentialite` et leurs équivalents anglais) sont
-administrables en texte riche ; `pnpm db:seed` y charge des textes d’exemple à remplacer et à
-faire valider. La **mention fiscale des prix** se règle dans **Informations publiques**.
+An order requires accepting the terms of sale (`terms`); the server records the acceptance date
+and the **terms of sale version** entered in **Pages légales**: change this version every time
+the terms of sale change. The legal pages (`/fr/mentions-legales`,
+`/fr/conditions-generales-de-vente`, `/fr/confidentialite` and their English equivalents) are
+editable as rich text; `pnpm db:seed` loads sample texts into them, to be replaced and
+validated. The **tax notice for prices** is set in **Informations publiques**.
 
 ## Administration
 
-- **Réglages des commandes** : ouverture des commandes, pays livrés et email interne prévenu à
-  chaque commande payée.
-- **Commandes** : coordonnées, montants figés, historique, paiement, réalisation, commentaire du
-  client (lecture seule), note interne et numéro de suivi.
-- **Photos clients privées** (module `customer-uploads`) : lecture réservée aux administrateurs.
+- **Réglages des commandes**: opening orders, countries delivered to and the internal email
+  notified of each paid order.
+- **Commandes**: contact details, frozen amounts, history, payment, fulfilment, customer comment
+  (read-only), internal note and tracking number.
+- **Photos clients privées** (`customer-uploads` module): read access reserved for
+  administrators.
 
-La réalisation suit `queued → in_progress → ready → shipped`, avec annulation possible avant
-expédition. Un paiement confirmé est requis. Le statut de paiement et les prix ne sont pas
-modifiables manuellement. Une annulation ne rembourse pas implicitement : effectuer le
-remboursement dans Stripe. Les webhooks synchronisent les remboursements complets/partiels. Un
-paiement reçu après annulation est signalé pour remboursement manuel.
+Fulfilment follows `queued → in_progress → ready → shipped`, with cancellation possible before
+shipping. A confirmed payment is required. The payment status and the prices cannot be changed
+manually. A cancellation does not refund implicitly: make the refund in Stripe. Webhooks sync
+full/partial refunds. A payment received after cancellation is flagged for manual refund.
 
-## Stripe test et live
+## Stripe test and live
 
-Pour tester le vrai Checkout hébergé, remplacer la simulation locale par :
+To test the real hosted Checkout, replace the local simulation with:
 
 ```dotenv
 COMMERCE_PAYMENT_MODE=stripe
@@ -61,7 +61,7 @@ STRIPE_LIVE_WEBHOOK_SECRET=
 EMAIL_MODE=simulated
 ```
 
-Configurer le webhook `/api/commerce/webhook` pour :
+Configure the `/api/commerce/webhook` webhook for:
 
 - `checkout.session.completed`
 - `checkout.session.async_payment_succeeded`
@@ -69,69 +69,68 @@ Configurer le webhook `/api/commerce/webhook` pour :
 - `checkout.session.expired`
 - `charge.refunded`
 
-En local, utiliser Stripe CLI pour transférer les événements à
-`http://localhost:3300/api/commerce/webhook` et récupérer son secret de signature.
-Le corps brut est vérifié avant traitement. Le retour du navigateur ne confirme
-jamais un paiement. La session Stripe est relue côté serveur et son montant,
-sa devise et ses identifiants sont contrôlés. Les événements dont `livemode` ne
-correspond pas au mode actif sont refusés.
+Locally, use the Stripe CLI to forward events to
+`http://localhost:3300/api/commerce/webhook` and get its signing secret.
+The raw body is verified before processing. The browser return never confirms
+a payment. The Stripe session is re-read on the server side and its amount,
+currency and identifiers are checked. Events whose `livemode` does not
+match the active mode are refused.
 
-En production, ajouter les secrets nommés `STRIPE_TEST_*` et/ou `STRIPE_LIVE_*`
-dans l’environnement GitHub `production`, puis sélectionner `STRIPE_MODE=test`
-ou `live`. La paire du mode actif est obligatoire dès qu’une clé est renseignée ;
-le mode live est toujours explicite. Les secrets sont transmis par la CI et conservés dans
-la configuration privée du serveur. La simulation locale est désactivée par le
-code de production. Sans clés test, le site reste consultable et le paiement
-reste indisponible. Activer les commandes dans l’administration après avoir choisi
-les paramètres.
+In production, add the secrets named `STRIPE_TEST_*` and/or `STRIPE_LIVE_*`
+to the `production` GitHub environment, then select `STRIPE_MODE=test`
+or `live`. The pair for the active mode is required as soon as a key is set;
+live mode is always explicit. The secrets are passed by the CI and kept in
+the server's private configuration. The local simulation is disabled by the
+production code. Without test keys, the site stays browsable and payment
+stays unavailable. Enable orders in the administration after choosing
+the settings.
 
-## Paiements et confidentialité
+## Payments and privacy
 
-Le prix et les frais sont figés à la commande. Les reprises de création de session utilisent une
-clé d’idempotence. Les événements Stripe sont dédupliqués en BDD ; un événement tardif ne fait
-pas régresser un paiement confirmé. La maintenance réconcilie les sessions payées dont le webhook
-a été retardé.
+The price and fees are frozen at order time. Retries of session creation use an idempotency
+key. Stripe events are deduplicated in the database; a late event does not roll back a
+confirmed payment. Maintenance reconciles paid sessions whose webhook was delayed.
 
-Le suivi exige un cookie HttpOnly signé ou le lien personnel présent dans l’email. Le jeton du
-lien reste dans le fragment du navigateur, est effacé puis échangé par POST ; il ne transite pas
-dans les URLs HTTP des journaux d’accès. Connaître la référence seule n’accorde aucun accès. Les
-données de commande ne sont pas exposées par les API publiques Payload. Les requêtes ont une
-limite de taille, un contrôle d’origine et des quotas persistants par adresse réseau.
+Tracking requires a signed HttpOnly cookie or the personal link included in the email. The link
+token stays in the browser fragment, is erased then exchanged by POST; it does not travel in
+the HTTP URLs of access logs. Knowing the reference alone grants no access. Order data is not
+exposed by the public Payload APIs. Requests have a size limit, an origin check and persistent
+quotas per network address.
 
-Les photos clients (module `customer-uploads`) sont validées selon leurs octets, décodées puis
-normalisées en JPEG sans métadonnées, avec un nom aléatoire, une limite de 10 Mo et 20 millions
-de pixels, rangées dans `MEDIA_DIR/private`.
+Customer photos (`customer-uploads` module) are validated by their bytes, decoded then
+normalised to JPEG without metadata, with a random name, a limit of 10 MB and 20 million
+pixels, stored in `MEDIA_DIR/private`.
 
-## Emails et tâches automatiques
+## Emails and automatic tasks
 
-La file d’emails et ses reprises sont persistées dans PostgreSQL. Une clé unique
-évite la création répétée d’une même notification. Payload utilise sa file de
-jobs intégrée pour la maintenance : aucun nouveau service VPS, worker Python
-ou workflow de déploiement supplémentaire. Seul le web active les tâches
-automatiques ; les conteneurs de migrations restent sans ordonnanceur.
+The email queue and its retries are persisted in PostgreSQL. A unique key
+prevents the same notification from being created repeatedly. Payload uses its built-in
+jobs queue for maintenance: no new VPS service, Python worker
+or extra deployment workflow. Only the web container enables automatic
+tasks; the migration containers stay without a scheduler.
 
-SMTP reste facultatif : `EMAIL_MODE=smtp`, `SMTP_URL` et `EMAIL_FROM`. Le secret
-SMTP est transmis uniquement côté serveur. Les erreurs restent génériques et
-les coordonnées, fichiers et jetons ne sont pas écrits dans les logs métier.
-Un identifiant de message stable accompagne les reprises. SMTP ne garantit pas
-une livraison exactement une fois si un arrêt survient juste après l’envoi.
-L’adaptateur email d’authentification Payload reste indépendant de ces emails de
-commande.
+SMTP stays optional: `EMAIL_MODE=smtp`, `SMTP_URL` and `EMAIL_FROM`. The SMTP
+secret is passed on the server side only. Errors stay generic and
+contact details, files and tokens are not written to the business logs.
+A stable message identifier goes with the retries. SMTP does not guarantee
+exactly-once delivery if a shutdown happens right after sending.
+The Payload authentication email adapter stays independent of these order
+emails.
 
-## Vérifications
+## Checks
 
-`pnpm test` automatise les tests métier, React, PostgreSQL, HTTP et navigateur, avec bases et
-serveurs isolés puis nettoyage. Voir [TESTING.md](TESTING.md).
+`pnpm test` automates the business, React, PostgreSQL, HTTP and browser tests, with isolated
+databases and servers, then cleanup. See [TESTING.md](TESTING.md).
 
-Références : [sessions Stripe](https://docs.stripe.com/api/checkout/sessions),
-[webhooks Stripe](https://docs.stripe.com/events/manage-webhook-endpoints),
-[transactions Payload](https://payloadcms.com/docs/database/transactions),
-[file de jobs Payload](https://payloadcms.com/docs/jobs-queue/overview).
+References: [Stripe sessions](https://docs.stripe.com/api/checkout/sessions),
+[Stripe webhooks](https://docs.stripe.com/events/manage-webhook-endpoints),
+[Payload transactions](https://payloadcms.com/docs/database/transactions),
+[Payload jobs queue](https://payloadcms.com/docs/jobs-queue/overview).
 
-## Suggestions d’adresses
+## Address suggestions
 
-Le champ adresse propose des résultats après trois caractères et 400 ms sans frappe. La sélection remplit la rue, le code postal et la ville ; chaque champ reste modifiable. Le pays choisi limite les suggestions : IGN/Géoplateforme (BAN) en France, Photon/OpenStreetMap en Belgique. Aucune clé API n’est nécessaire.
+The address field suggests results after three characters and 400 ms without typing. Selecting one fills in the street, the postcode and the city; each field stays editable. The chosen country limits the suggestions: IGN/Géoplateforme (BAN) in France, Photon/OpenStreetMap in Belgium. No API key is needed.
 
-Les requêtes passent par `POST /api/addresses` (origine vérifiée, corps borné, réponse sans cache HTTP), sans enregistrer les recherches dans les journaux applicatifs. Les caractères saisis sont transmis au fournisseur du pays choisi. Une temporisation, une limite de fréquence par fournisseur et un cache mémoire borné de 60 secondes réduisent les appels. Cette limite est propre au processus, adaptée au déploiement actuel à une instance. Les fournisseurs publics n’offrent pas de garantie de disponibilité : en cas d’échec ou de limitation, la saisie manuelle reste disponible et la commande reste possible. Les états de recherche sont annoncés aux lecteurs d’écran, sans ligne d’aide visible sous le champ.
+Requests go through `POST /api/addresses` (origin checked, bounded body, response without HTTP cache), without recording the searches in the application logs. The characters typed are sent to the provider for the chosen country. A debounce, a rate limit per provider and a bounded 60-second in-memory cache reduce the calls. This limit is per process, suited to the current single-instance deployment. Public providers offer no availability guarantee: on failure or rate limiting, manual entry stays available and ordering stays possible. Search states are announced to screen readers, with no visible help line under the field.
 
-Le module `addresses` isole le cas d’usage, le port de recherche et les adaptateurs externes. Les composants Combobox, InputGroup et Textarea proviennent de la CLI shadcn ; un formulaire de commande l’utilise avec React Hook Form et sa validation Zod.
+The `addresses` module isolates the use case, the search port and the external adapters. The Combobox, InputGroup and Textarea components come from the shadcn CLI; an order form uses it with React Hook Form and its Zod validation.

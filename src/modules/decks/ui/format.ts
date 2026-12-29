@@ -99,7 +99,7 @@ export function versionLabels(locale: Locale, versions: readonly string[]): stri
 
 /**
  * A deck's status as its author reads it: a `pending` deck that has received nothing yet waits for
- * its first version, not for a review (spec 2026-11-30-revue-ux-ouverture, point 10).
+ * its first version, not for a review (spec 2026-11-30-pre-launch-ux-review, point 10).
  */
 export function statusLabel(
   messages: { status: Record<DeckStatus, string>; awaitingFirstVersion: string },

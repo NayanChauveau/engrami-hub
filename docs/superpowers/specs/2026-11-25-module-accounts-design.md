@@ -1,71 +1,71 @@
-# Module `accounts` : comptes visiteurs (design)
+# `accounts` module: visitor accounts (design)
 
-Date : 2026-11-25. Statut : implémenté sur la branche `feat/accounts` (revue finale corrigée), en attente de fusion.
+Date: 2026-11-25. Status: implemented on the `feat/accounts` branch (final review addressed), waiting to be merged.
 
-## Intention
+## Intent
 
-Le starter n'a aujourd'hui que des comptes d'administration (Payload, collection `users`,
-double authentification). Plusieurs sites ont besoin de **comptes visiteurs** :
+Today the starter only has administration accounts (Payload, `users` collection,
+two-factor authentication). Several sites need **visitor accounts**:
 
-- le **hub DeckDock** : comptes des auteurs et des apprenants, qui choisissent leurs decks sur le
-  site puis relient leur plugin Anki ;
-- **un site e-commerce existant** : un compte client e-commerce classique (historique des commandes, adresses).
+- the **DeckDock hub**: accounts for authors and learners, who pick their decks on the
+  site and then link their Anki plugin;
+- **an existing e-commerce site**: a classic e-commerce customer account (order history, addresses).
 
-On construit donc ces comptes une seule fois, dans le starter, sous forme de **module optionnel**
-`accounts` (ligne P3 du TODO d'`infra-traefik`). Chaque site le garde ou le retire avec
+So we build these accounts once, in the starter, as an **optional module**
+`accounts` (line P3 of the `infra-traefik` TODO). Each site keeps it or removes it with
 `pnpm module:remove accounts`.
 
-## Objectifs (première version)
+## Goals (first version)
 
-- Un visiteur se connecte par **lien magique** reçu par e-mail. La première connexion crée le
-  compte : il n'y a pas d'inscription séparée.
-- Une page « Mon compte » permet de voir son e-mail, de se déconnecter, de se déconnecter de
-  tous ses appareils et de supprimer son compte (RGPD).
-- Les comptes visiteurs sont **totalement séparés** des comptes admin. Un visiteur n'entre jamais
-  dans `/admin`, et un admin n'est jamais vu comme un visiteur.
-- Les administrateurs voient la liste des comptes visiteurs dans l'admin Payload, en lecture
-  seule, et peuvent en supprimer un.
-- Les pages et les e-mails existent en français et en anglais, comme le reste du starter.
+- A visitor signs in with a **magic link** received by e-mail. The first sign-in creates the
+  account: there is no separate sign-up.
+- A « Mon compte » page lets the visitor see their e-mail, sign out, sign out of
+  all their devices and delete their account (GDPR).
+- Visitor accounts are **completely separate** from admin accounts. A visitor never gets
+  into `/admin`, and an admin is never seen as a visitor.
+- Administrators see the list of visitor accounts in the Payload admin, read-only,
+  and can delete one.
+- Pages and e-mails exist in French and English, like the rest of the starter.
 
-## Hors périmètre (versions suivantes)
+## Out of scope (later versions)
 
-- Le mot de passe, Google et GitHub. Le module doit permettre de les ajouter plus tard sans
-  rien casser (décision du propriétaire : rester le plus simple possible aujourd'hui).
-- La liaison avec `orders` (« Mes commandes ») et les adresses enregistrées : une étape
-  suivante, pour les sites e-commerce.
-- Le changement d'e-mail.
-- La connexion par code d'un appareil (plugin Anki) et les jetons « Bearer » : ils sont propres
-  au hub et seront ajoutés dans le hub. Le réglage `auth.jwtOrder` de Payload n'est donc pas
-  modifié dans cette version.
+- Password, Google and GitHub. The module must allow adding them later without
+  breaking anything (owner's decision: stay as simple as possible for now).
+- The link with `orders` (« Mes commandes ») and saved addresses: a later
+  step, for e-commerce sites.
+- E-mail change.
+- Device code sign-in (Anki plugin) and "Bearer" tokens: they are specific
+  to the hub and will be added in the hub. Payload's `auth.jwtOrder` setting is therefore not
+  changed in this version.
 
-## Anti-objectifs
+## Non-goals
 
-- Une faille qui permettrait à un visiteur d'agir sur l'admin, ou à un site tiers d'agir au nom
-  d'un visiteur connecté.
-- Un module impossible à retirer proprement, ou qui casse le starter une fois retiré.
-- Une dépendance à un service d'authentification externe, payant ou non.
+- A flaw that would let a visitor act on the admin, or a third-party site act on behalf
+  of a signed-in visitor.
+- A module that cannot be removed cleanly, or that breaks the starter once removed.
+- A dependency on an external authentication service, paid or not.
 
-## Approches considérées
+## Approaches considered
 
-1. **Authentification intégrée de Payload** sur une collection `customers`. Elle gère le mot de
-   passe, la vérification et la réinitialisation, mais ni le lien magique, ni Google et GitHub,
-   ni de vraies limites de débit, ni la connexion par appareil. Il faudrait réécrire ces parties,
-   qui sont les plus délicates.
-2. **Better Auth intégré au module, relié à Payload par une stratégie d'authentification
-   Payload.** C'est l'approche **retenue par le propriétaire**. Better Auth fournit le lien
-   magique aujourd'hui, et demain le mot de passe, OAuth, la double authentification et la
-   connexion par appareil. Il est gratuit, auto-hébergé, et ses données restent dans le
-   Postgres du site.
-3. **Plugin tiers `@delmaredigital/payload-better-auth`.** Il demande moins de code, mais il est
-   maintenu par une seule personne, toujours en 0.x avec un schéma qui change souvent, et il
-   mélange admins et visiteurs dans une même collection. Il a été rejeté.
+1. **Payload's built-in authentication** on a `customers` collection. It handles the
+   password, verification and reset, but not the magic link, nor Google and GitHub,
+   nor real rate limits, nor device sign-in. Those parts would have to be rewritten,
+   and they are the most delicate ones.
+2. **Better Auth built into the module, linked to Payload through a Payload authentication
+   strategy.** This is the approach **chosen by the owner**. Better Auth provides the magic
+   link today, and tomorrow the password, OAuth, two-factor authentication and
+   device sign-in. It is free, self-hosted, and its data stays in the
+   site's Postgres.
+3. **Third-party plugin `@delmaredigital/payload-better-auth`.** It needs less code, but it is
+   maintained by a single person, still at 0.x with a schema that changes often, and it
+   mixes admins and visitors in the same collection. It was rejected.
 
-Un essai jetable (`deckdock/docs/superpowers/specs/2026-11-25-spike-better-auth-payload.md`) a
-validé l'approche 2 sur ce starter : Better Auth 1.7, Payload 3.90.2, Next 16.4.
+A throwaway spike (`deckdock/docs/superpowers/specs/2026-11-25-spike-better-auth-payload.md`)
+validated approach 2 on this starter: Better Auth 1.7, Payload 3.90.2, Next 16.4.
 
 ## Design
 
-### Découpage
+### Breakdown
 
 ```text
 src/modules/accounts/
@@ -79,221 +79,221 @@ src/modules/accounts/
   composition.ts, server.ts, messages.ts, module.ts
 ```
 
-Le module respecte l'architecture du starter (`ARCHITECTURE.md`) : manifeste `SiteModule`, routes
-réexportées depuis `src/app`, règles d'import vérifiées par `tests/architecture.test.ts`,
-inscription dans `starter.json` et dans le registre `src/modules/index.ts`.
+The module follows the starter's architecture (`ARCHITECTURE.md`): `SiteModule` manifest, routes
+re-exported from `src/app`, import rules checked by `tests/architecture.test.ts`,
+registration in `starter.json` and in the `src/modules/index.ts` registry.
 
-Le pont Better Auth ↔ Payload (stratégie, collection, crochets) reste regroupé et sans dépendance
-au reste du starter, pour pouvoir un jour être extrait en plugin Payload publié (idée du
-propriétaire, non planifiée).
+The Better Auth ↔ Payload bridge (strategy, collection, hooks) stays grouped and without dependency
+on the rest of the starter, so it can one day be extracted as a published Payload plugin (the
+owner's idea, not planned).
 
-### Données
+### Data
 
-- **Better Auth** possède ses tables dans un schéma Postgres séparé, `auth`
-  (`database.schemaName: 'auth'`) : `user`, `session`, `account` et `verification`. Les
-  migrations de Payload ignorent ce schéma, ce que l'essai a vérifié.
-- **Payload** possède la collection `customers` :
-  - `authUserId` (unique, indexé, non modifiable) ;
-  - `email` (non modifiable par le visiteur) ;
-  - les dates de création.
+- **Better Auth** owns its tables in a separate Postgres schema, `auth`
+  (`database.schemaName: 'auth'`): `user`, `session`, `account` and `verification`. Payload's
+  migrations ignore this schema, which the spike checked.
+- **Payload** owns the `customers` collection:
+  - `authUserId` (unique, indexed, not editable);
+  - `email` (not editable by the visitor);
+  - the creation dates.
 
-  Les règles de la collection :
-  - `auth: { disableLocalStrategy: true, strategies: [betterAuthStrategy] }` ;
-  - `access.admin` refusé ;
-  - lecture pour un admin ou pour le visiteur lui-même ;
-  - aucune création ni modification depuis l'API par un visiteur ;
-  - suppression réservée à un admin, ou au visiteur via le cas d'usage dédié.
-- Il n'y a **pas de clé étrangère** entre `customers` et `auth.user` : drizzle la supprimerait. La
-  cohérence est assurée par le code (voir Suppression).
+  The collection's rules:
+  - `auth: { disableLocalStrategy: true, strategies: [betterAuthStrategy] }`;
+  - `access.admin` refused;
+  - read for an admin or for the visitor themselves;
+  - no creation or update through the API by a visitor;
+  - deletion restricted to an admin, or to the visitor through the dedicated use case.
+- There is **no foreign key** between `customers` and `auth.user`: drizzle would drop it. Consistency
+  is ensured by the code (see Deletion).
 
 ### Migrations
 
-Les tables de Better Auth sont créées par une **migration Payload écrite à la main**. Son SQL est
-produit par `getMigrations().compileMigrations()` de Better Auth, puis relu. Le service `migrate`
-existant reste ainsi la seule étape de déploiement : rien ne change dans l'image `ops` ni dans
+Better Auth's tables are created by a **hand-written Payload migration**. Its SQL is
+produced by Better Auth's `getMigrations().compileMigrations()`, then reviewed. The existing `migrate`
+service thus stays the only deployment step: nothing changes in the `ops` image or in
 `release.py`.
 
-Un test vérifie qu'une base migrée ne laisse rien à créer à Better Auth (`getMigrations()` ne
-renvoie rien). À chaque montée de version de Better Auth, on produit une nouvelle migration à
-partir du diff.
+A test checks that a migrated database leaves nothing for Better Auth to create (`getMigrations()`
+returns nothing). At each Better Auth version bump, we produce a new migration from
+the diff.
 
-Les tests qui réinitialisent la base suppriment aussi le schéma `auth`, car `migrate:fresh` ne
-touche qu'au schéma `public`.
+Tests that reset the database also drop the `auth` schema, because `migrate:fresh` only
+touches the `public` schema.
 
-### Connexion
+### Sign-in
 
-1. Le visiteur saisit son e-mail sur `/{locale}/compte/connexion`.
-2. Better Auth (plugin `magicLink`) envoie un lien à usage unique, qui expire au bout de
-   15 minutes. L'e-mail passe par l'adaptateur e-mail du starter (SMTP, ou mode simulé visible
-   dans l'admin) et existe en français et en anglais.
-3. Le lien ouvre une session et redirige vers `/{locale}/compte`. Si l'utilisateur Better Auth
-   n'existe pas encore, il est créé, puis le document `customers` correspondant. Création par un
-   crochet `databaseHooks.user.create.after` ou à la première requête : choix laissé au
-   constructeur, avec une création idempotente (pas d'échec si deux requêtes arrivent ensemble).
-4. Le cookie de session s'appelle `customer.session_token` (`HttpOnly`, `SameSite=Lax`, `Secure` en
-   HTTPS). Il est distinct de `payload-token` côté admin.
+1. The visitor enters their e-mail on `/{locale}/compte/connexion`.
+2. Better Auth (`magicLink` plugin) sends a single-use link, which expires after
+   15 minutes. The e-mail goes through the starter's e-mail adapter (SMTP, or simulated mode visible
+   in the admin) and exists in French and English.
+3. The link opens a session and redirects to `/{locale}/compte`. If the Better Auth user
+   does not exist yet, it is created, then the matching `customers` document. Creation by a
+   `databaseHooks.user.create.after` hook or on the first request: the choice is left to the
+   builder, with idempotent creation (no failure if two requests arrive together).
+4. The session cookie is named `customer.session_token` (`HttpOnly`, `SameSite=Lax`, `Secure` over
+   HTTPS). It is distinct from `payload-token` on the admin side.
 
-Le formulaire répond toujours la même chose, que l'e-mail ait un compte ou non (« Si cette
+The form always gives the same answer, whether the e-mail has an account or not (« Si cette
 adresse est valide, un lien vient d'être envoyé »).
 
-### Stratégie Payload
+### Payload strategy
 
-La stratégie `better-auth` lit la session Better Auth à partir des en-têtes et renvoie le document
-`customers` comme `req.user`. Elle **applique la même règle anti-CSRF que Payload** avant
-d'accepter le cookie : `Origin` présent dans les origines autorisées, ou `Sec-Fetch-Site`
-same-origin, same-site ou none. L'essai a montré que, sans cette règle, une requête envoyée
-depuis un autre site passait.
+The `better-auth` strategy reads the Better Auth session from the headers and returns the
+`customers` document as `req.user`. It **applies the same anti-CSRF rule as Payload** before
+accepting the cookie: `Origin` present in the allowed origins, or `Sec-Fetch-Site`
+same-origin, same-site or none. The spike showed that, without this rule, a request sent
+from another site got through.
 
-### Séparation admin / visiteur
+### Admin / visitor separation
 
-- Le socle traite `req.user` comme `User | Customer`. `isAdmin` (`src/core/payload/access.ts`) et
-  `src/core/http/maintenance.ts` vérifient d'abord `req.user.collection === 'users'`.
-- Liste complète des modifications du socle, toutes génériques (aucune ne nomme le module) et
-  valables quand il est retiré :
-  1. `isAdmin` et la règle « administrateur vérifié » (`src/core/payload/access.ts`) ;
-  2. la maintenance (`src/core/http/maintenance.ts`) ;
-  3. la garde de `/admin` (`src/core/admin/admin-guard.ts`, fournisseur `AdminGuard` placé avant
-     celui de payload-totp) et `TotpGate` (voir Précisions, point 2) ;
-  4. la vue « non autorisé » remplacée (`UnauthorizedView.tsx`, textes dans
-     `src/core/admin/messages.ts`), dont le bouton ramène au site au lieu d'une déconnexion Payload
-     qui ne peut pas fermer une session visiteur ;
-  5. la fermeture des collections internes de Payload, `restrictPayloadInternals`
-     (`src/core/payload/internal-access.ts`, point 8) ;
-  6. les champs `secrets` et `migrations` de `SiteModule` (`src/core/modules/types.ts`), lus par
-     `module:remove`, `init-site` et `starter:add` ;
-  7. GraphQL désactivé dans la configuration Payload (aucune route ne le monte ; ses résolveurs
-     échapperaient aux gardes REST).
+- The core treats `req.user` as `User | Customer`. `isAdmin` (`src/core/payload/access.ts`) and
+  `src/core/http/maintenance.ts` first check `req.user.collection === 'users'`.
+- Full list of changes to the core, all generic (none names the module) and
+  valid when it is removed:
+  1. `isAdmin` and the "verified administrator" rule (`src/core/payload/access.ts`);
+  2. maintenance (`src/core/http/maintenance.ts`);
+  3. the `/admin` guard (`src/core/admin/admin-guard.ts`, `AdminGuard` provider placed before
+     payload-totp's) and `TotpGate` (see Clarifications, point 2);
+  4. the replaced "unauthorized" view (`UnauthorizedView.tsx`, texts in
+     `src/core/admin/messages.ts`), whose button takes the visitor back to the site instead of a Payload sign-out
+     that cannot close a visitor session;
+  5. closing Payload's internal collections, `restrictPayloadInternals`
+     (`src/core/payload/internal-access.ts`, point 8);
+  6. the `secrets` and `migrations` fields of `SiteModule` (`src/core/modules/types.ts`), read by
+     `module:remove`, `init-site` and `starter:add`;
+  7. GraphQL disabled in the Payload configuration (no route mounts it; its resolvers
+     would escape the REST guards).
 
-  Les branchements correspondants (fournisseur, vue) sont dans `src/core/payload/config.ts`.
-- Un visiteur qui ouvre `/admin` doit voir « non autorisé ». Avec la double authentification
-  active, payload-totp le redirige aujourd'hui vers `/admin/setup-totp`, sans qu'il puisse y
-  enregistrer quoi que ce soit. Le module ajoute une garde qui renvoie un visiteur vers
-  `/admin/unauthorized`, et un test le vérifie dans les deux modes (double authentification
-  active ou contournée en local).
+  The matching wiring (provider, view) is in `src/core/payload/config.ts`.
+- A visitor who opens `/admin` must see "unauthorized". With two-factor authentication
+  active, payload-totp currently redirects them to `/admin/setup-totp`, without them being able to
+  register anything there. The module adds a guard that sends a visitor to
+  `/admin/unauthorized`, and a test checks it in both modes (two-factor authentication
+  active or bypassed locally).
 
-### Suppression du compte
+### Account deletion
 
-« Supprimer mon compte » demande une confirmation par e-mail (voir Précisions, point 3), puis :
+« Supprimer mon compte » asks for confirmation by e-mail (see Clarifications, point 3), then:
 
-1. supprime l'utilisateur Better Auth (`deleteUser`). Ses sessions et ses liens disparaissent en
-   cascade dans le schéma `auth` ;
-2. supprime le document `customers` dans la même opération logique, par un crochet. En cas
-   d'échec partiel, une nouvelle tentative termine le travail sans erreur.
+1. deletes the Better Auth user (`deleteUser`). Their sessions and links disappear in
+   cascade in the `auth` schema;
+2. deletes the `customers` document in the same logical operation, through a hook. On a
+   partial failure, a new attempt finishes the work without error.
 
-La suppression d'un client depuis l'admin supprime aussi son utilisateur Better Auth.
+Deleting a customer from the admin also deletes their Better Auth user.
 
-Les commandes ne sont pas liées aux comptes dans cette version, donc rien d'autre n'est touché.
-L'étape `orders` devra définir ce qu'on garde, ou anonymise, à la suppression.
+Orders are not linked to accounts in this version, so nothing else is touched.
+The `orders` step will have to define what is kept, or anonymised, on deletion.
 
-### Sécurité et limites
+### Security and limits
 
-- Limites de débit :
-  - Better Auth, en production, sur la demande de lien et sur sa vérification. Stockage `database`,
-    pour survivre aux redéploiements. `advanced.ipAddress.ipAddressHeaders` est aligné sur
-    l'identité de requête du starter derrière Traefik (`x-real-ip`) ;
-  - le routeur Traefik `-auth` du site couvre aussi `/api/auth/*`
+- Rate limits:
+  - Better Auth, in production, on the link request and on its verification. `database` storage,
+    to survive redeployments. `advanced.ipAddress.ipAddressHeaders` is aligned with
+    the starter's request identity behind Traefik (`x-real-ip`);
+  - the site's Traefik `-auth` router also covers `/api/auth/*`
     (`docker-compose.prod.yml`).
-- `trustedOrigins` vaut l'URL publique du site. Le gestionnaire `/api/auth` garde les en-têtes
-  privés (`no-store`) et la limite de taille de corps du starter.
-- Secrets :
-  - `BETTER_AUTH_SECRET` (au moins 32 caractères) est ajouté à la liste des secrets de
-    `site.config.json`, à la validation de la configuration et à `scripts/github-secrets.sh` ;
-  - l'URL publique est déduite de la configuration existante du site.
-- Version de Better Auth épinglée, en respectant la règle d'âge minimal des versions de pnpm.
+- `trustedOrigins` is the site's public URL. The `/api/auth` handler keeps the starter's private
+  headers (`no-store`) and body size limit.
+- Secrets:
+  - `BETTER_AUTH_SECRET` (at least 32 characters) is added to the list of secrets in
+    `site.config.json`, to the configuration validation and to `scripts/github-secrets.sh`;
+  - the public URL is derived from the site's existing configuration.
+- Better Auth version pinned, following pnpm's minimum release age rule.
 
 ### Tests
 
-- Tests unitaires du domaine et des cas d'usage, avec adaptateurs en mémoire.
-- Tests d'intégration sur la base `_test` :
-  - la migration `auth` ;
-  - le contrôle « rien à créer » ;
-  - la création idempotente du client ;
-  - la suppression en cascade.
-- Tests HTTP :
-  - lien magique de bout en bout en mode e-mail simulé ;
-  - `/api/customers/me` avec et sans session ;
-  - refus CSRF (`Origin` étranger) ;
-  - un visiteur ne voit ni `/admin` (double authentification active ou contournée), ni `users`,
-    ni `orders` ;
-  - une session admin n'est pas un visiteur ;
-  - champs non modifiables.
-- Le job CI `modules` retire `accounts` et repasse les tests : le starter sans le module reste
-  vert.
-- Playwright : connexion par lien en mode simulé, déconnexion, suppression du compte.
-  Accessibilité vérifiée avec axe.
+- Unit tests of the domain and use cases, with in-memory adapters.
+- Integration tests on the `_test` database:
+  - the `auth` migration;
+  - the "nothing to create" check;
+  - idempotent creation of the customer;
+  - cascade deletion.
+- HTTP tests:
+  - magic link end to end in simulated e-mail mode;
+  - `/api/customers/me` with and without a session;
+  - CSRF refusal (foreign `Origin`);
+  - a visitor sees neither `/admin` (two-factor authentication active or bypassed), nor `users`,
+    nor `orders`;
+  - an admin session is not a visitor;
+  - non-editable fields.
+- The CI `modules` job removes `accounts` and runs the tests again: the starter without the module stays
+  green.
+- Playwright: sign-in by link in simulated mode, sign-out, account deletion.
+  Accessibility checked with axe.
 
 ### Documentation
 
-Mise à jour :
-- `ARCHITECTURE.md` (tableau des modules) ;
-- `STARTER.md` (ajout et retrait, secret) ;
-- `AGENTS.md`, si une règle nouvelle s'impose ;
-- `deploy/OPERATIONS.md` (où voir et supprimer un compte).
+Updated:
+- `ARCHITECTURE.md` (modules table);
+- `STARTER.md` (adding and removing, secret);
+- `AGENTS.md`, if a new rule is needed;
+- `deploy/OPERATIONS.md` (where to see and delete an account).
 
-## Précisions après relecture (choix de Claude, à vérifier par le propriétaire)
+## Clarifications after review (Claude's choices, to be checked by the owner)
 
-1. **Migrations.** Elles suivent la convention du starter : un seul dossier partagé,
-   `src/migrations/`, que `module:remove` ne touche pas.
-   - Le module ajoute deux migrations : la création du schéma `auth`, écrite à la main, puis la
-     création de `customers`, générée par `payload migrate:create`.
-   - Pour un site qui retire le module, `remove-module.mjs` affiche déjà l'étape « migration de
-     retrait ». On y ajoute la consigne de compléter cette migration par
-     `DROP SCHEMA IF EXISTS "auth" CASCADE`, précédée, pour tout module retiré qui déclare des
-     tâches, de la suppression de leurs lignes dans `payload_jobs_log` et `payload_jobs` (la
-     prochaine exécution planifiée y attend toujours en production et ferait échouer la
-     conversion de l'énumération des tâches). Un site qui n'a jamais déployé le module retire
-     simplement les deux migrations avant son premier déploiement (consigne dans `STARTER.md`).
-   - Le test « rien à créer pour Better Auth » vit dans le module.
-2. **Garde de l'admin.** Elle se place dans le socle, sous forme générique : tout utilisateur
-   authentifié d'une autre collection que `users` qui ouvre `/admin` est envoyé vers
-   `/admin/unauthorized`, avant la redirection de payload-totp. Elle ne mentionne pas `accounts`,
-   donc elle reste valable et inoffensive sans le module. Elle figure dans la liste des
-   modifications du socle (« Séparation admin / visiteur ») : un fournisseur d'admin
-   (`AdminGuard`), placé avant celui de payload-totp, et `TotpGate`, qui n'épargne payload-totp
-   qu'à un utilisateur d'une autre collection. Un administrateur qui a aussi une session visiteur
-   reste l'administrateur : la stratégie visiteur s'efface devant toute session que Payload
-   reconnaît après elle.
-3. **Confirmation de la suppression.** Elle passe par un e-mail, cohérent avec le lien magique.
-   « Supprimer mon compte » envoie un lien de confirmation (vérification de suppression de
-   Better Auth), avec un modèle d'e-mail en français et en anglais. Le lien supprime le compte
-   puis affiche une page « compte supprimé ». Il n'y a pas de mot de passe à redemander, et une
-   session volée ne suffit pas à supprimer le compte.
-4. **Limites Traefik.** Le routeur `-auth` du site couvre seulement la demande de lien, la
-   vérification du lien et la demande de suppression (`/api/auth/sign-in/magic-link`,
-   `/api/auth/magic-link/verify`, `/api/auth/delete-user*`). `get-session` et la déconnexion n'en
-   font pas partie. Le module peut modifier `docker-compose.prod.yml`, et `remove-module.mjs`
-   signale ces lignes comme mentions restantes à retirer.
-5. **Langue des e-mails.** La langue de la page part avec la demande, dans l'URL de retour
-   (`callbackURL` sous `/{locale}/…`). `sendMagicLink` en déduit la langue de l'e-mail, avec la
-   langue par défaut du site si elle manque. L'envoi passe par l'adaptateur e-mail du module
-   (`adapters/email/account-emails.ts`), sur le transport SMTP du socle (`src/core/email/smtp.ts`),
-   immédiat, comme les e-mails d'admin. En mode simulé il n'envoie rien et ne journalise ni
-   l'adresse ni le lien (un lien est une connexion) ; seule une boîte de test, inactive en
-   production, permet aux tests de lire le lien. Il ne passe pas par l'outbox des commandes.
-6. **Suppression depuis l'admin.** Un crochet Payload `afterDelete` sur `customers` supprime
-   l'utilisateur Better Auth. Le cas d'usage visiteur supprime l'utilisateur Better Auth, puis
-   `customers` avec un indicateur de contexte qui empêche le crochet de repartir en boucle. Les
-   deux chemins sont idempotents.
-7. **Maintenance.** Le mode maintenance s'applique aussi aux visiteurs : pendant la maintenance,
-   les pages du compte et `/api/auth` affichent la maintenance comme le reste du site. Seuls les
-   admins passent.
-8. **Collections internes de Payload.** Payload ajoute ses propres collections après les plugins,
-   et plusieurs acceptent tout utilisateur connecté (`payload-locked-documents`, `payload-folders`,
-   `payload-preferences` et ses points d'accès `/:key`, `payload-migrations`, le global
-   `payload-jobs-stats`). Dès qu'un visiteur peut se connecter, il pourrait lire ou écrire les
-   verrous des admins. Le socle (`src/core/payload/internal-access.ts`) ferme donc toute collection
-   ou global `payload-*`, règles d'accès et points d'accès, aux sessions d'une autre collection que
-   `users`, sur la configuration déjà assainie. Les admins et les requêtes anonymes gardent les
-   règles de Payload, et payload-totp continue de les envelopper. Générique, cette modification du
-   socle ne nomme pas le module.
+1. **Migrations.** They follow the starter's convention: a single shared folder,
+   `src/migrations/`, which `module:remove` does not touch.
+   - The module adds two migrations: the creation of the `auth` schema, written by hand, then the
+     creation of `customers`, generated by `payload migrate:create`.
+   - For a site that removes the module, `remove-module.mjs` already shows the "removal
+     migration" step. We add to it the instruction to complete this migration with
+     `DROP SCHEMA IF EXISTS "auth" CASCADE`, preceded, for any removed module that declares
+     tasks, by deleting their rows in `payload_jobs_log` and `payload_jobs` (the
+     next scheduled run is still waiting there in production and would make the
+     conversion of the task enumeration fail). A site that has never deployed the module simply
+     removes the two migrations before its first deployment (instruction in `STARTER.md`).
+   - The "nothing to create for Better Auth" test lives in the module.
+2. **Admin guard.** It goes in the core, in generic form: any authenticated
+   user from a collection other than `users` who opens `/admin` is sent to
+   `/admin/unauthorized`, before payload-totp's redirect. It does not mention `accounts`,
+   so it stays valid and harmless without the module. It appears in the list of
+   changes to the core ("Admin / visitor separation"): an admin provider
+   (`AdminGuard`), placed before payload-totp's, and `TotpGate`, which spares payload-totp
+   only for a user from another collection. An administrator who also has a visitor session
+   remains the administrator: the visitor strategy steps aside for any session that Payload
+   recognises after it.
+3. **Deletion confirmation.** It goes through an e-mail, consistent with the magic link.
+   « Supprimer mon compte » sends a confirmation link (Better Auth's deletion verification),
+   with an e-mail template in French and English. The link deletes the account
+   then shows an "account deleted" page. There is no password to ask for again, and a
+   stolen session is not enough to delete the account.
+4. **Traefik limits.** The site's `-auth` router only covers the link request, the
+   link verification and the deletion request (`/api/auth/sign-in/magic-link`,
+   `/api/auth/magic-link/verify`, `/api/auth/delete-user*`). `get-session` and sign-out are not
+   part of it. The module may modify `docker-compose.prod.yml`, and `remove-module.mjs`
+   flags these lines as remaining mentions to remove.
+5. **E-mail language.** The page language travels with the request, in the return URL
+   (`callbackURL` under `/{locale}/…`). `sendMagicLink` derives the e-mail language from it, with the
+   site's default language if it is missing. Sending goes through the module's e-mail adapter
+   (`adapters/email/account-emails.ts`), on the core's SMTP transport (`src/core/email/smtp.ts`),
+   immediately, like the admin e-mails. In simulated mode it sends nothing and logs neither
+   the address nor the link (a link is a sign-in); only a test mailbox, inactive in
+   production, lets the tests read the link. It does not go through the orders outbox.
+6. **Deletion from the admin.** A Payload `afterDelete` hook on `customers` deletes
+   the Better Auth user. The visitor use case deletes the Better Auth user, then
+   `customers` with a context flag that keeps the hook from looping. Both
+   paths are idempotent.
+7. **Maintenance.** Maintenance mode also applies to visitors: during maintenance,
+   the account pages and `/api/auth` show maintenance like the rest of the site. Only
+   admins get through.
+8. **Payload's internal collections.** Payload adds its own collections after the plugins,
+   and several accept any signed-in user (`payload-locked-documents`, `payload-folders`,
+   `payload-preferences` and its `/:key` endpoints, `payload-migrations`, the
+   `payload-jobs-stats` global). As soon as a visitor can sign in, they could read or write the
+   admins' locks. The core (`src/core/payload/internal-access.ts`) therefore closes every `payload-*`
+   collection or global, access rules and endpoints, to sessions from a collection other than
+   `users`, on the already sanitised configuration. Admins and anonymous requests keep
+   Payload's rules, and payload-totp keeps wrapping them. Being generic, this change to the
+   core does not name the module.
 
-## Laissé au constructeur
+## Left to the builder
 
-- Les noms exacts des fichiers et des routes, dans le respect des conventions du starter.
-- La création du client : crochet Better Auth ou première requête, avec création idempotente.
-- La présentation des pages, à partir des composants du design system existant.
-- Le wording précis des e-mails et des messages, en restant sobre et clair.
+- The exact names of files and routes, following the starter's conventions.
+- Creating the customer: Better Auth hook or first request, with idempotent creation.
+- The layout of the pages, from the existing design system's components.
+- The precise wording of e-mails and messages, staying plain and clear.
 
-## Estimation
+## Estimate
 
-Environ 3 à 4 jours, contre 3 à 5 avant la réduction au seul lien magique.
+About 3 to 4 days, versus 3 to 5 before the reduction to the magic link alone.

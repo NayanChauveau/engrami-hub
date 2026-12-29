@@ -1,109 +1,109 @@
-# Types et lint
+# Types and lint
 
-La commande de validation reste **`pnpm test`**, en local comme en CI.
-Elle inclut TypeScript et ESLint ; aucune étape manuelle supplémentaire.
-`pnpm lint:fix` applique les corrections automatiques pendant le développement.
+The validation command remains **`pnpm test`**, locally as in CI.
+It includes TypeScript and ESLint; no extra manual step.
+`pnpm lint:fix` applies the automatic fixes during development.
 
 ## TypeScript
 
-`strict` active notamment les contrôles de nullabilité, paramètres, fonctions et
-variables non typées. Le projet ajoute :
+`strict` turns on, among others, the checks on nullability, parameters, and untyped
+functions and variables. The project adds:
 
-- `noUncheckedIndexedAccess` : un accès à un tableau ou dictionnaire peut être absent ;
-- `exactOptionalPropertyTypes` : omettre une propriété diffère de lui donner `undefined` ;
-- `noPropertyAccessFromIndexSignature` : les propriétés connues et les clés dynamiques restent distinctes ;
-- `noImplicitReturns`, `noFallthroughCasesInSwitch`, `noImplicitOverride` ;
-- `noUnusedLocals`, `noUnusedParameters`, `forceConsistentCasingInFileNames` ;
-- `verbatimModuleSyntax` : les dépendances de types utilisent `import type`.
+- `noUncheckedIndexedAccess`: an access to an array or a dictionary may be missing;
+- `exactOptionalPropertyTypes`: leaving out a property differs from giving it `undefined`;
+- `noPropertyAccessFromIndexSignature`: known properties and dynamic keys stay distinct;
+- `noImplicitReturns`, `noFallthroughCasesInSwitch`, `noImplicitOverride`;
+- `noUnusedLocals`, `noUnusedParameters`, `forceConsistentCasingInFileNames`;
+- `verbatimModuleSyntax`: type dependencies use `import type`.
 
-Les tests suivent le même tsconfig que le code applicatif. Les types générés Payload
-restent contrôlés par TypeScript et sont régénérés dans la suite. `skipLibCheck`
-conserve le contrôle sur notre code tout en évitant de revérifier les déclarations
-internes des dépendances. `allowJs` permet notamment les fichiers d’intégration
-Next/Payload en JavaScript ; les règles avec analyse des types portent sur TS/TSX.
+Tests follow the same tsconfig as the application code. The Payload generated types
+stay checked by TypeScript and are regenerated in the suite. `skipLibCheck`
+keeps the checks on our code while avoiding re-checking the internal declarations
+of dependencies. `allowJs` allows in particular the Next/Payload integration files
+in JavaScript; the type-aware rules apply to TS/TSX.
 
 ## ESLint
 
-Les presets Next (Core Web Vitals et TypeScript) sont complétés par
-`strictTypeChecked` et `stylisticTypeChecked` de typescript-eslint. La version de
-ce dernier est fixée exactement, car ces presets peuvent évoluer hors version majeure.
-Le service de projet lit le même tsconfig que TypeScript et l’éditeur.
+The Next presets (Core Web Vitals and TypeScript) are completed by
+`strictTypeChecked` and `stylisticTypeChecked` from typescript-eslint. The version of
+the latter is pinned exactly, because these presets can change outside a major version.
+The project service reads the same tsconfig as TypeScript and the editor.
 
-Les règles interdisent notamment `any` explicite et ses usages non sûrs, les promesses
-non traitées, les assertions de présence `!`, les conversions inutiles et les fonctions
-asynchrones inutiles. Les imports/exports de types sont explicites, les `switch` sur
-unions doivent être exhaustifs. **Zéro avertissement toléré**, y compris les directives
-ESLint de désactivation devenues inutiles.
+The rules forbid in particular explicit `any` and its unsafe uses, unhandled
+promises, `!` non-null assertions, needless conversions and needless async
+functions. Type imports/exports are explicit, `switch` statements on
+unions must be exhaustive. **Zero warnings tolerated**, including ESLint disable
+directives that have become unnecessary.
 
-Exceptions ciblées :
+Targeted exceptions:
 
-- les fichiers générés (`payload-types.ts`, import map et `next-env.d.ts`) et les caches
-  ne sont pas lintés ; les migrations restent lintées et compilées ;
-- les doubles de test peuvent être `async` sans `await`, pour respecter les ports
-  asynchrones en mémoire ; les autres règles restent actives dans les tests ;
-- les nombres sont autorisés dans les interpolations, sans autoriser les objets ou
-  valeurs absentes ;
-- `||` reste autorisé pour les chaînes : un texte éditorial vide ou une variable
-  d’environnement vide doit parfois déclencher sa valeur de repli. Les nombres et
-  objets utilisent `??` quand l’absence est le critère.
+- generated files (`payload-types.ts`, import map and `next-env.d.ts`) and caches
+  are not linted; migrations stay linted and compiled;
+- test doubles may be `async` without `await`, to match the asynchronous
+  in-memory ports; the other rules stay active in tests;
+- numbers are allowed in interpolations, without allowing objects or
+  missing values;
+- `||` stays allowed for strings: an empty editorial text or an empty environment
+  variable must sometimes trigger its fallback value. Numbers and
+  objects use `??` when absence is the criterion.
 
-## Aux frontières
+## At the boundaries
 
-Une réponse JSON est `unknown` avant validation par les schémas Zod de
-`src/modules/*/contracts.ts` (par exemple `src/modules/orders/contracts.ts`). Le type d’une réponse est déduit de son schéma, sans deuxième
-définition manuelle. Les hooks de collections utilisent les types générés correspondants
-plutôt que le type générique implicite `any` de Payload.
+A JSON response is `unknown` until validated by the Zod schemas of
+`src/modules/*/contracts.ts` (for example `src/modules/orders/contracts.ts`). The type of a response is inferred from its schema, with no second
+manual definition. Collection hooks use the matching generated types
+rather than Payload's implicit generic `any` type.
 
-Dans le domaine et les cas d’usage, conserver l’inférence quand elle est précise,
-utiliser des unions pour les états et valider les invariants aux points d’entrée.
-Ne pas contourner une erreur avec `as any`, `!`, `@ts-ignore` ou en affaiblissant le
-contrat d’un port. Dans les tests, une donnée obligatoire s’obtient par une assertion
-réelle (`assert.ok` ou le helper `present`) afin qu’une fixture absente fasse échouer
-le test à cet endroit.
+In the domain and the use cases, keep inference when it is precise,
+use unions for states and validate invariants at the entry points.
+Do not work around an error with `as any`, `!`, `@ts-ignore` or by weakening the
+contract of a port. In tests, a required piece of data is obtained through a real
+assertion (`assert.ok` or the `present` helper) so that a missing fixture makes
+the test fail at that point.
 
-Références : [presets typescript-eslint](https://typescript-eslint.io/users/configs/),
-[options TypeScript](https://www.typescriptlang.org/tsconfig/),
-[propriétés optionnelles exactes](https://www.typescriptlang.org/tsconfig/exactOptionalPropertyTypes.html).
+References: [typescript-eslint presets](https://typescript-eslint.io/users/configs/),
+[TypeScript options](https://www.typescriptlang.org/tsconfig/),
+[exact optional properties](https://www.typescriptlang.org/tsconfig/exactOptionalPropertyTypes.html).
 
-## Mise en forme avec Prettier
+## Formatting with Prettier
 
-Prettier est intégré à ESLint via `eslint-plugin-prettier/recommended`, placé en
-fin de configuration. `prettier/prettier` signale les écarts comme des **erreurs** ;
-`eslint-config-prettier` désactive les règles de style qui entreraient en conflit.
-Les contrôles de types, de promesses, de sécurité des types et de structure des
-imports restent actifs.
+Prettier is integrated into ESLint through `eslint-plugin-prettier/recommended`, placed at
+the end of the configuration. `prettier/prettier` reports deviations as **errors**;
+`eslint-config-prettier` turns off the style rules that would conflict.
+The checks on types, promises, type safety and import structure
+stay active.
 
-La configuration partagée est `.prettierrc.json` : cible de 100 colonnes,
-indentation de deux espaces, quotes simples, pas de points-virgules superflus et
-fins de ligne LF. Prettier répartit les objets, appels et JSX sur plusieurs lignes.
-`printWidth` est une cible de présentation, pas une limite absolue : une URL, une
-expression régulière ou une chaîne indivisible peut dépasser cette largeur.
+The shared configuration is `.prettierrc.json`: a target of 100 columns,
+two-space indentation, single quotes, no superfluous semicolons and
+LF line endings. Prettier spreads objects, calls and JSX over several lines.
+`printWidth` is a layout target, not a hard limit: a URL, a
+regular expression or an unbreakable string can go past this width.
 
-- `pnpm format` : reformater le code et les configurations pris en charge.
-- `pnpm format:check` : vérifier sans modifier les fichiers.
-- `pnpm lint` : inclut les erreurs Prettier sur les fichiers JS/TS lintés.
-- `pnpm lint:fix` : corriger les écarts ESLint et Prettier corrigeables.
-- `pnpm test` : conserve tous les contrôles existants et ajoute `format:check` ;
-  la CI utilise cette même commande.
+- `pnpm format`: reformat the supported code and configuration files.
+- `pnpm format:check`: check without changing the files.
+- `pnpm lint`: includes Prettier errors on the linted JS/TS files.
+- `pnpm lint:fix`: fix the fixable ESLint and Prettier deviations.
+- `pnpm test`: keeps all existing checks and adds `format:check`;
+  the CI uses this same command.
 
-`.prettierignore` exclut les fichiers générés (types Payload, import map, snapshots
-JSON de migrations, lockfile), les dépendances, les secrets, les médias et les
-sorties de build/test. Les migrations TypeScript restent vérifiées. Les documents
-Markdown et les ressources publiques sont laissés intacts.
+`.prettierignore` excludes generated files (Payload types, import map, JSON
+migration snapshots, lockfile), dependencies, secrets, media and
+build/test outputs. TypeScript migrations stay checked. Markdown
+documents and public assets are left untouched.
 
-**Installation en deux temps le 8 novembre 2026 :** configuration et commandes
-préparées d’abord sans toucher au code, puis formatage global appliqué après la
-validation explicite de Nayan. Les nouveaux contrôles de mise en forme sont actifs
-sur le code et les configurations, en local comme en CI.
+**Set up in two stages on 8 November 2026:** configuration and commands
+prepared first without touching the code, then global formatting applied after
+Nayan's explicit validation. The new formatting checks are active
+on the code and the configurations, locally as in CI.
 
-### Formatage à l’enregistrement
+### Format on save
 
-`.vscode/settings.json` active Prettier à chaque sauvegarde pour JS/TS/JSX/TSX,
-JSON/JSONC, CSS et YAML, dans VS Code et les éditeurs compatibles comme Cursor.
-Chaque langage dispose de son propre bloc de configuration. Le fichier entier
-est formaté avec la version locale et `.prettierrc.json` ; `.prettierignore` reste
-respecté. Les autres langages conservent leur configuration d’éditeur.
+`.vscode/settings.json` turns on Prettier on every save for JS/TS/JSX/TSX,
+JSON/JSONC, CSS and YAML, in VS Code and compatible editors such as Cursor.
+Each language has its own configuration block. The whole file
+is formatted with the local version and `.prettierrc.json`; `.prettierignore` is still
+respected. Other languages keep their editor configuration.
 
-L’extension `esbenp.prettier-vscode` est nécessaire. Elle est recommandée avec
-ESLint dans `.vscode/extensions.json`. L’ajout de ces réglages ne lance aucun
-formatage global : seuls les fichiers enregistrés seront reformatés par l’éditeur.
+The `esbenp.prettier-vscode` extension is required. It is recommended along with
+ESLint in `.vscode/extensions.json`. Adding these settings runs no
+global formatting: only the saved files will be reformatted by the editor.

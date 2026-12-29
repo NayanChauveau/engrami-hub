@@ -14,7 +14,7 @@ import type { SuggestTags } from './TagInput'
 import { TokenReveal } from './TokenReveal'
 
 /**
- * « + Nouveau deck » (spec 2026-11-30-revue-ux-ouverture, point 11): a dialog with the form, then,
+ * « + Nouveau deck » (spec 2026-11-30-pre-launch-ux-review, point 11): a dialog with the form, then,
  * in the same dialog, the new deck's token shown once. Closing it, however it is closed, drops the
  * token; opened again, it starts from an empty form.
  */

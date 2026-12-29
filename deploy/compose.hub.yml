@@ -23,5 +23,5 @@ services:
 
 volumes:
   # Uploaded decks (HUB_DATA_DIR). Managed by compose (<project>_hub-files), outside the deploy kit's
-  # volume list: see README, « Écarts avec l’image du starter ».
+  # volume list: see deploy/OPERATIONS.md, « Differences from the starter's image ».
   hub-files:

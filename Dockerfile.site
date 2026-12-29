@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
-# Engrami hub's additions to the kit's production image (deploy/README.md, « Ajouts du site à
-# l'image de production »): the CI builds this file just after the kit's `production` target, on
+# Engrami hub's additions to the kit's production image (deploy/OPERATIONS.md, « Differences
+# from the starter's image »): the CI builds this file just after the kit's `production` target, on
 # it (BASE), and tests, scans and publishes the result. The ops image stays the kit's.
 #
 # The web image also runs the engrami checker (`python3 -m engrami`, vendor/engrami) on uploaded
@@ -30,7 +30,7 @@ RUN python3 -m compileall -q --invalidation-mode unchecked-hash /usr/local/lib/p
 FROM ${BASE} AS production
 USER root
 COPY content ./content
-# The engrami checker (README, « Écarts avec l'image du starter »): the interpreter and its standard
+# The engrami checker (deploy/OPERATIONS.md, « Differences from the starter's image »): the interpreter and its standard
 # library from the python stage, the library in /opt/engrami.
 COPY --from=python /usr/local/bin/python3.13 /usr/local/bin/python3.13
 COPY --from=python /usr/local/lib/libpython3.13.so.1.0 /usr/local/lib/libpython3.13.so.1.0
