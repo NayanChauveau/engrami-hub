@@ -22,7 +22,7 @@ An `.apkg` file is a frozen snapshot: if you fix a mistake, you have to send the
 - **updates reach learners on their own**, with nothing to re-import;
 - **the history is complete**: you can see what changed and when, and go back if needed;
 - **others can suggest fixes**, which you accept or not (on GitHub, this is called a *pull request*);
-- **there is nothing to install**: everything happens in your browser, on the GitHub website.
+- **you work with your own tools**: an AI agent or your usual editor changes plain text files, and GitHub checks and publishes every change.
 
 ## What learners get
 
@@ -42,5 +42,5 @@ An administrator can also hide a deck, with a reason shown on its page. To take 
 
 ## Two ways to publish
 
-- **[Publish with GitHub, step by step](/en/guide/publish-with-github)**: the recommended way, even if you have never written code. You start from a ready-made template and do everything on the GitHub website.
+- **[Publish with GitHub, step by step](/en/guide/publish-with-github)**: the recommended way, even if you have never written code. You start from a ready-made template, edit it on your computer, with an AI agent or an editor, and GitHub publishes every change.
 - **[Publish without GitHub](/en/guide/publish-without-github)**: for people who already build their deck with their own tools and want to send it with a command or a plain HTTP request.

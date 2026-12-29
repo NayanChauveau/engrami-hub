@@ -1,6 +1,6 @@
 # Publier avec GitHub
 
-Ce guide vous emmène de zéro à un deck en ligne, sans rien installer sur votre ordinateur et sans savoir coder. Comptez une demi-heure la première fois. Il vous faut une adresse e-mail et un navigateur.
+Ce guide vous emmène de zéro à un deck en ligne, sans savoir coder. Comptez une heure la première fois. Il vous faut une adresse e-mail, un navigateur et un ordinateur où installer quelques outils gratuits.
 
 ## 1. GitHub, en deux mots
 
@@ -16,7 +16,9 @@ Un peu de vocabulaire, que vous croiserez sur GitHub :
 | --- | --- |
 | Dépôt (*repository*) | Le dossier en ligne qui contient votre deck. |
 | Commit | Une modification enregistrée, avec un petit message qui la décrit. |
-| `main` | La version principale du dépôt. Chaque commit sur `main` publie une nouvelle version du deck. |
+| Clone | Une copie du dépôt sur votre ordinateur. |
+| Push | L’envoi de vos commits de votre ordinateur vers GitHub. |
+| `main` | La version principale du dépôt. Chaque commit envoyé sur `main` publie une nouvelle version du deck. |
 | Workflow | La liste des tâches automatiques lancées à chaque commit. |
 
 ## 2. Créer un compte GitHub
@@ -45,20 +47,55 @@ Vous avez maintenant votre propre dépôt, avec ces dossiers et fichiers :
 | `media/` | Les images et les sons utilisés par vos notes. |
 | Le reste | Les outils qui fabriquent et vérifient le deck. Vous n’avez pas à y toucher. |
 
-## 4. Modifier un fichier sur le site de GitHub
+## 4. Modifier le deck sur votre ordinateur
 
-Tout se modifie directement dans le navigateur :
+Le deck est un dossier de fichiers texte. Le plus simple pour y travailler : copier le dépôt sur votre ordinateur (un **clone**), y modifier les fichiers, puis renvoyer vos modifications sur GitHub (un **push**).
 
-1. Dans votre dépôt, cliquez sur le fichier à modifier (par exemple `engrami.yaml`).
-2. Cliquez sur l’icône en forme de crayon (**Edit this file**), en haut à droite du contenu.
-3. Faites vos changements dans l’éditeur.
-4. Cliquez sur le bouton vert **Commit changes…**, écrivez un court message (par exemple « Nom du deck »), laissez cochée l’option qui enregistre sur `main`, puis confirmez avec **Commit changes**.
+### Installer les outils, une fois pour toutes
 
-<!-- capture: l’icône crayon « Edit this file » et le bouton vert « Commit changes… » sur un fichier ouvert -->
+- [Git](https://git-scm.com/downloads), qui copie le dépôt et enregistre vos modifications ;
+- [GitHub CLI](https://cli.github.com), pour vous connecter à GitHub depuis votre ordinateur : lancez une fois `gh auth login` et suivez les étapes ;
+- [uv](https://docs.astral.sh/uv/), qui lance les vérifications du modèle et installe le reste à la première utilisation.
 
-Pour créer un fichier, utilisez **Add file › Create new file** ; pour ajouter une image, **Add file › Upload files**.
+### Copier le dépôt
 
-À chaque commit, le workflow vérifie le deck (vous le verrez à l’étape 8). Tant que le deck n’est pas relié à ce site, il ne publie rien : vous pouvez faire autant d’essais que vous voulez.
+Dans un terminal, avec votre nom d’utilisateur et le nom de votre dépôt :
+
+```sh
+git clone https://github.com/votre-nom/deck-capitales.git
+cd deck-capitales
+```
+
+Le dossier du deck est maintenant sur votre ordinateur. Deux façons de le modifier, au choix.
+
+### Avec un agent d’IA
+
+Un agent de code, comme Claude Code ou tout agent qui sait travailler dans un dépôt Git, modifie les fichiers à votre place, lance les vérifications du modèle et fait les commits. Lancez-le dans le dossier du deck et dites-lui ce que vous voulez, par exemple « Dans engrami.yaml, appelle le deck Capitales d’Europe » ou « Ajoute dix notes sur les capitales d’Europe du Nord ». Le fichier `AGENTS.md` du modèle lui donne la disposition des fichiers, les règles et les commandes. Relisez ses modifications avant qu’elles partent sur GitHub : l’auteur, c’est vous.
+
+Comment travailler ainsi, avec des exemples de demandes : [Écrire un deck avec une IA](/fr/guide/ecrire-un-deck-avec-une-ia).
+
+### À la main, dans un éditeur
+
+Ouvrez le dossier dans un éditeur de code, par exemple [VS Code](https://code.visualstudio.com) (gratuit) : il colore les fichiers YAML et affiche les numéros de ligne. Modifiez les fichiers, enregistrez-les, puis, dans le terminal :
+
+```sh
+uv run compile --validate-only
+git add .
+git commit -m "Nom du deck"
+git push
+```
+
+- `uv run compile --validate-only` vérifie les fichiers sans rien écrire. Une erreur s’affiche avec son fichier et sa ligne (`cards/europe.yaml:12: …`) : corrigez, puis relancez la commande.
+- `git commit` enregistre vos modifications avec un court message, et `git push` les envoie sur `main`, sur GitHub.
+
+VS Code sait aussi faire le commit et le push depuis son panneau **Source Control** (*Contrôle de code source* s’il est en français).
+
+<!-- capture: le dossier du deck ouvert dans VS Code, le terminal affichant uv run compile --validate-only -->
+
+À chaque push sur `main`, le workflow vérifie le deck (vous le verrez à l’étape 9). Tant que le deck n’est pas relié à ce site, il ne publie rien : vous pouvez faire autant d’essais que vous voulez.
+
+> **Note**
+> Pour corriger un mot, le site de GitHub suffit : ouvrez le fichier dans votre dépôt, cliquez sur l’icône en forme de crayon (**Edit this file**), corrigez, puis cliquez sur **Commit changes**.
 
 ### Les fichiers YAML
 
@@ -114,9 +151,9 @@ cards:
 - `type` donne la sorte de note : `basic` (question et réponse), `reversed` (dans les deux sens), `cloze` (texte à trous) ou `mcq` (choix multiple). Exemples dans [Le format en détail](/fr/guide/format).
 - Un bloc `fr:` et un bloc `en:` donnent le texte de chaque édition. Une note sans bloc pour une édition n’y figure pas.
 
-Pour démarrer, remplacez les notes d’exemple `hello-…` par les vôtres. Vous pouvez répartir vos notes dans plusieurs fichiers du dossier `cards/`, par thème : **Add file › Create new file**, puis tapez par exemple `cards/europe.yaml` comme nom.
+Pour démarrer, remplacez les notes d’exemple `hello-…` par les vôtres. Vous pouvez répartir vos notes dans plusieurs fichiers du dossier `cards/`, par thème : créez par exemple `cards/europe.yaml`.
 
-Pour une image : déposez le fichier dans `media/` (**Add file › Upload files**), puis écrivez dans le texte de la note `![Description de l’image](media/carte-france.png)`.
+Pour une image : copiez le fichier dans le dossier `media/`, puis écrivez dans le texte de la note `![Description de l’image](media/carte-france.png)`.
 
 ## 7. Créer le deck sur ce site
 
@@ -147,9 +184,9 @@ Recopiez les noms exactement, en majuscules : `ENGRAMI_TOKEN` et `ENGRAMI_HUB_UR
 
 ## 9. Publier et suivre la publication
 
-Ajouter le secret et la variable ne lance rien : la publication part au **prochain commit sur `main`**. Faites une petite modification (corrigez une note, par exemple) et enregistrez-la.
+Ajouter le secret et la variable ne lance rien : la publication part au **prochain push sur `main`**. Faites une petite modification (corrigez une note, par exemple), puis un commit et un push.
 
-Ouvrez ensuite l’onglet **Actions** de votre dépôt. Chaque commit y lance une exécution du workflow **Deck** :
+Ouvrez ensuite l’onglet **Actions** de votre dépôt. Chaque push y lance une exécution du workflow **Deck** :
 
 - un rond jaune : en cours ;
 - une coche verte : tout s’est bien passé ;
@@ -164,7 +201,7 @@ Après la première publication :
 - le deck est **en attente de validation** : un administrateur le relira avant qu’il apparaisse dans le catalogue ;
 - vous pouvez déjà le **tester** : la page du deck, dans votre espace auteur, affiche l’adresse de chaque édition avec un bouton pour la copier. Collez-la dans Anki, dans **Outils › Engrami › Ajouter**.
 
-Ensuite, chaque commit sur `main` publie une nouvelle version, qui arrive chez les apprenants. Relancer une exécution déjà réussie ne crée pas de doublon : le site répond que cette version est déjà publiée.
+Ensuite, chaque push sur `main` publie une nouvelle version, qui arrive chez les apprenants. Relancer une exécution déjà réussie ne crée pas de doublon : le site répond que cette version est déjà publiée.
 
 ## 10. Corriger une erreur de vérification
 
@@ -179,7 +216,7 @@ Les messages sont en anglais. Une erreur dans vos fichiers ressemble à ceci, av
 cards/europe.yaml:12: ...
 ```
 
-Ouvrez ce fichier, allez à la ligne indiquée (les numéros sont affichés à gauche dans l’éditeur de GitHub), corrigez, puis faites un commit : une nouvelle exécution démarre.
+Ouvrez ce fichier, allez à la ligne indiquée (votre éditeur affiche les numéros à gauche), corrigez, vérifiez avec `uv run compile --validate-only`, puis faites un commit et un push : une nouvelle exécution démarre. Lancée avant chaque push, cette même commande repère la plupart de ces erreurs sur votre ordinateur.
 
 Les causes les plus fréquentes :
 
@@ -205,7 +242,7 @@ Une erreur à l’étape *Publish to Engrami hub* vient de ce site ; le tableau 
 Le badge **Follow on Engrami** se place en haut du fichier `README.md` de votre dépôt : il mène à la page du deck sur ce site, où chacun peut le suivre dans Anki, et affiche le nombre d’abonnés une fois le deck validé.
 
 1. Dans votre espace auteur, ouvrez la page du deck : la section **Badge du README** donne l’extrait prêt à copier, avec le bouton **Copier l’extrait**.
-2. Ouvrez `README.md` dans votre dépôt et modifiez-le comme à l’étape 4 : collez l’extrait sur la première ligne, sous le titre, puis enregistrez.
+2. Ouvrez `README.md` dans votre dépôt et modifiez-le comme à l’étape 4 : collez l’extrait sur la première ligne, sous le titre, puis faites un commit et un push.
 
 L’extrait a cette forme, avec votre pseudo et l’identifiant du deck :
 

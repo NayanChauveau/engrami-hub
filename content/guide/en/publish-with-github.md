@@ -1,6 +1,6 @@
 # Publish with GitHub
 
-This guide takes you from nothing to a deck online, without installing anything on your computer and without knowing how to code. Allow half an hour the first time. You need an email address and a web browser.
+This guide takes you from nothing to a deck online, without knowing how to code. Allow an hour the first time. You need an email address, a web browser and a computer where you can install a few free tools.
 
 ## 1. GitHub in a nutshell
 
@@ -16,7 +16,9 @@ A few words you will come across on GitHub:
 | --- | --- |
 | Repository | The online folder that holds your deck. |
 | Commit | A saved change, with a short message describing it. |
-| `main` | The main version of the repository. Every commit on `main` publishes a new version of the deck. |
+| Clone | A copy of the repository on your computer. |
+| Push | Sending your commits from your computer to GitHub. |
+| `main` | The main version of the repository. Every commit pushed to `main` publishes a new version of the deck. |
 | Workflow | The list of automatic tasks run on every commit. |
 
 ## 2. Create a GitHub account
@@ -45,20 +47,55 @@ You now have your own repository, with these folders and files:
 | `media/` | The images and sounds your notes use. |
 | Everything else | The tools that build and check the deck. You don’t need to touch them. |
 
-## 4. Edit a file on the GitHub website
+## 4. Edit the deck on your computer
 
-Everything can be edited right in your browser:
+The deck is a folder of text files. The simplest way to work on it is to copy the repository to your computer (a **clone**), edit the files there, then send your changes back to GitHub (a **push**).
 
-1. In your repository, click the file you want to change (for example `engrami.yaml`).
-2. Click the pencil icon (**Edit this file**), at the top right of the file’s content.
-3. Make your changes in the editor.
-4. Click the green **Commit changes…** button, write a short message (for example “Deck name”), leave the option that saves to `main` selected, then confirm with **Commit changes**.
+### Install the tools, once
 
-<!-- capture: the pencil icon "Edit this file" and the green "Commit changes…" button on an open file -->
+- [Git](https://git-scm.com/downloads), which copies the repository and records your changes;
+- [GitHub CLI](https://cli.github.com), to sign in to GitHub from your computer: run `gh auth login` once and follow the steps;
+- [uv](https://docs.astral.sh/uv/), which runs the template’s checks and installs the rest on first use.
 
-To create a file, use **Add file › Create new file**; to add an image, **Add file › Upload files**.
+### Copy the repository
 
-Every commit runs the workflow, which checks the deck (you will see it in step 9). Until the deck is linked to this site, it publishes nothing: you can experiment as much as you like.
+In a terminal, with your username and your repository’s name:
+
+```sh
+git clone https://github.com/your-username/capitals-deck.git
+cd capitals-deck
+```
+
+You now have the deck’s folder on your computer. Then pick one of two ways to edit it.
+
+### With an AI coding agent
+
+A coding agent, such as Claude Code or any agent that works in a Git repository, edits the files for you, runs the template’s checks and commits. Start it in the deck’s folder and say what you want, for example “In engrami.yaml, name the deck European capitals” or “Add ten notes on the capitals of Northern Europe”. The template’s `AGENTS.md` file gives it the file layout, the rules and the commands. Read its changes before they are pushed: you remain the author.
+
+How to work this way, with example prompts: [Writing a deck with AI](/en/guide/writing-a-deck-with-ai).
+
+### By hand, in an editor
+
+Open the folder in a code editor, such as [VS Code](https://code.visualstudio.com) (free): it colours YAML files and shows line numbers. Edit the files, save them, then in the terminal:
+
+```sh
+uv run compile --validate-only
+git add .
+git commit -m "Deck name"
+git push
+```
+
+- `uv run compile --validate-only` checks the files without writing anything. An error comes with its file and line (`cards/europe.yaml:12: …`): fix it and run the command again.
+- `git commit` records your changes with a short message, and `git push` sends them to `main` on GitHub.
+
+VS Code can also commit and push from its **Source Control** panel.
+
+<!-- capture: the deck's folder open in VS Code, with the terminal showing uv run compile --validate-only -->
+
+Every push to `main` runs the workflow, which checks the deck (you will see it in step 9). Until the deck is linked to this site, it publishes nothing: you can experiment as much as you like.
+
+> **Note**
+> For a one-word fix, GitHub’s website is enough: open the file in your repository, click the pencil icon (**Edit this file**), fix it, then click **Commit changes**.
 
 ### YAML files
 
@@ -114,9 +151,9 @@ cards:
 - `type` sets the kind of note: `basic` (question and answer), `reversed` (both ways), `cloze` (fill in the blanks) or `mcq` (multiple choice). Examples in [The format in detail](/en/guide/format).
 - An `fr:` block and an `en:` block give the text of each edition. A note without a block for an edition is left out of it.
 
-To get started, replace the `hello-…` example notes with your own. You can spread your notes over several files in the `cards/` folder, by topic: **Add file › Create new file**, then type for example `cards/europe.yaml` as the name.
+To get started, replace the `hello-…` example notes with your own. You can spread your notes over several files in the `cards/` folder, by topic: create for example `cards/europe.yaml`.
 
-For an image: upload the file to `media/` (**Add file › Upload files**), then write `![Description of the image](media/map-of-france.png)` in the note’s text.
+For an image: copy the file into the `media/` folder, then write `![Description of the image](media/map-of-france.png)` in the note’s text.
 
 ## 7. Create the deck on this site
 
@@ -147,9 +184,9 @@ Copy the names exactly, in capitals: `ENGRAMI_TOKEN` and `ENGRAMI_HUB_URL`.
 
 ## 9. Publish and follow the publication
 
-Adding the secret and the variable doesn’t start anything: publishing happens on the **next commit to `main`**. Make a small change (fix a note, for example) and commit it.
+Adding the secret and the variable doesn’t start anything: publishing happens on the **next push to `main`**. Make a small change (fix a note, for example), commit it and push it.
 
-Then open your repository’s **Actions** tab. Every commit starts a run of the **Deck** workflow:
+Then open your repository’s **Actions** tab. Every push starts a run of the **Deck** workflow:
 
 - a yellow dot: running;
 - a green tick: all went well;
@@ -164,7 +201,7 @@ After the first publication:
 - the deck is **awaiting approval**: an administrator will review it before it appears in the catalogue;
 - you can already **test** it: the deck’s page, in your author space, shows the address of each edition with a button to copy it. Paste it into Anki, under **Tools › Engrami › Add**.
 
-From then on, every commit to `main` publishes a new version, which reaches learners. Re-running a run that already succeeded creates no duplicate: the site answers that this version is already published.
+From then on, every push to `main` publishes a new version, which reaches learners. Re-running a run that already succeeded creates no duplicate: the site answers that this version is already published.
 
 ## 10. Fix a check error
 
@@ -179,7 +216,7 @@ An error in your files looks like this, with the file and the line number:
 cards/europe.yaml:12: ...
 ```
 
-Open that file, go to the line shown (the GitHub editor shows line numbers on the left), fix it, then commit: a new run starts.
+Open that file, go to the line shown (your editor shows line numbers on the left), fix it, check it with `uv run compile --validate-only`, then commit and push: a new run starts. The same command, run before every push, catches most of these errors on your computer.
 
 The most common causes:
 
@@ -205,7 +242,7 @@ An error in the *Publish to Engrami hub* step comes from this site; the table of
 The **Follow on Engrami** badge goes at the top of your repository’s `README.md` file: it leads to the deck’s page on this site, where anyone can follow it in Anki, and shows the number of followers once the deck is approved.
 
 1. In your author space, open the deck’s page: the **README badge** section gives the snippet ready to copy, with the **Copy the snippet** button.
-2. Open `README.md` in your repository and edit it as in step 4: paste the snippet on the first line under the title, then commit.
+2. Open `README.md` in your repository and edit it as in step 4: paste the snippet on the first line under the title, then commit and push.
 
 The snippet looks like this, with your handle and the deck’s id:
 

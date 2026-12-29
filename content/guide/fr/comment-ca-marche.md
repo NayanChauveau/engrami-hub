@@ -22,7 +22,7 @@ Un fichier `.apkg` est une photo figée : si vous corrigez une erreur, il faut r
 - **les mises à jour arrivent seules** chez les apprenants, sans rien réimporter ;
 - **l’historique est complet** : on voit ce qui a changé, quand, et on peut revenir en arrière ;
 - **d’autres peuvent proposer des corrections**, que vous acceptez ou non (sur GitHub, cela s’appelle une *pull request*) ;
-- **rien à installer** : tout se fait dans le navigateur, sur le site de GitHub.
+- **vous travaillez avec vos outils** : un agent d’IA ou votre éditeur habituel modifie de simples fichiers texte, et GitHub vérifie et publie chaque modification.
 
 ## Ce que reçoivent les apprenants
 
@@ -42,5 +42,5 @@ Un administrateur peut aussi masquer un deck, avec une raison affichée sur sa p
 
 ## Deux façons de publier
 
-- **[Publier avec GitHub, pas à pas](/fr/guide/publier-avec-github)** : la voie conseillée, même si vous n’avez jamais codé. Vous partez d’un modèle prêt à l’emploi et tout se fait sur le site de GitHub.
+- **[Publier avec GitHub, pas à pas](/fr/guide/publier-avec-github)** : la voie conseillée, même si vous n’avez jamais codé. Vous partez d’un modèle prêt à l’emploi, vous le modifiez sur votre ordinateur, avec un agent d’IA ou un éditeur, et GitHub publie chaque modification.
 - **[Publier sans GitHub](/fr/guide/publier-sans-github)** : pour ceux qui fabriquent déjà leur deck avec leurs propres outils et veulent l’envoyer avec une commande ou une simple requête.

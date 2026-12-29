@@ -3,7 +3,7 @@
 GitHub n’est pas obligatoire : toute machine qui sait fabriquer le deck peut l’envoyer sur ce site, avec la commande `engrami publish` ou avec une simple requête HTTP. Cette page s’adresse à ceux qui fabriquent leur deck avec leurs propres outils, ou avec un autre service d’intégration continue (GitLab, un serveur personnel…).
 
 > **Note**
-> Si vous débutez, préférez [Publier avec GitHub, pas à pas](/fr/guide/publier-avec-github) : tout s’y fait dans le navigateur.
+> Si vous débutez, préférez [Publier avec GitHub, pas à pas](/fr/guide/publier-avec-github) : vous partez d’un modèle prêt à l’emploi, et GitHub publie chaque modification.
 
 ## Ce qu’il vous faut
 
