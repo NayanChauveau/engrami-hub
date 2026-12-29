@@ -18,7 +18,7 @@
     "decks": {
       "maxUploadBytes": 104857600,
       "githubApp": {
-        "slug": "engrami"
+        "slug": "engrami-hub"
       }
     }
   },
