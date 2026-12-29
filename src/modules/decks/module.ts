@@ -198,11 +198,14 @@ export const decksModule: SiteModule = {
       schedule: [{ cron: '40 4 * * *', queue: 'decks' }],
       handler: async ({ req }) => ({ output: { ...(await purgeCardSuggestions(req.payload)) } }),
     },
-    // Fills the note index of the editions published before it existed: queued by the migration
-    // that creates it, resumable (an edition that has rows is skipped).
+    // Fills the note index of the editions that have none (published before it existed): queued by
+    // the migration that creates it, and every hour, because the deploy's previous web container can
+    // take the migration's job first and, not knowing the task, fails it for good (29 December
+    // 2026). Resumable: an edition that has rows is skipped, so a run with nothing left is one query.
     {
       slug: NOTE_SEARCH_BACKFILL_TASK,
       retries: 3,
+      schedule: [{ cron: '5 * * * *', queue: 'decks' }],
       handler: async ({ req }) => ({ output: { ...(await noteSearchBackfill(req.payload)) } }),
     },
   ],

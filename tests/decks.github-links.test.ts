@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fakeGitHub } from '../src/modules/decks/adapters/github/fake'
-import { githubLinksUseCases } from '../src/modules/decks/application/github-links'
+import { githubLinksUseCases, splitLinkState } from '../src/modules/decks/application/github-links'
 import { DecksError } from '../src/modules/decks/domain/errors'
 import { inMemoryGithubLinks } from './support/in-memory-github-links'
 
@@ -51,6 +51,17 @@ void test('start sends the author to GitHub with a fresh state; the oauth path u
   const { links } = setup()
   assert.match(await links.start(AUTHOR, DECK), /installations\/new\?state=state-1$/)
   assert.match(await links.start(AUTHOR, DECK, 'oauth'), /login\/oauth\/authorize\?state=state-2$/)
+})
+
+void test('start puts the page’s language before the token; splitLinkState reads both back', async () => {
+  const { links } = setup()
+  assert.match(
+    await links.start(AUTHOR, DECK, 'install', 'fr'),
+    /installations\/new\?state=fr\.state-1$/,
+  )
+  assert.deepEqual(splitLinkState('fr.state-1'), { locale: 'fr', token: 'state-1' })
+  // A state made before the language travelled in it: the token alone.
+  assert.deepEqual(splitLinkState('state-1'), { locale: null, token: 'state-1' })
 })
 
 void test("start is refused to anyone but the deck's author", async () => {

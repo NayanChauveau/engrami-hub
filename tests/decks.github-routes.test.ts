@@ -62,6 +62,16 @@ void test('a link made: back to the deck page, nothing of the exchange kept in t
   assert.deepEqual(s.calls, [[7, { code: 'abc', installation: 99, state: 'tok' }]])
 })
 
+void test('back in the language of the page the author started from, not the browser’s', async () => {
+  const s = setup()
+  const response = await s.get('?code=abc&installation_id=99&state=fr.tok', 'en-US,en;q=0.9')
+  assert.equal(where(response), '/fr/compte/decks/capitales?github=linked')
+  // The use cases get the token alone.
+  assert.deepEqual(s.calls, [[7, { code: 'abc', installation: 99, state: 'tok' }]])
+  // A language the site does not have: the browser's, as for a state without one.
+  assert.match(where(await s.get('?code=abc&state=xx.tok', 'en')) ?? '', /^\/en\//)
+})
+
 void test('several repositories: the state comes back with the pick flag, never the list', async () => {
   const s = setup({
     result: {

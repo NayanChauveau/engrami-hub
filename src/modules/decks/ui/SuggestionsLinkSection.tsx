@@ -33,7 +33,7 @@ export interface SuggestionsLink {
   notice: GithubNotice | null
   /** The repositories to pick from, with the state that holds them. */
   pick: { state: string; repositories: readonly PickableRepository[] } | null
-  start: (deckId: string, method: 'install' | 'oauth') => Promise<GithubStartResult>
+  start: (deckId: string, method: 'install' | 'oauth', locale: Locale) => Promise<GithubStartResult>
   unlink: (deckId: string) => Promise<GithubUnlinkResult>
   choose: (deckId: string, repositoryId: number, state: string) => Promise<GithubPickResult>
   /** Where to go (GitHub's address, or this page once linked); `window.location.assign` by default. */
@@ -72,7 +72,7 @@ export function SuggestionsLinkSection({
     setBusy(true)
     setFailure(null)
     try {
-      const result = await github.start(deckId, method)
+      const result = await github.start(deckId, method, locale)
       if (result.ok) go(result.url)
       else setFailure(failureText(messages, failureOf(result.error)))
     } catch {
