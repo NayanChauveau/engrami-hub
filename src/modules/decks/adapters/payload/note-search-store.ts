@@ -1,6 +1,6 @@
 import { sql } from '@payloadcms/db-postgres'
 import type { Payload } from 'payload'
-import type { NoteHit, NoteSearchStore, StoredNote } from '../../application/note-search'
+import type { NoteSearchStore, StoredNote } from '../../application/note-search'
 import type { RecordId } from '../../domain/model'
 import { cleanIndexText as clean, type IndexedNote } from '../../domain/note-index'
 import { toNotetype, type Notetype } from '../../domain/preview'
@@ -25,6 +25,26 @@ export const json = (value: unknown): string =>
 /** A PostgreSQL text array literal, sent as one parameter. */
 const pgArray = (values: readonly string[]): string =>
   `{${values.map((value) => `"${value.replace(/[\\"]/g, '\\$&')}"`).join(',')}}`
+
+type Row = Record<string, unknown> & {
+  guid: string
+  notetype: string
+  fields: unknown
+}
+
+/** A row of the index as a note: its `[name, HTML]` pairs, the malformed ones left out. */
+function stored(row: Row): StoredNote {
+  const pairs = Array.isArray(row.fields) ? (row.fields as unknown[]) : []
+  return {
+    guid: row.guid,
+    notetype: row.notetype,
+    fields: pairs.flatMap((pair): [string, string][] =>
+      Array.isArray(pair) && typeof pair[0] === 'string' && typeof pair[1] === 'string'
+        ? [[pair[0], pair[1]]]
+        : [],
+    ),
+  }
+}
 
 /** The words of a query, folded as the index is, as `LIKE` patterns (no wildcard of the visitor's). */
 export function queryPatterns(query: string): string[] {
@@ -77,35 +97,21 @@ export function payloadNoteSearchStore(payload: Payload): NoteSearchStore {
           "fields" = EXCLUDED."fields"`)
       }
     },
-    async search(edition: RecordId, query: string, limit: number): Promise<NoteHit[]> {
+    async search(edition: RecordId, query: string, limit: number): Promise<StoredNote[]> {
       const patterns = queryPatterns(query)
       if (patterns.length === 0) return []
-      const found = await payload.db.drizzle.execute<{ guid: string; label: string }>(sql`
-      SELECT "guid", "label" FROM "decks_note_search"
+      const found = await payload.db.drizzle.execute<Row>(sql`
+      SELECT "guid", "notetype", "fields" FROM "decks_note_search"
       WHERE "edition" = ${edition} AND "search" LIKE ALL (${pgArray(patterns)}::text[])
       ORDER BY "guid" LIMIT ${limit}`)
-      return found.rows.map((row) => ({ guid: row.guid, label: row.label }))
+      return found.rows.map(stored)
     },
     async note(edition: RecordId, guid: string): Promise<StoredNote | null> {
-      const found = await payload.db.drizzle.execute<{
-        guid: string
-        notetype: string
-        fields: unknown
-      }>(sql`
+      const found = await payload.db.drizzle.execute<Row>(sql`
       SELECT "guid", "notetype", "fields" FROM "decks_note_search"
       WHERE "edition" = ${edition} AND "guid" = ${clean(guid)}`)
       const row = found.rows[0]
-      if (!row) return null
-      const pairs = Array.isArray(row.fields) ? (row.fields as unknown[]) : []
-      return {
-        guid: row.guid,
-        notetype: row.notetype,
-        fields: pairs.flatMap((pair): [string, string][] =>
-          Array.isArray(pair) && typeof pair[0] === 'string' && typeof pair[1] === 'string'
-            ? [[pair[0], pair[1]]]
-            : [],
-        ),
-      }
+      return row ? stored(row) : null
     },
     async notetypes(edition: RecordId, ids: readonly string[]): Promise<Notetype[]> {
       if (ids.length === 0) return []

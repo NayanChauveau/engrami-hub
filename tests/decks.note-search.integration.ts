@@ -123,7 +123,10 @@ try {
   assert.deepEqual(await guids(edition, 'répondre%'), [])
   assert.deepEqual(await guids(edition, '%'), [])
   assert.deepEqual(await guids(edition, '   '), [])
-  assert.deepEqual(await store.search(edition, 'chat', 20), [{ guid: 'b2', label: 'Un chat' }])
+  assert.deepEqual(
+    (await store.search(edition, 'chat', 20)).map((note) => [note.guid, note.fields[0]?.[1]]),
+    [['b2', 'Un chat']],
+  )
   assert.deepEqual(await guids(edition + 100000, 'chat'), [])
 
   // A lone surrogate and a NUL in a field, a template and the css: stored, with U+FFFD.

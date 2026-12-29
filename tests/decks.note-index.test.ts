@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { noteIndexOf, notetypesOf, searchableText } from '../src/modules/decks/domain/note-index'
+import {
+  cardLabel,
+  CARD_LABEL_LENGTH,
+  noteIndexOf,
+  notetypesOf,
+  searchableText,
+  shownFields,
+} from '../src/modules/decks/domain/note-index'
 import { json } from '../src/modules/decks/adapters/payload/note-search-store'
 import { present } from './support/present'
 
@@ -137,4 +144,68 @@ void test('guids equal once cleaned (a lone surrogate and U+FFFD) are one note: 
   assert.equal(notes.length, 1)
   assert.equal(present(notes[0]).guid, 'g\ufffd')
   assert.equal(present(notes[0]).label, 'first')
+})
+
+const card = (front: string, back: string) => ({ templates: [{ name: 'Carte', front, back }] })
+
+void test('shownFields: the fields a template writes, in order, without sections, specials or hidden filters', () => {
+  assert.deepEqual(
+    shownFields(
+      '{{#Image}}{{Image}}{{/Image}}{{^Hint}}x{{/Hint}} {{ text:Question }} {{FrontSide}} {{Tags}} {{type:Answer}} {{hint:Hint}} {{cloze:Text}}',
+    ),
+    [
+      { name: 'Image', cloze: false },
+      { name: 'Question', cloze: false },
+      { name: 'Text', cloze: true },
+    ],
+  )
+})
+
+void test('cardLabel: the first field the front shows with text, and the first the back adds', () => {
+  const geography = card(
+    '<div class="eyebrow">GÉOGRAPHIE</div><h1>{{Question}}</h1><div class="map">{{MapFront}}</div>',
+    '{{FrontSide}}<div class="map">{{MapBack}}</div><h2>{{Answer}}</h2><p>{{Explanation}}</p>',
+  )
+  const svg = '<svg viewBox="0 0 9 9"><use href="geo.svg#loire"></use></svg>'
+  assert.deepEqual(
+    cardLabel(geography, [
+      ['NoteId', 'fr-geo-hydrographie-identification-loire'],
+      ['Question', 'Quel cours d’eau est <b>surligné</b> sur la carte ?'],
+      ['MapFront', svg],
+      ['Answer', 'Loire'],
+      ['MapBack', svg],
+      ['Explanation', 'Le plus long fleuve de France.'],
+    ]),
+    { question: 'Quel cours d’eau est surligné sur la carte ?', answer: 'Loire' },
+  )
+  // An empty field on the front is passed over; an image alone is no text.
+  assert.deepEqual(
+    cardLabel(card('{{Picture}}{{Front}}', '{{Back}}'), [
+      ['Picture', '<img src="a.png">'],
+      ['Front', 'Capitale ?'],
+      ['Back', ''],
+    ]),
+    { question: 'Capitale ?', answer: '' },
+  )
+})
+
+void test('cardLabel: a cloze reads as its first card, the lowest number blanked', () => {
+  assert.deepEqual(
+    cardLabel(card('{{cloze:Text}}', '{{cloze:Text}}<br>{{Extra}}'), [
+      ['Text', '{{c2::Paris}} est la capitale de la {{c1::France::pays}}, {{c1::en Europe}}'],
+      ['Extra', 'Depuis 987'],
+    ]),
+    { question: 'Paris est la capitale de la [pays], […]', answer: 'Depuis 987' },
+  )
+})
+
+void test('cardLabel: the first field without a template, cut with an ellipsis when long', () => {
+  assert.deepEqual(cardLabel(undefined, [['Front', 'Capitale de la <i>France</i>']]), {
+    question: 'Capitale de la France',
+    answer: '',
+  })
+  assert.deepEqual(cardLabel(card('{{Front}}', ''), []), { question: '', answer: '' })
+  const { question } = cardLabel(card('{{Front}}', ''), [['Front', 'é'.repeat(200)]])
+  assert.equal(Array.from(question).length, CARD_LABEL_LENGTH)
+  assert.ok(question.endsWith('…'))
 })

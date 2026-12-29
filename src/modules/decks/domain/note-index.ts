@@ -7,7 +7,10 @@ import { visibleText } from './visible-text'
 export interface IndexedNote {
   guid: string
   notetype: string
-  /** The first field's visible text (not folded), cut to `LABEL_LENGTH` characters: the result's title. */
+  /**
+   * The first field's visible text (not folded), cut to `LABEL_LENGTH` characters. Stored, no longer
+   * shown: a result reads as its card (`cardLabel`), since a deck's first field is often an id.
+   */
   label: string
   /**
    * The note's fields in the notetype's order: `text` folded for the search (domain/search.ts),
@@ -164,4 +167,91 @@ export function notetypesOf(deckJson: unknown, notes: readonly IndexedNote[]): N
     const notetype = toNotetype(raw.get(id))
     return notetype ? [notetype] : []
   })
+}
+
+/** Longest question or answer a search result shows (characters, never cutting a code point). */
+export const CARD_LABEL_LENGTH = 120
+
+/** Special names of Anki's templates: not fields. */
+const SPECIAL = new Set(['FrontSide', 'Tags', 'Deck', 'Subdeck', 'Card', 'CardFlag', 'Type'])
+/** Filters whose field the card does not show as text (a typing box, a link to a hint…). */
+const HIDDEN_FILTERS = new Set(['type', 'hint', 'tts'])
+const CLOZE = /\{\{c(\d+)::([\s\S]*?)(?:::([\s\S]*?))?\}\}/g
+
+interface FieldReference {
+  name: string
+  cloze: boolean
+}
+
+/**
+ * The fields a card template shows, in the order it writes them: `{{Field}}` or `{{filter:Field}}`,
+ * without the sections (`{{#Field}}`, `{{^Field}}`, `{{/Field}}`), the special names and the fields
+ * a filter hides.
+ */
+export function shownFields(template: string): FieldReference[] {
+  const found: FieldReference[] = []
+  for (const [, raw = ''] of template.matchAll(/\{\{([^{}]+)\}\}/g)) {
+    const tag = raw.trim()
+    if (/^[#^/!]/.test(tag)) continue
+    const parts = tag.split(':').map((part) => part.trim())
+    const name = parts.pop() ?? ''
+    if (name === '' || SPECIAL.has(name) || parts.some((filter) => HIDDEN_FILTERS.has(filter)))
+      continue
+    found.push({ name, cloze: parts.includes('cloze') })
+  }
+  return found
+}
+
+/** A cloze field as its first card shows it: the lowest number blanked, `[…]` or its hint. */
+function firstCloze(text: string): string {
+  const numbers = [...text.matchAll(CLOZE)].map((match) => Number(match[1]))
+  if (numbers.length === 0) return text
+  const first = Math.min(...numbers)
+  return text.replace(CLOZE, (_match, number: string, answer: string, hint?: string) =>
+    Number(number) === first ? `[${hint?.trim() || '…'}]` : answer,
+  )
+}
+
+/** The text a result shows for a field: its visible text without image tokens, on one line. */
+function labelText(html: string, cloze: boolean): string {
+  const text = fieldTexts(html).searched.replace(/\s+/g, ' ').trim()
+  return cloze ? firstCloze(text) : text
+}
+
+const cutLabel = (text: string): string => {
+  const chars = Array.from(text)
+  return chars.length <= CARD_LABEL_LENGTH
+    ? text
+    : `${chars
+        .slice(0, CARD_LABEL_LENGTH - 1)
+        .join('')
+        .trimEnd()}…`
+}
+
+/**
+ * What a search result shows of a note, as its first card reads in Anki: the question is the first
+ * field the front shows that has text (the note's first field when none has, or when the notetype is
+ * unknown); the answer, the first field with text the back shows and the front does not (empty when
+ * none). Many notes share a question (« Which river is highlighted? ») and differ by their answer.
+ */
+export function cardLabel(
+  notetype: Pick<Notetype, 'templates'> | undefined,
+  fields: readonly (readonly [string, string])[],
+): { question: string; answer: string } {
+  const values = new Map(fields)
+  const template = notetype?.templates[0]
+  const firstWithText = (refs: readonly FieldReference[]): string => {
+    for (const ref of refs) {
+      const html = values.get(ref.name)
+      if (html === undefined) continue
+      const text = labelText(html, ref.cloze)
+      if (text !== '') return text
+    }
+    return ''
+  }
+  const front = template ? shownFields(template.front) : []
+  const frontNames = new Set(front.map((ref) => ref.name))
+  const back = template ? shownFields(template.back).filter((ref) => !frontNames.has(ref.name)) : []
+  const question = firstWithText(front) || labelText(fields[0]?.[1] ?? '', false)
+  return { question: cutLabel(question), answer: cutLabel(firstWithText(back)) }
 }
