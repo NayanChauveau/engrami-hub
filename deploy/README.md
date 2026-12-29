@@ -1,163 +1,163 @@
-# Production — uniquement via GitHub Actions
+# Production — through GitHub Actions only
 
-Aucune commande manuelle sur le VPS pour installer, tester ou mettre à jour le site. Les scripts de ce dossier sont versionnés et exécutés par le workflow `Deploy production`. Les tests utilisent uniquement Docker local ou les runners GitHub.
+No manual command on the VPS to install, test or update the site. The scripts in this folder are versioned and run by the `Deploy production` workflow. Tests use only local Docker or GitHub runners.
 
-Le déploiement reste inactif tant que la variable `PRODUCTION_DEPLOY_ENABLED` ne vaut pas `true`. Contrôle HTTP horaire et sauvegardes : voir [exploitation simplifiée](OPERATIONS.md).
+Deployment stays inactive as long as the `PRODUCTION_DEPLOY_ENABLED` variable is not `true`. Hourly HTTP check and backups: see [simplified operations](OPERATIONS.md).
 
-## Fichiers
+## Files
 
-| Fichier | Rôle |
+| File | Role |
 |---|---|
-| `Dockerfile` | Build multi-stage sans BDD ni secret réel ; deux cibles non root (UID 1001) : `production` (image web : serveur Next.js standalone, fichiers statiques et publics, sans pnpm/npm, tsx, sources TypeScript ni outils de build) et `ops` (tâches ponctuelles : CLI Payload, tsx, migrations et scripts) |
-| `docker-compose.prod.yml` | Services web/PostgreSQL (`WEB_IMAGE`), tâches ponctuelles `migrate`, `bootstrap-admin` et `email-test` (`OPS_IMAGE`), médias persistants, routage HTTPS Traefik |
-| `.github/workflows/ci.yml` | Lint, TypeScript, génération, tests BDD isolés, build et test Docker de persistance ; publie les images testées quand `deploy.yml` le demande. Tests navigateur et Lighthouse seulement si ce que voit un visiteur peut changer, essais de retrait de modules seulement si un module, une page, un test ou un script change (`scripts/ci-changes.mjs`, comparé au dernier run entièrement vert) |
-| `.github/workflows/deploy.yml` | CI → images GHCR taguées par SHA (`:<sha>` web, `:<sha>-ops` tâches ponctuelles) → déploiement exact par SSH ; un push qui ne change que de la documentation (`*.md`, `docs/`) ne lance rien |
-| `deploy/preflight.py` | Vérification des paramètres avant toute écriture VPS |
-| `deploy/dispatch.py` | Transmission du Compose et du script exacts de la release depuis le runner ; aucun Git sur le VPS |
-| `deploy/release.py` | Préflight serveur, volumes, sauvegardes, migration, premier compte, activation, contrôles HTTPS et du site protégé |
-| `.github/workflows/admin-reset.yml` et `deploy/admin_reset.py` | Réinitialisation manuelle, par CI, du mot de passe d’un administrateur existant |
-| `.github/workflows/cutover-check.yml` et `deploy/cutover_check.py` | Vérification en lecture seule d’un domaine : DNS, SPF/DKIM/DMARC, certificats, redirections, pages, en-têtes, webhook joignable, site protégé |
-| `.github/workflows/email-test.yml` et `deploy/email_test.py` | Envoi d’un email de test depuis un conteneur ponctuel `email-test` (image ops de la release courante, réseau traefik pour la sortie SMTP), avec la configuration déployée, même en mode simulé |
-| `.github/workflows/purge-test-data.yml` et `deploy/purge_test_data.py` | Purge manuelle des données de test (saisir `PURGER`) : sauvegarde de la base, puis suppression des commandes, photos clients (fichiers compris), événements Stripe, emails de commande et compteurs anti-abus. Contenus, prix, réglages, pages légales, vacances et comptes conservés. Refusée tant que « Site en maintenance » est décoché |
-| `deploy/smoke.py` | Test local/CI avec projet, réseaux et volumes temporaires `<slug>-ci-*` ; vérifications propres au site dans `deploy/smoke_site.py` (`smoke.extension`) |
+| `Dockerfile` | Multi-stage build with no database and no real secret; two non-root targets (UID 1001): `production` (web image: standalone Next.js server, static and public files, without pnpm/npm, tsx, TypeScript sources or build tools) and `ops` (one-off jobs: Payload CLI, tsx, migrations and scripts) |
+| `docker-compose.prod.yml` | Web/PostgreSQL services (`WEB_IMAGE`), one-off jobs `migrate`, `bootstrap-admin` and `email-test` (`OPS_IMAGE`), persistent media, Traefik HTTPS routing |
+| `.github/workflows/ci.yml` | Lint, TypeScript, generation, isolated database tests, Docker build and persistence test; publishes the tested images when `deploy.yml` asks for it. Browser and Lighthouse tests only if what a visitor sees can change, module removal trials only if a module, a page, a test or a script changes (`scripts/ci-changes.mjs`, compared with the last fully green run) |
+| `.github/workflows/deploy.yml` | CI → GHCR images tagged by SHA (`:<sha>` web, `:<sha>-ops` one-off jobs) → exact deployment over SSH; a push that changes only documentation (`*.md`, `docs/`) starts nothing |
+| `deploy/preflight.py` | Checks the parameters before any write to the VPS |
+| `deploy/dispatch.py` | Sends the release's exact Compose file and script from the runner; no Git on the VPS |
+| `deploy/release.py` | Server preflight, volumes, backups, migration, first account, activation, HTTPS and protected-site checks |
+| `.github/workflows/admin-reset.yml` and `deploy/admin_reset.py` | Manual reset, through CI, of an existing administrator's password |
+| `.github/workflows/cutover-check.yml` and `deploy/cutover_check.py` | Read-only check of a domain: DNS, SPF/DKIM/DMARC, certificates, redirects, pages, headers, reachable webhook, protected site |
+| `.github/workflows/email-test.yml` and `deploy/email_test.py` | Sends a test email from a one-off `email-test` container (ops image of the current release, traefik network for SMTP egress), with the deployed configuration, even in simulated mode |
+| `.github/workflows/purge-test-data.yml` and `deploy/purge_test_data.py` | Manual purge of test data (type `PURGER`): database backup, then deletion of orders, customer photos (files included), Stripe events, order emails and anti-abuse counters. Content, prices, settings, legal pages, holidays and accounts are kept. Refused while « Site en maintenance » is unchecked |
+| `deploy/smoke.py` | Local/CI test with temporary `<slug>-ci-*` project, networks and volumes; site-specific checks in `deploy/smoke_site.py` (`smoke.extension`) |
 
-## Options du kit dans `site.config.json` (`deploy`)
+## Kit options in `site.config.json` (`deploy`)
 
-Les scripts `deploy/*.py` sont communs à plusieurs sites ; ce qui diffère d’un site à l’autre vit dans `site.config.json`. `tests/test_release_plan.py` compare le plan de ce site (commandes de release dans l’ordre, environnement et labels Compose, entrée envoyée) à `tests/fixtures/release-plan.json`.
+The `deploy/*.py` scripts are shared by several sites; what differs from one site to another lives in `site.config.json`. `tests/test_release_plan.py` compares this site's plan (release commands in order, Compose environment and labels, input sent) with `tests/fixtures/release-plan.json`.
 
-| Clé | Rôle (valeur ici) |
+| Key | Role (value here) |
 |---|---|
-| `volumes.media` | Volume des médias, ou `null` : ni `media-init`, ni archive des médias, ni `SITE_VOLUME_MEDIA` |
-| `opsJobs` | Services ponctuels lancés dans cet ordre avant l’échange des conteneurs (`migrate`, `bootstrap-admin`) ; `bootstrap-admin` reçoit les secrets `BOOTSTRAP_ADMIN_*` |
-| `requiredSecrets` | Secrets obligatoires et non rotatifs par un déploiement ; `POSTGRES_PASSWORD` (24 caractères au moins) toujours, les autres 32 au moins. Défaut : `POSTGRES_PASSWORD` seul |
-| `optionalSecrets` | Secrets transmis s’ils existent (ex. `SENTRY_DSN`). Défaut : aucun |
-| `payments`, `email` | Contrôles et variables Stripe et email (`true` ici). Défaut : `false` |
-| `quietWindow` | Échange entre les secondes 3 et 15 de la minute, à l’écart des tâches planifiées (`true` ici) |
-| `wwwRedirect` | Routeur `<nom>-www` : `www.<hôte>` redirigé en 301 vers `<hôte>` (`false` ici) |
-| `timings` | Facultatif : `settleSeconds` (5), `drainSeconds` (4), `healthTimeoutSeconds` (150, attente d’un conteneur web sain) |
+| `volumes.media` | Media volume, or `null`: no `media-init`, no media archive, no `SITE_VOLUME_MEDIA` |
+| `opsJobs` | One-off services run in this order before the containers are swapped (`migrate`, `bootstrap-admin`); `bootstrap-admin` receives the `BOOTSTRAP_ADMIN_*` secrets |
+| `requiredSecrets` | Required secrets, not rotatable by a deployment; always `POSTGRES_PASSWORD` (at least 24 characters), the others at least 32. Default: `POSTGRES_PASSWORD` only |
+| `optionalSecrets` | Secrets passed on if they exist (e.g. `SENTRY_DSN`). Default: none |
+| `payments`, `email` | Stripe and email checks and variables (`true` here). Default: `false` |
+| `quietWindow` | Swap between seconds 3 and 15 of the minute, away from scheduled jobs (`true` here) |
+| `wwwRedirect` | `<name>-www` router: `www.<host>` redirected with a 301 to `<host>` (`false` here) |
+| `timings` | Optional: `settleSeconds` (5), `drainSeconds` (4), `healthTimeoutSeconds` (150, wait for a healthy web container) |
 
-Toute entrée de déploiement contenant un saut de ligne est refusée par `preflight.py`, nommée sans sa valeur ; une entrée invalide reçue par `release.py` est signalée par sa position seulement. L’archive envoyée ne contient que des fichiers ordinaires de la liste autorisée ; l’exécution distante ignore SIGPIPE et SIGHUP et est coupée après 900 s.
+Any deployment input containing a line break is refused by `preflight.py`, named without its value; an invalid input received by `release.py` is reported by its position only. The archive sent contains only regular files from the allowed list; the remote run ignores SIGPIPE and SIGHUP and is cut off after 900 s.
 
-## Paramètres GitHub à configurer avant activation
+## GitHub settings to configure before activation
 
-Configurer ces valeurs dans GitHub, jamais dans le dépôt, une commande en clair ou un fichier versionné. Le mot de passe SSH utilisé pour l’audit n’a pas été enregistré dans le projet et aucun secret GitHub n’a été créé automatiquement.
+Configure these values in GitHub, never in the repository, a plain-text command or a versioned file. The SSH password used for the audit was not saved in the project and no GitHub secret was created automatically.
 
-Variables **du dépôt** :
+**Repository** variables:
 
-| Variable | Valeur |
+| Variable | Value |
 |---|---|
-| `PRODUCTION_DEPLOY_ENABLED` | Absente/`false` tant que le déploiement n’est pas validé ; `true` pour activer |
-| `PRODUCTION_HOST` | `deploy.defaultHost` par défaut ; changer cette variable pour utiliser un autre domaine |
-| `PRODUCTION_ALIASES` | Facultatif. Noms supplémentaires séparés par des virgules (ex. `www.<domaine>`), redirigés en 301 vers `PRODUCTION_HOST` ; 5 au maximum |
-| `PUBLIC_INDEXING` | `false` par défaut. `true` ouvre l’indexation des pages publiques (voir ci-dessous) |
+| `PRODUCTION_DEPLOY_ENABLED` | Absent/`false` as long as deployment is not approved; `true` to enable |
+| `PRODUCTION_HOST` | `deploy.defaultHost` by default; change this variable to use another domain |
+| `PRODUCTION_ALIASES` | Optional. Extra names separated by commas (e.g. `www.<domain>`), redirected with a 301 to `PRODUCTION_HOST`; 5 at most |
+| `PUBLIC_INDEXING` | `false` by default. `true` opens indexing of public pages (see below) |
 
-Créer l’environnement GitHub `production`. Les secrets ci-dessous peuvent y être configurés ; `GITHUB_TOKEN` est fourni automatiquement par Actions.
+Create the GitHub environment `production`. The secrets below can be configured there; `GITHUB_TOKEN` is provided automatically by Actions.
 
 | Secret | Description |
 |---|---|
-| `SSH_HOST` | Hôte ou IP du VPS |
-| `SSH_USER` | Compte ayant accès à Docker et à `/srv/<slug>` |
-| `SSH_PORT` | Port SSH ; 22 si absent |
-| `SSH_KNOWN_HOSTS` | Entrée de clé hôte SSH déjà vérifiée, au format known_hosts ; pas de désactivation de StrictHostKeyChecking ni de confiance automatique par ssh-keyscan |
-| `SSH_KEY` | Clé privée déjà autorisée sur le VPS, si authentification par clé |
-| `SSH_PASSPHRASE` | Phrase de passe de la clé, si nécessaire |
-| `SSH_PASSWORD` | Alternative à la clé : mot de passe du compte SSH ; sa saisie passe par SSH_ASKPASS, jamais par un argument de commande |
-| `POSTGRES_PASSWORD` | Secret PostgreSQL dédié, aléatoire, d’au moins 24 caractères ; le conserver entre déploiements |
-| `PAYLOAD_SECRET` | Secret dédié, aléatoire, d’au moins 32 caractères ; le conserver entre déploiements |
-| `BETTER_AUTH_SECRET` | Secret dédié des comptes visiteurs, aléatoire, d’au moins 32 caractères ; le conserver entre déploiements. Seulement si le site garde le module `accounts` (`pnpm module:remove accounts` le retire de la configuration et du déploiement) |
-| `BOOTSTRAP_ADMIN_EMAIL` | Email choisi par l’utilisateur pour le premier administrateur de production |
-| `BOOTSTRAP_ADMIN_NAME` | Nom choisi pour ce compte |
-| `BOOTSTRAP_ADMIN_PASSWORD` | Mot de passe choisi pour ce compte, 12 caractères minimum |
+| `SSH_HOST` | VPS host or IP |
+| `SSH_USER` | Account with access to Docker and to `/srv/<slug>` |
+| `SSH_PORT` | SSH port; 22 if absent |
+| `SSH_KNOWN_HOSTS` | Already verified SSH host key entry, in known_hosts format; no disabling of StrictHostKeyChecking and no automatic trust through ssh-keyscan |
+| `SSH_KEY` | Private key already authorized on the VPS, if using key authentication |
+| `SSH_PASSPHRASE` | Key passphrase, if needed |
+| `SSH_PASSWORD` | Alternative to the key: password of the SSH account; it is entered through SSH_ASKPASS, never through a command argument |
+| `POSTGRES_PASSWORD` | Dedicated, random PostgreSQL secret, at least 24 characters; keep it between deployments |
+| `PAYLOAD_SECRET` | Dedicated, random secret, at least 32 characters; keep it between deployments |
+| `BETTER_AUTH_SECRET` | Dedicated secret for visitor accounts, random, at least 32 characters; keep it between deployments. Only if the site keeps the `accounts` module (`pnpm module:remove accounts` removes it from the configuration and the deployment) |
+| `BOOTSTRAP_ADMIN_EMAIL` | Email chosen by the user for the first production administrator |
+| `BOOTSTRAP_ADMIN_NAME` | Name chosen for this account |
+| `BOOTSTRAP_ADMIN_PASSWORD` | Password chosen for this account, 12 characters minimum |
 
-Le bootstrap utilise uniquement les valeurs explicitement fournies dans les secrets GitHub. Il se déroule avant le démarrage web. Si un administrateur existe, il ne crée rien et ne change aucun mot de passe. Sur une base vide sans ces paramètres, le déploiement s’arrête avant exposition du site. Les deux modes de création restent disponibles en local ; en production, ajouter les comptes suivants depuis l’admin évite toute intervention SSH manuelle. Une commande de maintenance ultérieure devra, elle aussi, passer par un workflow versionné.
+The bootstrap uses only the values explicitly provided in the GitHub secrets. It runs before the web starts. If an administrator exists, it creates nothing and changes no password. On an empty database without these settings, the deployment stops before the site is exposed. Both creation modes remain available locally; in production, adding the next accounts from the admin avoids any manual SSH intervention. Any later maintenance command will also have to go through a versioned workflow.
 
-## DNS manuel et changement de domaine
+## Manual DNS and domain change
 
-Chez le fournisseur du domaine, créer un enregistrement `A` vers l’adresse IPv4 du VPS pour
-l’hôte du site (`deploy.defaultHost` de `site.config.json`, ou la variable `PRODUCTION_HOST`),
-TTL 300 si disponible. Ne pas toucher aux autres enregistrements. Le DNS seul ne publie pas
-l’application : il faut ensuite son déploiement CI et le certificat Traefik.
+At the domain provider, create an `A` record pointing to the VPS's IPv4 address for
+the site's host (`deploy.defaultHost` in `site.config.json`, or the `PRODUCTION_HOST` variable),
+TTL 300 if available. Do not touch the other records. DNS alone does not publish
+the application: it then needs its CI deployment and the Traefik certificate.
 
-Pour passer au domaine définitif : créer son enregistrement A vers le VPS, mettre à jour la variable de dépôt `PRODUCTION_HOST` avec le nom complet (sans `https://` ni chemin), puis relancer le déploiement CI. Le routage Traefik, l’URL publique et les contrôles HTTPS utilisent cette variable ; les volumes et secrets restent les mêmes. Les domaines de `deploy.protectedHosts` (les sites déjà en production sur le VPS) sont refusés. La santé du site protégé (`deploy.protectedHealthUrl`) est contrôlée avant et après chaque déploiement.
+To move to the final domain: create its A record pointing to the VPS, update the repository variable `PRODUCTION_HOST` with the full name (without `https://` or path), then rerun the CI deployment. Traefik routing, the public URL and the HTTPS checks use this variable; volumes and secrets stay the same. The domains in `deploy.protectedHosts` (the sites already in production on the VPS) are refused. The health of the protected site (`deploy.protectedHealthUrl`) is checked before and after each deployment.
 
-Chaque alias de `PRODUCTION_ALIASES` reçoit son propre certificat et une redirection permanente vers `PRODUCTION_HOST`, chemin et paramètres conservés. Créer d’abord son enregistrement DNS vers le VPS : sans DNS, Let’s Encrypt ne peut pas délivrer le certificat.
+Each alias in `PRODUCTION_ALIASES` gets its own certificate and a permanent redirect to `PRODUCTION_HOST`, path and parameters kept. Create its DNS record pointing to the VPS first: without DNS, Let's Encrypt cannot issue the certificate.
 
-Indexation : tant que `PUBLIC_INDEXING` vaut `false`, Traefik ajoute `X-Robots-Tag: noindex, nofollow` à toutes les réponses, les pages déclarent `noindex`, `robots.txt` interdit tout et `sitemap.xml` est vide. Avec `true`, l’en-tête Traefik est retiré, les pages publiques (accueil, commande, pages légales) deviennent indexables et le sitemap FR/EN est publié. L’administration, l’API, l’accès et le suivi de commande restent en `noindex` dans tous les cas (en-têtes de [next.config.mjs](../next.config.mjs)).
+Indexing: as long as `PUBLIC_INDEXING` is `false`, Traefik adds `X-Robots-Tag: noindex, nofollow` to every response, the pages declare `noindex`, `robots.txt` disallows everything and `sitemap.xml` is empty. With `true`, the Traefik header is removed, the public pages (home, order, legal pages) become indexable and the FR/EN sitemap is published. Administration, the API, access and order tracking stay `noindex` in every case (headers in [next.config.mjs](../next.config.mjs)).
 
 
-## Ce que fait un déploiement
+## What a deployment does
 
-1. Exécuter les deux jobs CI : qualité/intégration et test de l’image Docker. Le build utilise une URL BDD inaccessible et des valeurs factices, sans secret de production.
-2. Publier les images testées par le job Docker, construites une seule fois sur le runner : `ghcr.io/<owner>/<slug>:<sha>` (web) et `ghcr.io/<owner>/<slug>:<sha>-ops` (migrations, premier administrateur, scripts CI). Le VPS ne compile pas l’application.
-3. Si l’activation de production est absente, arrêter ici : aucune connexion au VPS ni modification DNS.
-4. Vérifier les paramètres GitHub. Le DNS doit déjà avoir été créé manuellement par l’utilisateur. La CI ne consulte aucune API DNS et ne modifie aucun enregistrement.
-5. Transmettre le Compose et le script de la release à `/srv/<slug>/releases/<sha>` par SSH avec clé hôte épinglée. Les secrets transitent dans un fichier temporaire à permissions restrictives, supprimé immédiatement après lecture et à la sortie SSH. Aucun clone/pull Git n’est effectué sur le VPS.
-6. Vérifier Docker, le réseau Traefik existant, au moins 2 Go de RAM disponibles et 5 Go de disque libre, puis la santé du site protégé. Ne pas recréer ou reconfigurer le proxy partagé.
-7. Vérifier la propriété des volumes dédiés. Si la configuration existe déjà et qu’un volume est manquant, arrêter : ne pas remplacer silencieusement des données perdues par une base vide. Après une release réussie, vérifier aussi la présence du cluster PostgreSQL avant son démarrage.
-8. Télécharger les deux images (web et ops), créer les volumes uniquement au premier bootstrap CI, conserver les secrets, démarrer PostgreSQL et régler les droits du répertoire de médias sur UID/GID 1001.
-9. Sauvegarder PostgreSQL puis les médias, sans arrêter le site (la base d’abord : tout fichier qu’elle cite est déjà dans l’archive des médias), puis appliquer les migrations par un conteneur ponctuel. Une migration en échec bloque l’activation ; l’ancien web continue de servir.
-10. Vérifier/créer le premier administrateur depuis les secrets, puis basculer le web sans coupure : un nouveau conteneur démarre à côté de l’ancien, Traefik ne l’utilise qu’une fois son healthcheck vert, l’ancien est retiré de Traefik (`/tmp/draining`, `/api/ready` répond 503) puis arrêté proprement. La bascule se fait entre la 3e et la 15e seconde d’une minute, loin du passage des tâches commerce (chaque minute), pour qu’aucune ne tourne deux fois. Si le nouveau n’est jamais sain, il est supprimé et l’ancien reste en ligne. Vérifier `https://<hôte>/api/health` et à nouveau le site protégé.
-11. Enregistrer les métadonnées de la release réussie. Après le succès complet (santé HTTPS vérifiée, `current.json` écrit), ne garder localement que les 5 sauvegardes et les 5 releases les plus récentes (`KEEP_LOCAL_BACKUPS`, `KEEP_RELEASES` dans `release.py`) : seuls les dossiers `backups/<horodatage>-<sha12>` et `releases/<sha40>` réels sont élagués (liens symboliques et autres noms ignorés), jamais la release courante ni la sauvegarde référencée ; les volumes de données ne sont jamais touchés. Jamais d’élagage en cas d’échec.
-    Même moment, rétention des images (`prune_images`, `release.py`) pour le seul dépôt `ghcr.io/<owner>/<slug>` : une release = la paire `<sha>` (web) + `<sha>-ops` (jobs ponctuels, jamais en service continu). On garde les deux tags de la release courante (le tag `-ops` courant est gardé même si aucun conteneur ne l’utilise), ceux de toute release dont une image est utilisée par un conteneur (démarré ou arrêté) et ceux des 2 autres releases les plus récentes (date de création). Les autres tags sont supprimés par `docker rmi <dépôt>:<tag>` (jamais `-f`), puis `docker image prune -f` (couches orphelines seulement). Les autres dépôts et les tags qui ne sont pas `<sha>`/`<sha>-ops` ne sont jamais touchés ; un échec est journalisé (tag seul) et ne fait jamais échouer une release saine.
+1. Run the two CI jobs: quality/integration and Docker image test. The build uses an unreachable database URL and dummy values, with no production secret.
+2. Publish the images tested by the Docker job, built only once on the runner: `ghcr.io/<owner>/<slug>:<sha>` (web) and `ghcr.io/<owner>/<slug>:<sha>-ops` (migrations, first administrator, CI scripts). The VPS does not compile the application.
+3. If production activation is absent, stop here: no connection to the VPS and no DNS change.
+4. Check the GitHub settings. The DNS must already have been created manually by the user. The CI queries no DNS API and changes no record.
+5. Send the release's Compose file and script to `/srv/<slug>/releases/<sha>` over SSH with a pinned host key. Secrets travel in a temporary file with restrictive permissions, deleted immediately after reading and when SSH exits. No Git clone/pull is done on the VPS.
+6. Check Docker, the existing Traefik network, at least 2 GB of available RAM and 5 GB of free disk, then the health of the protected site. Do not recreate or reconfigure the shared proxy.
+7. Check ownership of the dedicated volumes. If the configuration already exists and a volume is missing, stop: do not silently replace lost data with an empty database. After a successful release, also check that the PostgreSQL cluster is present before starting it.
+8. Pull both images (web and ops), create the volumes only at the first CI bootstrap, keep the secrets, start PostgreSQL and set the rights of the media directory to UID/GID 1001.
+9. Back up PostgreSQL then the media, without stopping the site (the database first: every file it references is already in the media archive), then apply the migrations through a one-off container. A failed migration blocks activation; the old web keeps serving.
+10. Check/create the first administrator from the secrets, then switch the web without downtime: a new container starts next to the old one, Traefik uses it only once its healthcheck is green, the old one is removed from Traefik (`/tmp/draining`, `/api/ready` answers 503) then stopped cleanly. The switch happens between the 3rd and the 15th second of a minute, away from the run of the commerce jobs (every minute), so that none runs twice. If the new one is never healthy, it is removed and the old one stays online. Check `https://<host>/api/health` and the protected site again.
+11. Record the metadata of the successful release. After full success (HTTPS health checked, `current.json` written), keep locally only the 5 most recent backups and the 5 most recent releases (`KEEP_LOCAL_BACKUPS`, `KEEP_RELEASES` in `release.py`): only real `backups/<timestamp>-<sha12>` and `releases/<sha40>` folders are pruned (symbolic links and other names ignored), never the current release or the referenced backup; the data volumes are never touched. Never any pruning on failure.
+    At the same time, image retention (`prune_images`, `release.py`) for the `ghcr.io/<owner>/<slug>` repository only: a release = the pair `<sha>` (web) + `<sha>-ops` (one-off jobs, never running continuously). We keep both tags of the current release (the current `-ops` tag is kept even if no container uses it), those of any release whose image is used by a container (running or stopped) and those of the 2 other most recent releases (creation date). The other tags are removed with `docker rmi <repository>:<tag>` (never `-f`), then `docker image prune -f` (orphan layers only). Other repositories and tags that are not `<sha>`/`<sha>-ops` are never touched; a failure is logged (tag only) and never makes a healthy release fail.
 
-Les mises à jour se font sans coupure. Deux limites : un changement des étiquettes Traefik fait diverger l’ancien et le nouveau conteneur quelques secondes (404 pendant la bascule) ; et l’ancien code tourne quelques secondes sur le schéma migré, donc une colonne ne se supprime ou ne se renomme qu’une release après que le code a cessé de l’utiliser. Les autres sites ne sont pas arrêtés.
+Updates happen without downtime. Two limits: a change of the Traefik labels makes the old and new containers diverge for a few seconds (404 during the switch); and the old code runs for a few seconds on the migrated schema, so a column is only dropped or renamed one release after the code stopped using it. The other sites are not stopped.
 
-## Retour arrière d’une release
+## Rolling back a release
 
-Aucune commande manuelle sur le VPS. Pour revenir au comportement précédent :
+No manual command on the VPS. To go back to the previous behaviour:
 
-1. Suspendre si besoin les nouvelles commandes dans l’admin (**Commandes et livraison → Accepter les commandes**).
-2. En local : `git revert <sha-fautif>` (un commit par release à annuler), faire valider le commit puis le push.
-3. Le push relance le pipeline complet : CI, nouvelle image identifiée par son SHA, sauvegarde locale avant migration, migrations, démarrage et contrôles HTTPS et du site protégé.
-4. Vérifier `/api/health`, `/fr`, `/en`, la commande et l’admin, puis le run `Monitor production` suivant.
+1. If needed, suspend new orders in the admin (**Commandes et livraison → Accepter les commandes**).
+2. Locally: `git revert <faulty-sha>` (one commit per release to undo), get the commit approved, then the push.
+3. The push reruns the full pipeline: CI, new image identified by its SHA, local backup before migration, migrations, startup, and HTTPS and protected-site checks.
+4. Check `/api/health`, `/fr`, `/en`, ordering and the admin, then the next `Monitor production` run.
 
-Ce chemin fonctionne tant que **les migrations restent additives** (nouvelles tables, colonnes facultatives, nouvelles valeurs d’énumération) : l’ancien code ignore ce qu’il ne connaît pas. Les migrations descendantes ne sont jamais exécutées en production. Une migration destructive (suppression ou renommage de colonne, contrainte plus stricte) exige au préalable une procédure de reprise CI dédiée ; à défaut, ne pas la livrer.
+This path works as long as **migrations stay additive** (new tables, optional columns, new enum values): the old code ignores what it does not know. Down migrations are never run in production. A destructive migration (dropping or renaming a column, stricter constraint) first requires a dedicated CI recovery procedure; failing that, do not ship it.
 
-Contrôle après déploiement, une fois les administrateurs enrôlés (lecture seule, depuis un workflow ou un audit) :
+Check after deployment, once the administrators are enrolled (read-only, from a workflow or an audit):
 
 ```sql
 SELECT count(*) FROM users WHERE totp_secret IS NULL;
 ```
 
-Le résultat doit être `0`. Une valeur non nulle signifie qu’un compte n’est pas encore enrôlé : quiconque connaît son mot de passe peut enrôler son propre appareil à sa place. Les journaux du web contiennent une ligne « Double authentification configurée. » (identifiant et IP) par enrôlement.
+The result must be `0`. A non-zero value means that an account is not enrolled yet: anyone who knows its password can enrol their own device in its place. The web logs contain one « Double authentification configurée. » line (identifier and IP) per enrolment.
 
-## Réinitialiser un mot de passe administrateur
+## Resetting an administrator password
 
-Workflow manuel **Actions → Reset admin password**, réservé à `main` et à l’environnement `production` :
+Manual workflow **Actions → Reset admin password**, restricted to `main` and to the `production` environment:
 
-1. Créer le secret d’environnement `ADMIN_RESET_PASSWORD` (12 caractères minimum), en gardant ce mot de passe dans le gestionnaire de mots de passe.
-2. Lancer le workflow avec l’email d’un compte administrateur **existant** (aucun compte n’est créé).
-3. Le mot de passe est transmis au conteneur par l’entrée standard uniquement ; le compte est déverrouillé, ses sessions révoquées et sa clé de double authentification effacée (nouvel enrôlement à la connexion suivante).
-4. Supprimer ensuite le secret `ADMIN_RESET_PASSWORD` de GitHub.
+1. Create the environment secret `ADMIN_RESET_PASSWORD` (12 characters minimum), keeping this password in the password manager.
+2. Run the workflow with the email of an **existing** administrator account (no account is created).
+3. The password is passed to the container through standard input only; the account is unlocked, its sessions revoked and its two-factor authentication key erased (new enrolment at the next login).
+4. Then delete the `ADMIN_RESET_PASSWORD` secret from GitHub.
 
-En local, la commande interactive `pnpm admin:reset-password` reste disponible.
+Locally, the interactive command `pnpm admin:reset-password` remains available.
 
-## Persistance et isolation
+## Persistence and isolation
 
-Projet Compose fixe : `<slug>-prod` (`deploy.composeProject`).
+Fixed Compose project: `<slug>-prod` (`deploy.composeProject`).
 
-Volumes externes fixes créés **par le script CI** :
+Fixed external volumes created **by the CI script**:
 
-- `<slug>-prod-pgdata` pour PostgreSQL 18 (montage `/var/lib/postgresql`) ;
-- `<slug>-prod-media` pour les images publiques.
+- `<slug>-prod-pgdata` for PostgreSQL 18 (mount `/var/lib/postgresql`);
+- `<slug>-prod-media` for public images.
 
-Ils portent un label de propriété vérifié et sont indépendants des conteneurs et des releases. Le pipeline n’exécute jamais `down -v`, `volume rm`, `system prune` ou une suppression des données en production (seul l’élagage des anciennes sauvegardes, releases locales et images de l’application ci-dessus s’applique). Remplacer/recréer un conteneur ne supprime pas ses données.
+They carry a checked ownership label and are independent of containers and releases. The pipeline never runs `down -v`, `volume rm`, `system prune` or any deletion of data in production (only the pruning of old backups, local releases and application images above applies). Replacing/recreating a container does not delete its data.
 
-PostgreSQL n’a aucun port publié et n’est raccordé qu’au réseau privé interne du projet. Seul le web rejoint le réseau Traefik existant. Les outils de migration et bootstrap ne sont pas exposés à Traefik. Les noms de routeur, service et middleware sont propres au site (`deploy.traefikName`).
+PostgreSQL has no published port and is connected only to the project's internal private network. Only the web joins the existing Traefik network. The migration and bootstrap tools are not exposed to Traefik. The router, service and middleware names are specific to the site (`deploy.traefikName`).
 
-Traefik fournit HTTPS avec son résolveur `le` existant. `APP_URL` est définie côté serveur, les cookies d’authentification sont Secure/SameSite Lax en production, et aucun domaine de cookie partagé avec un autre site n’est défini. Le MVP provisoire reste en `noindex`, dans les métadonnées et via l’en-tête X-Robots-Tag du proxy.
+Traefik provides HTTPS with its existing `le` resolver. `APP_URL` is set on the server side, authentication cookies are Secure/SameSite Lax in production, and no cookie domain shared with another site is set. The provisional MVP stays `noindex`, in the metadata and through the proxy's X-Robots-Tag header.
 
-## Secrets persistants et sauvegardes
+## Persistent secrets and backups
 
-`/srv/<slug>/runtime.json` conserve la configuration de la dernière release, dont les secrets stables, en permissions 0600. Les valeurs ne sont pas intégrées à l’image ni aux arguments des processus. Une modification de `POSTGRES_PASSWORD` ou `PAYLOAD_SECRET` dans GitHub provoque un refus de déploiement ; elle ne change pas implicitement la base ou les sessions. Une rotation nécessite une procédure CI spécifique.
+`/srv/<slug>/runtime.json` keeps the configuration of the last release, including the stable secrets, with 0600 permissions. The values are not built into the image or into process arguments. A change of `POSTGRES_PASSWORD` or `PAYLOAD_SECRET` in GitHub causes the deployment to be refused; it does not implicitly change the database or the sessions. A rotation needs a specific CI procedure.
 
-Les sauvegardes avant migration (les 5 plus récentes seulement) sont conservées dans `/srv/<slug>/backups/<date>-<sha>/` : dump PostgreSQL au format custom, archive des médias et configuration de la release précédente. Les permissions sont restrictives. Le registre utilise une configuration Docker transitoire, sans changer le login Docker normal du VPS.
+The pre-migration backups (only the 5 most recent) are kept in `/srv/<slug>/backups/<date>-<sha>/`: PostgreSQL dump in custom format, media archive and configuration of the previous release. Permissions are restrictive. The registry uses a transient Docker configuration, without changing the VPS's normal Docker login.
 
-**Ces volumes et sauvegardes locales protègent les redéploiements, pas la perte physique du VPS.** La copie hors site nocturne (restic + Backblaze, avec test de restauration hebdomadaire) est faite par le dépôt infra-traefik, qui décrit sa restauration dans `docs/restauration.md` ; ce dépôt n’a plus de workflow de sauvegarde propre (voir [OPERATIONS.md](OPERATIONS.md)) ; localement, seules les 5 dernières sauvegardes et les 5 dernières releases restent, de quoi revenir vite en arrière. Aucune restauration ou migration descendante n’est lancée automatiquement.
+**These volumes and local backups protect redeployments, not the physical loss of the VPS.** The nightly off-site copy (restic + Backblaze, with a weekly restore test) is made by the infra-traefik repository, which describes its restore in `docs/restauration.md`; this repository no longer has a backup workflow of its own (see [OPERATIONS.md](OPERATIONS.md)); locally, only the last 5 backups and the last 5 releases remain, enough to roll back quickly. No restore or down migration is started automatically.
 
-En cas d’échec, l’ancien web continue normalement de servir. Corriger dans le dépôt puis relancer la CI. Ne pas intervenir manuellement sur le VPS. Un rollback d’image n’est sûr que si son code reste compatible avec le schéma déjà migré.
+On failure, the old web normally keeps serving. Fix it in the repository, then rerun the CI. Do not intervene manually on the VPS. An image rollback is only safe if its code stays compatible with the already migrated schema.
 
-## Tests autorisés
+## Allowed tests
 
 ```sh
 pnpm type-check
@@ -169,106 +169,106 @@ docker build --target ops -t app:ci-ops .
 SMOKE_IMAGE=app:ci SMOKE_OPS_IMAGE=app:ci-ops python3 deploy/smoke.py
 ```
 
-Ces commandes se lancent uniquement en local ou sur un runner CI. Le test smoke dérive la configuration de production, mais remplace tous les noms de réseaux/volumes par un identifiant aléatoire, désactive l’exposition Traefik et publie seulement un port web loopback aléatoire. Il vérifie les migrations, le bootstrap idempotent, UID 1001, cookies Secure, upload, sauvegardes et persistance après recréation des conteneurs. Son nettoyage supprime uniquement les ressources temporaires `<slug>-ci-*` qu’il vient de créer.
+These commands run only locally or on a CI runner. The smoke test derives the production configuration, but replaces every network/volume name with a random identifier, disables Traefik exposure and publishes only a random loopback web port. It checks the migrations, the idempotent bootstrap, UID 1001, Secure cookies, upload, backups and persistence after the containers are recreated. Its cleanup deletes only the temporary `<slug>-ci-*` resources it has just created.
 
-Le kit (`deploy/{dispatch,preflight,release,site_config,smoke,ssh_connection}.py`) est identique octet pour octet dans chaque site ; `deploy/KIT.sha256` liste leurs empreintes (`tests/test_kit_parity.py`). Ce que le smoke vérifie vient de `site.config.json` : tâches ops (`deploy.opsJobs`, lancées deux fois), volume média s’il existe, pages de `smoke.pages` (chacune doit contenir son texte), puis le module `smoke.extension` (ici Payload : purge, email de test, double authentification, upload, réinitialisation administrateur). Après une modification du kit : `(cd deploy && shasum -a 256 dispatch.py preflight.py release.py site_config.py smoke.py ssh_connection.py > KIT.sha256)`, puis copier les fichiers et la liste dans les autres sites.
+The kit (`deploy/{dispatch,preflight,release,site_config,smoke,ssh_connection}.py`) is identical byte for byte in every site; `deploy/KIT.sha256` lists their hashes (`tests/test_kit_parity.py`). What the smoke test checks comes from `site.config.json`: ops jobs (`deploy.opsJobs`, run twice), media volume if it exists, pages in `smoke.pages` (each must contain its text), then the `smoke.extension` module (here Payload: purge, test email, two-factor authentication, upload, administrator reset). After a change to the kit: `(cd deploy && shasum -a 256 dispatch.py preflight.py release.py site_config.py smoke.py ssh_connection.py > KIT.sha256)`, then copy the files and the list into the other sites.
 
-Le script d’écriture `dispatch.py` refuse de fonctionner hors de GitHub Actions sur `main`. `release.py` est appelé uniquement par ce workflow, depuis son chemin de release fixe. Ne pas les exécuter manuellement.
+The writing script `dispatch.py` refuses to work outside GitHub Actions on `main`. `release.py` is called only by this workflow, from its fixed release path. Do not run them manually.
 
-## Premier déploiement
+## First deployment
 
-Premier déploiement d’un nouveau site :
+First deployment of a new site:
 
-- Configurer les secrets et variables GitHub, puis valider explicitement l’activation du déploiement.
-- Exécuter la CI distante après validation du commit/push.
-- Créer manuellement le DNS chez le fournisseur et attendre sa propagation.
-- Confirmer le certificat HTTPS et l’accès admin sur le VPS réel, uniquement par le workflow.
-- Confirmer la santé du site protégé avant/après ce premier déploiement.
+- Configure the GitHub secrets and variables, then explicitly approve enabling the deployment.
+- Run the remote CI after the commit/push is approved.
+- Create the DNS manually at the provider and wait for it to propagate.
+- Confirm the HTTPS certificate and admin access on the real VPS, through the workflow only.
+- Confirm the health of the protected site before/after this first deployment.
 
-Le premier essai peut s’arrêter si le DNS n’est pas encore propagé dans le délai de contrôle HTTPS (5 minutes). Relancer la CI une fois propagé ; les ressources et secrets existants sont conservés.
+The first attempt may stop if the DNS has not propagated yet within the HTTPS check window (5 minutes). Rerun the CI once it has propagated; existing resources and secrets are kept.
 
 
-## Commerce — clés Stripe test et live séparées
+## Commerce — separate Stripe test and live keys
 
-Dans GitHub → Settings → Environments → production :
+In GitHub → Settings → Environments → production:
 
-| Type | Nom | Contenu |
+| Type | Name | Content |
 | --- | --- | --- |
-| Secret | `STRIPE_TEST_SECRET_KEY` | clé API du compte sandbox/test (`sk_test_…` ou `rk_test_…`) |
-| Secret | `STRIPE_TEST_WEBHOOK_SECRET` | signature de l’endpoint de cette sandbox (`whsec_…`) |
-| Secret | `STRIPE_LIVE_SECRET_KEY` | clé API réelle (`sk_live_…` ou `rk_live_…`) |
-| Secret | `STRIPE_LIVE_WEBHOOK_SECRET` | signature de l’endpoint réel (`whsec_…`) |
-| Variable | `STRIPE_MODE` | `test` (défaut) ou `live` (paiements réels) |
+| Secret | `STRIPE_TEST_SECRET_KEY` | API key of the sandbox/test account (`sk_test_…` or `rk_test_…`) |
+| Secret | `STRIPE_TEST_WEBHOOK_SECRET` | signature of this sandbox's endpoint (`whsec_…`) |
+| Secret | `STRIPE_LIVE_SECRET_KEY` | real API key (`sk_live_…` or `rk_live_…`) |
+| Secret | `STRIPE_LIVE_WEBHOOK_SECRET` | signature of the real endpoint (`whsec_…`) |
+| Variable | `STRIPE_MODE` | `test` (default) or `live` (real payments) |
 
-Les anciens noms `STRIPE_SECRET_KEY` et `STRIPE_WEBHOOK_SECRET` ne sont plus lus.
-Créer un endpoint distinct dans chaque environnement Stripe, éventuellement avec
-la même URL `https://<hôte>/api/commerce/webhook`. Chaque endpoint a son
-propre secret ; `stripe listen` a encore un secret différent, réservé au local.
-Utiliser les événements snapshot et la liste indiquée dans COMMERCE.md.
+The old names `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are no longer read.
+Create a separate endpoint in each Stripe environment, possibly with
+the same URL `https://<host>/api/commerce/webhook`. Each endpoint has its
+own secret; `stripe listen` has yet another secret, for local use only.
+Use snapshot events and the list given in COMMERCE.md.
 
-Seule la paire du mode actif est utilisée, sans bascule automatique sur l’autre.
-Sans aucune clé test, le socle peut toujours être déployé avec paiement désactivé.
-Une configuration partielle ou incompatible du mode actif bloque le déploiement
-avant toute écriture VPS. Le mode live exige les deux secrets. Les clés de l’autre
-mode peuvent rester absentes. Un webhook signé valide dont `livemode` ne correspond
-pas au mode actif est refusé avant traitement. Le navigateur reçoit le mode de
-paiement, jamais les clés. Stripe Checkout hébergé ne nécessite pas de clé publique.
+Only the pair of the active mode is used, with no automatic fallback to the other.
+With no test key at all, the base can still be deployed with payment disabled.
+A partial or incompatible configuration of the active mode blocks the deployment
+before any write to the VPS. Live mode requires both secrets. The keys of the other
+mode can stay absent. A validly signed webhook whose `livemode` does not match
+the active mode is refused before processing. The browser receives the payment
+mode, never the keys. Hosted Stripe Checkout does not need a public key.
 
-Pour changer de mode : modifier `STRIPE_MODE` puis relancer le job `deploy` ; les
-secrets restent en place. Laisser `test` pour les essais actuels. Ce changement ne
-sépare ni ne nettoie la BDD : les commandes d’essai restent dans l’administration
-et la file de production ; les paiements en attente de l’ancien mode nécessitent
-ce mode pour être rapprochés. Avant l’ouverture réelle, traiter ces commandes avec
-les outils applicatifs existants, sans suppression manuelle des volumes.
+To change mode: change `STRIPE_MODE`, then rerun the `deploy` job; the
+secrets stay in place. Leave `test` for the current trials. This change neither
+separates nor cleans the database: test orders stay in the administration
+and the production queue; pending payments from the old mode need
+that mode to be reconciled. Before the real opening, handle these orders with
+the existing application tools, without manually deleting volumes.
 
-Les emails restent simulés par défaut (`EMAIL_MODE=simulated`). Pour l’envoi réel :
+Emails stay simulated by default (`EMAIL_MODE=simulated`). For real sending:
 variable `EMAIL_MODE=smtp`, secret `SMTP_URL` (`smtps://utilisateur:motdepasse@serveur:465`),
-variable `EMAIL_FROM` (`adresse@domaine` ou `Nom <adresse@domaine>`) et, facultativement,
-variable `EMAIL_REPLY_TO` (adresse seule, celle qui lit les réponses des clients). Les mêmes
-réglages servent aux emails de commande et aux emails de l’administration (mot de passe
-oublié). En mode simulé, aucun email d’administration n’est envoyé ni écrit dans les journaux.
+variable `EMAIL_FROM` (`adresse@domaine` or `Nom <adresse@domaine>`) and, optionally,
+variable `EMAIL_REPLY_TO` (address only, the one that reads customers' replies). The same
+settings serve order emails and administration emails (forgotten
+password). In simulated mode, no administration email is sent or written to the logs.
 
-`SMTP_URL` et `EMAIL_FROM` peuvent être déployés avant `EMAIL_MODE=smtp` : le workflow
-**Send test email** prouve alors l’envoi depuis le VPS sans activer les emails de commande.
-Le préflight refuse `EMAIL_MODE=smtp` sans ces deux valeurs, et toute valeur mal formée.
-Les notifications déjà traitées en mode simulé ne sont jamais renvoyées après activation.
+`SMTP_URL` and `EMAIL_FROM` can be deployed before `EMAIL_MODE=smtp`: the
+**Send test email** workflow then proves sending from the VPS without enabling order emails.
+The preflight refuses `EMAIL_MODE=smtp` without these two values, and any malformed value.
+Notifications already handled in simulated mode are never resent after activation.
 
-La recherche d’adresse du formulaire de livraison est facultative : secret `GOOGLE_MAPS_API_KEY`
-(déclaré dans `optionalSecrets`, transmis aux services de l’ancre `x-app` de
-`docker-compose.prod.yml` — web et tâches ponctuelles migrate, bootstrap-admin, email-test —,
-seul le web l’utilise ; jamais affiché). La clé vient
-d’un projet Google Cloud où l’API Places (New) est activée, et elle est restreinte à cette seule
-API. Absente ou vide, le formulaire reste utilisable à la main, sans suggestions.
-Chaque processus web limite les appels à Google à 60 par minute au total, suggestions et
-détails de tous les pays confondus (`PacedAddressProvider`) ; au-delà, la recherche répond
-« indisponible » et le client saisit son adresse à la main. Fixer aussi des quotas dans Google
-Cloud (requêtes par minute et par jour de Places API (New)) en plus de l’alerte budgétaire.
+Address search in the delivery form is optional: secret `GOOGLE_MAPS_API_KEY`
+(declared in `optionalSecrets`, passed to the services of the `x-app` anchor in
+`docker-compose.prod.yml` — web and one-off jobs migrate, bootstrap-admin, email-test —,
+only the web uses it; never displayed). The key comes
+from a Google Cloud project where the Places API (New) is enabled, and it is restricted to that single
+API. Absent or empty, the form stays usable by hand, without suggestions.
+Each web process limits calls to Google to 60 per minute in total, suggestions and
+details for all countries combined (`PacedAddressProvider`); beyond that, the search answers
+« indisponible » and the customer types their address by hand. Also set quotas in Google
+Cloud (requests per minute and per day for Places API (New)) in addition to the budget alert.
 
-Les photos privées partagent le volume médias sauvegardé ; les accès aux fichiers
-publics vérifient leur appartenance à la collection publique. Les migrations
-créent les tables commerce et les jobs Payload ; seul le web active les tâches
-automatiques. Aucun nouveau service VPS ni opération manuelle. Voir
-[COMMERCE.md](../COMMERCE.md) pour les événements webhook et les essais.
+Private photos share the backed-up media volume; access to public
+files checks that they belong to the public collection. The migrations
+create the commerce tables and the Payload jobs; only the web enables the automatic
+jobs. No new VPS service and no manual operation. See
+[COMMERCE.md](../COMMERCE.md) for webhook events and trials.
 
-### Cache et durée des déploiements
+### Cache and deployment time
 
-La CI conserve le store pnpm avec `actions/setup-node` ; l’installation figée
-privilégie ces fichiers via `--prefer-offline`, avec téléchargement si nécessaire.
-Les jobs de validation et de publication Docker partagent déjà le cache GitHub
-Actions BuildKit (`type=gha`, une portée par cible : `scope=web` et `scope=ops`, la
-seconde lisant aussi la première). La publication peut donc réutiliser les
-couches du build qui vient d’être testé.
-Le store monté dans le Dockerfile accélère aussi les installations sur un même
-builder ; sa persistance entre runners n’est pas assurée par le cache de couches.
-La préparation de l’image de production remonte ce même store et installe le
-sous-ensemble de production en mode hors ligne, plutôt que de retélécharger les
-paquets lors d’un `prune`. Le lockfile reste figé.
+The CI keeps the pnpm store with `actions/setup-node`; the frozen install
+prefers these files through `--prefer-offline`, downloading if needed.
+The Docker validation and publication jobs already share the GitHub
+Actions BuildKit cache (`type=gha`, one scope per target: `scope=web` and `scope=ops`, the
+second also reading the first). Publication can therefore reuse the
+layers of the build that was just tested.
+The store mounted in the Dockerfile also speeds up installs on the same
+builder; its persistence between runners is not ensured by the layer cache.
+Preparing the production image mounts this same store again and installs the
+production subset offline, rather than downloading the
+packages again during a `prune`. The lockfile stays frozen.
 
-Le Dockerfile copie uniquement `src`, `public` et les configurations nécessaires
-à Next.js. L’image web ne contient que la sortie `standalone` de Next.js
-(`NEXT_OUTPUT=standalone`, fichiers tracés), `.next/static` et `public` ; l’image
-ops contient les dépendances de production (sans le compilateur `@next/swc`), `src`
-et `tsconfig.json`, sans build Next.js. Une modification de documentation ou de scripts de déploiement ne
-change donc pas la couche de compilation. Les tests restent exécutés à chaque CI,
-et les images gardent un tag SHA immuable. Aucun cache de BDD, aucun test ignoré
-et aucune nouvelle infrastructure de cache ne sont ajoutés.
+The Dockerfile copies only `src`, `public` and the configuration files Next.js
+needs. The web image contains only the Next.js `standalone` output
+(`NEXT_OUTPUT=standalone`, traced files), `.next/static` and `public`; the ops
+image contains the production dependencies (without the `@next/swc` compiler), `src`
+and `tsconfig.json`, with no Next.js build. A change to documentation or deployment scripts therefore does
+not change the compilation layer. Tests still run on every CI,
+and the images keep an immutable SHA tag. No database cache, no skipped test
+and no new cache infrastructure are added.

@@ -6,7 +6,7 @@ import { deckMessages } from '../messages'
 import { TokenReveal } from './TokenReveal'
 
 /**
- * A new publish token in a dialog, shown once (spec 2026-11-30-revue-ux-ouverture, point 11): open
+ * A new publish token in a dialog, shown once (spec 2026-11-30-pre-launch-ux-review, point 11): open
  * while `token` is set; neither a click beside it nor Escape closes it (the token would be lost for
  * good); the close button or « J'ai copié le jeton » call `onHide`, which drops the token. `children` follow the token (for example a link to the new deck).
  */

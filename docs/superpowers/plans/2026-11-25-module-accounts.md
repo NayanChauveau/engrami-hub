@@ -1,218 +1,218 @@
-# Module `accounts` : plan d'implémentation
+# `accounts` module: implementation plan
 
-> **Pour les agents :** sous-compétence REQUISE : superpowers:subagent-driven-development (recommandé) ou superpowers:executing-plans, tâche par tâche. Les étapes utilisent des cases à cocher (`- [ ]`).
+> **For agents:** REQUIRED sub-skill: superpowers:subagent-driven-development (recommended) or superpowers:executing-plans, task by task. Steps use checkboxes (`- [ ]`).
 
-**Objectif :** un module optionnel `accounts` qui donne aux visiteurs un compte par lien magique, totalement séparé des comptes admin.
+**Goal:** an optional `accounts` module that gives visitors an account through a magic link, completely separate from admin accounts.
 
-**Architecture :** Better Auth (schéma Postgres `auth`) gère l'identité et les sessions. Une stratégie d'authentification Payload change la session Better Auth en `req.user` d'une collection `customers`. Le module suit l'architecture hexagonale du starter. Le socle ne reçoit que des modifications génériques, valables sans le module (liste ci-dessous).
+**Architecture:** Better Auth (Postgres schema `auth`) handles identity and sessions. A Payload authentication strategy turns the Better Auth session into the `req.user` of a `customers` collection. The module follows the starter's hexagonal architecture. The core only gets generic changes, valid without the module (list below).
 
-**Pile :** Next.js 16.4, Payload 3.90.2, `@payloadcms/db-postgres`, Better Auth 1.7.x (plugin `magicLink`), `node:test`, Playwright + axe.
+**Stack:** Next.js 16.4, Payload 3.90.2, `@payloadcms/db-postgres`, Better Auth 1.7.x (`magicLink` plugin), `node:test`, Playwright + axe.
 
-**Spec :** `docs/superpowers/specs/2026-11-25-module-accounts-design.md`. Lire aussi le rapport de l'essai : `/Users/nayanchauveau/Documents/projets-perso/deckdock/docs/superpowers/specs/2026-11-25-spike-better-auth-payload.md`. Il contient la configuration qui a marché, sous `Config that worked`. Une copie de travail de l'essai existe dans `/private/tmp/claude-501/-Users-nayanchauveau-Documents-projets-perso-anki-deckdock/1905c080-ce51-46b2-87d0-07e9a5258f64/scratchpad/spike-auth`. Elle se lit en référence ; on n'y importe ni n'y copie rien sans relecture.
+**Spec:** `docs/superpowers/specs/2026-11-25-module-accounts-design.md`. Also read the spike report: `/Users/nayanchauveau/Documents/projets-perso/deckdock/docs/superpowers/specs/2026-11-25-spike-better-auth-payload.md`. It contains the configuration that worked, under `Config that worked`. A working copy of the spike exists in `/private/tmp/claude-501/-Users-nayanchauveau-Documents-projets-perso-anki-deckdock/1905c080-ce51-46b2-87d0-07e9a5258f64/scratchpad/spike-auth`. It is read as a reference; nothing is imported or copied from it without review.
 
-## Contraintes globales
+## Global constraints
 
-- **Commits** : seulement sur la branche `feat/accounts`, créée depuis `main`, et seulement si le propriétaire l'a explicitement autorisé (règle d'`AGENTS.md`). Ne **jamais** pousser ni déployer.
-- Lire `AGENTS.md`, `ARCHITECTURE.md`, `TESTING.md` et `CODE_QUALITY.md` avant de coder. Pour les API de Next.js, lire `node_modules/next/dist/docs/` (ce Next.js diffère de ce que tu connais).
-- Better Auth est épinglé à une version **exacte** `1.7.x`, publiée depuis au moins 7 jours, et un test vérifie l'épinglage, comme pour `payload-totp`.
-- Tables Better Auth dans le schéma `auth` uniquement (`database.schemaName: 'auth'`). Aucune clé étrangère entre `public` et `auth`.
-- Le cookie visiteur s'appelle `customer.session_token` (`advanced.cookiePrefix: 'customer'`). Ne jamais toucher à `payload-token`.
-- Le lien magique est à usage unique et expire après **15 minutes** (`expiresIn: 900`).
-- Secret : `BETTER_AUTH_SECRET`, d'au moins 32 caractères. `baseURL` et `trustedOrigins` sont déduits de l'URL publique du site déjà présente dans la configuration. Pas de nouvelle variable d'URL.
-- Le socle n'importe jamais le module (règle vérifiée par `tests/architecture.test.ts`). Les seules modifications du socle sont : `isAdmin`, `maintenance.ts`, la garde générique de `/admin` (et `TotpGate`), la fermeture des collections internes de Payload aux sessions hors `users` (`restrictPayloadInternals`, règle R3d), la vue « non autorisé » remplacée (`UnauthorizedView`, règles R7c et R7e), les champs `secrets` et `migrations` de `SiteModule` (règles R7a et R7e) et GraphQL désactivé (revue finale, M1).
-- Chaque route sous `src/app` ne fait que réexporter le module et figure dans `routes` de son manifeste. Les tests propres au module figurent dans `files`.
-- Chemins des pages, identiques dans les deux langues comme `commande/` : `/{locale}/compte/connexion`, `/{locale}/compte`, `/{locale}/compte/supprime`.
-- Textes visibles en français et en anglais, dans `src/modules/accounts/messages.ts`. Code, commentaires et messages de commit en anglais, comme dans le dépôt.
-- Le mode e-mail simulé n'écrit **jamais** de lien dans les journaux. Le moyen qui permet aux tests de récupérer le lien n'est actif que hors production, et un test le vérifie.
-- `pnpm test` doit rester vert, y compris le job `modules`, qui retire `accounts`.
-- Le pont Better Auth ↔ Payload (instance, stratégie, collection, crochets) reste regroupé sous `src/modules/accounts/adapters/` et ne dépend pas du reste du starter, pour pouvoir être extrait plus tard en plugin.
-- Hors périmètre : mot de passe, Google, GitHub, connexion par appareil, jetons Bearer, liaison avec `orders`, adresses, changement d'e-mail.
+- **Commits**: only on the `feat/accounts` branch, created from `main`, and only if the owner has explicitly allowed it (rule in `AGENTS.md`). **Never** push or deploy.
+- Read `AGENTS.md`, `ARCHITECTURE.md`, `TESTING.md` and `CODE_QUALITY.md` before coding. For the Next.js APIs, read `node_modules/next/dist/docs/` (this Next.js differs from the one you know).
+- Better Auth is pinned to an **exact** `1.7.x` version, published at least 7 days ago, and a test checks the pin, as for `payload-totp`.
+- Better Auth tables in the `auth` schema only (`database.schemaName: 'auth'`). No foreign key between `public` and `auth`.
+- The visitor cookie is named `customer.session_token` (`advanced.cookiePrefix: 'customer'`). Never touch `payload-token`.
+- The magic link is single-use and expires after **15 minutes** (`expiresIn: 900`).
+- Secret: `BETTER_AUTH_SECRET`, at least 32 characters. `baseURL` and `trustedOrigins` are derived from the site's public URL already present in the configuration. No new URL variable.
+- The core never imports the module (rule checked by `tests/architecture.test.ts`). The only changes to the core are: `isAdmin`, `maintenance.ts`, the generic `/admin` guard (and `TotpGate`), closing Payload's internal collections to sessions outside `users` (`restrictPayloadInternals`, rule R3d), the replaced "unauthorized" view (`UnauthorizedView`, rules R7c and R7e), the `secrets` and `migrations` fields of `SiteModule` (rules R7a and R7e) and GraphQL disabled (final review, M1).
+- Each route under `src/app` only re-exports the module and is listed in its manifest's `routes`. The module's own tests are listed in `files`.
+- Page paths, identical in both languages like `commande/`: `/{locale}/compte/connexion`, `/{locale}/compte`, `/{locale}/compte/supprime`.
+- Visible texts in French and English, in `src/modules/accounts/messages.ts`. Code, comments and commit messages in English, as in the repository.
+- The simulated e-mail mode **never** writes a link to the logs. The means that lets tests retrieve the link is only active outside production, and a test checks it.
+- `pnpm test` must stay green, including the `modules` job, which removes `accounts`.
+- The Better Auth ↔ Payload bridge (instance, strategy, collection, hooks) stays grouped under `src/modules/accounts/adapters/` and does not depend on the rest of the starter, so it can be extracted later as a plugin.
+- Out of scope: password, Google, GitHub, device sign-in, Bearer tokens, link with `orders`, addresses, e-mail change.
 
-## Points de vigilance
+## Points to watch
 
-1. **Requête venue d'un autre site avec le cookie visiteur.** Elle est refusée par la stratégie (même règle que Payload : `Origin` autorisée, ou `Sec-Fetch-Site` same-origin/same-site/none). Test en Task 3.
-2. **Deux premières requêtes simultanées d'un nouveau visiteur.** Un seul document `customers` est créé, sans erreur visible. Test en Task 3.
-3. **Visiteur connecté qui ouvre `/admin` avec la double authentification active.** Il arrive sur `/admin/unauthorized`, jamais sur `/admin/setup-totp`. Test en Task 1 (logique) et en Task 7 (HTTP).
-4. **Lien magique ouvert deux fois, ou après 15 minutes.** Le second essai et le lien expiré affichent un message clair et n'ouvrent aucune session. Test en Task 4.
-5. **Suppression interrompue à mi-chemin.** Utilisateur Better Auth supprimé mais `customers` encore présent, ou l'inverse : une nouvelle tentative termine sans erreur, et le crochet ne boucle pas. Test en Task 5.
+1. **Request from another site with the visitor cookie.** It is rejected by the strategy (same rule as Payload: allowed `Origin`, or `Sec-Fetch-Site` same-origin/same-site/none). Test in Task 3.
+2. **Two simultaneous first requests from a new visitor.** A single `customers` document is created, with no visible error. Test in Task 3.
+3. **Signed-in visitor who opens `/admin` with two-factor authentication active.** They land on `/admin/unauthorized`, never on `/admin/setup-totp`. Test in Task 1 (logic) and in Task 7 (HTTP).
+4. **Magic link opened twice, or after 15 minutes.** The second attempt and the expired link show a clear message and open no session. Test in Task 4.
+5. **Deletion interrupted halfway.** Better Auth user deleted but `customers` still present, or the reverse: a new attempt finishes without error, and the hook does not loop. Test in Task 5.
 
 ---
 
-### Task 1 : socle — distinguer admin et visiteur
+### Task 1: core — tell admin and visitor apart
 
-**Fichiers :**
-- Modifier `src/core/payload/access.ts`, `src/core/http/maintenance.ts`, et le point d'accroche choisi pour la garde de `/admin` (de préférence `src/core/http/proxy.ts`, déjà appelé sur `/admin`).
-- Tests : `tests/admin-access.test.ts`.
+**Files:**
+- Modify `src/core/payload/access.ts`, `src/core/http/maintenance.ts`, and the hook point chosen for the `/admin` guard (preferably `src/core/http/proxy.ts`, already called on `/admin`).
+- Tests: `tests/admin-access.test.ts`.
 
-**Interfaces :**
-- Produit : `isAdminCollectionUser(user: unknown): boolean` (vrai seulement si `user.collection === 'users'`) dans `src/core/payload/access.ts`. `isAdmin(req)` l'utilise avant de lire `role`.
-- Produit : la garde. Toute session authentifiée d'une autre collection que `users` sur `/admin` (hors `/admin/unauthorized`) est redirigée vers `/admin/unauthorized`, avant payload-totp.
+**Interfaces:**
+- Produces: `isAdminCollectionUser(user: unknown): boolean` (true only if `user.collection === 'users'`) in `src/core/payload/access.ts`. `isAdmin(req)` uses it before reading `role`.
+- Produces: the guard. Any authenticated session from a collection other than `users` on `/admin` (except `/admin/unauthorized`) is redirected to `/admin/unauthorized`, before payload-totp.
 
-- [ ] **Étape 1 : tests qui échouent** dans `tests/admin-access.test.ts` :
-  - `isAdmin` est faux pour `{ collection: 'customers', role: 'admin' }` et vrai pour `{ collection: 'users', role: 'admin' }` ;
-  - `maintenanceState` bloque un visiteur `customers` ; l'écrire avec une fonction pure extraite si `maintenanceState` n'est pas testable tel quel ;
-  - la garde redirige un utilisateur `customers` vers `/admin/unauthorized` et laisse passer `users` et l'absence de session.
-- [ ] **Étape 2 :** `pnpm test:unit`. Attendu : ÉCHEC.
-- [ ] **Étape 3 : implémenter.** Le socle ne nomme ni `accounts` ni `customers` en dur. La garde raisonne sur « une autre collection que `users` ».
-- [ ] **Étape 4 :** lancer `pnpm test:unit`, `pnpm exec tsc --noEmit` et `pnpm lint` : tout doit passer.
-- [ ] **Étape 5 : commit** (si autorisé) : `feat(core): tell administrators from other signed-in users`.
+- [ ] **Step 1: failing tests** in `tests/admin-access.test.ts`:
+  - `isAdmin` is false for `{ collection: 'customers', role: 'admin' }` and true for `{ collection: 'users', role: 'admin' }`;
+  - `maintenanceState` blocks a `customers` visitor; write it with an extracted pure function if `maintenanceState` is not testable as is;
+  - the guard redirects a `customers` user to `/admin/unauthorized` and lets `users` and the absence of a session through.
+- [ ] **Step 2:** `pnpm test:unit`. Expected: FAIL.
+- [ ] **Step 3: implement.** The core does not hard-code `accounts` or `customers`. The guard reasons about "a collection other than `users`".
+- [ ] **Step 4:** run `pnpm test:unit`, `pnpm exec tsc --noEmit` and `pnpm lint`: everything must pass.
+- [ ] **Step 5: commit** (if allowed): `feat(core): tell administrators from other signed-in users`.
 
-### Task 2 : squelette du module, Better Auth et migration `auth`
+### Task 2: module skeleton, Better Auth and `auth` migration
 
-**Fichiers :**
-- Créer :
-  - `src/modules/accounts/module.ts` ;
-  - `src/modules/accounts/adapters/better-auth/auth.ts` (instance Better Auth) ;
-  - `src/migrations/<horodatage>_accounts_auth_schema.ts` ;
+**Files:**
+- Create:
+  - `src/modules/accounts/module.ts`;
+  - `src/modules/accounts/adapters/better-auth/auth.ts` (Better Auth instance);
+  - `src/migrations/<horodatage>_accounts_auth_schema.ts`;
   - `tests/accounts.integration.ts`.
-- Modifier :
-  - `src/modules/index.ts` et `starter.json` (pièce `accounts`) ;
-  - `package.json` et `pnpm-lock.yaml` ;
-  - `site.config.json` : `BETTER_AUTH_SECRET` dans `github.secrets` et dans les secrets requis du déploiement ;
-  - la validation de configuration ;
-  - `scripts/github-secrets.sh` ;
-  - `tests/run.mjs` : secret de test, nouveau test d'intégration, suppression du schéma `auth` lors des remises à zéro ;
-  - les exemples d'environnement.
+- Modify:
+  - `src/modules/index.ts` and `starter.json` (`accounts` piece);
+  - `package.json` and `pnpm-lock.yaml`;
+  - `site.config.json`: `BETTER_AUTH_SECRET` in `github.secrets` and in the deployment's required secrets;
+  - the configuration validation;
+  - `scripts/github-secrets.sh`;
+  - `tests/run.mjs`: test secret, new integration test, dropping the `auth` schema on resets;
+  - the environment examples.
 
-**Interfaces :**
-- Produit : `getAuth(): Auth`, instance unique paresseuse. Elle crée son propre petit pool `pg` sur `DATABASE_URL` (5 connexions au plus), avec `schemaName: 'auth'`, `basePath: '/api/auth'` et `cookiePrefix: 'customer'`. Le plugin `magicLink` est branché sur un envoi factice ici et remplacé en Task 4.
-- Produit : `accountsModule: SiteModule` (`name: 'accounts'`, `dependsOn: []`).
+**Interfaces:**
+- Produces: `getAuth(): Auth`, a single lazy instance. It creates its own small `pg` pool on `DATABASE_URL` (5 connections at most), with `schemaName: 'auth'`, `basePath: '/api/auth'` and `cookiePrefix: 'customer'`. The `magicLink` plugin is wired to a dummy sender here and replaced in Task 4.
+- Produces: `accountsModule: SiteModule` (`name: 'accounts'`, `dependsOn: []`).
 
-- [ ] **Étape 1 : tests qui échouent.**
-  - Dans `tests/accounts.integration.ts`, après les migrations, `getMigrations()` de Better Auth ne renvoie rien à créer ni à modifier, et les tables `auth.user`, `auth.session`, `auth.account`, `auth.verification` et `auth.rateLimit` existent.
-  - Un test unitaire vérifie que Better Auth est épinglé à une version exacte.
-  - `tests/migrations.integration.ts` reste vert.
-- [ ] **Étape 2 :** lancer `pnpm test --group=<groupe des intégrations>`. Attendu : ÉCHEC.
-- [ ] **Étape 3 : implémenter.**
-  - Écrire la migration à la main à partir de `getMigrations().compileMigrations()`, imports en `import type` comme dans `initial`. Le `down` exécute `DROP SCHEMA IF EXISTS "auth" CASCADE`.
-  - Activer la limite de débit de Better Auth avec `storage: 'database'` et `advanced.ipAddress.ipAddressHeaders: ['x-real-ip']`.
-  - Valider `BETTER_AUTH_SECRET` (au moins 32 caractères) au démarrage, en production.
-- [ ] **Étape 4 :** lancer `pnpm test` (au moins les groupes unitaires, intégration et migrations), `tsc` et `lint`. Tout doit passer, et le job `modules` doit rester vert sans `accounts`.
-- [ ] **Étape 5 : commit :** `feat(accounts): Better Auth in its own auth schema`.
+- [ ] **Step 1: failing tests.**
+  - In `tests/accounts.integration.ts`, after the migrations, Better Auth's `getMigrations()` returns nothing to create or change, and the tables `auth.user`, `auth.session`, `auth.account`, `auth.verification` and `auth.rateLimit` exist.
+  - A unit test checks that Better Auth is pinned to an exact version.
+  - `tests/migrations.integration.ts` stays green.
+- [ ] **Step 2:** run `pnpm test --group=<groupe des intégrations>`. Expected: FAIL.
+- [ ] **Step 3: implement.**
+  - Write the migration by hand from `getMigrations().compileMigrations()`, with imports as `import type` as in `initial`. The `down` runs `DROP SCHEMA IF EXISTS "auth" CASCADE`.
+  - Enable Better Auth's rate limit with `storage: 'database'` and `advanced.ipAddress.ipAddressHeaders: ['x-real-ip']`.
+  - Validate `BETTER_AUTH_SECRET` (at least 32 characters) at startup, in production.
+- [ ] **Step 4:** run `pnpm test` (at least the unit, integration and migrations groups), `tsc` and `lint`. Everything must pass, and the `modules` job must stay green without `accounts`.
+- [ ] **Step 5: commit:** `feat(accounts): Better Auth in its own auth schema`.
 
-### Task 3 : collection `customers` et stratégie Payload
+### Task 3: `customers` collection and Payload strategy
 
-**Fichiers :**
-- Créer :
-  - `src/modules/accounts/adapters/payload/Customers.ts` ;
-  - `src/modules/accounts/adapters/payload/strategy.ts` ;
-  - la migration générée par `pnpm db:migrate:create accounts-customers`, relue, avec des imports en `import type`.
-- Modifier : `module.ts` (`collections`).
-- Tests : `tests/accounts.integration.ts`.
+**Files:**
+- Create:
+  - `src/modules/accounts/adapters/payload/Customers.ts`;
+  - `src/modules/accounts/adapters/payload/strategy.ts`;
+  - the migration generated by `pnpm db:migrate:create accounts-customers`, reviewed, with imports as `import type`.
+- Modify: `module.ts` (`collections`).
+- Tests: `tests/accounts.integration.ts`.
 
-**Interfaces :**
-- Produit : `Customers: CollectionConfig`, avec le slug `customers` et les champs `authUserId` (texte, unique, indexé) et `email` (e-mail). Règles :
-  - `auth: { disableLocalStrategy: true, strategies: [betterAuthStrategy] }` ;
-  - `access.admin: () => false` ;
-  - `read` réservé à un admin ou au visiteur lui-même ;
-  - `create` et `update` refusés via l'API ;
-  - `authUserId` et `email` en `update: () => false` au niveau des champs ;
-  - `delete` réservé à un admin ;
-  - lecture seule dans l'admin, avec le bouton supprimer.
-- Produit : `betterAuthStrategy: AuthStrategy` (`name: 'better-auth'`). Il renvoie `{ user: { ...customer, collection: 'customers', _strategy: 'better-auth' } }` ou `{ user: null }`.
-- Produit : `ensureCustomer(authUser: { id: string; email: string }): Promise<Customer>`, idempotent. En cas de conflit sur l'index unique, il relit au lieu d'échouer.
+**Interfaces:**
+- Produces: `Customers: CollectionConfig`, with the slug `customers` and the fields `authUserId` (text, unique, indexed) and `email` (e-mail). Rules:
+  - `auth: { disableLocalStrategy: true, strategies: [betterAuthStrategy] }`;
+  - `access.admin: () => false`;
+  - `read` restricted to an admin or to the visitor themselves;
+  - `create` and `update` refused through the API;
+  - `authUserId` and `email` as `update: () => false` at field level;
+  - `delete` restricted to an admin;
+  - read-only in the admin, with the delete button.
+- Produces: `betterAuthStrategy: AuthStrategy` (`name: 'better-auth'`). It returns `{ user: { ...customer, collection: 'customers', _strategy: 'better-auth' } }` or `{ user: null }`.
+- Produces: `ensureCustomer(authUser: { id: string; email: string }): Promise<Customer>`, idempotent. On a conflict on the unique index, it reads again instead of failing.
 
-- [ ] **Étape 1 : tests qui échouent** (intégration, base `_test`, session Better Auth créée par l'API serveur) :
-  - `customers me returns the customer for a valid session` ;
-  - `a request from another origin with the customer cookie is not authenticated` (point de vigilance 1) ;
-  - `concurrent first requests create exactly one customer` (point 2) ;
-  - `a customer cannot change authUserId or email` ;
-  - `a customer cannot read users or another customer` ;
+- [ ] **Step 1: failing tests** (integration, `_test` database, Better Auth session created through the server API):
+  - `customers me returns the customer for a valid session`;
+  - `a request from another origin with the customer cookie is not authenticated` (point to watch 1);
+  - `concurrent first requests create exactly one customer` (point 2);
+  - `a customer cannot change authUserId or email`;
+  - `a customer cannot read users or another customer`;
   - `an admin session is not a customer and a customer is not an admin`.
-- [ ] **Étape 2 :** lancer les tests. Attendu : ÉCHEC.
-- [ ] **Étape 3 : implémenter.** La règle anti-CSRF reprend celle de Payload (`csrf` de la config, `Sec-Fetch-Site`) et ne s'applique qu'au cookie.
-- [ ] **Étape 4 :** les tests passent, et `tsc` et `lint` aussi.
-- [ ] **Étape 5 : commit :** `feat(accounts): customers collection and Payload strategy`.
+- [ ] **Step 2:** run the tests. Expected: FAIL.
+- [ ] **Step 3: implement.** The anti-CSRF rule reuses Payload's (`csrf` from the config, `Sec-Fetch-Site`) and only applies to the cookie.
+- [ ] **Step 4:** the tests pass, and so do `tsc` and `lint`.
+- [ ] **Step 5: commit:** `feat(accounts): customers collection and Payload strategy`.
 
-### Task 4 : connexion par lien magique
+### Task 4: magic link sign-in
 
-**Fichiers :**
-- Créer :
-  - `src/modules/accounts/application/` : port `AccountEmails`, cas d'usage `requestSignInLink` si la logique dépasse le simple appel ;
-  - `src/modules/accounts/adapters/http/auth-route.ts` (`toNextJsHandler`) ;
-  - `src/app/(frontend)/api/auth/[...all]/route.ts`, qui réexporte seulement `GET` et `POST` ;
-  - les modèles d'e-mail FR/EN dans `messages.ts` ;
-  - `emailPreviews` dans le manifeste ;
+**Files:**
+- Create:
+  - `src/modules/accounts/application/`: `AccountEmails` port, `requestSignInLink` use case if the logic goes beyond the simple call;
+  - `src/modules/accounts/adapters/http/auth-route.ts` (`toNextJsHandler`);
+  - `src/app/(frontend)/api/auth/[...all]/route.ts`, which only re-exports `GET` and `POST`;
+  - the FR/EN e-mail templates in `messages.ts`;
+  - `emailPreviews` in the manifest;
   - `tests/accounts.http.ts`.
-- Modifier :
-  - `getAuth()` : `sendMagicLink` réel, `expiresIn: 900`, `trustedOrigins` ;
-  - `tests/run.mjs` : stage HTTP du module.
+- Modify:
+  - `getAuth()`: real `sendMagicLink`, `expiresIn: 900`, `trustedOrigins`;
+  - `tests/run.mjs`: the module's HTTP stage.
 
-**Interfaces :**
-- Produit : la langue de l'e-mail, déduite du `callbackURL` (`/{locale}/compte`), avec la langue par défaut du site sinon.
-- Produit : l'envoi passe par le transport de `src/core/email/smtp.ts`, avec les mêmes réglages que `auth-email.ts`. Il est immédiat, sans outbox. En mode simulé, il n'y a ni envoi ni contenu dans les journaux.
-- Produit : un tiroir de test hors production pour récupérer le dernier lien, sur le modèle de `DEMO_ORDER_FILE` (fichier désigné par une variable d'environnement). Son mécanisme exact est laissé à l'implémenteur, avec deux limites : il est inactif quand `NODE_ENV=production`, et un test le vérifie.
-- Produit : le gestionnaire garde les en-têtes privés (`no-store`) et la limite de taille de corps du starter.
+**Interfaces:**
+- Produces: the e-mail language, derived from the `callbackURL` (`/{locale}/compte`), with the site's default language otherwise.
+- Produces: sending goes through the transport of `src/core/email/smtp.ts`, with the same settings as `auth-email.ts`. It is immediate, without an outbox. In simulated mode, there is no sending and no content in the logs.
+- Produces: a test drawer outside production to retrieve the last link, modelled on `DEMO_ORDER_FILE` (file named by an environment variable). Its exact mechanism is left to the implementer, with two limits: it is inactive when `NODE_ENV=production`, and a test checks it.
+- Produces: the handler keeps the starter's private headers (`no-store`) and body size limit.
 
-- [ ] **Étape 1 : tests qui échouent** (`tests/accounts.http.ts`, serveur de production local comme `commerce.http.ts`) :
-  - `magic link signs in and lands on /fr/compte`, avec un e-mail en français, et la même chose en anglais ;
-  - `a used or expired link opens no session` (point de vigilance 4) ;
-  - `sign-in request answers the same for known and unknown emails` ;
-  - `the test mailbox is ignored in production` (test unitaire) ;
+- [ ] **Step 1: failing tests** (`tests/accounts.http.ts`, local production server like `commerce.http.ts`):
+  - `magic link signs in and lands on /fr/compte`, with an e-mail in French, and the same in English;
+  - `a used or expired link opens no session` (point to watch 4);
+  - `sign-in request answers the same for known and unknown emails`;
+  - `the test mailbox is ignored in production` (unit test);
   - `simulated mode logs no link`.
-- [ ] **Étape 2 :** lancer les tests. Attendu : ÉCHEC.
-- [ ] **Étape 3 : implémenter.**
-- [ ] **Étape 4 :** les tests passent, ainsi que `csp.test.ts`, `architecture.test.ts` et `modules.test.ts`.
-- [ ] **Étape 5 : commit :** `feat(accounts): sign in with a magic link`.
+- [ ] **Step 2:** run the tests. Expected: FAIL.
+- [ ] **Step 3: implement.**
+- [ ] **Step 4:** the tests pass, as well as `csp.test.ts`, `architecture.test.ts` and `modules.test.ts`.
+- [ ] **Step 5: commit:** `feat(accounts): sign in with a magic link`.
 
-### Task 5 : suppression du compte
+### Task 5: account deletion
 
-**Fichiers :**
-- Créer : le cas d'usage `deleteAccount` (application), le crochet `afterDelete` de `Customers` et le modèle d'e-mail de confirmation FR/EN.
-- Modifier : `getAuth()` (`user.deleteUser.enabled` avec `sendDeleteAccountVerification`).
-- Tests : `tests/accounts.integration.ts` et `tests/accounts.http.ts`.
+**Files:**
+- Create: the `deleteAccount` use case (application), the `afterDelete` hook of `Customers` and the FR/EN confirmation e-mail template.
+- Modify: `getAuth()` (`user.deleteUser.enabled` with `sendDeleteAccountVerification`).
+- Tests: `tests/accounts.integration.ts` and `tests/accounts.http.ts`.
 
-**Interfaces :**
-- Produit : « Supprimer mon compte » envoie un e-mail de confirmation. Le lien supprime l'utilisateur Better Auth, ce qui supprime aussi ses sessions et ses comptes en cascade dans `auth`, puis le document `customers`, puis redirige vers `/{locale}/compte/supprime`.
-- Produit : le crochet `afterDelete` de `customers` supprime l'utilisateur Better Auth, sauf si `req.context.accountsDeleting === true`. Les deux chemins sont idempotents.
+**Interfaces:**
+- Produces: « Supprimer mon compte » sends a confirmation e-mail. The link deletes the Better Auth user, which also deletes their sessions and accounts in cascade in `auth`, then the `customers` document, then redirects to `/{locale}/compte/supprime`.
+- Produces: the `afterDelete` hook of `customers` deletes the Better Auth user, unless `req.context.accountsDeleting === true`. Both paths are idempotent.
 
-- [ ] **Étape 1 : tests qui échouent :**
-  - `confirmed deletion removes auth user, sessions and customer` ;
-  - `admin deletion of a customer removes the auth user` ;
-  - `deletion resumes after a partial failure without looping` (point de vigilance 5) ;
+- [ ] **Step 1: failing tests:**
+  - `confirmed deletion removes auth user, sessions and customer`;
+  - `admin deletion of a customer removes the auth user`;
+  - `deletion resumes after a partial failure without looping` (point to watch 5);
   - `deletion link without confirmation does nothing`.
-- [ ] **Étape 2 :** lancer les tests. Attendu : ÉCHEC.
-- [ ] **Étape 3 : implémenter.**
-- [ ] **Étape 4 :** les tests passent.
-- [ ] **Étape 5 : commit :** `feat(accounts): delete an account, confirmed by email`.
+- [ ] **Step 2:** run the tests. Expected: FAIL.
+- [ ] **Step 3: implement.**
+- [ ] **Step 4:** the tests pass.
+- [ ] **Step 5: commit:** `feat(accounts): delete an account, confirmed by email`.
 
-### Task 6 : pages du compte
+### Task 6: account pages
 
-**Fichiers :**
-- Créer :
-  - `src/modules/accounts/ui/` : formulaire « recevoir un lien », page « Mon compte », page « compte supprimé » ;
-  - les pages `src/app/(frontend)/[locale]/compte/connexion/page.tsx`, `src/app/(frontend)/[locale]/compte/page.tsx` et `src/app/(frontend)/[locale]/compte/supprime/page.tsx`, qui réexportent le module et figurent dans `routes` ;
-  - `tests/accounts.ui.test.tsx` ;
+**Files:**
+- Create:
+  - `src/modules/accounts/ui/`: "receive a link" form, "My account" page, "account deleted" page;
+  - the pages `src/app/(frontend)/[locale]/compte/connexion/page.tsx`, `src/app/(frontend)/[locale]/compte/page.tsx` and `src/app/(frontend)/[locale]/compte/supprime/page.tsx`, which re-export the module and are listed in `routes`;
+  - `tests/accounts.ui.test.tsx`;
   - `tests/e2e/accounts.spec.ts`.
 
-**Interfaces :**
-- La page « Mon compte » affiche l'e-mail et propose : se déconnecter, se déconnecter de tous ses appareils (`revokeSessions`), supprimer son compte. Sans session, elle redirige vers `/{locale}/compte/connexion`.
-- Pendant la maintenance, ces pages affichent `MaintenancePage`, comme `commande/acces`. Leurs métadonnées sont neutres et elles sont en `noindex`.
-- Composants du design system existant uniquement (`DESIGN_SYSTEM.md`).
+**Interfaces:**
+- The "My account" page shows the e-mail and offers: sign out, sign out of all devices (`revokeSessions`), delete the account. Without a session, it redirects to `/{locale}/compte/connexion`.
+- During maintenance, these pages show `MaintenancePage`, like `commande/acces`. Their metadata is neutral and they are `noindex`.
+- Components from the existing design system only (`DESIGN_SYSTEM.md`).
 
-- [ ] **Étape 1 : tests qui échouent :**
-  - en React Testing Library : le formulaire envoie l'e-mail et affiche le message neutre ; la page « Mon compte » affiche l'e-mail et les trois actions ;
-  - en Playwright : connexion par lien via le tiroir de test, déconnexion, demande de suppression puis confirmation, avec un audit axe WCAG 2.1 AA des trois pages en français et en anglais, sans débordement à 390 px ;
-  - une page du compte en maintenance affiche la maintenance.
-- [ ] **Étape 2 :** lancer les tests. Attendu : ÉCHEC.
-- [ ] **Étape 3 : implémenter.**
-- [ ] **Étape 4 :** les groupes `pnpm test` concernés passent, y compris le budget Lighthouse s'il mesure ces pages.
-- [ ] **Étape 5 : commit :** `feat(accounts): account pages`.
+- [ ] **Step 1: failing tests:**
+  - with React Testing Library: the form sends the e-mail and shows the neutral message; the "My account" page shows the e-mail and the three actions;
+  - with Playwright: sign-in by link through the test drawer, sign-out, deletion request then confirmation, with an axe WCAG 2.1 AA audit of the three pages in French and English, with no overflow at 390 px;
+  - an account page under maintenance shows the maintenance page.
+- [ ] **Step 2:** run the tests. Expected: FAIL.
+- [ ] **Step 3: implement.**
+- [ ] **Step 4:** the relevant `pnpm test` groups pass, including the Lighthouse budget if it measures these pages.
+- [ ] **Step 5: commit:** `feat(accounts): account pages`.
 
-### Task 7 : déploiement, retrait du module et documentation
+### Task 7: deployment, module removal and documentation
 
-**Fichiers :**
-- Modifier :
-  - `docker-compose.prod.yml` : ajouter au routeur `-auth` `Path(/api/auth/sign-in/magic-link)`, `Path(/api/auth/magic-link/verify)` et `PathPrefix(/api/auth/delete-user)`, sans toucher à `get-session` ni à `sign-out` ;
-  - `scripts/remove-module.mjs` : pour `accounts`, afficher la consigne de compléter la migration de retrait avec `DROP SCHEMA IF EXISTS "auth" CASCADE` et signaler les lignes Traefik ;
-  - `ARCHITECTURE.md`, `STARTER.md`, `deploy/OPERATIONS.md`, et `AGENTS.md` si une règle nouvelle s'impose.
-- Tests : `tests/test_auth_rate_limit.py`, `tests/remove-module.test.ts`, et un test HTTP « visiteur sur `/admin` ».
+**Files:**
+- Modify:
+  - `docker-compose.prod.yml`: add `Path(/api/auth/sign-in/magic-link)`, `Path(/api/auth/magic-link/verify)` and `PathPrefix(/api/auth/delete-user)` to the `-auth` router, without touching `get-session` or `sign-out`;
+  - `scripts/remove-module.mjs`: for `accounts`, show the instruction to complete the removal migration with `DROP SCHEMA IF EXISTS "auth" CASCADE` and flag the Traefik lines;
+  - `ARCHITECTURE.md`, `STARTER.md`, `deploy/OPERATIONS.md`, and `AGENTS.md` if a new rule is needed.
+- Tests: `tests/test_auth_rate_limit.py`, `tests/remove-module.test.ts`, and a "visitor on `/admin`" HTTP test.
 
-- [ ] **Étape 1 : tests qui échouent :**
-  - le routeur `-auth` couvre les trois chemins et ni `get-session` ni `sign-out` ;
-  - le retrait d'`accounts` affiche la consigne `DROP SCHEMA` ;
-  - HTTP : un visiteur connecté qui ouvre `/admin` arrive sur `/admin/unauthorized`, avec la double authentification active et en mode contourné (point de vigilance 3).
-- [ ] **Étape 2 :** lancer les tests. Attendu : ÉCHEC.
-- [ ] **Étape 3 : implémenter et documenter.** Dans `STARTER.md`, préciser qu'un site qui n'a jamais déployé le module supprime les deux migrations du module avant son premier déploiement.
-- [ ] **Étape 4 :** tout `pnpm test` passe, y compris le job `modules`.
-- [ ] **Étape 5 : commit :** `feat(accounts): rate limits, module removal and docs`.
+- [ ] **Step 1: failing tests:**
+  - the `-auth` router covers the three paths and neither `get-session` nor `sign-out`;
+  - removing `accounts` shows the `DROP SCHEMA` instruction;
+  - HTTP: a signed-in visitor who opens `/admin` lands on `/admin/unauthorized`, with two-factor authentication active and in bypass mode (point to watch 3).
+- [ ] **Step 2:** run the tests. Expected: FAIL.
+- [ ] **Step 3: implement and document.** In `STARTER.md`, state that a site that has never deployed the module deletes the module's two migrations before its first deployment.
+- [ ] **Step 4:** all of `pnpm test` passes, including the `modules` job.
+- [ ] **Step 5: commit:** `feat(accounts): rate limits, module removal and docs`.

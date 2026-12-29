@@ -1,108 +1,108 @@
-# Tests automatisés
+# Automated tests
 
-Après `pnpm install` et `pnpm exec playwright install chromium` (une fois), avec Node 24, Python 3 et Docker démarré :
+After `pnpm install` and `pnpm exec playwright install chromium` (once), with Node 24, Python 3 and Docker running:
 
 ```sh
 pnpm test
 ```
 
-C’est la vérification de référence, identique en local et dans GitHub Actions.
-Elle échoue dès qu’un contrôle échoue, affiche l’étape et les derniers logs,
-puis nettoie ses ressources. Aucune configuration de test ni clé externe à fournir.
-Le premier lancement peut télécharger PostgreSQL et compiler Next.js.
+This is the reference check, the same locally and in GitHub Actions.
+It fails as soon as a check fails, prints the step and the last logs,
+then cleans up its resources. No test configuration or external key to provide.
+The first run may download PostgreSQL and compile Next.js.
 
-## Ce que vérifie la commande
+## What the command checks
 
-| Niveau | Contrôles |
+| Level | Checks |
 | --- | --- |
-| Domaine | Montants, transitions et valeurs des commandes, références |
-| Application | Commande et paiement complets en mémoire, idempotence, notifications et rollback |
-| Architecture | Imports du domaine et des cas d’usage vers l’intérieur ; routes sans accès direct à l’ORM/Stripe |
-| React, sans navigateur | Suivi de commande, paiement simulé et nouvelle tentative, lien privé, suggestions d’adresses |
-| PostgreSQL réel | Migrations (base vide migrée identique au schéma attendu, aucune migration en attente), premier compte, deux administrateurs, permissions, traductions, médias, transactions concurrentes, commandes admin et outbox |
-| HTTP réel | Pages FR/EN et admin sur build de production ; pages légales, 404, `robots.txt`, en-têtes ; accès signé, suivi et paiement simulé d’une commande de démonstration sur serveur local ; protection des fichiers privés et des cookies |
-| Navigateur (Chromium, Playwright) | Audit axe WCAG 2.1 AA de l’accueil, de l’accès et du suivi de commande, des pages légales et de la 404 en FR/EN ; absence de débordement à 390 px ; parcours : lien privé, paiement simulé, suivi payé, administration de la commande. Les suggestions d’adresse sont interceptées, aucun service externe n’est appelé |
-| Performance (Lighthouse, Chromium) | Budget des pages clés (`/fr`, `/fr/mentions-legales`) sur le build de production, voir ci-dessous |
-| Qualité | Génération Payload, TypeScript, ESLint, build sans base disponible et tests unitaires des scripts de déploiement |
+| Domain | Amounts, transitions and values of orders, references |
+| Application | Complete order and payment in memory, idempotency, notifications and rollback |
+| Architecture | Imports of the domain and use cases pointing inward; routes with no direct access to the ORM/Stripe |
+| React, without a browser | Order tracking, simulated payment and new attempt, private link, address suggestions |
+| Real PostgreSQL | Migrations (empty database migrated identical to the expected schema, no pending migration), first account, two administrators, permissions, translations, media, concurrent transactions, admin orders and outbox |
+| Real HTTP | FR/EN and admin pages on a production build; legal pages, 404, `robots.txt`, headers; signed access, tracking and simulated payment of a demo order on a local server; protection of private files and cookies |
+| Browser (Chromium, Playwright) | axe WCAG 2.1 AA audit of the home page, of order access and tracking, of the legal pages and of the 404 in FR/EN; no overflow at 390 px; journeys: private link, simulated payment, paid tracking, order administration. Address suggestions are intercepted, no external service is called |
+| Performance (Lighthouse, Chromium) | Budget of the key pages (`/fr`, `/fr/mentions-legales`) on the production build, see below |
+| Quality | Payload generation, TypeScript, ESLint, build with no database available and unit tests of the deployment scripts |
 
-Les composants sont montés avec React Testing Library et jsdom, à partir du
-moteur `node:test` déjà utilisé. Les assertions portent sur leurs comportements
-visibles et les échanges HTTP attendus.
+Components are mounted with React Testing Library and jsdom, on top of the
+`node:test` engine already in use. Assertions bear on their visible
+behaviour and the expected HTTP exchanges.
 
-## Budget de performance
+## Performance budget
 
 ```sh
 pnpm test --group=performance
 ```
 
-Lighthouse (`lighthouse`, version exacte dans `package.json`) mesure les pages clés sur le
-build de production servi par `next start`, avec le Chromium de Playwright, dans son émulation
-mobile par défaut (Moto G Power, 4G lente simulée). Chaque page est mesurée trois fois et la
-médiane est comparée au budget de `tests/support/performance-budget.ts` :
+Lighthouse (`lighthouse`, exact version in `package.json`) measures the key pages on the
+production build served by `next start`, with Playwright's Chromium, in its default mobile
+emulation (Moto G Power, simulated slow 4G). Each page is measured three times and the
+median is compared to the budget in `tests/support/performance-budget.ts`:
 
-| Mesure | Budget |
+| Measure | Budget |
 | --- | --- |
 | Performance | ≥ 90 |
-| Accessibilité, bonnes pratiques | ≥ 95 |
+| Accessibility, best practices | ≥ 95 |
 | SEO | ≥ 90 |
-| Largest Contentful Paint | ≤ 2,5 s |
-| Cumulative Layout Shift | ≤ 0,1 |
-| Poids total de la page | ≤ 1 500 ko |
+| Largest Contentful Paint | ≤ 2.5 s |
+| Cumulative Layout Shift | ≤ 0.1 |
+| Total page weight | ≤ 1,500 KB |
 
-Le site est mesuré tel qu’il sera une fois ouvert : maintenance décochée
-(`tests/performance.setup.ts`), indexation activée (`PUBLIC_INDEXING=true`), contenus de
-démonstration (`src/scripts/seed.ts`). Une page hors budget fait échouer le groupe ; la table des
-médianes s’affiche dans le terminal, dans le résumé du job CI `lighthouse` (`performance.yml`, chaque
-nuit si `main` a changé, ou lancé à la main depuis l'onglet Actions ; jamais à chaque push), et les
-audits qui coûtent des points sont listés. Ne pas baisser le budget pour faire passer une page :
-corriger la cause, ou ajouter une exception motivée (`exceptions` dans la liste des pages).
-`PERFORMANCE_RUNS=1` accélère une mesure exploratoire. Les pages mesurées se règlent dans la
-même liste ; chaque page ajoute environ 20 s.
+The site is measured as it will be once open: maintenance unchecked
+(`tests/performance.setup.ts`), indexing enabled (`PUBLIC_INDEXING=true`), demo
+content (`src/scripts/seed.ts`). A page over budget makes the group fail; the table of
+medians is shown in the terminal, in the summary of the CI job `lighthouse` (`performance.yml`, every
+night if `main` has changed, or started by hand from the Actions tab; never on every push), and the
+audits that cost points are listed. Do not lower the budget to make a page pass:
+fix the cause, or add a justified exception (`exceptions` in the list of pages).
+`PERFORMANCE_RUNS=1` speeds up an exploratory measurement. The measured pages are set in the
+same list; each page adds about 20 s.
 
-## Isolation et nettoyage
+## Isolation and cleanup
 
-Le lanceur `tests/run.mjs` crée un conteneur PostgreSQL éphémère, sans volume
-persistant, sur un port aléatoire lié uniquement à `127.0.0.1`. Il applique les
-migrations puis utilise des bases distinctes pour chaque scénario. Les mots de
-passe sont aléatoires, les données fictives, les fichiers dans un dossier temporaire.
-Il remplace la connexion BDD et désactive les fournisseurs externes et jobs automatiques.
+The runner `tests/run.mjs` creates an ephemeral PostgreSQL container, with no persistent
+volume, on a random port bound only to `127.0.0.1`. It applies the
+migrations then uses separate databases for each scenario. The
+passwords are random, the data fictitious, the files in a temporary folder.
+It replaces the database connection and disables external providers and automatic jobs.
 
-Les serveurs Next utilisent leurs propres ports, cache et configuration TypeScript
-temporaires. Le serveur de développement habituel et sa base ne sont pas utilisés.
-La simulation de paiement reste interdite en production : le test HTTP de paiement
-utilise donc un serveur de développement isolé, tandis que le rendu public est
-vérifié sur le build de production.
+The Next servers use their own temporary ports, cache and TypeScript
+configuration. The usual development server and its database are not used.
+Payment simulation stays forbidden in production: the HTTP payment test
+therefore uses an isolated development server, while the public rendering is
+checked on the production build.
 
-Le nettoyage s’exécute aussi après un échec ou Ctrl+C : arrêt des processus créés,
-suppression du seul conteneur créé et des fichiers temporaires. En cas d’arrêt forcé
-du système, un conteneur `<slug>-tests-*` (slug de `site.config.json`) peut rester : le retirer par son nom exact.
-Ne jamais utiliser un nettoyage global Docker.
+Cleanup also runs after a failure or Ctrl+C: the processes it created are stopped,
+only the container it created and the temporary files are deleted. If the system
+is forcibly shut down, a `<slug>-tests-*` container (slug from `site.config.json`) may remain: remove it by its exact name.
+Never use a global Docker cleanup.
 
-## Boucle rapide et CI
+## Fast loop and CI
 
 ```sh
 pnpm test:unit
 ```
 
-Cette variante ne nécessite ni Docker ni serveur. Elle couvre domaine, application,
-adaptateurs ciblés, architecture et composants React. Elle sert pendant le travail ;
-`pnpm test` valide le changement complet.
+This variant needs neither Docker nor a server. It covers domain, application,
+targeted adapters, architecture and React components. It is for use while working;
+`pnpm test` validates the complete change.
 
-La CI lance `pnpm test`, vérifie que les fichiers générés sont à jour et conserve
-son job séparé de validation de l’image Docker, du déploiement et de la persistance.
-Un changement applicatif validé par cette suite ne demande pas de nouvelle série
-de contrôles manuels sans risque précis identifié.
+The CI runs `pnpm test`, checks that the generated files are up to date and keeps
+its separate job validating the Docker image, deployment and persistence.
+An application change validated by this suite does not call for a new round
+of manual checks without a specific identified risk.
 
-## Différé
+## Deferred
 
-Les tests navigateur (rendu visuel, responsive et compatibilité), le paiement sur
-le véritable compte sandbox Stripe, les emails réels et la restauration d’une
-sauvegarde restent des vérifications distinctes. La suite ne dépend d’aucun de
-ces services. Le test de chiffrement des sauvegardes est ignoré si GPG n’est pas
-installé localement ; il est exécuté sur le runner CI équipé de GPG.
+Browser tests (visual rendering, responsiveness and compatibility), payment on
+the real Stripe sandbox account, real emails and restoring a
+backup remain separate checks. The suite depends on none of
+these services. The backup encryption test is skipped if GPG is not
+installed locally; it runs on the CI runner equipped with GPG.
 
-Les suggestions d’adresses sont couvertes sans réseau externe : réponses IGN et
-Photon simulées, filtrage par pays, cache et fréquence, protection HTTP, frappe
-temporisée, sélection remplissant les trois champs, modification manuelle,
-indisponibilité du fournisseur et réponse obsolète ignorée. Les tests utilisent
-les vrais composants shadcn/Base UI, sans simuler le Combobox.
+Address suggestions are covered without an external network: simulated IGN and
+Photon responses, filtering by country, cache and rate, HTTP protection, debounced
+typing, selection filling the three fields, manual editing,
+provider unavailability and an outdated response ignored. The tests use
+the real shadcn/Base UI components, without mocking the Combobox.

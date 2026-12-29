@@ -1,31 +1,31 @@
-# Créer un nouveau site à partir du starter
+# Create a new site from the starter
 
-Marche à suivre, dans l’ordre, pour qu’un nouveau site tourne sur le VPS (déployé, surveillé,
-sauvegardé) dans la journée. Elle s’adresse à un agent comme à un humain. Les étapes marquées
-**Propriétaire** se font par le propriétaire lui-même : secrets, clés, DNS, comptes externes.
+The steps, in order, to get a new site running on the VPS (deployed, monitored, backed up) within
+a day. It is written for an agent as well as for a human. Steps marked **Owner** are done by the
+owner themselves: secrets, keys, DNS, external accounts.
 
-Règles de toujours ([AGENTS.md](AGENTS.md)) : aucun commit sans accord explicite du propriétaire,
-et un accord séparé pour chaque push ; la production ne change que par GitHub Actions ; le DNS se
-gère à la main chez le fournisseur ; aucun secret dans un fichier, une commande ou un message.
+Standing rules ([AGENTS.md](AGENTS.md)): no commit without the owner's explicit approval, and a
+separate approval for each push; production only changes through GitHub Actions; DNS is managed by
+hand at the provider; no secret in a file, a command or a message.
 
-## Ordre entre les dépôts
+## Order across repositories
 
-| # | Dépôt | Étape | Qui |
+| # | Repository | Step | Who |
 |---|---|---|---|
-| 1–5 | nouveau site | dépôt, `init-site` (site sans module), modules utiles, couche du site, tests verts | agent |
-| 6 | DNS | enregistrement A vers le VPS | Propriétaire |
-| 7–8 | poste + VPS + GitHub | `scripts/github-secrets.sh` : clé, empreinte, secrets ; variables | Propriétaire |
-| 9 | Stripe | webhook Stripe de test | Propriétaire |
-| 10 | infra-traefik | entrée de `sites.json`, `generate`, tests, déploiement d’infra | agent + accord |
-| 11 | nouveau site | premier déploiement, **le même jour que l’étape 10** | agent + accord |
-| 12 | infra-traefik | sauvegarde de la nuit et contrôles verts | agent |
+| 1–5 | new site | repository, `init-site` (site with no module), useful modules, site layer, green tests | agent |
+| 6 | DNS | A record pointing to the VPS | Owner |
+| 7–8 | workstation + VPS + GitHub | `scripts/github-secrets.sh`: key, fingerprint, secrets; variables | Owner |
+| 9 | Stripe | Stripe test webhook | Owner |
+| 10 | infra-traefik | `sites.json` entry, `generate`, tests, infra deployment | agent + approval |
+| 11 | new site | first deployment, **the same day as step 10** | agent + approval |
+| 12 | infra-traefik | nightly backup and green checks | agent |
 
-Le côté infrastructure est décrit une seule fois, dans le README d’infra-traefik, section
-« Ajouter un site » : ce guide y renvoie au lieu de le recopier.
+The infrastructure side is described only once, in the infra-traefik README, section
+« Ajouter un site »: this guide points to it instead of copying it.
 
-## 1. Créer le dépôt depuis le modèle
+## 1. Create the repository from the template
 
-**Propriétaire** (création du dépôt privé) :
+**Owner** (creating the private repository):
 
 ```sh
 cd ~/Documents/projets-perso
@@ -33,268 +33,265 @@ gh repo create NayanChauveau/<slug> --private --template NayanChauveau/site-star
 cd <slug> && pnpm install --frozen-lockfile
 ```
 
-Le dépôt est cloné à côté des autres sites et d’infra-traefik : `init-site` les lit pour
-refuser les valeurs déjà prises.
+The repository is cloned next to the other sites and infra-traefik: `init-site` reads them to
+refuse values that are already taken.
 
-## 2. Initialiser la configuration
+## 2. Initialise the configuration
 
-Choisir le slug (minuscules et tirets, devient le dossier `/srv/<slug>`, le projet compose, la
-base et le nom dans le registre), le nom affiché, le domaine, un port libre et la langue par
-défaut. Un nouveau site part **sans aucun module** (le socle seul : pages publiques et légales,
-administration avec double authentification, CSP, journaux, mesure d’audience, déploiement) ; on
-ajoute ses modules quand il en a besoin (étape 3). Si on sait déjà lesquels garder, `--modules`
-les garde tout de suite (avec ceux dont ils dépendent), et `--reference-prefix` (2 à 6
-majuscules) est alors demandé si `orders` en fait partie :
+Choose the slug (lowercase and hyphens; it becomes the `/srv/<slug>` folder, the compose project,
+the database and the name in the registry), the display name, the domain, a free port and the
+default language. A new site starts **with no module at all** (the base only: public and legal
+pages, administration with two-factor authentication, CSP, logs, audience measurement,
+deployment); modules are added when the site needs them (step 3). If you already know which ones
+to keep, `--modules` keeps them right away (along with those they depend on), and
+`--reference-prefix` (2 to 6 capital letters) is then required if `orders` is one of them:
 
 ```sh
 node scripts/init-site.mjs --slug <slug> --name "<Nom affiché>" --domain <domaine> \
   --port <port> --locales fr,en [--modules orders,payments-stripe --reference-prefix <AB>]
 ```
 
-Le script note aussi dans `.starter.json` la version du starter dont le dépôt vient (retrouvée
-d’après le contenu du premier commit) et les briques du site : c’est ce qui permet ensuite de le
-mettre à jour (« Mettre à jour un site depuis le starter », plus bas). S’il ne retrouve pas la
-version (fichiers modifiés avant l’initialisation), il s’arrête sans rien écrire : relancer avec
+The script also records in `.starter.json` the starter version the repository comes from (found
+from the content of the first commit) and the site's bricks: this is what later lets it be updated
+("Update a site from the starter", below). If it cannot find the version (files changed before
+initialisation), it stops without writing anything: run it again with
 `--starter-version <version du starter>`.
 
-Le script refuse, en le nommant, tout slug, port, domaine, projet compose, volume, dossier, nom
-Traefik ou préfixe déjà utilisé par `../infra-traefik/sites.json` (autre chemin : `--registry`)
-ou par un autre dépôt de site du dossier parent (`--sites`). Il réécrit `site.config.json` et les
-fichiers de développement qui en dépendent (`package.json`, `docker-compose.yml`,
-`.env.example`), retire les modules non gardés (avec leurs migrations et leurs secrets : le site
-ne les a jamais déployés) et écrit `.starter.json`, jamais un secret. **Garder sa sortie** : elle sert aux étapes 7
-à 10 (secrets, variables, clé, entrée du registre). Puis :
+The script refuses, naming it, any slug, port, domain, compose project, volume, folder, Traefik
+name or prefix already used by `../infra-traefik/sites.json` (other path: `--registry`) or by
+another site repository in the parent folder (`--sites`). It rewrites `site.config.json` and the
+development files that depend on it (`package.json`, `docker-compose.yml`, `.env.example`),
+removes the modules not kept (with their migrations and their secrets: the site never deployed
+them) and writes `.starter.json`, never a secret. **Keep its output**: it is used in steps 7
+to 10 (secrets, variables, key, registry entry). Then:
 
 ```sh
 pnpm dev:setup   # .env, base locale, migrations, contenus, administrateur local (README.md)
 pnpm test --group=static
 ```
 
-Le port PostgreSQL local (5434) est celui du starter : le changer dans `docker-compose.yml` et
-`.env.example` si les deux doivent tourner en même temps sur le poste.
+The local PostgreSQL port (5434) is the starter's: change it in `docker-compose.yml` and
+`.env.example` if both must run at the same time on the workstation.
 
-## 3. Ajouter (ou retirer) des modules
+## 3. Add (or remove) modules
 
-| Module | Dépend de | Rôle |
+| Module | Depends on | Role |
 |---|---|---|
-| `orders` | — | commandes génériques, suivi privé, emails |
-| `payments-stripe` | `orders` | paiement Stripe Checkout, webhook |
-| `customer-uploads` | — | photos envoyées par les clients |
-| `addresses` | — | suggestions d’adresses |
-| `accounts` | — | comptes visiteurs (Better Auth, schéma `auth`) |
+| `orders` | — | generic orders, private tracking, emails |
+| `payments-stripe` | `orders` | Stripe Checkout payment, webhook |
+| `customer-uploads` | — | photos sent by customers |
+| `addresses` | — | address suggestions |
+| `accounts` | — | visitor accounts (Better Auth, `auth` schema) |
 
-Ajouter un module, quand le site en a besoin (à la dernière version du starter : lancer
-`pnpm starter:update` d’abord si besoin) :
+Add a module when the site needs it (at the latest starter version: run `pnpm starter:update`
+first if needed):
 
 ```sh
 pnpm starter:add payments-stripe   # ajoute aussi orders, dont il dépend
 ```
 
-La commande écrit les fichiers du module et de ceux dont il dépend, les ajoute à
-`.starter.json`, puis affiche ce qui reste à faire à la main : la ligne à ajouter dans
-`src/modules/index.ts`, les paquets npm (`pnpm add …`), la section `modules.<module>` de
-`site.config.json`, les secrets de déploiement du module (pour `accounts` : `BETTER_AUTH_SECRET`
-dans `deploy.requiredSecrets` et `github.secrets`, l’`env` du job `deploy` de
-`.github/workflows/deploy.yml` et `docker-compose.prod.yml`, puis le secret GitHub, que
-`scripts/github-secrets.sh` génère), la migration (`pnpm payload migrate:create`) et les fichiers
-générés. Les migrations écrites à la main du module (`migrations` de sa brique sans instantané
-`.json` de Payload : pour `accounts`, `*_accounts_auth_schema`, qui crée le schéma `auth` de Better
-Auth) sont copiées du starter et inscrites dans `src/migrations/index.ts` ; `pnpm payload
-migrate:create` génère ensuite le reste à partir du schéma du site (pour `accounts` : la table
-`customers` et la tâche `accounts-orphan-sweep`), sans recopier les migrations générées du starter.
+The command writes the files of the module and of those it depends on, adds them to
+`.starter.json`, then prints what is left to do by hand: the line to add in
+`src/modules/index.ts`, the npm packages (`pnpm add …`), the `modules.<module>` section of
+`site.config.json`, the module's deployment secrets (for `accounts`: `BETTER_AUTH_SECRET` in
+`deploy.requiredSecrets` and `github.secrets`, the `env` of the `deploy` job in
+`.github/workflows/deploy.yml` and `docker-compose.prod.yml`, then the GitHub secret, which
+`scripts/github-secrets.sh` generates), the migration (`pnpm payload migrate:create`) and the
+generated files. The module's hand-written migrations (`migrations` of its brick without a Payload
+`.json` snapshot: for `accounts`, `*_accounts_auth_schema`, which creates the Better Auth `auth`
+schema) are copied from the starter and registered in `src/migrations/index.ts`; `pnpm payload
+migrate:create` then generates the rest from the site's schema (for `accounts`: the `customers`
+table and the `accounts-orphan-sweep` task), without copying the starter's generated migrations.
 
-Retirer un module :
+Remove a module:
 
 ```sh
 pnpm module:remove addresses customer-uploads      # exemple
 pnpm module:remove payments-stripe orders          # un module et ceux qui en dépendent
 ```
 
-Le script refuse un module dont un module conservé dépend (les nommer ensemble), supprime le
-dossier, la ligne du registre (`src/modules/index.ts`), les fichiers du manifeste (`routes`,
-`files`), sa section de `site.config.json` et sa brique dans `.starter.json`. Sans
-`payments-stripe`, il passe aussi `deploy.payments` à `false` (le déploiement ne demande plus les
-secrets `STRIPE_*`) et réenregistre le plan de déploiement du site
-(`tests/fixtures/release-plan.json`). Suivre ensuite la liste qu’il affiche : `pnpm
-generate:types && pnpm generate:importmap`, migration de retrait (`pnpm db:start && pnpm
-db:migrate:create retrait-<modules>`, à relire), puis les mentions restantes qu’il liste (tests
-d’intégration, smoke de déploiement, documentation).
+The script refuses a module that a kept module depends on (name them together), deletes the
+folder, the registry line (`src/modules/index.ts`), the manifest's files (`routes`, `files`), its
+section of `site.config.json` and its brick in `.starter.json`. Without `payments-stripe`, it also
+sets `deploy.payments` to `false` (deployment no longer asks for the `STRIPE_*` secrets) and
+re-records the site's deployment plan (`tests/fixtures/release-plan.json`). Then follow the list
+it prints: `pnpm generate:types && pnpm generate:importmap`, the removal migration (`pnpm db:start
+&& pnpm db:migrate:create retrait-<modules>`, to be reviewed), then the remaining mentions it lists
+(integration tests, deployment smoke test, documentation).
 
-Les secrets que seul le module retiré lisait (`secrets` de son manifeste) partent avec lui : pour
-`accounts`, `BETTER_AUTH_SECRET` quitte `site.config.json` (`deploy.requiredSecrets`,
-`github.secrets`), `.github/workflows/deploy.yml`, `docker-compose.prod.yml`, `.env.example` et
-les plans enregistrés (`tests/fixtures/`) ; le déploiement ne le demande plus.
+The secrets that only the removed module read (`secrets` of its manifest) go with it: for
+`accounts`, `BETTER_AUTH_SECRET` leaves `site.config.json` (`deploy.requiredSecrets`,
+`github.secrets`), `.github/workflows/deploy.yml`, `docker-compose.prod.yml`, `.env.example` and
+the recorded plans (`tests/fixtures/`); deployment no longer asks for it.
 
-Retirer `accounts` d’un site initialisé : ses trois migrations (`*_accounts_*` : schéma `auth`,
-`customers`, tâche `accounts-orphan-sweep`) restent, et la migration de retrait générée supprime la
-table `customers` ; y ajouter `DROP SCHEMA IF EXISTS "auth" CASCADE` (les tables Better Auth, que
-Payload ne connaît pas). Pour tout module retiré qui déclare des tâches (`tasks` du manifeste :
-`accounts-orphan-sweep`, `commerce-maintenance` pour `orders`), la migration de retrait commence,
-avant le changement des énumérations `task_slug`, par supprimer leurs lignes de `payload_jobs_log`
-et `payload_jobs` (le script affiche les deux `DELETE`, déduits des manifestes) : en production, la
-prochaine exécution d’une tâche planifiée attend toujours dans `payload_jobs`, et la conversion de
-l’énumération échouerait, arrêtant le déploiement. C’est vrai que le site ait déjà déployé le module ou non : supprimer ses
-migrations laisserait en production, sur un site qui les a exécutées, des tables (données des
-visiteurs comprises) que plus rien ne supprime. Retirer aussi du routeur `-auth` de
-`docker-compose.prod.yml` les chemins `/api/auth/…` (le script les rappelle). Seul `init-site`, sur
-un dépôt jamais initialisé donc jamais déployé, supprime les migrations des modules non gardés
-(option interne `--delete-migrations` de `scripts/remove-module.mjs`, refusée dès qu’un
-`.starter.json` existe).
+Removing `accounts` from an initialised site: its three migrations (`*_accounts_*`: `auth` schema,
+`customers`, `accounts-orphan-sweep` task) stay, and the generated removal migration drops the
+`customers` table; add `DROP SCHEMA IF EXISTS "auth" CASCADE` to it (the Better Auth tables, which
+Payload does not know about). For any removed module that declares tasks (`tasks` of the manifest:
+`accounts-orphan-sweep`, `commerce-maintenance` for `orders`), the removal migration starts, before
+the change to the `task_slug` enums, by deleting their rows from `payload_jobs_log` and
+`payload_jobs` (the script prints the two `DELETE` statements, derived from the manifests): in
+production, the next run of a scheduled task is always waiting in `payload_jobs`, and the enum
+conversion would fail, stopping the deployment. This holds whether or not the site has already
+deployed the module: deleting its migrations would leave in production, on a site that ran them,
+tables (visitor data included) that nothing deletes any more. Also remove the `/api/auth/…` paths
+from the `-auth` router in `docker-compose.prod.yml` (the script reminds you). Only `init-site`, on
+a repository never initialised and therefore never deployed, deletes the migrations of the modules
+not kept (internal option `--delete-migrations` of `scripts/remove-module.mjs`, refused as soon as
+a `.starter.json` exists).
 
-## 4. Écrire la couche du site
+## 4. Write the site layer
 
-Tout ce qui est propre au site vit dans `src/site` (textes FR/EN `messages.ts`, contenus
-`SiteContent.ts`, données publiques, gabarit `SiteChrome.tsx`), dans `public/` (icône) et dans
-les jetons de `src/styles/theme.css` ([DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)). Les pages légales
-partent des textes d’exemple de `src/site/legal-placeholders.ts`, à remplacer dans
-l’administration. Adapter `smoke.pages` de `site.config.json` au texte réel de l’accueil (le
-smoke de production le vérifie). Un modèle modifié demande une migration
-(`pnpm db:migrate:create <nom>`, voir [README.md](README.md)).
+Everything specific to the site lives in `src/site` (FR/EN texts `messages.ts`, content
+`SiteContent.ts`, public data, `SiteChrome.tsx` layout), in `public/` (icon) and in the tokens of
+`src/styles/theme.css` ([DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)). The legal pages start from the
+sample texts in `src/site/legal-placeholders.ts`, to be replaced in the administration. Adapt
+`smoke.pages` in `site.config.json` to the real text of the home page (the production smoke test
+checks it). A changed model needs a migration (`pnpm db:migrate:create <nom>`, see
+[README.md](README.md)).
 
-## 5. Valider localement, puis publier le code
+## 5. Validate locally, then publish the code
 
 ```sh
 pnpm test        # groupes static, database, web et browser
 ```
 
-Le propriétaire relit tout le dépôt (VS Code), autorise le commit, puis, séparément, le push.
-La CI du dépôt (`CI`, dont le job `modules`) doit être verte. Ne pas encore activer le
-déploiement : `PRODUCTION_DEPLOY_ENABLED` reste absente ou `false`.
+The owner reviews the whole repository (VS Code), approves the commit, then, separately, the push.
+The repository's CI (`CI`, including the `modules` job) must be green. Do not enable deployment
+yet: `PRODUCTION_DEPLOY_ENABLED` stays unset or `false`.
 
-## 6. DNS — Propriétaire
+## 6. DNS — Owner
 
-Chez le fournisseur du domaine : un enregistrement `A` de l’hôte vers l’IPv4 du VPS (TTL 300),
-et `www` si un alias est voulu. Ne toucher à aucun autre enregistrement. Détails :
-[deploy/README.md](deploy/README.md), « DNS manuel ».
+At the domain provider: an `A` record from the host to the VPS's IPv4 (TTL 300), and `www` if an
+alias is wanted. Do not touch any other record. Details:
+[deploy/README.md](deploy/README.md), « Manual DNS and domain change ».
 
-## 7. Clé de déploiement et secrets — Propriétaire
+## 7. Deployment key and secrets — Owner
 
-Dans son propre terminal, à la racine du site (l’agent ne le lance pas) :
+In their own terminal, at the root of the site (the agent does not run it):
 
 ```sh
 bash scripts/github-secrets.sh --vps <IPv4 du VPS>   # ou la variable VPS_IPV4 du dépôt
 ```
 
-Il lit le slug de `site.config.json` (dépôt `NayanChauveau/<slug>`, sinon `--repo`), crée la clé
-`~/.ssh/github-actions-<slug>` si elle manque et l’autorise sur le VPS (ligne `restrict`, ajoutée
-une fois, après une copie datée d’`authorized_keys`), épingle `SSH_KNOWN_HOSTS` depuis la clé du VPS
-déjà approuvée par le poste (`ssh-keygen -F`), génère `POSTGRES_PASSWORD`, `PAYLOAD_SECRET` (et
-`BETTER_AUTH_SECRET` si le site garde `accounts`), et
-demande sans les afficher les `BOOTSTRAP_ADMIN_*` et les clés Stripe de test (sautées si
-`deploy.payments` vaut `false`). Il n’affiche aucun secret, mais l’**empreinte de la clé**, à
-noter pour l’étape 10. Relançable : un secret présent est gardé ; `--replace <NOM>` en refait un
-(jamais `POSTGRES_PASSWORD`, que la base garde). Nouvelle clé : supprimer le fichier, relancer,
-puis retirer l’ancienne ligne du VPS.
+It reads the slug from `site.config.json` (repository `NayanChauveau/<slug>`, otherwise `--repo`),
+creates the key `~/.ssh/github-actions-<slug>` if it is missing and authorises it on the VPS
+(`restrict` line, added once, after a dated copy of `authorized_keys`), pins `SSH_KNOWN_HOSTS` from
+the VPS key the workstation has already trusted (`ssh-keygen -F`), generates `POSTGRES_PASSWORD`,
+`PAYLOAD_SECRET` (and `BETTER_AUTH_SECRET` if the site keeps `accounts`), and
+asks, without displaying them, for the `BOOTSTRAP_ADMIN_*` values and the Stripe test keys (skipped
+if `deploy.payments` is `false`). It displays no secret, but it shows the **key fingerprint**, to
+note down for step 10. It can be run again: an existing secret is kept; `--replace <NOM>` remakes
+one (never `POSTGRES_PASSWORD`, which the database keeps). New key: delete the file, run it again,
+then remove the old line from the VPS.
 
-## 8. Variables GitHub — Propriétaire
+## 8. GitHub variables — Owner
 
-Celles que liste `init-site` (`github.variables`) : `PRODUCTION_HOST` = le domaine, `VPS_IPV4`,
+Those that `init-site` lists (`github.variables`): `PRODUCTION_HOST` = the domain, `VPS_IPV4`,
 `STRIPE_MODE=test`, `EMAIL_MODE=simulated`, `PUBLIC_INDEXING=false`,
-`PRODUCTION_DEPLOY_ENABLED=false`. Secrets Stripe live et `SMTP_URL` : à l’ouverture.
+`PRODUCTION_DEPLOY_ENABLED=false`. Live Stripe secrets and `SMTP_URL`: at opening.
 
-## 9. Webhook Stripe de test — Propriétaire
+## 9. Stripe test webhook — Owner
 
-Dans Stripe, mode test : endpoint `https://<domaine>/api/commerce/webhook`, événements
+In Stripe, test mode: endpoint `https://<domaine>/api/commerce/webhook`, events
 `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
-`checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded`. Sa clé
-secrète de test va dans `STRIPE_TEST_SECRET_KEY`, le secret de signature de l’endpoint dans
-`STRIPE_TEST_WEBHOOK_SECRET` ([COMMERCE.md](COMMERCE.md)). Sans `payments-stripe` : sauter.
+`checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded`. Its test
+secret key goes in `STRIPE_TEST_SECRET_KEY`, the endpoint's signing secret in
+`STRIPE_TEST_WEBHOOK_SECRET` ([COMMERCE.md](COMMERCE.md)). Without `payments-stripe`: skip.
 
-## 10. Registre d’infra-traefik
+## 10. infra-traefik registry
 
-Dans infra-traefik, suivre les étapes 5 et 6 de « Ajouter un site » de son README : ajouter
-l’entrée affichée par `init-site` dans `sites.json` en y mettant l’empreinte de l’étape 7, puis
-`python3 scripts/sites.py generate` et ses tests. Après accord du propriétaire (commit, puis
-push), attendre le déploiement vert d’infra-traefik : il installe la sauvegarde, la
-configuration Alloy, les alertes et le contrôle externe du nouveau site. Dès ce push, l’alerte
-« Sauvegarde hors serveur en retard » part aussi, jusqu’à la première sauvegarde du site.
+In infra-traefik, follow steps 5 and 6 of « Ajouter un site » in its README: add the entry printed
+by `init-site` to `sites.json`, putting in the fingerprint from step 7, then
+`python3 scripts/sites.py generate` and its tests. After the owner's approval (commit, then push),
+wait for infra-traefik's green deployment: it installs the backup, the Alloy configuration, the
+alerts and the external check for the new site. From that push on, the
+« Sauvegarde hors serveur en retard » alert also fires, until the site's first backup.
 
-## 11. Premier déploiement — le même jour
+## 11. First deployment — the same day
 
-Dès l’étape 10 en ligne, le site manquant déclenche l’alerte « Conteneur arrêté » et fait
-échouer la sauvegarde de la nuit : déployer sans attendre.
+As soon as step 10 is live, the missing site triggers the « Conteneur arrêté » alert and makes the
+nightly backup fail: deploy without waiting.
 
-1. Mettre `PRODUCTION_DEPLOY_ENABLED=true`, puis lancer `Deploy production` (ou pousser sur
-   `main`, accord du propriétaire). Si le DNS n’est pas encore propagé, relancer plus tard.
-2. Vérifier : certificat HTTPS, `/api/health`, `/fr`, `/en`, `/admin` ; connexion du premier
-   administrateur et enrôlement de la double authentification ; santé du site protégé avant et
-   après (logs du déploiement) ; `Monitor production` vert.
-3. Commandes : le starter n’a pas de module de vente (catalogue, panier) ; sans lui, aucune
-   commande payable ne se passe en production. Le parcours est vérifié par la CI : job `browser`
-   (`tests/e2e/orders.spec.ts` : lien privé, paiement simulé, suivi payé, administration) et
-   job `web` (paiement simulé par HTTP), verts sur le commit déployé. Quand le site a son propre
-   module de vente : une commande avec la carte de test Stripe `4242 4242 4242 4242`, statut
-   « Payé », suivi, email simulé visible dans l’administration (« Emails de commande »).
-4. Lancer le workflow `Off-site backup` d’infra-traefik : la première sauvegarde du site fait
-   retomber l’alerte « Sauvegarde hors serveur en retard » sans attendre la nuit.
+1. Set `PRODUCTION_DEPLOY_ENABLED=true`, then run `Deploy production` (or push to `main`, with the
+   owner's approval). If DNS has not propagated yet, run it again later.
+2. Check: HTTPS certificate, `/api/health`, `/fr`, `/en`, `/admin`; first administrator sign-in
+   and two-factor authentication enrolment; health of the protected site before and after
+   (deployment logs); `Monitor production` green.
+3. Orders: the starter has no sales module (catalogue, cart); without one, no payable order
+   happens in production. The flow is checked by CI: `browser` job
+   (`tests/e2e/orders.spec.ts`: private link, simulated payment, paid tracking, administration) and
+   `web` job (simulated payment over HTTP), green on the deployed commit. When the site has its own
+   sales module: an order with the Stripe test card `4242 4242 4242 4242`, status « Payé »,
+   tracking, simulated email visible in the administration (« Emails de commande »).
+4. Run infra-traefik's `Off-site backup` workflow: the site's first backup clears the
+   « Sauvegarde hors serveur en retard » alert without waiting for the night.
 
-## 12. Le lendemain
+## 12. The next day
 
-Étape 7 de « Ajouter un site » (README d’infra-traefik) : sauvegarde de la nuit verte et
-contenant le site, test de restauration du lundi vert, contrôle externe vert, aucune alerte.
+Step 7 of « Ajouter un site » (infra-traefik README): nightly backup green and containing the
+site, Monday restore test green, external check green, no alert.
 
-## Avant l’ouverture au public
+## Before opening to the public
 
-- [ ] Contenus, prix et pages légales réels, validés pour l’activité ; textes d’exemple remplacés.
-- [ ] Réglages des commandes vérifiés (ouverture, pays livrés, email prévenu à chaque commande).
-- [ ] Emails réels : domaine d’expédition validé, SPF, DKIM et DMARC, `SMTP_URL`, `EMAIL_FROM`,
-      workflow `Send test email` reçu, puis `EMAIL_MODE=smtp` et redéploiement ; outbox des
-      essais examinée avant.
-- [ ] Commandes de test retirées par le workflow `Purge test data` (jamais à la main).
-- [ ] Stripe live : compte prêt, endpoint live avec les mêmes événements, secrets
-      `STRIPE_LIVE_*`, `STRIPE_MODE=live`, redéploiement, préflight lu, paiement réel de
-      contrôle par le propriétaire.
-- [ ] Alias (`PRODUCTION_ALIASES`, DNS d’abord) et `Check domain cutover` vert.
-- [ ] « Site en maintenance » décoché dans les réglages, puis `PUBLIC_INDEXING=true` et
-      redéploiement ; sitemap et URL canoniques vérifiés.
-- [ ] Mesure d’audience (facultative) : site ajouté dans Umami, `analytics` de
-      `site.config.json` renseigné, politique de confidentialité complétée (conservation de 25 mois
-      et montant des commandes payées compris : README, « Mesure d’audience »).
-- [ ] Qui suspend les commandes en cas d’incident, et comment revenir en arrière
-      ([deploy/README.md](deploy/README.md), « Retour arrière d’une release »).
+- [ ] Real content, prices and legal pages, approved for the business; sample texts replaced.
+- [ ] Order settings checked (opening, shipping countries, email notified on each order).
+- [ ] Real emails: sending domain verified, SPF, DKIM and DMARC, `SMTP_URL`, `EMAIL_FROM`,
+      `Send test email` workflow received, then `EMAIL_MODE=smtp` and redeployment; outbox of the
+      trials reviewed first.
+- [ ] Test orders removed by the `Purge test data` workflow (never by hand).
+- [ ] Live Stripe: account ready, live endpoint with the same events, `STRIPE_LIVE_*` secrets,
+      `STRIPE_MODE=live`, redeployment, preflight read, real check payment by the owner.
+- [ ] Aliases (`PRODUCTION_ALIASES`, DNS first) and `Check domain cutover` green.
+- [ ] « Site en maintenance » unchecked in the settings, then `PUBLIC_INDEXING=true` and
+      redeployment; sitemap and canonical URLs checked.
+- [ ] Audience measurement (optional): site added in Umami, `analytics` in
+      `site.config.json` filled in, privacy policy completed (25-month retention and amount of
+      paid orders included: the analytics texts of `src/site/legal-texts.ts`).
+- [ ] Who suspends orders in case of an incident, and how to roll back
+      ([deploy/README.md](deploy/README.md), « Rolling back a release »).
 
-## Retirer un site
+## Remove a site
 
-Côté infrastructure : README d’infra-traefik, « Retirer un site » (entrée du registre,
-`generate`, puis instantanés oubliés par `retire_tag` sur décision du propriétaire). Le contrôle
-externe Grafana du site est supprimé automatiquement par le workflow Grafana qui suit le push. Chaque
-suppression (volumes, clé, DNS, dépôt) demande l’accord du propriétaire au moment de la faire.
+Infrastructure side: infra-traefik README, « Retirer un site » (registry entry, `generate`, then
+snapshots forgotten by `retire_tag` on the owner's decision). The site's Grafana external check is
+deleted automatically by the Grafana workflow that follows the push. Each deletion (volumes, key,
+DNS, repository) needs the owner's approval at the time it is done.
 
-## Mettre à jour un site depuis le starter
+## Update a site from the starter
 
-Le starter est la source du code commun à tous les sites. **Une correction commune se fait
-d’abord dans le starter**, puis chaque site la récupère ; jamais l’inverse (une correction trouvée
-dans un site est refaite dans le starter).
+The starter is the source of the code shared by all sites. **A shared fix is made first in the
+starter**, then each site picks it up; never the other way round (a fix found in a site is redone
+in the starter).
 
-Le starter est découpé en briques : `deploy` (l’outil de déploiement et la commande de mise à
-jour), `core` (le socle) et une brique par module (`orders`, `payments-stripe`, `addresses`,
-`customer-uploads`…). `starter.json` dit quels fichiers appartiennent à quelle brique ; les
-fichiers propres au site (`site.config.json`, `src/site`, les migrations, `public`, les styles, la
-page d’accueil, la documentation…) n’appartiennent à aucune et ne sont jamais touchés. Chaque site
-note dans `.starter.json` la version du starter sur laquelle il est basé et ses briques.
+The starter is split into bricks: `deploy` (the deployment tool and the update command), `core`
+(the base) and one brick per module (`orders`, `payments-stripe`, `addresses`,
+`customer-uploads`…). `starter.json` says which files belong to which brick; the site's own files
+(`site.config.json`, `src/site`, the migrations, `public`, the styles, the home page, the
+documentation…) belong to none and are never touched. Each site records in `.starter.json` the
+starter version it is based on and its bricks.
 
-Dans le site, sur un arbre de travail propre :
+In the site, on a clean working tree:
 
 ```sh
 pnpm starter:update        # ou : node scripts/starter-update.mjs update [--to <version>]
 ```
 
-La commande récupère le starter et fusionne chaque fichier des briques du site entre la version
-notée, la nouvelle version et le fichier du site (fusion à trois voies) : les adaptations locales
-sont gardées, un fichier modifié des deux côtés aux mêmes lignes devient un conflit (marqueurs
-`<<<<<<<` dans le fichier, listé dans le résumé). Un nouveau fichier d’une brique du site arrive ;
-**une nouvelle brique n’arrive jamais seule** : le résumé la liste comme disponible
-(`pnpm starter:add <brique>` pour l’installer). Le résumé dit aussi les dépendances npm dont la
-version diffère, et prévient quand le schéma a pu changer (migration à créer, types à régénérer).
-Rien n’est commité : relire, résoudre les conflits, lancer les tests, puis committer sur accord du
-propriétaire, avec la description de pull request que la commande écrit (chemin affiché). Tant
-qu’un conflit reste, la version n’est pas enregistrée (`pending` dans `.starter.json`) : une fois
-les conflits résolus, `node scripts/starter-update.mjs update --continue` vérifie qu’il ne reste
-aucun marqueur et enregistre la version.
+The command fetches the starter and merges each file of the site's bricks between the recorded
+version, the new version and the site's file (three-way merge): local adaptations are kept, a file
+changed on both sides on the same lines becomes a conflict (`<<<<<<<` markers in the file, listed
+in the summary). A new file in one of the site's bricks comes in; **a new brick never comes in on
+its own**: the summary lists it as available (`pnpm starter:add <brique>` to install it). The
+summary also lists the npm dependencies whose version differs, and warns when the schema may have
+changed (migration to create, types to regenerate). Nothing is committed: review, resolve the
+conflicts, run the tests, then commit with the owner's approval, using the pull request
+description the command writes (path printed). While a conflict remains, the version is not
+recorded (`pending` in `.starter.json`): once the conflicts are resolved,
+`node scripts/starter-update.mjs update --continue` checks that no marker is left and records the
+version.
 
-Un site qui veut garder sa propre version d’un fichier commun l’inscrit dans `ignore` de
-`.starter.json` (chemin ou motif, par exemple `tests/e2e/**`) : il n’est plus jamais mis à jour (et le résumé le rappelle). Un site existant qui
-n’a pas encore de `.starter.json` s’y rattache une fois :
-`node scripts/starter-update.mjs adopt <version du starter> <briques…>` (aucun autre fichier
-modifié), puis `pnpm starter:update`.
-
+A site that wants to keep its own version of a shared file lists it in `ignore` in `.starter.json`
+(path or pattern, for example `tests/e2e/**`): it is never updated again (and the summary says so).
+An existing site that does not have a `.starter.json` yet attaches to it once:
+`node scripts/starter-update.mjs adopt <version du starter> <briques…>` (no other file
+changed), then `pnpm starter:update`.

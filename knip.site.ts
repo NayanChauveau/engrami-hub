@@ -5,8 +5,8 @@ import type { SiteKnip } from './knip.config'
 export default {
   root: {
     entry: [
-      // `pnpm seed:catalogue` runs it with `pnpm payload run` (README, « Catalogue de
-      // démonstration »). It sits by the test helpers it builds its decks with: the production
+      // `pnpm seed:catalogue` runs it with `pnpm payload run` (README, « Run it
+      // locally »). It sits by the test helpers it builds its decks with: the production
       // image has no tests/ folder (.dockerignore).
       'tests/support/seed-catalogue.ts',
     ],

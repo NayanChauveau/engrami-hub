@@ -47,7 +47,7 @@
   --initial-7: #be123c;
   --initial-8: #15803d;
   --radius: 0.875rem;
-  /* The site's scales (DESIGN_SYSTEM.md, « Les jetons du site »): site.css and the screens take
+  /* The site's scales (DESIGN_SYSTEM.md, « The site tokens »): site.css and the screens take
      their sizes from here, never as a figure (scripts/design-system/hand-values.mjs counts them).
      Spacing, on Tailwind's 4 px step: --space-N is N × 4 px. */
   --space-px: 1px;

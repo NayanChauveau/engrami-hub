@@ -1,16 +1,16 @@
-# Validation obligatoire avant commit et push
+# Mandatory validation before commit and push
 
-- Ne jamais créer de commit sans validation explicite de l’utilisateur pour cette action.
-- Ne jamais pousser vers un dépôt distant sans validation explicite de l’utilisateur pour cette action.
-- Une demande d’implémentation, un « go » ou une autorisation générale de travailler ne vaut pas autorisation de committer ou de pousser.
-- Préparer les modifications et les vérifications, puis demander la validation avant tout commit ou push. Une validation de commit ne vaut pas validation de push.
-- Cette règle s’applique à tous les agents travaillant sur ce dépôt, sans exception.
+- Never create a commit without the user's explicit validation for that action.
+- Never push to a remote repository without the user's explicit validation for that action.
+- A request to implement, a "go" or a general permission to work is not permission to commit or to push.
+- Prepare the changes and the checks, then ask for validation before any commit or push. A commit validation is not a push validation.
+- This rule applies to every agent working on this repository, without exception.
 
-# Tests pendant le travail : la boucle rapide
+# Tests while working: the fast loop
 
-- Pendant le développement, lancer seulement `pnpm test:unit` et les groupes concernés par la modification (`pnpm test --group=<groupe>`, voir `TESTING.md`) : environ une minute.
-- La suite complète `pnpm test` ne tourne qu'une fois, juste avant de demander l'autorisation de committer ou de pousser, et pas après chaque correction.
-- Le budget Lighthouse (`--group=performance`) n'est lancé en local que si la modification touche l'apparence ou le poids des pages ; le CI le mesure chaque nuit (`performance.yml`).
+- During development, run only `pnpm test:unit` and the groups affected by the change (`pnpm test --group=<group>`, see `TESTING.md`): about one minute.
+- The full suite `pnpm test` runs only once, just before asking for permission to commit or to push, and not after each fix.
+- The Lighthouse budget (`--group=performance`) is run locally only if the change affects the look or the weight of the pages; the CI measures it every night (`performance.yml`).
 
 <!-- BEGIN:nextjs-agent-rules -->
 
@@ -22,11 +22,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-# Infrastructure de production : uniquement par CI
+# Production infrastructure: through CI only
 
-- Ne jamais modifier manuellement le VPS, ses fichiers, conteneurs, volumes, réseaux ou services, même pour un test.
-- Toute configuration et toute opération de déploiement sur le VPS doivent être définies dans ce dépôt et exécutées par GitHub Actions.
-- Exception explicite : le DNS est géré manuellement par l’utilisateur chez son fournisseur. Aucun jeton API DNS ni modification automatique de zone dans la CI.
-- Effectuer les tests en local ou en CI ; les éventuels audits du VPS restent strictement en lecture seule.
-- Préserver les services existants (les autres sites du VPS) et les données persistantes. Ne jamais supprimer les volumes de production dans un script de déploiement.
-- L’autorisation de développer une étape ne vaut pas autorisation de commit, de push ou de lancer un déploiement.
+- Never change the VPS manually, nor its files, containers, volumes, networks or services, not even for a test.
+- All configuration and every deployment operation on the VPS must be defined in this repository and run by GitHub Actions.
+- Explicit exception: DNS is managed manually by the user at their provider. No DNS API token and no automatic zone change in the CI.
+- Run tests locally or in CI; any audits of the VPS stay strictly read-only.
+- Preserve the existing services (the other sites on the VPS) and the persistent data. Never delete production volumes in a deployment script.
+- Permission to develop a step is not permission to commit, to push or to start a deployment.

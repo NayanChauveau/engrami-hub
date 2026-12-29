@@ -1,4 +1,4 @@
-"""Engrami hub: what the web image adds to the starter's (README, « Écarts avec l'image du starter »).
+"""Engrami hub: what the web image adds to the starter's (deploy/OPERATIONS.md, « Differences from the starter's image »).
 
 The engrami checker (Python 3.13 without pip, the vendored library in /opt/engrami) and the
 hub-files volume, the only disk path the web container writes besides the media. The volume, its

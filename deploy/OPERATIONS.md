@@ -1,158 +1,163 @@
-# Exploitation
+# Operations
 
-Un workflow de surveillance, sans nouveau service sur le VPS :
+One monitoring workflow, with no new service on the VPS:
 
-- `Monitor production` : chaque heure, contrôle HTTP de la BDD et des pages FR/EN.
+- `Monitor production`: every hour, HTTP check of the database and of the FR/EN pages.
 
-## Sauvegardes
+## Backups
 
-Ce dépôt n’a pas de workflow de sauvegarde propre. Deux mécanismes couvrent le site :
+This repository has no backup workflow of its own. Two mechanisms cover the site:
 
-- **Hors site, chaque nuit** : le dépôt infra-traefik sauvegarde la base et les
-  médias de ce site (restic chiffré vers Backblaze B2, 30 jours puis un instantané
-  par mois sur 6 mois), avec un test de restauration automatique chaque semaine.
-  Le site y est déclaré dans `sites.json`. Contenu, conservation et procédure de
-  restauration : `docs/restauration.md` du dépôt infra-traefik.
-- **Avant chaque déploiement** : `deploy/release.py` exporte la base et les médias
-  dans `/srv/<slug>/backups/<date>-<sha>/` avant les migrations. Ces
-  sauvegardes locales et les releases (`releases/`) sont élaguées après chaque
-  déploiement réussi : les 5 plus récentes de chaque sont gardées, de quoi revenir
-  vite en arrière. Aucun nettoyage de volumes n’est ajouté.
+- **Off-site, every night**: the infra-traefik repository backs up this site's database and
+  media (encrypted restic to Backblaze B2, 30 days then one snapshot
+  per month over 6 months), with an automatic restore test every week.
+  The site is declared there in `sites.json`. Content, retention and restore
+  procedure: `docs/restauration.md` in the infra-traefik repository.
+- **Before each deployment**: `deploy/release.py` exports the database and the media
+  to `/srv/<slug>/backups/<date>-<sha>/` before the migrations. These
+  local backups and the releases (`releases/`) are pruned after each
+  successful deployment: the 5 most recent of each are kept, enough to roll
+  back quickly. No volume cleanup is added.
 
-Les secrets et la configuration ne sont pas dans les sauvegardes : ils se
-reconstruisent à partir de ce dépôt et de ses secrets GitHub.
+Secrets and configuration are not in the backups: they are
+rebuilt from this repository and its GitHub secrets.
 
-Une reprise de production exige une validation explicite et suit la procédure
-d’infra-traefik ; aucune commande improvisée sur le VPS. Ne pas revenir à une
-ancienne image sans vérifier la compatibilité du schéma.
+A production recovery requires explicit approval and follows the
+infra-traefik procedure; no improvised command on the VPS. Do not go back to an
+old image without checking schema compatibility.
 
-## Comptes visiteurs (module `accounts`)
+## Visitor accounts (`accounts` module)
 
-- **Journaux d’accès** : les journaux de Traefik (et ceux du conteneur web) contiennent l’URL
-  complète des requêtes, donc le jeton des liens envoyés par email : lien de connexion
-  (`/api/auth/magic-link/verify?token=…`, usage unique, 15 minutes) et lien de suppression de
-  compte (`/api/auth/delete-user/callback?token=…`, 24 heures). Ne jamais partager un extrait de
-  ces journaux qui contient un jeton encore valable ; l’application, elle, n’écrit jamais un lien
-  dans ses propres journaux.
-- **Limite de débit** : le routeur `-auth` de Traefik (`docker-compose.prod.yml`) fait passer les
-  demandes de lien, leur ouverture et la suppression de compte par le même compteur par adresse IP
-  (5 par minute) que la connexion des administrateurs et leurs codes TOTP ; jamais `get-session` ni
-  `sign-out`. Des visiteurs derrière la même adresse (bureau, NAT) consomment donc aussi le budget de
-  connexion d’un administrateur à cette adresse : des 429 sur `/api/users/login` peuvent venir de là.
-- **Jetons en base** (`auth.verification`) : le jeton d’un lien de connexion n’y est stocké que
-  haché (SHA-256), une lecture de la base ne donne donc aucun lien de connexion utilisable. Le
-  jeton d’un lien de suppression de compte y reste en clair pendant ses 24 heures (réglage par
-  défaut de Better Auth, conservé parce que le nettoyage des liens en attente d’un compte supprimé
-  les retrouve par leur préfixe `delete-account-`) : il ne suffit pas, la suppression exige aussi la
-  session du visiteur dans son navigateur. Traiter un export de la base comme confidentiel.
-- **Tâche horaire `accounts-orphan-sweep`** (file `accounts`, à la 17e minute de chaque heure,
-  conteneur web) : supprime les documents `customers` (« Clients » dans l’administration) dont
-  l’utilisateur Better Auth n’existe plus et qui ont plus de 10 minutes, ce que laisse une
-  suppression de compte interrompue. Elle purge aussi, dans le schéma `auth`, les liens expirés
-  (un lien de connexion jamais ouvert garde l’adresse à laquelle il a été envoyé ; Better Auth ne
-  les efface qu’à l’occasion d’une autre vérification) et les compteurs de limite de débit de plus
-  d’une heure. Elle ne touche à rien d’autre.
-- **« Suppression de compte incomplète »** (niveau `error`) : une suppression de compte, ou la
-  tâche ci-dessus, n’a pas abouti. La ligne porte l’étape (`step`) et l’identifiant Better Auth
-  (`authUserId`), jamais l’adresse email. Une nouvelle tentative du visiteur, puis la tâche
-  horaire, terminent normalement le travail ; si la ligne revient, un administrateur supprime le
-  client correspondant dans l’administration (« Clients », ce qui supprime aussi l’utilisateur
-  Better Auth), puis cherche la cause (base, journaux autour de l’erreur).
+- **Access logs**: the Traefik logs (and those of the web container) contain the full URL
+  of requests, and therefore the token of the links sent by email: login link
+  (`/api/auth/magic-link/verify?token=…`, single use, 15 minutes) and account deletion link
+  (`/api/auth/delete-user/callback?token=…`, 24 hours). Never share an excerpt of
+  these logs that contains a still valid token; the application itself never writes a link
+  to its own logs.
+- **Rate limit**: Traefik's `-auth` router (`docker-compose.prod.yml`) sends link
+  requests, their opening and account deletion through the same per-IP-address counter
+  (5 per minute) as administrator login and their TOTP codes; never `get-session` or
+  `sign-out`. Visitors behind the same address (office, NAT) therefore also use up the login
+  budget of an administrator at that address: 429s on `/api/users/login` can come from there.
+- **Tokens in the database** (`auth.verification`): the token of a login link is stored there only
+  hashed (SHA-256), so reading the database gives no usable login link. The
+  token of an account deletion link stays there in clear text for its 24 hours (Better Auth's
+  default setting, kept because the cleanup of pending links of a deleted account
+  finds them by their `delete-account-` prefix): it is not enough, deletion also requires
+  the visitor's session in their browser. Treat a database export as confidential.
+- **Hourly job `accounts-orphan-sweep`** (`accounts` queue, at the 17th minute of every hour,
+  web container): deletes the `customers` documents (« Clients » in the administration) whose
+  Better Auth user no longer exists and that are more than 10 minutes old, which is what an
+  interrupted account deletion leaves behind. It also purges, in the `auth` schema, expired links
+  (a login link never opened keeps the address it was sent to; Better Auth only
+  erases them during another verification) and rate-limit counters older
+  than one hour. It touches nothing else.
+- **« Suppression de compte incomplète »** (`error` level): an account deletion, or the
+  job above, did not complete. The line carries the step (`step`) and the Better Auth identifier
+  (`authUserId`), never the email address. A new attempt by the visitor, then the hourly
+  job, normally finish the work; if the line comes back, an administrator deletes the
+  matching customer in the administration (« Clients », which also deletes the
+  Better Auth user), then looks for the cause (database, logs around the error).
 
-## Decks (module `decks`)
+## Decks (`decks` module)
 
-Le volume **`hub-files`** (compose : `engrami-hub-prod_hub-files`, monté sur `/data/hub`,
-`HUB_DATA_DIR`) contient les decks envoyés :
+The **`hub-files`** volume (compose: `engrami-hub-prod_hub-files`, mounted on `/data/hub`,
+`HUB_DATA_DIR`) holds the uploaded decks:
 
-- `blobs/<2 premiers caractères du sha256>/<sha256>` : les fichiers, adressés par leur contenu
-  (octets, 0444, jamais réécrits) ; la base (`versions.files`) dit quels fichiers forment une
-  version ;
-- `tmp/` : l’espace de travail des envois en cours (`publish-<uuid>`, `blob-<uuid>`), toujours
-  supprimé à la fin d’un envoi, réussi ou non. Un reste n’existe qu’après un arrêt brutal du
-  processus : le supprimer à la main est sans risque quand aucun envoi n’est en cours.
+- `blobs/<first 2 characters of the sha256>/<sha256>`: the files, addressed by their content
+  (bytes, 0444, never rewritten); the database (`versions.files`) says which files make up a
+  version;
+- `tmp/`: the workspace of uploads in progress (`publish-<uuid>`, `blob-<uuid>`), always
+  deleted at the end of an upload, successful or not. Leftovers exist only after an abrupt stop of the
+  process: deleting them by hand is safe when no upload is in progress.
 
-Un envoi refusé ou interrompu peut occuper jusqu’à 100 Mo (compressé) plus 500 MiB (décompressé) de
-disque le temps du traitement. Les blobs d’un envoi dont l’enregistrement a échoué restent (orphelins,
-acceptés pour cette étape) ; ne rien supprimer sous `blobs/` sans comparer à la base.
+A refused or interrupted upload can take up to 100 MB (compressed) plus 500 MiB (uncompressed) of
+disk while it is processed. The blobs of an upload whose recording failed remain (orphans,
+accepted for this stage); delete nothing under `blobs/` without comparing with the database.
 
-> **Sauvegarde.** `hub-files` est géré par compose, hors de la liste des volumes du kit de
-> déploiement : la sauvegarde d’avant déploiement (`deploy/release.py`) **ne le contient pas**. La
-> sauvegarde de la nuit d’`infra-traefik` le contient : le registre `sites.json` y déclare ce volume
-> (`fileVolumes` du site `engrami-hub`). Chaque nuit, l’instantané restic `engrami-hub` reçoit
-> `files-hub-files.tar` et `files-hub-files.sha256` à côté de la base et des médias. Le test de
-> restauration du lundi vérifie l’archive et que chaque blob listé par `versions.files` de la base
-> restaurée s’y trouve. Restauration : `docs/restauration.md` d’`infra-traefik` (comme `media.tar`,
-> propriétaire 1001:1001). Le volume n’existe qu’après le premier `docker compose up` du site : la
-> sauvegarde de la nuit échoue tant que le site n’est pas déployé. Ces garanties ne valent qu’une fois
-> cette version d’`infra-traefik` (PR NayanChauveau/infra-traefik#4) fusionnée et déployée.
+> **Backup.** `hub-files` is managed by compose, outside the deployment kit's list of
+> volumes: the pre-deployment backup (`deploy/release.py`) **does not contain it**. The
+> nightly backup of `infra-traefik` contains it: the `sites.json` registry declares this volume there
+> (`fileVolumes` of the `engrami-hub` site). Every night, the `engrami-hub` restic snapshot receives
+> `files-hub-files.tar` and `files-hub-files.sha256` next to the database and the media. The Monday
+> restore test checks the archive and that every blob listed by `versions.files` in the restored
+> database is in it. Restore: `docs/restauration.md` in `infra-traefik` (like `media.tar`,
+> owner 1001:1001). The volume exists only after the site's first `docker compose up`: the
+> nightly backup fails as long as the site is not deployed. These guarantees hold only once
+> this version of `infra-traefik` (PR NayanChauveau/infra-traefik#4) is merged and deployed.
 
-### Modération
+### Moderation
 
-- **Valider** : tableau de bord de l’administration (`/admin`), panneau des decks en attente,
-  bouton **Valider**. **Masquer** : même panneau, ou fiche du deck (collection « Decks »), avec une
-  **raison obligatoire**. Double authentification requise.
-- Un deck masqué : adresses `/d/…` en 410, publication refusée en 410, absent du catalogue, page
-  « Deck retiré ». Pour le rétablir, le valider de nouveau.
-- Un deck dont le compte a été supprimé reste publié sous le pseudo marqué ; son retrait sur
-  demande se fait par **Masquer**, avec une raison. Son jeton est révoqué à la suppression et
-  personne ne peut plus le publier de nouveau.
-- Pour un compte actif, l’auteur régénère ou révoque son jeton depuis `/compte/decks`. Le hub ne
-  garde que son empreinte et ne peut pas le relire.
+- **Approve**: administration dashboard (`/admin`), panel of pending decks,
+  **Valider** button. **Hide**: same panel, or the deck's record (« Decks » collection), with a
+  **required reason**. Two-factor authentication required.
+- A hidden deck: `/d/…` addresses in 410, publishing refused with 410, absent from the catalogue, page
+  « Deck retiré ». To restore it, approve it again.
+- A deck whose account was deleted stays published under the marked username; its removal on
+  request is done with **Masquer**, with a reason. Its token is revoked at deletion and
+  nobody can publish it again.
+- For an active account, the author regenerates or revokes their token from `/compte/decks`. The hub
+  keeps only its hash and cannot read it back.
 
-### Limites et réponses d’erreur
+### Limits and error responses
 
-Les valeurs (archive de 100 Mo, 500 MiB et 20 000 fichiers, `deck.json` de 16 Mio, vérificateur à
-768 Mio d’espace d’adressage, envoi reçu en 120 s, 2 publications simultanées, 30 par deck et par 10
-minutes, routeur Traefik `-publish` à 30 par minute) sont dans le README, section « Limites ».
+The values (archive of 100 MB, 500 MiB and 20,000 files, `deck.json` of 16 MiB, checker at
+768 MiB of address space, upload received within 120 s, 2 simultaneous publications, 30 per deck per 10
+minutes, Traefik `-publish` router at 30 per minute) are constants in the code:
+`src/modules/decks/composition.ts` (archive size, per-deck rate, simultaneous publications),
+`src/modules/decks/adapters/files/extract.ts` (500 MiB, 20,000 files),
+`src/modules/decks/adapters/files/workspace.ts` (`deck.json`, 120 s),
+`src/modules/decks/adapters/python/checker.ts` (checker memory), and in the Traefik labels of
+`deploy/compose.hub.yml` (`-publish` router).
 
-Quotas par auteur (`src/modules/decks/domain/quotas.ts`) : 10 decks ; 3 versions au plus pour un
-deck en attente, jusqu’à sa validation ; 2 Gio stockés, comptés comme la somme des tailles des
-fichiers de chaque version (403 avec une entrée `quota`). Pour un auteur légitime qui atteint un
-quota, il n’y a pas de réglage : changer la constante demande un déploiement. `HUB_MAX_UPLOAD_BYTES` règle la taille de l’archive sans modifier le
-code. Des **429** sur `/api/publish/` viennent du compteur par deck (application) ou par IP
-(Traefik) ; des **503** de la file de 2 publications ; des **408** d’un envoi qui a duré plus de
-120 s ; des **403** des quotas. Un auteur peut relancer sa CI : les envois
-sont idempotents.
+Quotas per author (`src/modules/decks/domain/quotas.ts`): 10 decks; at most 3 versions for a
+pending deck, until it is approved; 2 GiB stored, counted as the sum of the sizes of the
+files of each version (403 with a `quota` entry). For a legitimate author who reaches a
+quota, there is no setting: changing the constant requires a deployment. `HUB_MAX_UPLOAD_BYTES` sets the archive size without changing the
+code. **429**s on `/api/publish/` come from the per-deck counter (application) or per-IP counter
+(Traefik); **503**s from the queue of 2 publications; **408**s from an upload that lasted more than
+120 s; **403**s from the quotas. An author can rerun their CI: uploads
+are idempotent.
 
-### Journaux et surveillance
+### Logs and monitoring
 
-- Un envoi interrompu par le client est journalisé en avertissement (`publish_upload_aborted`, avec
-  l’édition et la cause, jamais un chemin ni le jeton). Une erreur disque (`ENOSPC`, droits) est
-  journalisée en erreur avec une réponse 500 : vérifier l’espace du volume.
-- L’espace disque de `hub-files` n’est pas surveillé (le contrôle horaire est HTTP).
-- Un vérificateur à court de mémoire donne un 422 « deck.json is too complex » à l’auteur, sans
-  journal d’erreur ; un vérificateur tué (par exemple par le noyau) donne un 500 journalisé
+- An upload interrupted by the client is logged as a warning (`publish_upload_aborted`, with
+  the edition and the cause, never a path or the token). A disk error (`ENOSPC`, permissions) is
+  logged as an error with a 500 response: check the volume's space.
+- The disk space of `hub-files` is not monitored (the hourly check is HTTP).
+- A checker running out of memory gives the author a 422 « deck.json is too complex », with no
+  error log; a killed checker (for example by the kernel) gives a 500 logged as
   `publish_failed`.
 
-> **À RÉGLER AVANT D’OUVRIR LES INSCRIPTIONS.** Mettre en place une alerte sur l’espace disque du VPS
-> (volume `hub-files` compris) : les quotas bornent chaque auteur (2 Gio), pas le nombre d’auteurs.
-> C’est une étape d’infrastructure du propriétaire, hors de ce dépôt (aucune modification manuelle
-> du VPS depuis ici).
-- La publication et le service `/d/…` restent ouverts pendant la maintenance du site.
+> **TO SORT OUT BEFORE OPENING SIGN-UPS.** Set up an alert on the VPS's disk space
+> (`hub-files` volume included): the quotas bound each author (2 GiB), not the number of authors.
+> This is an infrastructure step for the owner, outside this repository (no manual change
+> to the VPS from here).
+- Publishing and the `/d/…` service stay open during site maintenance.
 
-### Écarts avec l’image du starter
+### Differences from the starter's image
 
-Image `production` : Python 3.13 copié d’une image `python` épinglée, extensions de la bibliothèque
-standard sans bibliothèque partagée retirées, bibliothèque `engrami` copiée dans `vendor/engrami`
-(à mettre à jour avec `node scripts/vendor-engrami.mjs`, puis committer), volume en écriture
-`hub-files`, conteneur `web` toujours en lecture seule. Détail : README, « Écarts avec l’image du
-starter ».
+`production` image: Python 3.13 copied from a pinned `python` image, standard library
+extensions without a shared library removed, `engrami` library copied into `vendor/engrami`
+(to update with `node scripts/vendor-engrami.mjs`, then commit), writable volume
+`hub-files`, `web` container still read-only. Details: the comments at the top of
+`Dockerfile.site`.
 
-### Service et aperçu
+### Serving and preview
 
-`/d/<pseudo>/<deck-id>/…` est servi en flux depuis les blobs, avec `ETag` (sha256) et 304,
-`Cache-Control: public, max-age=300` pour `index.json` et `deck.json`, `public, max-age=31536000,
-immutable` pour les médias. Chaque réponse porte la CSP `default-src 'none'; frame-ancestors 'none';
-sandbox` et `nosniff`. Les médias ne sont jamais servis en `text/html`. L’aperçu des cartes
-(`/preview/…`) est un document par face, dans un `<iframe sandbox="allow-scripts">` d’origine
-opaque, avec sa propre CSP sans `script-src` : les scripts des cartes n’y tournent pas. `robots.txt`
-exclut `/d/` et `/preview/`.
+`/d/<username>/<deck-id>/…` is streamed from the blobs, with `ETag` (sha256) and 304,
+`Cache-Control: public, max-age=300` for `index.json` and `deck.json`, `public, max-age=31536000,
+immutable` for media. Every response carries the CSP `default-src 'none'; frame-ancestors 'none';
+sandbox` and `nosniff`. Media are never served as `text/html`. The card preview
+(`/preview/…`) is one document per side, in an `<iframe sandbox="allow-scripts">` with an opaque
+origin, with its own CSP without `script-src`: card scripts do not run there. `robots.txt`
+excludes `/d/` and `/preview/`.
 
-## Notifications et limites
+## Notifications and limits
 
-Activer les notifications GitHub Actions pour les échecs dans les préférences
-du compte. Aucun Sentry ni surveillance SSH supplémentaire dans ce MVP.
-Voir les [notifications Actions](https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs).
+Enable GitHub Actions notifications for failures in the account
+preferences. No Sentry and no extra SSH monitoring in this MVP.
+See [Actions notifications](https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs).
 
-Les planifications GitHub peuvent être retardées. Un contrôle HTTP ne détecte pas
-le manque d’espace disque ; ce contrôle est différé.
+GitHub schedules can be delayed. An HTTP check does not detect
+a lack of disk space; this check is postponed.
