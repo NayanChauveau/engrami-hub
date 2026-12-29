@@ -84,6 +84,6 @@ export const githubConfig = (
   const clientSecret = env['DECKS_GITHUB_APP_CLIENT_SECRET']?.trim()
   const privateKey = env['DECKS_GITHUB_APP_PRIVATE_KEY']?.trim()
   if (!appId || !clientId || !clientSecret || !privateKey) return null
-  // A PEM kept on one line in a secret store carries literal "\n".
-  return { appId, clientId, clientSecret, privateKey: privateKey.replace(/\\n/g, '\n'), slug }
+  // As set: the adapter decodes it (adapters/github/private-key.ts).
+  return { appId, clientId, clientSecret, privateKey, slug }
 }

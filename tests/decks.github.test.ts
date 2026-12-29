@@ -2,6 +2,10 @@ import assert from 'node:assert/strict'
 import { createPublicKey, createVerify, generateKeyPairSync } from 'node:crypto'
 import { test } from 'node:test'
 import { githubConfig, type GitHubConfig } from '../src/modules/decks/application/github'
+import {
+  githubPrivateKey,
+  UNREADABLE_PRIVATE_KEY,
+} from '../src/modules/decks/adapters/github/private-key'
 import { githubApp } from '../src/modules/decks/adapters/github/app'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -14,6 +18,10 @@ const { privateKey, publicKey } = generateKeyPairSync('rsa', {
   privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
   publicKeyEncoding: { type: 'spki', format: 'pem' },
 })
+// The deploy refuses a secret with a line break: the key is set as the .pem in base64, one line.
+const pem = privateKey.trim()
+const base64Key = Buffer.from(privateKey).toString('base64')
+
 const config: GitHubConfig = {
   appId: '12345',
   clientId: 'Iv1.client',
@@ -57,21 +65,22 @@ const stub = (replies: Reply[]) => {
   return { calls, fetchImpl }
 }
 
-void test('githubConfig is null unless the four secrets are set; \\n escapes are restored', () => {
+void test('githubConfig is null unless the four secrets are set; values are trimmed', () => {
   assert.equal(githubConfig({}, 'engrami'), null)
   const env = {
     DECKS_GITHUB_APP_ID: '1',
     DECKS_GITHUB_APP_CLIENT_ID: 'c',
     DECKS_GITHUB_APP_CLIENT_SECRET: 's',
-    DECKS_GITHUB_APP_PRIVATE_KEY: 'line1\\nline2',
+    DECKS_GITHUB_APP_PRIVATE_KEY: base64Key,
   }
-  assert.deepEqual(githubConfig(env, 'engrami'), {
+  const expected = {
     appId: '1',
     clientId: 'c',
     clientSecret: 's',
-    privateKey: 'line1\nline2',
+    privateKey: base64Key,
     slug: 'engrami',
-  })
+  }
+  assert.deepEqual(githubConfig(env, 'engrami'), expected)
   assert.equal(githubConfig({ ...env, DECKS_GITHUB_APP_ID: '' }, 'engrami'), null)
   assert.deepEqual(
     githubConfig(
@@ -79,13 +88,54 @@ void test('githubConfig is null unless the four secrets are set; \\n escapes are
         DECKS_GITHUB_APP_ID: '1\n',
         DECKS_GITHUB_APP_CLIENT_ID: ' c\n',
         DECKS_GITHUB_APP_CLIENT_SECRET: 's\r\n',
-        DECKS_GITHUB_APP_PRIVATE_KEY: '\nline1\\nline2\n',
+        DECKS_GITHUB_APP_PRIVATE_KEY: `\n${base64Key}\n`,
       },
       'engrami',
     ),
-    { appId: '1', clientId: 'c', clientSecret: 's', privateKey: 'line1\nline2', slug: 'engrami' },
+    expected,
   )
   assert.equal(githubConfig({ ...env, DECKS_GITHUB_APP_PRIVATE_KEY: undefined }, 'engrami'), null)
+})
+
+void test('the private key: the .pem in base64 on one line', () => {
+  assert.equal(githubPrivateKey(base64Key), pem)
+  // As `base64 -i key.pem | tr -d '\n'` gives it, or with the newline a store may keep.
+  assert.equal(githubPrivateKey(`${base64Key}\n`), pem)
+})
+
+void test('the private key: a PEM on one line with escaped \\n', () => {
+  assert.equal(githubPrivateKey(pem.replaceAll('\n', '\\n')), pem)
+})
+
+void test('the private key: the PEM as generated (a local .env)', () => {
+  assert.equal(githubPrivateKey(privateKey), pem)
+})
+
+void test('an unreadable private key is refused by name, never shown', () => {
+  const unreadable = [
+    'not a key',
+    Buffer.from('hello').toString('base64'),
+    base64Key.slice(0, 200),
+    '-----BEGIN PRIVATE KEY-----\\nAAAA\\n-----END PRIVATE KEY-----',
+  ]
+  for (const value of unreadable) {
+    assert.throws(
+      () => githubPrivateKey(value),
+      (error: Error) => error.message === UNREADABLE_PRIVATE_KEY && !error.message.includes(value),
+    )
+  }
+  assert.match(UNREADABLE_PRIVATE_KEY, /^DECKS_GITHUB_APP_PRIVATE_KEY illisible/)
+})
+
+void test('an unreadable private key turns the feature off instead of failing the page', () => {
+  const env = {
+    DECKS_GITHUB_APP_ID: '1',
+    DECKS_GITHUB_APP_CLIENT_ID: 'c',
+    DECKS_GITHUB_APP_CLIENT_SECRET: 's',
+    DECKS_GITHUB_APP_PRIVATE_KEY: 'not a key',
+  }
+  assert.equal(githubClient(env), null)
+  assert.notEqual(githubClient({ ...env, DECKS_GITHUB_APP_PRIVATE_KEY: base64Key }), null)
 })
 
 void test('install and OAuth urls', () => {

@@ -68,7 +68,15 @@ that it cannot be published again.
 A signed-in learner suggests a fix to a card; the Engrami GitHub app opens a **public** issue on
 the repository the deck's author has linked. Nothing else about the learner appears in it but the
 name they entered. The feature is off as long as the four `DECKS_GITHUB_APP_*` secrets
-(production only) are not set; in pre-production it does not exist.
+(production only) are not set; in pre-production it does not exist. The deploy refuses a secret
+with a line break, so the private key is set as the .pem in base64, on one line:
+
+```bash
+base64 -i <fichier>.pem | tr -d '\n' | gh secret set DECKS_GITHUB_APP_PRIVATE_KEY -R NayanChauveau/engrami-hub
+```
+
+An unreadable key turns the feature off and logs `DECKS_GITHUB_APP_PRIVATE_KEY illisible` (by name,
+never its value).
 
 **Reporting**: the issue footer links to « Signaler un abus », open to anyone who has read the
 issue (the link contains a token specific to the suggestion, no account needed). An optional note,
