@@ -83,7 +83,8 @@ export function HomePage({
           ))}
         </ol>
         <p className={`mt-6 ${actions}`}>
-          <a className={ghost} href={addonUrl}>
+          {/* The decks module's journey event `addonOpened` (src/modules/decks/ui/journey.ts). */}
+          <a className={ghost} href={addonUrl} data-umami-event="extension-ouverte">
             {t.how.install}
           </a>
         </p>
