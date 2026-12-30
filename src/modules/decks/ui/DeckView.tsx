@@ -10,6 +10,7 @@ import { CopyField } from './components/CopyField'
 import { DeckTags, type DeckTagsProps } from './DeckTags'
 import { DeckIcon } from './components/DeckIcon'
 import { FollowButton, type FollowStatus } from './FollowButton'
+import { journeyEvent } from './journey'
 import { Section } from './components/Section'
 import { formatDate, languageAutonym, languageName, relativeTime, versionLabels } from './format'
 import { Markdown } from './Markdown'
@@ -233,7 +234,11 @@ export function DeckView({
                   />
                   <p className="text-sm text-muted-foreground">{t.followHow}</p>
                   <p className="text-sm">
-                    <a href={ADDON_URL} className={inlineLink}>
+                    <a
+                      href={ADDON_URL}
+                      data-umami-event={journeyEvent.addonOpened}
+                      className={inlineLink}
+                    >
                       {t.installAddon} <span aria-hidden="true">→</span>
                     </a>
                   </p>

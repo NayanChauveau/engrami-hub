@@ -9,6 +9,7 @@ import { Notice } from '@ds/primitives/feedback/Notice'
 import { catalogueMessages } from '../catalogue-messages'
 import { deckMessages } from '../messages'
 import { connectAnkiGuidePath } from '../paths'
+import { journeyEvent, trackJourney } from './journey'
 import { failureOf, type Failed, type Failure } from './results'
 
 const focus =
@@ -72,6 +73,7 @@ export function FollowButton({
           setFailure(failureOf(result.error))
           return
         }
+        if (next) trackJourney(journeyEvent.followed)
         // The action refreshes the page itself (`refresh()` of next/cache).
         startTransition(() => {
           setConfirmed(next)
@@ -87,6 +89,7 @@ export function FollowButton({
       {status.kind === 'signed_out' ? (
         <Link
           href={status.signInHref}
+          data-umami-event={journeyEvent.followClick}
           className={`${cn(buttonVariants({ size: 'lg' }))} self-start`}
         >
           {t.followSignIn}
@@ -114,6 +117,7 @@ export function FollowButton({
           size="lg"
           ref={followButton}
           type="button"
+          data-umami-event={journeyEvent.followClick}
           className="self-start"
           onClick={() => {
             run(status.follow, true)

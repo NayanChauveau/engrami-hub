@@ -9,6 +9,7 @@ import { TextField } from '@ds/primitives/forms/TextField'
 import { catalogueMessages } from '../catalogue-messages'
 import { deckMessages, failureText } from '../messages'
 import { failureOf, type ActionError, type CreateDeckResult, type Failure } from './results'
+import { journeyEvent, trackJourney } from './journey'
 import { tagErrorText } from './tag-errors'
 import { isTagError, newDeckSchema, type NewDeckInput } from './tag-forms'
 import { TagInput, type SuggestTags } from './TagInput'
@@ -62,6 +63,7 @@ export function NewDeckForm({
       const result = await create(input)
       if (result.ok) {
         form.reset()
+        trackJourney(journeyEvent.deckCreated, { privateLocale: locale })
         onCreated(result.deckId)
       } else if (isDeckIdError(result.error))
         form.setError('deckId', { type: 'server', message: result.error }, { shouldFocus: true })

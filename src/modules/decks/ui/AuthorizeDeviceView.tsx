@@ -11,6 +11,7 @@ import { signInPath } from '@/modules/accounts/paths'
 import { deckMessages } from '../messages'
 import { authorizeDevicePath } from '../paths'
 import { deviceCodeSchema, MAX_DEVICE_CODE, type DeviceCodeInput } from './account-forms'
+import { journeyEvent, trackJourney } from './journey'
 import { failureOf, type Failed, type Failure } from './results'
 
 export type AuthorizationState = 'code' | 'signIn' | 'pending' | 'invalid' | 'approved' | 'denied'
@@ -103,8 +104,11 @@ export function AuthorizeDeviceView({
       setFailure(null)
       try {
         const result = await action()
-        if (result.ok) setOutcome(result.state)
-        else setFailure(failureOf(result.error))
+        if (result.ok) {
+          setOutcome(result.state)
+          if (result.state === 'approved')
+            trackJourney(journeyEvent.ankiConnected, { privateLocale: locale })
+        } else setFailure(failureOf(result.error))
       } catch {
         setFailure('error')
       }
