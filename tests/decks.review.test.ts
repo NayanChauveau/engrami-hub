@@ -1,15 +1,25 @@
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
 import { test } from 'node:test'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { EditionSource } from '../src/modules/decks/admin/EditionSource'
 import { forgiving } from '../src/modules/decks/application/catalogue-index'
 import { reviewDeck } from '../src/modules/decks/domain/review'
-import { chooseHandle, createDeck, type DecksDeps } from '../src/modules/decks/application/decks'
+import {
+  chooseHandle,
+  createDeck,
+  regenerateToken,
+  type DecksDeps,
+} from '../src/modules/decks/application/decks'
 import {
   approveDeck,
   hideDeck,
   pendingDecks,
+  reviewSource,
   revokeAccountDeckTokens,
 } from '../src/modules/decks/application/review'
+import type { Provenance } from '../src/modules/decks/domain/trusted-publishing'
 import { authorDeck, authorSpace } from '../src/modules/decks/application/author-space'
 import { DecksError } from '../src/modules/decks/domain/errors'
 import { runAuthorAction, type AuthorActionEnv } from '../src/modules/decks/ui/author-action'
@@ -114,14 +124,87 @@ void test('pendingDecks lists the decks awaiting review, once they received a ve
   )
 })
 
+const SHA = 'abc1234def5678abc1234def5678abc1234def56'
+const provenance = (over: Partial<Provenance> = {}): Provenance => ({
+  repositoryId: 5_000_000_002,
+  repository: 'octo-author/verbs-deck',
+  private: false,
+  sha: SHA,
+  ref: 'refs/heads/main',
+  workflowRef: 'octo-author/verbs-deck/.github/workflows/deck.yml@refs/heads/main',
+  runUrl: 'https://github.com/octo-author/verbs-deck/actions/runs/1/attempts/1',
+  ...over,
+})
+
+void test('the review list shows the verified source or unverified source per edition', async () => {
+  const d = deps()
+  await chooseHandle(d, 1, 'alice')
+  const { deck } = await createDeck(d, 1, 'verbs', TEST_TAGS)
+  const at = (day: number) => new Date(`2026-11-${String(day).padStart(2, '0')}T10:00:00Z`)
+  // The latest version's source counts: an older verified one does not vouch for `de`.
+  d.store.addVersion(deck.id, 'de', {
+    version: 'v1',
+    receivedAt: at(1),
+    notes: 3,
+    source: provenance(),
+  })
+  d.store.addVersion(deck.id, 'de', { version: 'v2', receivedAt: at(2), notes: 3 })
+  d.store.addVersion(deck.id, 'en', {
+    version: 'v1',
+    receivedAt: at(1),
+    notes: 3,
+    source: provenance({ private: true }),
+  })
+  d.store.addVersion(deck.id, 'fr', {
+    version: 'v1',
+    receivedAt: at(1),
+    notes: 3,
+    source: provenance(),
+  })
+  const editions = (await pendingDecks(d))[0]?.editions ?? []
+  assert.deepEqual(
+    editions.map(({ code, source }) => [code, source?.sha ?? null]),
+    [
+      ['de', null],
+      ['en', SHA],
+      ['fr', SHA],
+    ],
+  )
+  const html = (code: string) =>
+    renderToStaticMarkup(
+      createElement(EditionSource, {
+        source: reviewSource(editions.find((edition) => edition.code === code)?.source ?? null),
+      }),
+    )
+  assert.ok(html('de').includes('source non vérifiée'), html('de'))
+  assert.ok(!html('de').includes('<a'), html('de'))
+  // A public repository: its name and commit, each a link.
+  const fr = html('fr')
+  assert.ok(fr.includes('source vérifiée'), fr)
+  assert.ok(fr.includes('href="https://github.com/octo-author/verbs-deck"'), fr)
+  assert.ok(fr.includes(`href="https://github.com/octo-author/verbs-deck/commit/${SHA}"`), fr)
+  assert.ok(fr.includes('abc1234'), fr)
+  // A private one: the administrator still reads its name and commit, never as links.
+  const en = html('en')
+  assert.ok(en.includes('source vérifiée'), en)
+  assert.ok(en.includes('octo-author/verbs-deck') && en.includes('dépôt privé'), en)
+  assert.ok(en.includes('abc1234') && !en.includes('<a'), en)
+  assert.equal(reviewSource(null), null)
+})
+
 void test('revokeAccountDeckTokens revokes the tokens of the account’s decks and changes no status', async () => {
   const d = deps()
   await chooseHandle(d, 1, 'alice')
   await chooseHandle(d, 2, 'bob')
   const { deck: a } = await createDeck(d, 1, 'a', TEST_TAGS)
   const { deck: b } = await createDeck(d, 1, 'b', TEST_TAGS)
-  const { deck: c, token: cToken } = await createDeck(d, 1, 'c', TEST_TAGS)
+  const { deck: c } = await createDeck(d, 1, 'c', TEST_TAGS)
   const { deck: bobs } = await createDeck(d, 2, 'kanji', TEST_TAGS)
+  // Decks start without a token: each gets one, as « Create a token » does.
+  await regenerateToken(d, 1, 'a')
+  await regenerateToken(d, 1, 'b')
+  const cToken = await regenerateToken(d, 1, 'c')
+  await regenerateToken(d, 2, 'kanji')
   await approveDeck(d, a.id)
   await hideDeck(d, c.id, 'Doublon')
   assert.equal(await revokeAccountDeckTokens(d, 1), 3)

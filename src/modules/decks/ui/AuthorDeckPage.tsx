@@ -18,6 +18,7 @@ import {
   setAuthorTagsAction,
   startGithubLinkAction,
   unlinkGithubAction,
+  updateRepositorySettingsAction,
 } from './actions'
 import { AuthorDeckView } from './AuthorDeckView'
 import { authorDeckPath } from '../paths'
@@ -38,9 +39,10 @@ interface Props {
 }
 
 /**
- * One deck of the author: its status, its tags (1 to 5, editable), the first-publish guide until a version is received, its
- * editions and received versions with their test address, its token (regenerate, revoke) and the
- * CI settings. Another author's deck is a 404.
+ * One deck of the author: its status, its tags (1 to 5, editable), the first-publish guide until a
+ * version is received, its GitHub repository (link, publishing, suggestions), its editions and
+ * received versions with their test address, its token outside GitHub (create, regenerate, revoke)
+ * and the CI settings. Another author's deck is a 404.
  */
 export default async function AuthorDeckPage(props: Props) {
   return accountPage(props, async (locale) => {
@@ -92,7 +94,7 @@ export default async function AuthorDeckPage(props: Props) {
   })
 }
 
-/** The corrections' section: the deck's link, what the callback said, the repositories to pick from. */
+/** « Dépôt GitHub »: the deck's link and settings, what the callback said, the repositories to pick from. */
 async function githubSection(
   payload: Awaited<ReturnType<typeof sitePayload>>,
   customerId: number,
@@ -107,12 +109,22 @@ async function githubSection(
   const pending =
     flag === 'pick' && state ? await pendingGithubPick(payload, customerId, deckId, state) : null
   return {
-    link: link && { owner: link.owner, name: link.name, broken: link.broken },
+    link: link && {
+      owner: link.owner,
+      name: link.name,
+      broken: link.broken,
+      publishing: link.publishing,
+      suggestions: link.suggestions,
+      publishBranch: link.publishBranch,
+      publishWorkflow: link.publishWorkflow,
+      lastVerifiedPublishAt: link.lastVerifiedPublishAt,
+    },
     // A pick that is no longer good (used, expired) is an expired link, not a list to choose from.
     notice: flag === 'pick' && !pending ? ('error-state' as const) : flag,
     pick: pending && { state, repositories: pending.repositories },
     start: startGithubLinkAction,
     unlink: unlinkGithubAction,
+    updateSettings: updateRepositorySettingsAction,
     choose: pickGithubRepositoryAction,
     deckPath: `${deckPath}?github=linked`,
   }

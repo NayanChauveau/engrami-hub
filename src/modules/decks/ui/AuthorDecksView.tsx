@@ -34,7 +34,8 @@ function Parts({ parts }: { parts: readonly string[] }) {
 /**
  * « Espace auteur » (spec 2026-11-26-refonte-ux): the handle to choose first; then the author's decks
  * (icon or initial, name, identifier, editions, last version, status pill with a hidden deck's
- * reason), and « + Nouveau deck », which opens its dialog.
+ * reason, and « Source non vérifiée » when the latest version was not published verified from
+ * GitHub), and « + Nouveau deck », which opens its dialog.
  */
 export function AuthorDecksView({
   locale,
@@ -42,7 +43,7 @@ export function AuthorDecksView({
   decks,
   chooseHandle,
   createDeck,
-  linked,
+  verification = false,
 }: {
   locale: Locale
   /** The author's handle, or null before it is chosen. */
@@ -50,8 +51,8 @@ export function AuthorDecksView({
   decks: readonly AuthorDeckSummary[]
   chooseHandle: (input: HandleInput) => Promise<HandleResult>
   createDeck: (input: NewDeckInput) => Promise<CreateDeckResult>
-  /** The decks (by record id) that receive corrections; left out: the App is not configured, no mark. */
-  linked?: ReadonlySet<number> | undefined
+  /** Whether to mark unverified decks (the GitHub App is configured: verifying is possible). */
+  verification?: boolean | undefined
 }) {
   const messages = deckMessages[locale]
   const t = messages.space
@@ -96,12 +97,12 @@ export function AuthorDecksView({
                       {/* Under the name on a phone, at the end of the row on a wider screen. */}
                       <div className="flex min-w-0 basis-full flex-wrap items-center gap-x-3 gap-y-1 pl-13 sm:ml-auto sm:max-w-[45%] sm:basis-auto sm:justify-end sm:pl-0">
                         <Status locale={locale} summary={summary} />
-                        {linked && !linked.has(deck.id) && (
+                        {verification && summary.unverified && (
                           <span
                             className="min-w-0 rounded-label bg-muted px-2 py-0.5 text-xs wrap-anywhere text-muted-foreground"
-                            data-testid="deck-no-corrections"
+                            data-testid="deck-unverified"
                           >
-                            {t.noCorrections}
+                            {t.unverified}
                           </span>
                         )}
                       </div>

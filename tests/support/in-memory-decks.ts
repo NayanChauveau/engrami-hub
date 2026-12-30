@@ -6,6 +6,10 @@ import type {
   EditionHistory,
   ReceivedVersion,
 } from '../../src/modules/decks/domain/model'
+import type { Provenance } from '../../src/modules/decks/domain/trusted-publishing'
+
+/** A received version, with the source a verified publish recorded on it (none: a token publish). */
+type HeldVersion = ReceivedVersion & { source?: Provenance | null }
 
 type StoredDeck = { -readonly [K in keyof Deck]: Deck[K] } & {
   tokenHash: string | null
@@ -16,15 +20,18 @@ type StoredDeck = { -readonly [K in keyof Deck]: Deck[K] } & {
 export function inMemoryDecksStore() {
   let authors: Author[] = []
   const decks: StoredDeck[] = []
-  const editions = new Map<number, Map<string, ReceivedVersion[]>>()
-  const view = ({ tokenHash: _hash, createdAt: _at, ...deck }: StoredDeck): Deck => ({ ...deck })
+  const editions = new Map<number, Map<string, HeldVersion[]>>()
+  const view = ({ tokenHash, createdAt: _at, ...deck }: StoredDeck): Deck => ({
+    ...deck,
+    hasToken: typeof tokenHash === 'string' && tokenHash !== '',
+  })
   const byId = (id: number) => decks.find((deck) => deck.id === id)
   const store: DecksStore & {
     dump(): unknown
     tokenHashOf(deck: number): string | null | undefined
     /** What deleting the customer does in Postgres: `authors.customer` becomes null. */
     detachCustomer(customerId: number): void
-    addVersion(deck: number, code: string, version: ReceivedVersion): void
+    addVersion(deck: number, code: string, version: HeldVersion): void
   } = {
     authorOfCustomer: async (customerId) =>
       authors.find((author) => author.customerId === customerId) ?? null,
@@ -51,6 +58,7 @@ export function inMemoryDecksStore() {
         approvedAt: null,
         hiddenReason: null,
         tokenLastUsedAt: null,
+        hasToken: false,
         tokenHash,
         createdAt: new Date(Date.UTC(2026, 10, 26, 0, 0, decks.length)),
       }
@@ -62,6 +70,7 @@ export function inMemoryDecksStore() {
       if (deck) deck.tokenHash = tokenHash
     },
     deckByTokenHash: async (tokenHash) => {
+      if (typeof tokenHash !== 'string' || tokenHash === '') return null
       const deck = decks.find((d) => d.tokenHash === tokenHash)
       return deck ? view(deck) : null
     },
@@ -99,7 +108,7 @@ export function inMemoryDecksStore() {
         .flatMap((deck) => {
           const author = authors.find((a) => a.id === deck.authorId)
           // As the Payload store: the latest version of each edition; nothing received, not listed.
-          const received = [...(editions.get(deck.id) ?? new Map<string, ReceivedVersion[]>())]
+          const received = [...(editions.get(deck.id) ?? new Map<string, HeldVersion[]>())]
             .sort(([a], [b]) => a.localeCompare(b))
             .flatMap(([code, versions]) => {
               const latest = [...versions].sort(
@@ -115,6 +124,7 @@ export function inMemoryDecksStore() {
                       icon: null,
                       notes: latest.notes,
                       version: latest.version,
+                      source: latest.source ?? null,
                     },
                   ]
                 : []
@@ -132,11 +142,13 @@ export function inMemoryDecksStore() {
             : []
         }),
     editionsOf: async (deck) =>
-      [...(editions.get(deck) ?? new Map<string, ReceivedVersion[]>())]
+      [...(editions.get(deck) ?? new Map<string, HeldVersion[]>())]
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([code, versions]): EditionHistory => ({
           code,
-          versions: [...versions].sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime()),
+          versions: [...versions]
+            .sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime())
+            .map(({ version, receivedAt, notes }) => ({ version, receivedAt, notes })),
         })),
     tokenHashOf: (id) => byId(id)?.tokenHash,
     detachCustomer: (customerId) => {
@@ -145,7 +157,7 @@ export function inMemoryDecksStore() {
       )
     },
     addVersion: (deck, code, version) => {
-      const byCode = editions.get(deck) ?? new Map<string, ReceivedVersion[]>()
+      const byCode = editions.get(deck) ?? new Map<string, HeldVersion[]>()
       byCode.set(code, [...(byCode.get(code) ?? []), version])
       editions.set(deck, byCode)
     },

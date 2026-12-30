@@ -8,6 +8,7 @@ import {
   approveDeck,
   chooseHandle,
   createDeck,
+  regenerateToken,
   editionAddress,
   followEdition,
   hideDeck,
@@ -66,7 +67,8 @@ try {
   const author = await customer('follow-author')
   const handle = `suivi-${randomBytes(3).toString('hex')}`
   await chooseHandle(payload, author.id, handle)
-  const { deck, token: publishToken } = await createDeck(payload, author.id, 'verbes', TEST_TAGS)
+  const { deck } = await createDeck(payload, author.id, 'verbes', TEST_TAGS)
+  const publishToken = await regenerateToken(payload, author.id, 'verbes')
   for (const edition of ['fr', 'en'] as const) {
     const response = await fetch(`${origin}/api/envois/publish/${edition}`, {
       method: 'POST',

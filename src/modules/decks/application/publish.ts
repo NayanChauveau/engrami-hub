@@ -6,8 +6,9 @@ import { noteIndexOf, notetypesOf, type IndexedNote } from '../domain/note-index
 import { previewOf, type DeckPreview, type Notetype } from '../domain/preview'
 import { MAX_AUTHOR_STORED_BYTES, MAX_PENDING_DECK_VERSIONS } from '../domain/quotas'
 import { searchText } from '../domain/search'
-import { findDeckByToken, recordTokenUse } from './decks'
-import type { DecksDeps, HoldingsStore } from './ports'
+import type { Provenance } from '../domain/trusted-publishing'
+import { findDeckByToken, recordTokenUse, type PublisherDeps } from './decks'
+import type { HoldingsStore } from './ports'
 
 /** One error or refusal, shown line by line by the Engrami Action. */
 export interface PublishIssue {
@@ -90,13 +91,18 @@ export interface PublishedEdition {
     deckJsonSha256: string
     /** What the version gives subscribers (domain/content.ts); `null` before it was recorded. */
     contentSha256: string | null
+    /** Whether the version carries the provenance of a verified publish. */
+    hasSource: boolean
   } | null
 }
 
 export interface StoredVersion {
+  id: RecordId
   version: string
   deckJsonSha256: string
   files: FileMap
+  /** Whether the version carries the provenance of a verified publish. */
+  hasSource: boolean
 }
 
 export interface VersionSummary {
@@ -135,6 +141,8 @@ export interface NewVersion {
   received: MediaRef[]
   /** The sha256s linked from the author's holdings (none of `received`): marked referenced. */
   linked: string[]
+  /** Where a verified publish (`ens_` token) built it; absent for a publish with a deck token. */
+  source?: Provenance
 }
 
 export interface PublishStore {
@@ -152,6 +160,12 @@ export interface PublishStore {
    * they and `linked` are marked referenced.
    */
   record(version: NewVersion): Promise<'created' | 'exists' | 'stale' | 'holding_gone'>
+  /**
+   * Adds the provenance of a verified publish to a version that has none, in one conditional
+   * write: true when written, false when the version already had a source (the first proof
+   * stands) or does not exist.
+   */
+  attachSource(version: RecordId, source: Provenance): Promise<boolean>
   /** Versions the deck received, all editions together. */
   versionCount(deck: RecordId): Promise<number>
   /** Bytes the author of the deck holds: each distinct sha256 of their holdings once. */
@@ -168,7 +182,8 @@ export interface PublishStore {
 export const EXCLUSIVE_DECK_JSON_BYTES = 16_777_216
 
 export interface PublishDeps<Archive> {
-  decks: DecksDeps
+  /** The decks, and what an `ens_` token is checked against (`findDeckByToken`). */
+  decks: PublisherDeps
   store: PublishStore
   /** Which files the author holds: a light edition's omitted media are linked from them. */
   holdings: HoldingsStore
@@ -208,7 +223,7 @@ export interface PublishBody {
 }
 
 export interface PublishResult {
-  httpStatus: 200 | 401 | 403 | 408 | 409 | 410 | 413 | 422 | 429 | 503
+  httpStatus: 200 | 400 | 401 | 403 | 408 | 409 | 410 | 413 | 422 | 429 | 503
   body: PublishBody
   /** Seconds, with 429 and 503. */
   retryAfter?: number
@@ -250,19 +265,40 @@ const sameFiles = (a: FileMap, b: FileMap) => {
   )
 }
 
-const versionTaken = (facts: DeckFacts, existing: StoredVersion, files: FileMap) =>
-  sameFiles(existing.files, files)
-    ? accepted('already_published', facts, [])
-    : refused(
-        409,
-        [
-          {
-            where: 'deck.version',
-            message: `Version "${facts.version}" already exists with different content. Publish the change under a new version.`,
-          },
-        ],
-        facts,
-      )
+/**
+ * A verified publish that records no version (the same content is already there) adds its
+ * provenance to that version when it has none; a version with a `source` keeps it (the first proof
+ * stands), and a publish with the deck's token (`source` null) writes nothing.
+ */
+async function proveExisting(
+  store: PublishStore,
+  version: { id: RecordId; hasSource: boolean },
+  source: Provenance | null,
+): Promise<void> {
+  if (source && !version.hasSource) await store.attachSource(version.id, source)
+}
+
+const versionTaken = async (
+  store: PublishStore,
+  facts: DeckFacts,
+  existing: StoredVersion,
+  files: FileMap,
+  source: Provenance | null,
+): Promise<PublishResult> => {
+  if (!sameFiles(existing.files, files))
+    return refused(
+      409,
+      [
+        {
+          where: 'deck.version',
+          message: `Version "${facts.version}" already exists with different content. Publish the change under a new version.`,
+        },
+      ],
+      facts,
+    )
+  await proveExisting(store, existing, source)
+  return accepted('already_published', facts, [])
+}
 
 const gib = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(2)} GiB`
 
@@ -309,21 +345,26 @@ export const busyResult = (retryAfter: number): PublishResult => ({
 })
 
 /**
- * The checks every request with a publish token starts with, in this order: the token (401), the
- * deck's `rateLimit` (429, `what` names the requests counted), a hidden deck (410). A request that
- * passes them records the token's last use, and gets its deck.
+ * The checks every request with a publish token starts with, in this order: the token (401, the
+ * same answer whichever check of `findDeckByToken` refused it), the deck's `rateLimit` (429, `what`
+ * names the requests counted), a hidden deck (410). A request that passes them gets its deck and
+ * the token's `source` (null for a deck token); a deck token (`enk_`) records its last use.
  */
 export async function admitPublisher(
-  decks: DecksDeps,
+  decks: PublisherDeps,
   token: string,
   rateLimit: (deck: RecordId) => number | null,
   what = 'publish requests',
-): Promise<{ deck: Deck; refusal?: never } | { deck?: never; refusal: PublishResult }> {
-  const deck = await findDeckByToken(decks, token)
-  if (!deck)
+): Promise<
+  | { deck: Deck; source: Provenance | null; refusal?: never }
+  | { deck?: never; source?: never; refusal: PublishResult }
+> {
+  const found = await findDeckByToken(decks, token)
+  if (!found)
     return {
       refusal: refused(401, [{ where: 'token', message: 'Invalid or revoked publish token.' }]),
     }
+  const { deck, source } = found
   const wait = rateLimit(deck.id)
   if (wait !== null)
     return {
@@ -340,9 +381,10 @@ export async function admitPublisher(
         { where: 'deck', message: 'This deck has been removed from the hub.' },
       ]),
     }
-  // The token's last use: a request that got this far (not rate limited, deck not hidden).
-  await recordTokenUse(decks, deck)
-  return { deck }
+  // The deck token's last use: a request that got this far (not rate limited, deck not hidden).
+  // A session token is not the deck token: its use leaves that date alone.
+  if (!source) await recordTokenUse(decks, deck)
+  return { deck, source }
 }
 
 /** The distinct files of `received`, and the sha256s of `files` that only linking provided. */
@@ -371,7 +413,7 @@ export async function publishEdition<Archive>(
   // 1. The token, then the per-deck rate limit. 2. A hidden deck takes nothing.
   const admitted = await admitPublisher(deps.decks, input.token, deps.rateLimit)
   if (admitted.refusal) return admitted.refusal
-  const { deck } = admitted
+  const { deck, source } = admitted
   if (!isEditionCode(input.edition))
     return refused(422, [{ where: 'edition', message: 'Invalid edition in the URL.' }])
 
@@ -478,12 +520,14 @@ export async function publishEdition<Archive>(
       // 8. A version already received.
       const edition = await deps.store.edition(deck.id, input.edition)
       const existing = edition && (await deps.store.version(edition.id, facts.version))
-      if (existing) return versionTaken(facts, existing, files)
+      if (existing) return await versionTaken(deps.store, facts, existing, files, source)
       // The same content as the latest version under a new stamp (a commit that changed only the
       // README): subscribers would get an empty update. Before the quotas: nothing is stored.
       const latest = edition?.latest
-      if (latest?.contentSha256 === contentSha256)
+      if (latest?.contentSha256 === contentSha256) {
+        await proveExisting(deps.store, latest, source)
         return accepted('unchanged', facts, [], latest.version)
+      }
       // The author's quotas, before anything is stored. Two concurrent publishes may both pass
       // at a limit (by one version at most per publish slot).
       const quota = await quotaRefusal(deps.store, deck, files)
@@ -526,6 +570,7 @@ export async function publishEdition<Archive>(
           contentSha256,
           expectedLatest: edition?.latest?.id ?? null,
           ...move,
+          ...(source ? { source } : {}),
         })
       })
       if (outcome === 'created') {
@@ -538,7 +583,7 @@ export async function publishEdition<Archive>(
         const winner = await deps.store.edition(deck.id, input.edition)
         const stored = winner && (await deps.store.version(winner.id, facts.version))
         if (!stored) throw new Error('Version reported as existing but not found')
-        return versionTaken(facts, stored, files)
+        return await versionTaken(deps.store, facts, stored, files, source)
       }
       if (outcome === 'holding_gone')
         return refused(

@@ -111,6 +111,7 @@ void test('the author deck page shows no statistics without stats', () => {
     approvedAt: null,
     hiddenReason: null,
     tokenLastUsedAt: null,
+    hasToken: false,
   }
   const props = {
     locale: 'fr' as const,

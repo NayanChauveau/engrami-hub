@@ -4,6 +4,7 @@ import { buttonVariants } from '@ds/primitives/button'
 import type { DeckPageResult } from '../application/catalogue'
 import { catalogueMessages } from '../catalogue-messages'
 import { truncateDescription } from '../domain/markdown'
+import { commitURL, repositoryURL, shortCommit } from '../domain/trusted-publishing'
 import { cataloguePath, deckPagePath, tagPath } from '../paths'
 import { CopyField } from './components/CopyField'
 import { DeckTags, type DeckTagsProps } from './DeckTags'
@@ -14,9 +15,12 @@ import { formatDate, languageAutonym, languageName, relativeTime, versionLabels 
 import { Markdown } from './Markdown'
 import { PreviewCarousel } from './PreviewCarousel'
 import { RatingsSection, type RatingsProps } from './RatingsSection'
+import { issuesURL, websiteURL } from './source-links'
 import { DeckReportForm } from './DeckReportForm'
 import type { DeckReportFormInput } from './deck-report-forms'
 import type { DeckReportResult } from './results'
+
+export { issuesURL, websiteURL }
 
 /** The Anki add-on « Engrami » on AnkiWeb (install code 33416300). */
 export const ADDON_URL = 'https://ankiweb.net/shared/info/33416300'
@@ -39,27 +43,16 @@ const prose =
 /** What an outbound link to a deck author's page carries: no ranking credit, no opener. */
 const EXTERNAL_REL = 'nofollow ugc noopener noreferrer'
 
-/** The homepage, as « Source », only when it is an https URL (never http, javascript:…). */
-function sourceURL(homepage: string | null): URL | null {
-  if (!homepage) return null
-  try {
-    const url = new URL(homepage)
-    return url.protocol === 'https:' && url.hostname ? url : null
-  } catch {
-    return null
-  }
-}
-
-/**
- * The GitHub issues of the homepage, only when it is a plain repository
- * (`https://github.com/<owner>/<repo>`, optional trailing `/` or `.git`; query and hash dropped).
- */
-export function issuesURL(homepage: string | null): string | null {
-  const url = sourceURL(homepage)
-  if (url?.hostname !== 'github.com' || url.port) return null
-  const match = /^\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/.exec(url.pathname)
-  // A repository cannot be named exactly `.git`: that is the suffix alone.
-  return match && match[2] !== '.git' ? `https://github.com/${match[1]}/${match[2]}/issues` : null
+/** A verified source's mark: a check drawn for the eye, the words for assistive technology. */
+function Check({ label, visible }: { label: string; visible: boolean }) {
+  return (
+    <>
+      <span aria-hidden="true" className="text-brand">
+        ✓
+      </span>{' '}
+      <span className={visible ? undefined : 'sr-only'}>{label}</span>
+    </>
+  )
 }
 
 /**
@@ -105,8 +98,10 @@ export function DeckView({
   // A description is "short Markdown": a very long one is cut before it is parsed.
   const description = shown.description ? truncateDescription(shown.description) : null
   const languages = shown.languages.map((code) => languageName(locale, code)).join(', ')
-  const source = sourceURL(shown.homepage)
-  const issues = issuesURL(shown.homepage)
+  // The source recorded on the latest version shown (a later unlink does not rewrite it).
+  const source = shown.source
+  const website = websiteURL(shown.homepage)
+  const issues = issuesURL(source)
   const count = new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB')
   const historyLabels = versionLabels(
     locale,
@@ -265,12 +260,24 @@ export function DeckView({
                 </div>
               ))}
               {source ? (
-                <div className="flex justify-between gap-4 py-2">
-                  <dt className="shrink-0">{t.source}</dt>
+                <div className="flex justify-between gap-4 border-b border-border py-2 last:border-0">
+                  <dt className="shrink-0">
+                    <Check label={t.verifiedSource} visible />
+                  </dt>
                   <dd className="min-w-0 text-right wrap-anywhere">
-                    <a href={source.href} className={inlineLink} rel={EXTERNAL_REL}>
-                      {source.hostname} <span aria-hidden="true">↗</span>
-                    </a>
+                    {source.private ? (
+                      <span className="text-muted-foreground">{t.privateRepository}</span>
+                    ) : (
+                      <>
+                        <a href={repositoryURL(source)} className={inlineLink} rel={EXTERNAL_REL}>
+                          {source.repository} <span aria-hidden="true">↗</span>
+                        </a>
+                        <br />
+                        <a href={commitURL(source)} className={inlineLink} rel={EXTERNAL_REL}>
+                          {t.commit(shortCommit(source.sha))} <span aria-hidden="true">↗</span>
+                        </a>
+                      </>
+                    )}
                     {issues ? (
                       <>
                         <br />
@@ -279,6 +286,16 @@ export function DeckView({
                         </a>
                       </>
                     ) : null}
+                  </dd>
+                </div>
+              ) : null}
+              {website ? (
+                <div className="flex justify-between gap-4 py-2">
+                  <dt className="shrink-0">{t.website}</dt>
+                  <dd className="min-w-0 text-right wrap-anywhere">
+                    <a href={website.href} className={inlineLink} rel={EXTERNAL_REL}>
+                      {website.hostname} <span aria-hidden="true">↗</span>
+                    </a>
                   </dd>
                 </div>
               ) : null}
@@ -364,8 +381,26 @@ export function DeckView({
                   {shown.versions.map((version, index) => (
                     <tr key={version.version} className="border-b border-border last:border-0">
                       <td className="py-2 pr-4">{formatDate(locale, version.receivedAt)}</td>
-                      <td className="py-2 pr-4 break-all" title={version.version}>
-                        {historyLabels[index]}
+                      <td className="py-2 pr-4">
+                        <span className="break-all" title={version.version}>
+                          {historyLabels[index]}
+                        </span>
+                        {version.source ? (
+                          <span className="ml-2 whitespace-nowrap text-muted-foreground">
+                            <Check label={t.verifiedSource} visible={false} />{' '}
+                            {version.source.private ? (
+                              <span>{t.privateRepository}</span>
+                            ) : (
+                              <a
+                                href={commitURL(version.source)}
+                                className={inlineLink}
+                                rel={EXTERNAL_REL}
+                              >
+                                <code>{shortCommit(version.source.sha)}</code>
+                              </a>
+                            )}
+                          </span>
+                        ) : null}
                       </td>
                       <td className="py-2 text-right">{count.format(version.notes)}</td>
                     </tr>

@@ -11,6 +11,7 @@ import {
   approveDeck,
   chooseHandle,
   createDeck,
+  regenerateToken,
   publishEdition,
 } from '../../src/modules/decks/server'
 import { catalogueArchive, catalogueDeck } from '../support/catalogue-seed'
@@ -51,7 +52,7 @@ try {
       ],
     })
     const result = await publishEdition(payload, {
-      token: made.token,
+      token: await regenerateToken(payload, customer.id, one.deckId),
       edition: 'fr',
       archive: { body: Readable.from([body]), declaredLength: body.length },
     })

@@ -590,9 +590,10 @@ const edition = (
   notes: 12,
   version: 'v2',
   receivedAt: new Date('2026-11-26T10:00:00Z'),
+  source: null,
   versions: [
-    { version: 'v2', receivedAt: new Date('2026-11-26T10:00:00Z'), notes: 12 },
-    { version: 'v1', receivedAt: new Date('2026-11-20T10:00:00Z'), notes: 10 },
+    { version: 'v2', receivedAt: new Date('2026-11-26T10:00:00Z'), notes: 12, source: null },
+    { version: 'v1', receivedAt: new Date('2026-11-20T10:00:00Z'), notes: 10, source: null },
   ],
   previews: 2,
   ...over,

@@ -16,6 +16,11 @@ const linked = {
   defaultBranch: 'main',
   private: false,
   broken: null,
+  suggestions: false,
+  publishing: false,
+  publishBranch: 'main',
+  publishWorkflow: 'deck.yml',
+  lastVerifiedPublishAt: null,
 }
 
 function setup(

@@ -26,8 +26,8 @@ const isTagsError = (error: ActionError) =>
   error === 'tags_full'
 
 /**
- * Creates a deck from its `deck.id` and its first tags (1 to 5), then hands its first token to
- * `onCreated` (shown once). The schema is the server action's (tag-forms.ts): a field it refuses
+ * Creates a deck from its `deck.id` and its first tags (1 to 5), then tells `onCreated` (the deck
+ * has no token: its page links the repository, or creates a token on demand). The schema is the server action's (tag-forms.ts): a field it refuses
  * is marked and focused before any request; a refusal of the server is shown under its field.
  */
 export function NewDeckForm({
@@ -38,7 +38,7 @@ export function NewDeckForm({
 }: {
   locale: Locale
   create: (input: NewDeckInput) => Promise<CreateDeckResult>
-  onCreated: (deckId: string, token: string) => void
+  onCreated: (deckId: string) => void
   /** The tag field's suggestions (the hub's endpoint by default). */
   suggest?: SuggestTags
 }) {
@@ -62,7 +62,7 @@ export function NewDeckForm({
       const result = await create(input)
       if (result.ok) {
         form.reset()
-        onCreated(result.deckId, result.token)
+        onCreated(result.deckId)
       } else if (isDeckIdError(result.error))
         form.setError('deckId', { type: 'server', message: result.error }, { shouldFocus: true })
       else if (isTagsError(result.error))

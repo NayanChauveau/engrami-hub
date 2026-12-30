@@ -1,12 +1,15 @@
 import { sql } from '@payloadcms/db-postgres'
 import type { Payload, PayloadRequest } from 'payload'
-import type {
-  BrokenReason,
-  DeckLink,
-  GithubLinksStore,
-  PendingPick,
-  PickableRepository,
+import {
+  DEFAULT_PUBLISH_WORKFLOW,
+  type BrokenReason,
+  type DeckLink,
+  type GithubLinksStore,
+  type PendingPick,
+  type PickableRepository,
 } from '../../application/github-links'
+import { isDeckStatus } from '../../domain/status'
+import { payloadPublishSessionsStore, revokeSessionsOf } from './publish-sessions-store'
 import { transactionDb } from './transaction-db'
 
 const id = (value: unknown): number | null => {
@@ -17,6 +20,23 @@ const text = (value: unknown): string => (typeof value === 'string' ? value : ''
 
 /** The states' lifetime: 10 minutes from their creation. */
 const STATE_MS = 10 * 60 * 1000
+
+const dateOrNull = (value: unknown): Date | null => {
+  const date =
+    value instanceof Date
+      ? value
+      : typeof value === 'string' && value !== ''
+        ? new Date(value)
+        : null
+  return date && !Number.isNaN(date.getTime()) ? date : null
+}
+
+/** The columns `linkOf` reads, prefixed with `l.` when the query joins other tables. */
+const LINK_COLUMNS = sql.raw(
+  `l.deck_id, l.installation, l.repository_id, l.owner, l.name, l.owner_id, l.default_branch,
+   l.private, l.broken, l.suggestions, l.publishing, l.publish_branch, l.publish_workflow,
+   l.last_verified_publish_at`,
+)
 
 const linkOf = (row: Record<string, unknown>): DeckLink => ({
   deck: id(row['deck_id']) ?? 0,
@@ -29,6 +49,11 @@ const linkOf = (row: Record<string, unknown>): DeckLink => ({
   private: row['private'] === true,
   broken:
     row['broken'] === 'uninstalled' || row['broken'] === 'issues_disabled' ? row['broken'] : null,
+  publishing: row['publishing'] === true,
+  suggestions: row['suggestions'] === true,
+  publishBranch: text(row['publish_branch']),
+  publishWorkflow: text(row['publish_workflow']),
+  lastVerifiedPublishAt: dateOrNull(row['last_verified_publish_at']),
 })
 
 /** The repositories of a state row as stored (a JSON array), or an empty list. */
@@ -62,7 +87,8 @@ const pendingOf = (row: Record<string, unknown>): PendingPick | null => {
 /**
  * Deck → repository links and their linking states on Postgres through Payload's drizzle. A state
  * is used by one conditional `UPDATE … RETURNING`, so two simultaneous callbacks cannot both win.
- * With `req`, joins that request's transaction.
+ * Linking again keeps the settings when the repository id is the same, in the same `INSERT … ON
+ * CONFLICT` (the `SET` reads the row as it was). With `req`, joins that request's transaction.
  */
 export function payloadGithubLinksStore(
   payload: Payload,
@@ -75,10 +101,7 @@ export function payloadGithubLinksStore(
   return {
     async forDeck(deck) {
       const row = (
-        await run(
-          sql`SELECT deck_id, installation, repository_id, owner, name, owner_id, default_branch, private, broken
-            FROM deck_github_links WHERE deck_id = ${deck}`,
-        )
+        await run(sql`SELECT ${LINK_COLUMNS} FROM deck_github_links l WHERE l.deck_id = ${deck}`)
       ).rows[0]
       return row ? linkOf(row) : null
     },
@@ -107,20 +130,98 @@ export function payloadGithubLinksStore(
       at,
     }) {
       const now = stamp(at)
-      await run(
-        sql`INSERT INTO deck_github_links
-            (deck_id, installation, repository_id, owner, name, owner_id, default_branch, private, linked_at, linked_by_id, broken, created_at, updated_at)
-          VALUES (${deck}, ${installation}, ${repositoryId}, ${owner}, ${name}, ${ownerId}, ${defaultBranch}, ${isPrivate}, ${now}, ${linkedBy}, NULL, ${now}, ${now})
-          ON CONFLICT (deck_id) DO UPDATE SET installation = EXCLUDED.installation,
+      // Each setting: the row's own when the repository id did not change, the default otherwise.
+      const kept = (column: string) =>
+        sql.raw(
+          `${column} = CASE WHEN l.repository_id = EXCLUDED.repository_id
+            THEN l.${column} ELSE EXCLUDED.${column} END`,
+        )
+      // In the same statement: the deck's publish sessions are revoked unless the link it had was
+      // to this same repository (data-modifying CTEs all see the row as it was before the insert).
+      const row = (
+        await run(
+          sql`WITH revoked AS (
+            UPDATE deck_publish_sessions SET revoked_at = now(), updated_at = now()
+            WHERE deck_id = ${deck} AND revoked_at IS NULL AND NOT EXISTS (
+              SELECT 1 FROM deck_github_links
+              WHERE deck_id = ${deck} AND repository_id = ${repositoryId}
+            )
+          )
+          INSERT INTO deck_github_links AS l
+            (deck_id, installation, repository_id, owner, name, owner_id, default_branch, private,
+             linked_at, linked_by_id, broken, suggestions, publishing, publish_branch,
+             publish_workflow, last_verified_publish_at, created_at, updated_at)
+          VALUES (${deck}, ${installation}, ${repositoryId}, ${owner}, ${name}, ${ownerId},
+            ${defaultBranch}, ${isPrivate}, ${now}, ${linkedBy}, NULL, false, true,
+            ${defaultBranch}, ${DEFAULT_PUBLISH_WORKFLOW}, NULL, ${now}, ${now})
+          ON CONFLICT (deck_id) DO UPDATE SET ${kept('suggestions')}, ${kept('publishing')},
+            ${kept('publish_branch')}, ${kept('publish_workflow')},
+            ${kept('last_verified_publish_at')},
+            installation = EXCLUDED.installation,
             repository_id = EXCLUDED.repository_id, owner = EXCLUDED.owner, name = EXCLUDED.name,
             owner_id = EXCLUDED.owner_id, default_branch = EXCLUDED.default_branch,
             private = EXCLUDED.private,
             linked_at = EXCLUDED.linked_at, linked_by_id = EXCLUDED.linked_by_id, broken = NULL,
-            updated_at = EXCLUDED.updated_at`,
-      )
+            updated_at = EXCLUDED.updated_at
+          RETURNING ${LINK_COLUMNS}`,
+        )
+      ).rows[0]
+      if (!row) throw new Error(`Deck ${deck}: the link was not written`)
+      return linkOf(row)
     },
     async remove(deck) {
       await run(sql`DELETE FROM deck_github_links WHERE deck_id = ${deck}`)
+      // Publishing from GitHub stops at once: the deck's unexpired `ens_` tokens are revoked.
+      await payloadPublishSessionsStore(payload, req).revokeDeck(deck)
+    },
+    async publishCandidates(repositoryId, deckId) {
+      const found = await run(
+        sql`SELECT ${LINK_COLUMNS}, a.handle, d.status
+          FROM deck_github_links l
+          JOIN decks d ON d.id = l.deck_id
+          JOIN authors a ON a.id = d.author_id
+          WHERE l.repository_id = ${repositoryId} AND l.publishing = true AND d.deck_id = ${deckId}
+          ORDER BY a.handle`,
+      )
+      return found.rows.flatMap((row) => {
+        const status = row['status']
+        return isDeckStatus(status)
+          ? [
+              {
+                deck: id(row['deck_id']) ?? 0,
+                handle: text(row['handle']),
+                status,
+                link: linkOf(row),
+              },
+            ]
+          : []
+      })
+    },
+    async updateSettings(deck, settings) {
+      const set = [
+        settings.publishing === undefined ? null : sql`publishing = ${settings.publishing}`,
+        settings.suggestions === undefined ? null : sql`suggestions = ${settings.suggestions}`,
+        settings.publishBranch === undefined
+          ? null
+          : sql`publish_branch = ${settings.publishBranch}`,
+        settings.publishWorkflow === undefined
+          ? null
+          : sql`publish_workflow = ${settings.publishWorkflow}`,
+      ].filter((part) => part !== null)
+      if (set.length === 0) return
+      await run(
+        sql`UPDATE deck_github_links SET ${sql.join(set, sql`, `)}, updated_at = now()
+          WHERE deck_id = ${deck}`,
+      )
+      // Publishing turned off: the tokens already given stop working at once.
+      if (settings.publishing === false) await run(revokeSessionsOf(deck))
+    },
+    async verifiedPublish(deck, at, seen) {
+      await run(
+        sql`UPDATE deck_github_links SET last_verified_publish_at = ${stamp(at)},
+            owner = ${seen.owner}, name = ${seen.name}, private = ${seen.private}, updated_at = now()
+          WHERE deck_id = ${deck}`,
+      )
     },
     async markBroken(deck, reason: BrokenReason) {
       await run(

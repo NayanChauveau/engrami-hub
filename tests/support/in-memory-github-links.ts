@@ -1,10 +1,12 @@
-import type {
-  BrokenReason,
-  DeckLink,
-  GithubLinksStore,
-  PendingPick,
-  PickableRepository,
+import {
+  DEFAULT_PUBLISH_WORKFLOW,
+  type BrokenReason,
+  type DeckLink,
+  type GithubLinksStore,
+  type PendingPick,
+  type PickableRepository,
 } from '../../src/modules/decks/application/github-links'
+import type { DeckStatus } from '../../src/modules/decks/domain/status'
 
 interface State {
   customer: number
@@ -17,9 +19,20 @@ interface State {
 
 const EXPIRY_MS = 10 * 60 * 1000
 
-/** The links store in memory, with the single use and the expiry of the Postgres one. */
+/** What `publishCandidates` joins: a deck's `deckId`, its author's handle and its status. */
+interface DeckFacts {
+  deckId: string
+  handle: string
+  status: DeckStatus
+}
+
+/**
+ * The links store in memory, with the single use and the expiry of the Postgres one, and its
+ * settings kept when the same repository is linked again. `decks` stands for the decks table.
+ */
 export function inMemoryGithubLinks() {
   const links = new Map<number, DeckLink>()
+  const decks = new Map<number, DeckFacts>()
   const states = new Map<string, State>()
   let counter = 0
   const live = (state: State | undefined, customer: number, at: Date): state is State =>
@@ -34,9 +47,14 @@ export function inMemoryGithubLinks() {
           repositories: state.repositories.map((repository) => ({ ...repository })),
         }
       : null
-  const store: GithubLinksStore & { states: Map<string, State>; links: Map<number, DeckLink> } = {
+  const store: GithubLinksStore & {
+    states: Map<string, State>
+    links: Map<number, DeckLink>
+    decks: Map<number, DeckFacts>
+  } = {
     states,
     links,
+    decks,
     forDeck: async (deck) => links.get(deck) ?? null,
     linked: async (decks) => new Set(decks.filter((deck) => links.has(deck))),
     save: async ({
@@ -49,7 +67,24 @@ export function inMemoryGithubLinks() {
       defaultBranch,
       private: isPrivate,
     }) => {
-      links.set(deck, {
+      const before = links.get(deck)
+      const settings =
+        before?.repositoryId === repositoryId
+          ? {
+              publishing: before.publishing,
+              suggestions: before.suggestions,
+              publishBranch: before.publishBranch,
+              publishWorkflow: before.publishWorkflow,
+              lastVerifiedPublishAt: before.lastVerifiedPublishAt,
+            }
+          : {
+              publishing: true,
+              suggestions: false,
+              publishBranch: defaultBranch,
+              publishWorkflow: DEFAULT_PUBLISH_WORKFLOW,
+              lastVerifiedPublishAt: null,
+            }
+      const link: DeckLink = {
         deck,
         installation,
         repositoryId,
@@ -59,10 +94,28 @@ export function inMemoryGithubLinks() {
         defaultBranch,
         private: isPrivate,
         broken: null,
-      })
+        ...settings,
+      }
+      links.set(deck, link)
+      return { ...link }
     },
     remove: async (deck) => {
       links.delete(deck)
+    },
+    publishCandidates: async (repositoryId, deckId) =>
+      [...links.values()].flatMap((link) => {
+        const facts = decks.get(link.deck)
+        return link.repositoryId === repositoryId && link.publishing && facts?.deckId === deckId
+          ? [{ deck: link.deck, handle: facts.handle, status: facts.status, link: { ...link } }]
+          : []
+      }),
+    updateSettings: async (deck, settings) => {
+      const link = links.get(deck)
+      if (link) Object.assign(link, settings)
+    },
+    verifiedPublish: async (deck, at, seen) => {
+      const link = links.get(deck)
+      if (link) Object.assign(link, { lastVerifiedPublishAt: at, ...seen })
     },
     markBroken: async (deck, reason: BrokenReason) => {
       const link = links.get(deck)

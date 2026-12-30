@@ -4,6 +4,7 @@ import { revokeAccountDeckTokens } from '../../application/review'
 import { catalogueIndex, decksDeps, devices, follows, ratings } from '../../composition'
 import { forgetCardSuggestionsOf } from './card-suggestions-store'
 import { removeGithubLinksOfCustomer } from './github-links-store'
+import { removePublishSessionsOfCustomer } from './publish-sessions-store'
 import { deckAccountLinks } from '../../ui/account-links'
 
 /** The most decks whose catalogue row is rewritten by an account deletion. */
@@ -18,7 +19,8 @@ const FOLLOWED_DECKS_REFRESHED = 100
  * - deleting an account keeps its ratings and answers, under the handle (their person becomes
  *   null, before the customer row goes: the foreign keys would set it null anyway on NOT NULL
  *   columns), and deletes the account's reports, in one statement;
- * - deleting an account deletes the GitHub links of its decks (corrections are no longer received);
+ * - deleting an account deletes the GitHub links of its decks (corrections are no longer received)
+ *   and their publish sessions (no `ens_` token of theirs works any more);
  * - deleting an account erases the account of its card suggestions and deletes its suggestion blocks;
  * - deleting an account also deletes its tag proposals (the foreign key cascades, see `schema` in
  *   module.ts);
@@ -37,6 +39,7 @@ export const accountsExtension: AccountsExtension = {
     await ratings(req.payload, req).forgetPerson(customerId)
     // Their decks stay, but nobody could remove a link to a repository of a deleted account.
     await removeGithubLinksOfCustomer(req.payload, customerId, req)
+    await removePublishSessionsOfCustomer(req.payload, customerId, req)
     // Its suggestions lose the account (the issues stay), and its block rows go.
     await forgetCardSuggestionsOf(req.payload, customerId, req)
     await revokeAccountDeckTokens(decksDeps(req.payload, req), customerId)

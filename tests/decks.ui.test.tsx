@@ -112,9 +112,8 @@ void test('the handle form refuses an empty handle without a request (English)',
   assert.equal(calls, 0)
 })
 
-void test('a new deck is created in a dialog that shows its token once, then closes for good', async () => {
+void test('a new deck is created in a dialog that shows no token, and leads to the deck’s page', async () => {
   const t = deckMessages.fr
-  const copied = recordClipboard()
   const created: string[] = []
   render(
     <NewDeckDialog
@@ -122,7 +121,7 @@ void test('a new deck is created in a dialog that shows its token once, then clo
       suggest={async () => []}
       create={async ({ deckId, tags }) => {
         created.push(`${deckId} ${tags.join(',')}`)
-        if (deckId === 'verbs') return { ok: true, deckId, token: TOKEN }
+        if (deckId === 'verbs') return { ok: true, deckId }
         return { ok: false, error: deckId === 'eleventh' ? 'deck_limit' : 'deck_exists' }
       }}
     />,
@@ -130,6 +129,7 @@ void test('a new deck is created in a dialog that shows its token once, then clo
   assert.equal(screen.queryByRole('dialog'), null)
   fireEvent.click(screen.getByRole('button', { name: t.space.newDeck }))
   const dialog = await screen.findByRole('dialog', { name: t.space.newTitle })
+  assert.ok(!dialog.textContent.includes('jeton'), 'the form promises no token')
   const field = within(dialog).getByLabelText(t.space.deckIdLabel)
   fireEvent.change(within(dialog).getByLabelText(catalogueMessages.fr.tags.inputLabel), {
     target: { value: 'Verbes' },
@@ -144,34 +144,23 @@ void test('a new deck is created in a dialog that shows its token once, then clo
 
   fireEvent.change(field, { target: { value: 'verbs' } })
   fireEvent.click(within(dialog).getByRole('button', { name: t.space.newSubmit }))
-  const shown = await screen.findByLabelText(t.token.label)
-  const tokenDialog = screen.getByRole('dialog')
-  assert.ok(tokenDialog.contains(shown), 'the token is in the dialog')
-  assert.equal((shown as HTMLInputElement).value, TOKEN)
+  const done = await screen.findByRole('dialog', { name: t.space.createdTitle })
+  assert.ok(within(done).getByText(t.space.created('verbs')))
+  assert.equal(screen.queryByLabelText(t.token.label), null)
+  assert.ok(!document.body.innerHTML.includes('enk_'), 'no token anywhere')
   assert.equal(
-    t.token.warning,
-    'Copiez ce jeton maintenant : il ne sera plus affiché. Perdu ? Régénérez-le depuis la page du deck.',
-  )
-  assert.ok(within(tokenDialog).getByText(t.token.warning))
-  assert.equal(
-    within(tokenDialog).getByRole('link', { name: t.space.openDeck }).getAttribute('href'),
+    within(done).getByRole('link', { name: t.space.openDeck }).getAttribute('href'),
     '/fr/compte/decks/verbs',
   )
-  fireEvent.click(within(tokenDialog).getByRole('button', { name: t.token.copy }))
-  await within(tokenDialog).findByText(t.token.copied)
-  assert.deepEqual(copied, [TOKEN])
-
-  fireEvent.click(within(tokenDialog).getByRole('button', { name: t.token.hide }))
+  assert.deepEqual(created, ['eleventh Verbes', 'kanji Verbes', 'verbs Verbes'])
+  // Nothing to lose: Escape closes it, and it opens again on an empty form.
+  fireEvent.keyDown(done, { key: 'Escape' })
   await waitFor(() => {
     assert.equal(screen.queryByRole('dialog'), null)
   })
-  assert.ok(!document.body.innerHTML.includes(TOKEN), 'the token is gone from the page')
-  assert.deepEqual(created, ['eleventh Verbes', 'kanji Verbes', 'verbs Verbes'])
-  // Opened again: a fresh form, no token.
   fireEvent.click(screen.getByRole('button', { name: t.space.newDeck }))
   const again = await screen.findByRole('dialog', { name: t.space.newTitle })
   assert.ok(within(again).getByLabelText(t.space.deckIdLabel))
-  assert.ok(!document.body.innerHTML.includes(TOKEN))
 })
 
 void test('regenerating and revoking a token ask for confirmation first', async () => {
@@ -181,6 +170,7 @@ void test('regenerating and revoking a token ask for confirmation first', async 
     <TokenPanel
       locale="en"
       deckId="verbs"
+      state="active"
       regenerate={async (deckId) => {
         calls.push(`regenerate ${deckId}`)
         return { ok: true, token: TOKEN }
@@ -212,6 +202,9 @@ void test('regenerating and revoking a token ask for confirmation first', async 
   assert.ok(screen.getByText(t.revokeQuestion))
   fireEvent.click(screen.getByRole('button', { name: t.revokeConfirm }))
   assert.equal((await screen.findByRole('status')).textContent, t.revoked)
+  // Revoked: a token can be created again.
+  assert.ok(screen.getByRole('button', { name: t.create }))
+  assert.equal(screen.queryByRole('button', { name: t.revoke }), null)
   assert.deepEqual(calls, ['regenerate verbs', 'revoke verbs'])
 })
 
@@ -221,6 +214,7 @@ void test('a failed token action says so and shows no token', async () => {
     <TokenPanel
       locale="fr"
       deckId="verbs"
+      state="active"
       regenerate={async () => ({ ok: false, error: 'unexpected' })}
       revoke={async () => ({ ok: false, error: 'signed_out' })}
     />,
@@ -302,6 +296,7 @@ const deck = (
   approvedAt: null,
   hiddenReason,
   tokenLastUsedAt: null,
+  hasToken: false,
 })
 const edition = (
   code: string,
@@ -498,15 +493,17 @@ void test('before any version, the deck page shows the 3-step guide with the hub
   assert.deepEqual(copied, ['https://hub.example'])
   const full = screen.getByRole('link', { name: t.deck.guideLink })
   assert.equal(full.getAttribute('href'), '/fr/guide/publier-avec-github')
-  // The token, its regeneration and its revocation are on the page too.
-  assert.ok(screen.getByRole('button', { name: t.token.regenerate }))
-  assert.ok(screen.getByRole('button', { name: t.token.revoke }))
+  // A new deck has no token: « Publish outside GitHub » offers to create one.
+  const outside = screen.getByRole('region', { name: t.token.sectionTitle })
+  assert.ok(within(outside).getByText(t.token.none))
+  assert.ok(within(outside).getByRole('button', { name: t.token.create }))
+  assert.equal(within(outside).queryByRole('button', { name: t.token.revoke }), null)
   assert.ok(screen.getByText(t.deck.noEditions))
 })
 
 void test('once a version is received, the guide gives way to the versions and the CI reminder', () => {
   const t = deckMessages.en
-  const hidden = deck('verbs', 'hidden', 'Duplicate content')
+  const hidden = { ...deck('verbs', 'hidden', 'Duplicate content'), hasToken: true }
   render(
     <AuthorDeckView
       {...authorDeckProps}
@@ -568,6 +565,7 @@ void test('a click beside the token dialog keeps it open: only a deliberate clos
     <TokenPanel
       locale="en"
       deckId="verbs"
+      state="active"
       regenerate={async () => ({ ok: true, token: TOKEN })}
       revoke={async () => ({ ok: true })}
     />,
@@ -596,6 +594,7 @@ void test('closing the regenerated token dialog gives the focus back to « Rég�
     <TokenPanel
       locale="fr"
       deckId="verbs"
+      state="active"
       regenerate={async () => ({ ok: true, token: TOKEN })}
       revoke={async () => ({ ok: true })}
     />,
@@ -614,9 +613,9 @@ void test('closing the regenerated token dialog gives the focus back to « Rég�
   )
 })
 
-void test('closing the new deck dialog while the deck is being created still shows its token', async () => {
+void test('closing the new deck dialog while the deck is being created still tells it was created', async () => {
   const t = deckMessages.fr
-  let answer: (value: { ok: true; deckId: string; token: string }) => void = () => undefined
+  let answer: (value: { ok: true; deckId: string }) => void = () => undefined
   render(
     <NewDeckDialog
       locale="fr"
@@ -644,10 +643,9 @@ void test('closing the new deck dialog while the deck is being created still sho
   await waitFor(() => {
     assert.equal(screen.queryByRole('dialog'), null)
   })
-  answer({ ok: true, deckId: 'verbs', token: TOKEN })
-  const shown = await screen.findByLabelText(t.token.label)
-  assert.equal((shown as HTMLInputElement).value, TOKEN)
-  assert.ok(screen.getByRole('dialog', { name: t.token.newTitle }))
+  answer({ ok: true, deckId: 'verbs' })
+  const done = await screen.findByRole('dialog', { name: t.space.createdTitle })
+  assert.ok(within(done).getByRole('link', { name: t.space.openDeck }))
 })
 
 void test('author space: a save that changes the tags keeps « Tags enregistrés. » and the focus once the page refreshes', async () => {
@@ -683,4 +681,77 @@ void test('author space: a save that changes the tags keeps « Tags enregistrés
       .map((item) => item.textContent),
     ['Grammaire', 'Conjugaison'],
   )
+})
+
+void test('« Publish outside GitHub » without a token: « Create a token » shows it once, with no confirmation', async () => {
+  const t = deckMessages.en.token
+  const calls: string[] = []
+  render(
+    <TokenPanel
+      locale="en"
+      deckId="verbs"
+      state="none"
+      regenerate={async (deckId) => {
+        calls.push(`create ${deckId}`)
+        return { ok: true, token: TOKEN }
+      }}
+      revoke={async () => ({ ok: true })}
+    />,
+  )
+  assert.ok(screen.getByText(t.none))
+  assert.equal(screen.queryByRole('button', { name: t.regenerate }), null)
+  assert.equal(screen.queryByRole('button', { name: t.revoke }), null)
+  fireEvent.click(screen.getByRole('button', { name: t.create }))
+  const dialog = await screen.findByRole('dialog', { name: t.newTitle })
+  assert.equal(within(dialog).getByLabelText<HTMLInputElement>(t.label).value, TOKEN)
+  assert.deepEqual(calls, ['create verbs'])
+  fireEvent.click(within(dialog).getByRole('button', { name: t.hide }))
+  await waitFor(() => {
+    assert.equal(screen.queryByRole('dialog'), null)
+  })
+  assert.ok(!document.body.innerHTML.includes(TOKEN), 'shown once')
+  // Now active: regenerate and revoke, no second « Create a token ».
+  assert.ok(screen.getByRole('button', { name: t.regenerate }))
+  assert.ok(screen.getByRole('button', { name: t.revoke }))
+  assert.equal(screen.queryByRole('button', { name: t.create }), null)
+})
+
+void test('a revoked token says so and offers « Create a token »; an active one shows its last use', () => {
+  const t = deckMessages.fr.token
+  const props = {
+    locale: 'fr' as const,
+    deckId: 'verbs',
+    regenerate: async () => ({ ok: true as const, token: TOKEN }),
+    revoke: async () => ({ ok: true as const }),
+  }
+  render(<TokenPanel {...props} state="revoked" />)
+  assert.ok(screen.getByText(t.revokedState))
+  assert.ok(screen.getByRole('button', { name: t.create }))
+  assert.equal(screen.queryByRole('button', { name: t.revoke }), null)
+  cleanup()
+  render(<TokenPanel {...props} state="active" lastUsed="Dernière utilisation du jeton : hier." />)
+  assert.ok(screen.getByText('Dernière utilisation du jeton : hier.'))
+  assert.equal(screen.queryByRole('button', { name: t.create }), null)
+})
+
+void test('the hint to revoke shows only with an active token on a deck that published verified', () => {
+  const t = deckMessages.en.token
+  const props = {
+    locale: 'en' as const,
+    deckId: 'verbs',
+    regenerate: async () => ({ ok: true as const, token: TOKEN }),
+    revoke: async () => ({ ok: true as const }),
+  }
+  render(<TokenPanel {...props} state="active" verifiedPublish />)
+  assert.ok(screen.getByText(t.verifiedHint))
+  assert.match(t.verifiedHint, /ENGRAMI_TOKEN/)
+  cleanup()
+  render(<TokenPanel {...props} state="active" />)
+  assert.equal(screen.queryByText(t.verifiedHint), null)
+  cleanup()
+  render(<TokenPanel {...props} state="revoked" verifiedPublish />)
+  assert.equal(screen.queryByText(t.verifiedHint), null)
+  cleanup()
+  render(<TokenPanel {...props} state="none" verifiedPublish />)
+  assert.equal(screen.queryByText(t.verifiedHint), null)
 })

@@ -5,6 +5,7 @@ import { DecksError } from '../../domain/errors'
 import type { DeckId, Handle } from '../../domain/handle'
 import type { Author, Deck, EditionHistory, PendingDeck, PendingEdition } from '../../domain/model'
 import { isDeckStatus } from '../../domain/status'
+import { storedProvenance } from './provenance-fields'
 
 const get = (doc: unknown, key: string): unknown => Reflect.get(Object(doc), key)
 /** A relationship read at depth 0 is an id; at depth > 0, a document. */
@@ -23,6 +24,8 @@ function toAuthor(doc: unknown): Author {
   }
 }
 
+const isTokenHash = (value: unknown): value is string => typeof value === 'string' && value !== ''
+
 /** The token hash is never part of a `Deck`, even when Payload returns it (access overridden). */
 function toDeck(doc: unknown): Deck {
   const status = get(doc, 'status')
@@ -36,6 +39,8 @@ function toDeck(doc: unknown): Deck {
     approvedAt: dateOf(get(doc, 'approvedAt')),
     hiddenReason: typeof hiddenReason === 'string' && hiddenReason ? hiddenReason : null,
     tokenLastUsedAt: dateOf(get(doc, 'tokenLastUsedAt')),
+    // Only whether there is one: the hash itself never leaves the store.
+    hasToken: isTokenHash(get(doc, 'tokenHash')),
   }
 }
 
@@ -76,7 +81,7 @@ export function payloadDecksStore(payload: Payload, req?: Partial<PayloadRequest
           collection: 'versions',
           where: { id: { in: latest } },
           pagination: false,
-          select: { version: true, summary: true },
+          select: { version: true, summary: true, source: true },
           ...system,
         })
       ).docs.map((version) => [version.id, version]),
@@ -100,6 +105,7 @@ export function payloadDecksStore(payload: Payload, req?: Partial<PayloadRequest
           icon: text('icon'),
           notes: numberOf(get(summary, 'notes')),
           version: String(get(version, 'version')),
+          source: storedProvenance(get(version, 'source')),
         },
       ])
     }
@@ -158,6 +164,8 @@ export function payloadDecksStore(payload: Payload, req?: Partial<PayloadRequest
       await payload.update({ collection: 'decks', id: deck, data: { tokenHash }, ...system })
     },
     async deckByTokenHash(tokenHash) {
+      // A deck without a token has a null hash: nothing empty is ever looked up.
+      if (!isTokenHash(tokenHash)) return null
       const doc = await findOne('decks', { tokenHash: { equals: tokenHash } })
       return doc ? toDeck(doc) : null
     },

@@ -16,21 +16,27 @@ import { AuthorTagsForm } from './AuthorTagsForm'
 import { formatDate, statusLabel } from './format'
 import type { RevokeResult, TagResult, TokenResult } from './results'
 import type { AuthorTagsInput } from './tag-forms'
-import { SuggestionsLinkSection, type SuggestionsLink } from './SuggestionsLinkSection'
-import { TokenPanel } from './TokenPanel'
+import { RepositorySection, type RepositoryLink } from './RepositorySection'
+import { TokenPanel, type TokenState } from './TokenPanel'
 
 const focus =
   'outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
 const inlineLink = `font-medium text-brand underline-offset-2 hover:underline ${focus}`
 const code = 'rounded-label bg-muted px-1 py-0.5 font-mono text-xs wrap-anywhere'
 
+/** The deck's token as « Publier hors de GitHub » shows it (a revoked token leaves no hash). */
+const tokenStateOf = (deck: Deck): TokenState =>
+  deck.hasToken ? 'active' : deck.tokenLastUsedAt ? 'revoked' : 'none'
+
 /**
- * One deck of the author (spec 2026-11-26-refonte-ux, « Détail d'un deck »): breadcrumb, icon, name
- * and status (a hidden deck's reason with it). Until a first version is received, the 3-step guide
- * (the `ENGRAMI_TOKEN` secret, the `ENGRAMI_HUB_URL` variable with the hub's address to copy, the
- * push), then the editions with their addresses and versions, and the token (regenerate, revoke).
- * Once a version is in, a short CI reminder takes the guide's place, after the token, and the
- * README badge's Markdown is offered to copy (not for a hidden deck, whose badge is neutral).
+ * One deck of the author (spec 2026-11-26-refonte-ux, « Détail d'un deck »; spec
+ * 2026-12-28-trusted-publishing, « Author space »): breadcrumb, icon, name and status (a hidden
+ * deck's reason with it). Until a first version is received, the 3-step guide (the repository
+ * linked with the publish job's `id-token: write`, or a token outside GitHub; the
+ * `ENGRAMI_HUB_URL` variable with the hub's address to copy; the push), then « Dépôt GitHub », the
+ * editions with their addresses and versions, and « Publier hors de GitHub » (the token, created on
+ * demand). Once a version is in, a short CI reminder takes the guide's place, and the README badge's
+ * Markdown is offered to copy (not for a hidden deck, whose badge is neutral).
  */
 export function AuthorDeckView({
   locale,
@@ -64,7 +70,7 @@ export function AuthorDeckView({
       }
     | undefined
   /** The deck's link to its GitHub repository (left out: the App is not configured, no section). */
-  github?: SuggestionsLink | undefined
+  github?: RepositoryLink | undefined
 }) {
   const messages = deckMessages[locale]
   const t = messages.deck
@@ -134,14 +140,19 @@ export function AuthorDeckView({
             <p className="text-sm text-muted-foreground">{t.guideIntro}</p>
             <ol className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-3">
               <li className="flex min-w-0 flex-col gap-2 rounded-lg border border-dashed border-border p-4 text-sm">
-                <h3 className="font-semibold">1 · {steps.token.title}</h3>
+                <h3 className="font-semibold">1 · {steps.repository.title}</h3>
                 <p className="text-muted-foreground">
-                  {steps.token.before} <code className={code}>ENGRAMI_TOKEN</code>{' '}
-                  {steps.token.after}
+                  {steps.repository.before} <code className={code}>id-token: write</code>
+                  {steps.repository.after}
                 </p>
-                <p>
+                <p className="flex flex-wrap gap-x-4 gap-y-1">
+                  {github && (
+                    <a href="#deck-github" className={inlineLink}>
+                      {steps.repository.link}
+                    </a>
+                  )}
                   <a href="#deck-token" className={inlineLink}>
-                    {steps.token.link}
+                    {steps.repository.tokenLink}
                   </a>
                 </p>
               </li>
@@ -192,7 +203,7 @@ export function AuthorDeckView({
         </Section>
       )}
 
-      {github && <SuggestionsLinkSection locale={locale} deckId={deck.deckId} github={github} />}
+      {github && <RepositorySection locale={locale} deckId={deck.deckId} github={github} />}
 
       {stats && <DeckStatsSection locale={locale} stats={stats} />}
 
@@ -204,17 +215,19 @@ export function AuthorDeckView({
         editions={editions}
       />
 
-      <Section id="deck-token" title={messages.token.title}>
+      <Section id="deck-token" title={messages.token.sectionTitle}>
         <div className="flex flex-col gap-4 text-sm">
           <p className="text-muted-foreground">{messages.token.intro}</p>
-          <p>
-            {deck.tokenLastUsedAt
-              ? t.lastUsed(formatDate(locale, deck.tokenLastUsedAt))
-              : t.neverUsed}
-          </p>
           <TokenPanel
             locale={locale}
             deckId={deck.deckId}
+            state={tokenStateOf(deck)}
+            lastUsed={
+              deck.tokenLastUsedAt
+                ? t.lastUsed(formatDate(locale, deck.tokenLastUsedAt))
+                : t.neverUsed
+            }
+            verifiedPublish={Boolean(github?.link?.lastVerifiedPublishAt)}
             regenerate={regenerate}
             revoke={revoke}
           />

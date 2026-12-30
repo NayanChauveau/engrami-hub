@@ -38,6 +38,7 @@ import * as migration_20261231_000100_note_search_backfill from './20261231_0001
 import * as migration_20261231_000200_github_links from './20261231_000200_github_links'
 import * as migration_20261231_000300_card_suggestions from './20261231_000300_card_suggestions'
 import * as migration_20261231_000400_legal_texts_suggestions from './20261231_000400_legal_texts_suggestions'
+import * as migration_20261231_000500_trusted_publishing from './20261231_000500_trusted_publishing'
 
 export const migrations = [
   {
@@ -239,5 +240,10 @@ export const migrations = [
     up: migration_20261231_000400_legal_texts_suggestions.up,
     down: migration_20261231_000400_legal_texts_suggestions.down,
     name: '20261231_000400_legal_texts_suggestions',
+  },
+  {
+    up: migration_20261231_000500_trusted_publishing.up,
+    down: migration_20261231_000500_trusted_publishing.down,
+    name: '20261231_000500_trusted_publishing',
   },
 ]

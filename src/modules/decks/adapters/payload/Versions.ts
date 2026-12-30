@@ -1,9 +1,11 @@
 import type { CollectionConfig } from 'payload'
 import { adminOrOwner, never } from './access'
+import { provenanceFields } from './provenance-fields'
 
 /**
  * A version received for an edition. Immutable: created by the publish use case (access
- * overridden), never updated nor deleted through the API.
+ * overridden), never updated nor deleted through the API. One exception, outside the API: `source`
+ * may be filled once, from empty, by a verified publish of the same content (`attachSource`).
  */
 export const Versions: CollectionConfig = {
   slug: 'versions',
@@ -59,6 +61,13 @@ export const Versions: CollectionConfig = {
       name: 'contentSha256',
       label: 'Empreinte du contenu',
       type: 'text',
+    },
+    {
+      // Where a verified publish (GitHub Actions, OIDC) built it; empty for a deck token publish.
+      name: 'source',
+      label: 'Provenance vérifiée',
+      type: 'group',
+      fields: provenanceFields(false),
     },
   ],
 }

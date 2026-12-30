@@ -2,6 +2,12 @@ import { DecksError } from '../domain/errors'
 import type { Deck, PendingDeck, RecordId } from '../domain/model'
 import { reviewDeck } from '../domain/review'
 import type { DeckStatus } from '../domain/status'
+import {
+  commitURL,
+  repositoryURL,
+  shortCommit,
+  type Provenance,
+} from '../domain/trusted-publishing'
 import type { DecksDeps } from './ports'
 
 async function review(
@@ -32,6 +38,30 @@ export const hideDeck = (deps: DecksDeps, id: RecordId, reason: string): Promise
 
 /** The decks awaiting review, oldest first. */
 export const pendingDecks = (deps: DecksDeps): Promise<PendingDeck[]> => deps.store.pendingDecks()
+
+/**
+ * What the review list shows of an edition's verified source (its latest version's), `null` for
+ * an unverified one. The administrator reads a private repository's name and commit too, without
+ * links (they would not open for them).
+ */
+export interface ReviewSource {
+  repository: string
+  commit: string
+  private: boolean
+  repositoryURL: string | null
+  commitURL: string | null
+}
+
+export function reviewSource(source: Provenance | null): ReviewSource | null {
+  if (!source) return null
+  return {
+    repository: source.repository,
+    commit: shortCommit(source.sha),
+    private: source.private,
+    repositoryURL: source.private ? null : repositoryURL(source),
+    commitURL: source.private ? null : commitURL(source),
+  }
+}
 
 /**
  * When a customer deletes their account: the tokens of their decks are revoked, so nobody can

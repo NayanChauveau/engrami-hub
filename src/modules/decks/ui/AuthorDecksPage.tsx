@@ -1,12 +1,7 @@
 import { redirect } from 'next/navigation'
 import { signInPath } from '@/modules/accounts/paths'
 import { deckMessages } from '../messages'
-import {
-  authorDeckSummaries,
-  authorSpace,
-  githubLinkingEnabled,
-  linkedGithubDecks,
-} from '../server'
+import { authorDeckSummaries, authorSpace, githubLinkingEnabled } from '../server'
 import { chooseHandleAction, createDeckAction } from './actions'
 import { AuthorDecksView } from './AuthorDecksView'
 import { AuthorShell } from './AuthorShell'
@@ -25,21 +20,17 @@ export default async function AuthorDecksPage(props: { params: Promise<{ locale:
     const customerId = await displayedCustomer(payload)
     if (customerId === null) redirect(signInPath(locale))
     const { author, decks } = await authorSpace(payload, customerId)
-    const linked = githubLinkingEnabled()
-      ? await linkedGithubDecks(
-          payload,
-          decks.map((deck) => deck.id),
-        )
-      : undefined
+    // Verifying needs the GitHub App: without it, no deck is marked unverified.
+    const verification = githubLinkingEnabled()
     return (
       <AuthorShell locale={locale} current="decks">
         <AuthorDecksView
           locale={locale}
           handle={author?.handle ?? null}
-          decks={await authorDeckSummaries(payload, decks, locale)}
+          decks={await authorDeckSummaries(payload, decks, locale, verification)}
           chooseHandle={chooseHandleAction}
           createDeck={createDeckAction}
-          linked={linked}
+          verification={verification}
         />
       </AuthorShell>
     )

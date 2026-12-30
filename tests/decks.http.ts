@@ -7,7 +7,7 @@ import config from '../src/payload.config'
 import { blobPath } from '../src/modules/decks/adapters/files/blob-store'
 import { payloadHoldingsStore } from '../src/modules/decks/adapters/payload/holdings-store'
 import { PUBLISH_RATE } from '../src/modules/decks/composition'
-import { chooseHandle, createDeck, revokeToken } from '../src/modules/decks/server'
+import { chooseHandle, createDeck, regenerateToken, revokeToken } from '../src/modules/decks/server'
 import { archive, deckJson, editionArchive, MEDIA, sha256 } from './support/deck-archive'
 import { present } from './support/present'
 import { TEST_TAGS } from './support/in-memory-tags'
@@ -33,7 +33,8 @@ async function author(handle: string, deckId: string) {
     overrideAccess: true,
   })
   const { id: authorId } = await chooseHandle(payload, customer.id, handle)
-  const { deck, token } = await createDeck(payload, customer.id, deckId, TEST_TAGS)
+  const { deck } = await createDeck(payload, customer.id, deckId, TEST_TAGS)
+  const token = await regenerateToken(payload, customer.id, deckId)
   return { customerId: customer.id, authorId, deck, token }
 }
 
@@ -555,6 +556,27 @@ try {
       assert.equal(served.status, 200, file)
       assert.deepEqual(Buffer.from(await served.arrayBuffer()), bytes, file)
     }
+  }
+
+  // POST /api/publish-token: a malformed OIDC token is refused before any key fetch (no network).
+  {
+    const exchange = (body: string, type = 'application/json') =>
+      fetch(`${origin}/api/publish-token`, {
+        method: 'POST',
+        headers: { 'Content-Type': type },
+        body,
+      })
+    const bad = await exchange(JSON.stringify({ oidc: 'not-a-jwt', deck: 'demo-deck' }))
+    const text = await bad.text()
+    assert.equal(bad.status, 401, text)
+    assert.equal(bad.headers.get('cache-control'), 'private, no-store')
+    assert.match(bad.headers.get('content-type') ?? '', /^application\/json/)
+    const json = JSON.parse(text) as { status: string; errors: { where: string }[] }
+    assert.equal(json.status, 'rejected')
+    assert.equal(json.errors[0]?.where, 'oidc')
+    assert.ok(!text.includes('not-a-jwt'), 'OIDC token echoed')
+    assert.equal((await exchange('{}', 'text/plain')).status, 415)
+    assert.equal((await exchange('x'.repeat(16 * 1024 + 1))).status, 413)
   }
 
   // Every temporary directory is gone, success or refusal.

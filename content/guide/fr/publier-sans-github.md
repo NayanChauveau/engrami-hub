@@ -13,7 +13,9 @@ GitHub n’est pas obligatoire : toute machine qui sait fabriquer le deck peut l
 
 ## Le jeton
 
-Chaque deck a son **jeton de publication**, qui commence par `enk_`. Il s’obtient en créant le deck dans votre espace auteur (**Espace auteur › + Nouveau deck**, avec l’identifiant `deck.id` de votre deck et de 1 à 5 tags) et n’est affiché qu’une fois. Les tags se modifient ensuite dans l’espace auteur.
+Hors de GitHub Actions, un deck publie avec son **jeton de publication**, qui commence par `enk_`. Créez d’abord le deck dans votre espace auteur (**Espace auteur › + Nouveau deck**, avec l’identifiant `deck.id` de votre deck et de 1 à 5 tags, modifiables ensuite). Puis, sur la page du deck, sous **Publier hors de GitHub**, cliquez sur **Créer un jeton** : il n’est affiché qu’une fois. Un deck qui ne publie que depuis GitHub n’en a pas besoin.
+
+Les versions publiées avec un jeton ne sont **pas vérifiées** : la page du deck n’affiche pour elles aucune **Source vérifiée**, seulement son `homepage`, comme **Site du deck**.
 
 - Gardez-le comme un mot de passe : ne l’écrivez jamais dans un fichier que vous partagez ou publiez.
 - Les outils le lisent dans la variable d’environnement `ENGRAMI_TOKEN`.

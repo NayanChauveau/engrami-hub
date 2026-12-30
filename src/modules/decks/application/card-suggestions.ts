@@ -18,7 +18,7 @@ import { deckPagePath } from '../domain/serving'
 import type { Note, Notetype } from '../domain/preview'
 import { visibleText, type FieldText } from '../domain/visible-text'
 import type { GitHubIssues } from './github'
-import type { GithubLinksStore } from './github-links'
+import type { DeckLink, GithubLinksStore } from './github-links'
 import { NOTE_SEARCH_LIMIT, type NoteHit, type NoteSearchStore } from './note-search'
 
 /** Suggestions an account sends per hour and per day, and a deck receives per day. */
@@ -182,22 +182,30 @@ const clip = (text: string, length = FACT_LENGTH): string =>
 
 const refuse = (error: SuggestionSendRefusal): SuggestionSendResult => ({ ok: false, error })
 
+/**
+ * Whether a deck's link takes learners' suggestions: it works (not broken) and its author turned
+ * « Receive learners' suggestions » on. Anything else is refused as an unlinked deck is.
+ */
+export const takesSuggestions = (link: DeckLink | null): link is DeckLink =>
+  link !== null && link.broken === null && link.suggestions
+
 export function cardSuggestionsUseCases(deps: CardSuggestionsDeps) {
   const { store, notes, links, github, now } = deps
 
-  /** The target of a deck whose link works, or why not. */
+  /** The target of a deck whose link works and takes suggestions, or why not. */
   const open = async (ref: DeckRef, edition: string) => {
     const target = await store.target(ref, edition)
     if (!target) return { error: 'not_found' as const }
     const link = await links.forDeck(target.deck)
-    if (link?.broken !== null) return { error: 'not_linked' as const }
+    if (!takesSuggestions(link)) return { error: 'not_linked' as const }
     return { target, link }
   }
 
   return {
     /**
      * Whether the page can take suggestions for this edition: `not_found` (no published deck or
-     * edition), `not_linked` (no working link to a repository), or the facts the page shows.
+     * edition), `not_linked` (no working link to a repository, or suggestions off), or the facts
+     * the page shows.
      */
     async access(
       ref: DeckRef,

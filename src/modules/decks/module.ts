@@ -10,6 +10,7 @@ import { CardSuggestions } from './adapters/payload/CardSuggestions'
 import { SuggestionBlocks } from './adapters/payload/SuggestionBlocks'
 import { DeckGithubLinks } from './adapters/payload/DeckGithubLinks'
 import { GithubLinkStates } from './adapters/payload/GithubLinkStates'
+import { DeckPublishSessions } from './adapters/payload/DeckPublishSessions'
 import { Ratings } from './adapters/payload/Ratings'
 import { TagProposals } from './adapters/payload/TagProposals'
 import { Tags } from './adapters/payload/Tags'
@@ -54,6 +55,7 @@ export const decksModule: SiteModule = {
     DeckReports,
     DeckGithubLinks,
     GithubLinkStates,
+    DeckPublishSessions,
     CardSuggestions,
     SuggestionBlocks,
     DeckStats,
@@ -98,6 +100,8 @@ export const decksModule: SiteModule = {
         { column: 'customer_id', action: 'cascade' },
       ],
     },
+    // A deck's publish sessions go with it.
+    { table: 'deck_publish_sessions', onDelete: [{ column: 'deck_id', action: 'cascade' }] },
     // A deck's suggestions go with it; a deleted account's lose it (and its block rows go).
     {
       table: 'card_suggestions',
@@ -223,6 +227,7 @@ export const decksModule: SiteModule = {
     extensions: ['pg_trgm'],
   },
   migrations: [
+    '20261231_000500_trusted_publishing',
     '20261231_000300_card_suggestions',
     '20261231_000200_github_links',
     '20261231_000100_note_search_backfill',
@@ -261,6 +266,7 @@ export const decksModule: SiteModule = {
     'src/app/(frontend)/api/envois/publish/[edition]/route.ts',
     'src/app/(frontend)/api/envois/publish-media/route.ts',
     'src/app/(frontend)/api/publish-missing/route.ts',
+    'src/app/(frontend)/api/publish-token/route.ts',
     'src/app/(frontend)/d/[[...path]]/route.ts',
     'src/app/(frontend)/[locale]/compte/decks/page.tsx',
     'src/app/(frontend)/[locale]/compte/decks/[deckId]/page.tsx',
@@ -321,6 +327,7 @@ export const decksModule: SiteModule = {
     'tests/decks.card-suggestions.integration.ts',
     'tests/decks.github-links.ui.test.tsx',
     'tests/support/in-memory-github-links.ts',
+    'tests/decks.trusted-publishing.integration.ts',
     'tests/decks.note-index.test.ts',
     'tests/decks.note-search.integration.ts',
     'tests/decks.deck-reports.integration.ts',
@@ -350,6 +357,11 @@ export const decksModule: SiteModule = {
     'tests/decks.addon.test.py',
     'tests/decks.components.ui.test.tsx',
     'tests/decks.domain.test.ts',
+    'tests/decks.trusted-publishing-domain.test.ts',
+    'tests/decks.oidc-verifier.test.ts',
+    'tests/decks.trusted-publishing.test.ts',
+    'tests/decks.publish-token-route.test.ts',
+    'tests/support/in-memory-publish-sessions.ts',
     'tests/decks.files.test.ts',
     'tests/decks.deck-json-memory.check.ts',
     'tests/decks.http.ts',

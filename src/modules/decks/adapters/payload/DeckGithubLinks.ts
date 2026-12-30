@@ -3,9 +3,11 @@ import { isAdmin } from '@/core/payload/access'
 import { never } from './access'
 
 /**
- * « Recevoir les corrections »: the GitHub repository a deck's learners' corrections are sent to
- * (one per deck). Administrators read them; nobody writes them through Payload's API: they go
- * through the GitHub links use cases, after GitHub confirmed the author administers the repository.
+ * The GitHub repository of a deck (one per deck): learners' corrections are sent to it as issues
+ * (`suggestions`), and its GitHub Actions runs may publish the deck (`publishing`, from
+ * `publishBranch` and the workflow file `publishWorkflow`). Administrators read them; nobody writes
+ * them through Payload's API: they go through the GitHub links use cases, after GitHub confirmed
+ * the author administers the repository.
  */
 export const DeckGithubLinks: CollectionConfig = {
   slug: 'deck-github-links',
@@ -35,6 +37,22 @@ export const DeckGithubLinks: CollectionConfig = {
     { name: 'private', label: 'Dépôt privé', type: 'checkbox', defaultValue: false },
     { name: 'linkedAt', label: 'Relié le', type: 'date', required: true },
     { name: 'linkedBy', label: 'Relié par', type: 'relationship', relationTo: 'customers' },
+    {
+      name: 'suggestions',
+      label: 'Recevoir les corrections',
+      type: 'checkbox',
+      defaultValue: false,
+    },
+    { name: 'publishing', label: 'Publication vérifiée', type: 'checkbox', defaultValue: false },
+    { name: 'publishBranch', label: 'Branche de publication', type: 'text', required: true },
+    {
+      name: 'publishWorkflow',
+      label: 'Workflow de publication',
+      type: 'text',
+      required: true,
+      defaultValue: 'deck.yml',
+    },
+    { name: 'lastVerifiedPublishAt', label: 'Dernière publication vérifiée', type: 'date' },
     {
       name: 'broken',
       label: 'Lien cassé',

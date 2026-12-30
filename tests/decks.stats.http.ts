@@ -4,7 +4,7 @@ import { getPayload } from 'payload'
 import config from '../src/payload.config'
 import { payloadStatsStore } from '../src/modules/decks/adapters/payload/stats-store'
 import { utcDay } from '../src/modules/decks/domain/stats'
-import { chooseHandle, createDeck, hideDeck } from '../src/modules/decks/server'
+import { chooseHandle, createDeck, hideDeck, regenerateToken } from '../src/modules/decks/server'
 import { deckJson, editionArchive } from './support/deck-archive'
 import { present } from './support/present'
 import { TEST_TAGS } from './support/in-memory-tags'
@@ -24,7 +24,8 @@ const customer = await payload.create({
   overrideAccess: true,
 })
 await chooseHandle(payload, customer.id, 'statsy')
-const { deck, token } = await createDeck(payload, customer.id, 'verbs', TEST_TAGS)
+const { deck } = await createDeck(payload, customer.id, 'verbs', TEST_TAGS)
+const token = await regenerateToken(payload, customer.id, 'verbs')
 const published = await fetch(`${origin}/api/envois/publish/fr`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/gzip', Authorization: `Bearer ${token}` },

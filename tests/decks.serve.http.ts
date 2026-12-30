@@ -8,7 +8,7 @@ import { promisify } from 'node:util'
 import { getPayload } from 'payload'
 import config from '../src/payload.config'
 import { blobPath } from '../src/modules/decks/adapters/files/blob-store'
-import { chooseHandle, createDeck } from '../src/modules/decks/server'
+import { chooseHandle, createDeck, regenerateToken } from '../src/modules/decks/server'
 import { deckJson, editionArchive, MEDIA, sha256 } from './support/deck-archive'
 import { present } from './support/present'
 import { TEST_TAGS } from './support/in-memory-tags'
@@ -32,7 +32,8 @@ async function author(handle: string, deckId: string) {
     overrideAccess: true,
   })
   await chooseHandle(payload, customer.id, handle)
-  const { deck, token } = await createDeck(payload, customer.id, deckId, TEST_TAGS)
+  const { deck } = await createDeck(payload, customer.id, deckId, TEST_TAGS)
+  const token = await regenerateToken(payload, customer.id, deckId)
   return { customerId: customer.id, deck, token }
 }
 

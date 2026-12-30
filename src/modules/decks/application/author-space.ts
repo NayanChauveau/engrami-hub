@@ -36,6 +36,10 @@ export interface AuthorDeckSummary {
   editions: string[]
   /** The latest version received among its editions, or null before the first one. */
   version: string | null
+  /** The edition of that latest version, or null before the first one. */
+  latestEdition: string | null
+  /** Whether that latest version has no verified source (false before the first version). */
+  unverified: boolean
 }
 
 /**
@@ -59,5 +63,11 @@ export function summarizeDeck(
     icon: shown?.icon ?? null,
     editions: editions.map((edition) => edition.code).sort(),
     version: latest?.version ?? null,
+    latestEdition: latest?.code ?? null,
+    unverified: false,
   }
 }
+
+/** The summary marked by what the latest version's record says of its source. */
+export const withSource = (summary: AuthorDeckSummary, hasSource: boolean): AuthorDeckSummary =>
+  summary.version === null ? summary : { ...summary, unverified: !hasSource }

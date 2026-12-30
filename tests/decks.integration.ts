@@ -91,12 +91,12 @@ try {
   const bobAuthor = await chooseHandle(payload, bob.customerId, 'bob')
 
   // deckId: unique per author, shared across authors.
-  const { deck: aliceDeck, token: aliceToken } = await createDeck(
-    payload,
-    alice.customerId,
-    'verbs',
-    TEST_TAGS,
-  )
+  const { deck: aliceDeck } = await createDeck(payload, alice.customerId, 'verbs', TEST_TAGS)
+  // Created without a token: no hash, which no lookup can match, not even an empty one.
+  assert.equal(aliceDeck.hasToken, false)
+  assert.equal(await payloadDecksStore(payload).deckByTokenHash(''), null)
+  const aliceToken = await regenerateToken(payload, alice.customerId, 'verbs')
+  assert.equal((await payloadDecksStore(payload).deckById(aliceDeck.id))?.hasToken, true)
   assert.equal(aliceDeck.status, 'pending')
   assert.equal(await code(createDeck(payload, alice.customerId, 'verbs', TEST_TAGS)), 'deck_exists')
   const store = payloadDecksStore(payload)
@@ -105,12 +105,8 @@ try {
     'deck_exists',
     'the database index, not only the use case, refuses the duplicate',
   )
-  const { deck: bobDeck, token: bobToken } = await createDeck(
-    payload,
-    bob.customerId,
-    'verbs',
-    TEST_TAGS,
-  )
+  const { deck: bobDeck } = await createDeck(payload, bob.customerId, 'verbs', TEST_TAGS)
+  const bobToken = await regenerateToken(payload, bob.customerId, 'verbs')
   assert.notEqual(bobDeck.id, aliceDeck.id)
   assert.equal(bobDeck.authorId, bobAuthor.id)
 
@@ -350,6 +346,7 @@ try {
       icon: '📘',
       notes: 42,
       version: '2026.11.30+bob',
+      source: null,
     },
   ])
 
@@ -401,12 +398,8 @@ try {
   // Account deletion (any path through Payload): decks kept, tokens revoked, handle reserved.
   const carol = await visitor()
   await chooseHandle(payload, carol.customerId, 'carol')
-  const { deck: carolA, token: carolToken } = await createDeck(
-    payload,
-    carol.customerId,
-    'a',
-    TEST_TAGS,
-  )
+  const { deck: carolA } = await createDeck(payload, carol.customerId, 'a', TEST_TAGS)
+  const carolToken = await regenerateToken(payload, carol.customerId, 'a')
   const { deck: carolB } = await createDeck(payload, carol.customerId, 'b', TEST_TAGS)
   await approveDeck(payload, carolA.id)
   const carolCustomer = await payload.findByID({ collection: 'customers', id: carol.customerId })

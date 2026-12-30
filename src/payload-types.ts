@@ -80,6 +80,7 @@ export interface Config {
     'deck-reports': DeckReport;
     'deck-github-links': DeckGithubLink;
     'github-link-states': GithubLinkState;
+    'deck-publish-sessions': DeckPublishSession;
     'card-suggestions': CardSuggestion;
     'suggestion-blocks': SuggestionBlock;
     tags: Tag;
@@ -112,6 +113,7 @@ export interface Config {
     'deck-reports': DeckReportsSelect<false> | DeckReportsSelect<true>;
     'deck-github-links': DeckGithubLinksSelect<false> | DeckGithubLinksSelect<true>;
     'github-link-states': GithubLinkStatesSelect<false> | GithubLinkStatesSelect<true>;
+    'deck-publish-sessions': DeckPublishSessionsSelect<false> | DeckPublishSessionsSelect<true>;
     'card-suggestions': CardSuggestionsSelect<false> | CardSuggestionsSelect<true>;
     'suggestion-blocks': SuggestionBlocksSelect<false> | SuggestionBlocksSelect<true>;
     tags: TagsSelect<false> | TagsSelect<true>;
@@ -387,6 +389,15 @@ export interface Version {
     | null;
   deckJsonSha256: string;
   contentSha256?: string | null;
+  source?: {
+    repositoryId?: number | null;
+    repository?: string | null;
+    private?: boolean | null;
+    sha?: string | null;
+    ref?: string | null;
+    workflowRef?: string | null;
+    runUrl?: string | null;
+  };
   updatedAt: string;
   createdAt: string;
 }
@@ -460,6 +471,11 @@ export interface DeckGithubLink {
   private?: boolean | null;
   linkedAt: string;
   linkedBy?: (number | null) | Customer;
+  suggestions?: boolean | null;
+  publishing?: boolean | null;
+  publishBranch: string;
+  publishWorkflow: string;
+  lastVerifiedPublishAt?: string | null;
   broken?: ('uninstalled' | 'issues_disabled') | null;
   updatedAt: string;
   createdAt: string;
@@ -485,6 +501,29 @@ export interface GithubLinkState {
     | number
     | boolean
     | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "deck-publish-sessions".
+ */
+export interface DeckPublishSession {
+  id: number;
+  deck: number | Deck;
+  tokenHash: string;
+  jti: string;
+  expiresAt: string;
+  revokedAt?: string | null;
+  source: {
+    repositoryId: number;
+    repository: string;
+    private: boolean;
+    sha: string;
+    ref: string;
+    workflowRef: string;
+    runUrl: string;
+  };
   updatedAt: string;
   createdAt: string;
 }
@@ -1032,6 +1071,17 @@ export interface VersionsSelect<T extends boolean = true> {
   files?: T;
   deckJsonSha256?: T;
   contentSha256?: T;
+  source?:
+    | T
+    | {
+        repositoryId?: T;
+        repository?: T;
+        private?: T;
+        sha?: T;
+        ref?: T;
+        workflowRef?: T;
+        runUrl?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
 }
@@ -1095,6 +1145,11 @@ export interface DeckGithubLinksSelect<T extends boolean = true> {
   private?: T;
   linkedAt?: T;
   linkedBy?: T;
+  suggestions?: T;
+  publishing?: T;
+  publishBranch?: T;
+  publishWorkflow?: T;
+  lastVerifiedPublishAt?: T;
   broken?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -1111,6 +1166,30 @@ export interface GithubLinkStatesSelect<T extends boolean = true> {
   usedAt?: T;
   pickedAt?: T;
   repositories?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "deck-publish-sessions_select".
+ */
+export interface DeckPublishSessionsSelect<T extends boolean = true> {
+  deck?: T;
+  tokenHash?: T;
+  jti?: T;
+  expiresAt?: T;
+  revokedAt?: T;
+  source?:
+    | T
+    | {
+        repositoryId?: T;
+        repository?: T;
+        private?: T;
+        sha?: T;
+        ref?: T;
+        workflowRef?: T;
+        runUrl?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
 }

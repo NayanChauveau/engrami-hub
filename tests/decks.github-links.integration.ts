@@ -90,6 +90,11 @@ try {
         defaultBranch: 'trunk',
         private: true,
         broken: null,
+        publishing: true,
+        suggestions: false,
+        publishBranch: 'trunk',
+        publishWorkflow: 'deck.yml',
+        lastVerifiedPublishAt: null,
       })
       const [stored] = await linkRows(d.id)
       assert.ok(stored)
@@ -127,6 +132,11 @@ try {
         defaultBranch: 'main',
         private: false,
         broken: null,
+        publishing: true,
+        suggestions: false,
+        publishBranch: 'main',
+        publishWorkflow: 'deck.yml',
+        lastVerifiedPublishAt: null,
       })
     },
   )
@@ -305,6 +315,11 @@ try {
         defaultBranch: 'main',
         private: false,
         broken: null,
+        publishing: true,
+        suggestions: false,
+        publishBranch: 'main',
+        publishWorkflow: 'deck.yml',
+        lastVerifiedPublishAt: null,
       })
       assert.deepEqual(await links.pick(d.owner, d.id, 11, again), { error: 'state' })
       // An expired pick links nothing.
@@ -401,6 +416,8 @@ try {
             name: 'y',
             ownerId: 1,
             defaultBranch: 'main',
+            publishBranch: 'main',
+            publishWorkflow: 'deck.yml',
             linkedAt: T0.toISOString(),
           },
         }),

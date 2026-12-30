@@ -20,6 +20,8 @@ import * as mediaUseCases from './application/media'
 import type { MissingResult, UploadResult } from './application/media'
 import * as publishUseCase from './application/publish'
 import type { PublishResult } from './application/publish'
+import * as trustedPublishingUseCase from './application/trusted-publishing'
+import type { ExchangeResult } from './application/trusted-publishing'
 import * as statsUseCase from './application/stats'
 import type { DeckStats } from './application/stats'
 import * as serveUseCase from './application/serve'
@@ -35,7 +37,7 @@ import {
   githubClient,
   githubLinkOf,
   githubLinks,
-  linkedDecks,
+  latestHasSource,
   mediaDeps,
   publishDeps,
   ratings,
@@ -44,9 +46,12 @@ import {
   suggestionModeration,
   suggestionReporting,
   tags,
+  trustedPublishingDeps,
 } from './composition'
 import type { PreviewLabels } from './application/catalogue'
 import type { SuggestionInput } from './domain/card-suggestion'
+import { takesSuggestions } from './application/card-suggestions'
+import type { SettingsChange } from './application/github-links'
 import { previewNoteCard } from './application/note-preview'
 import type { DeckReportInput } from './domain/deck-report'
 import type { Author, Deck, EditionHistory, PendingDeck, RecordId } from './domain/model'
@@ -63,6 +68,7 @@ export type {
 } from './domain/model'
 export type { DeckStatus } from './domain/status'
 export type { PublishBody, PublishResult } from './application/publish'
+export type { ExchangeResult } from './application/trusted-publishing'
 export type { MissingResult, StoredBody, UploadResult } from './application/media'
 export type { ServeRequest, ServeResult } from './application/serve'
 export { deckPagePath, editionAddress, previewPath, servePath } from './domain/serving'
@@ -91,8 +97,7 @@ export const createDeck = (
   customerId: RecordId,
   deckId: string,
   tags: readonly string[],
-): Promise<{ deck: Deck; token: string }> =>
-  useCases.createDeck(decksDeps(payload), customerId, deckId, tags)
+): Promise<{ deck: Deck }> => useCases.createDeck(decksDeps(payload), customerId, deckId, tags)
 export const regenerateToken = (
   payload: Payload,
   customerId: RecordId,
@@ -112,17 +117,28 @@ export const authorSpace = (
   customerId: RecordId,
 ): Promise<{ author: Author | null; decks: Deck[] }> =>
   authorSpaceUseCases.authorSpace(decksDeps(payload), customerId)
-/** The author's decks as the author space lists them, named for a reader of `locale`. */
+/**
+ * The author's decks as the author space lists them, named for a reader of `locale`. With
+ * `verification`, each deck that has a version also says whether its latest version is verified
+ * (one read of that edition's latest version).
+ */
 export const authorDeckSummaries = (
   payload: Payload,
   decks: readonly Deck[],
   locale: string,
+  verification = false,
 ): Promise<AuthorDeckSummary[]> => {
   const { store } = catalogueDeps(payload)
   return Promise.all(
-    decks.map(async (deck) =>
-      authorSpaceUseCases.summarizeDeck(deck, await store.editions(deck.id), locale),
-    ),
+    decks.map(async (deck) => {
+      const summary = authorSpaceUseCases.summarizeDeck(deck, await store.editions(deck.id), locale)
+      return verification && summary.latestEdition !== null
+        ? authorSpaceUseCases.withSource(
+            summary,
+            await latestHasSource(payload, deck.id, summary.latestEdition),
+          )
+        : summary
+    }),
   )
 }
 /** One of the customer's decks with its editions and received versions (`not_found` otherwise). */
@@ -157,6 +173,16 @@ export const publishEdition = (
   payload: Payload,
   input: { token: string; edition: string; archive: Upload },
 ): Promise<PublishResult> => publishUseCase.publishEdition(publishDeps(payload), input)
+
+/**
+ * Trades a GitHub Actions OIDC token for a short-lived `ens_` publish token for one deck
+ * (`POST /api/publish-token`).
+ */
+export const exchangePublishToken = (
+  payload: Payload,
+  input: { oidc: unknown; deck: unknown },
+): Promise<ExchangeResult> =>
+  trustedPublishingUseCase.exchangeOidcToken(trustedPublishingDeps(payload), input)
 
 /** Which of these media the deck's author does not hold yet (`POST /api/publish-missing`). */
 export const missingMedia = (
@@ -351,10 +377,6 @@ const linkingOf = (payload: Payload) => {
 export const deckGithubLink = async (payload: Payload, customerId: RecordId, deckId: string) =>
   githubLinkOf(payload, await ownDeck(payload, customerId, deckId))
 
-/** Which of the author's decks have a link (by numeric id). */
-export const linkedGithubDecks = (payload: Payload, decks: readonly RecordId[]) =>
-  linkedDecks(payload, decks)
-
 /** The address that starts the installation (or only the authorization) on GitHub. */
 export const startGithubLink = async (
   payload: Payload,
@@ -367,6 +389,15 @@ export const startGithubLink = async (
 
 export const unlinkGithub = async (payload: Payload, customerId: RecordId, deckId: string) =>
   linkingOf(payload).unlink(customerId, await ownDeck(payload, customerId, deckId))
+
+/** Changes the link's settings (publishing, suggestions, branch, workflow file), for its author. */
+export const updateGithubSettings = async (
+  payload: Payload,
+  customerId: RecordId,
+  deckId: string,
+  change: SettingsChange,
+) =>
+  linkingOf(payload).updateSettings(customerId, await ownDeck(payload, customerId, deckId), change)
 
 /** The repositories waiting for the author's pick on this state, if it is still good. */
 export const pendingGithubPick = async (
@@ -394,14 +425,20 @@ export const pickGithubRepository = async (
     repositoryId,
     state,
   )
-export type { DeckLink, PickableRepository } from './application/github-links'
+export type {
+  DeckLink,
+  PickableRepository,
+  SettingsChange,
+  SettingsRefusal,
+} from './application/github-links'
 
 /**
- * Whether a published deck takes suggestions: the GitHub App is configured and the deck's link to
- * its repository works. The deck page shows « Suggérer une correction » only then.
+ * Whether a published deck takes suggestions: the GitHub App is configured, the deck's link to its
+ * repository works and its author turned suggestions on. The deck page shows « Suggérer une
+ * correction » only then.
  */
 export const deckTakesSuggestions = async (payload: Payload, deck: RecordId): Promise<boolean> =>
-  githubLinkingEnabled() && (await githubLinkOf(payload, deck))?.broken === null
+  githubLinkingEnabled() && takesSuggestions(await githubLinkOf(payload, deck))
 
 const deckRefOf = (handle: string, deckId: string) => ({ handle, deckId })
 

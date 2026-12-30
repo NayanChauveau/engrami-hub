@@ -43,7 +43,10 @@ const edition: PublicEdition = {
   notes: 12,
   version: 'v1',
   receivedAt: new Date('2026-11-24T12:00:00Z'),
-  versions: [{ version: 'v1', receivedAt: new Date('2026-11-24T12:00:00Z'), notes: 12 }],
+  source: null,
+  versions: [
+    { version: 'v1', receivedAt: new Date('2026-11-24T12:00:00Z'), notes: 12, source: null },
+  ],
   previews: 0,
 }
 const page: Found = {
