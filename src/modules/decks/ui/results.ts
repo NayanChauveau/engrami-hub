@@ -27,6 +27,7 @@ export type CreateDeckResult = { ok: true; deckId: string } | Failed
 export type TokenResult = { ok: true; token: string } | Failed
 export type RevokeResult = { ok: true } | Failed
 export type FollowResult = { ok: true } | Failed
+export type AnkiConnectedResult = { ok: true; connected: boolean } | Failed
 export type RatingResult = { ok: true } | Failed
 export type TagResult = { ok: true } | Failed
 export type ProposeTagResult = { ok: true; outcome: 'shown' | 'pending' } | Failed

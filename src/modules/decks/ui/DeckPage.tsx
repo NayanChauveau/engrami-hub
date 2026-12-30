@@ -4,7 +4,7 @@ import { moderatorFrom } from '../adapters/payload/access'
 import { cache } from 'react'
 import { catalogueMessages } from '../catalogue-messages'
 import { markdownText } from '../domain/markdown'
-import { deckPagePath, suggestFixPath } from '../paths'
+import { deckPagePath, FOLLOW_ON_ARRIVAL, suggestFixPath } from '../paths'
 import { signInPath } from '@/modules/accounts/paths'
 import {
   deckPage,
@@ -16,6 +16,7 @@ import {
 } from '../server'
 import {
   acceptTagAction,
+  ankiConnectedAction,
   answerRatingAction,
   chooseHandleAction,
   deleteRatingAction,
@@ -105,12 +106,17 @@ export default async function DeckPage({ params, searchParams }: Props) {
       customerId === null
         ? {
             kind: 'signed_out',
-            signInHref: `${signInPath(locale)}?retour=${encodeURIComponent(retour)}`,
+            // Comes back following: the edition is followed on arrival (FollowButton).
+            signInHref: `${signInPath(locale)}?retour=${encodeURIComponent(
+              `${retour}&${FOLLOW_ON_ARRIVAL}=1#deck-follow`,
+            )}`,
           }
         : {
             kind: 'signed_in',
             following: await isFollowing(payload, customerId, page.address(page.edition.code)),
             hasDevice: (await listDevices(payload, customerId)).length > 0,
+            followOnArrival: param((await searchParams)[FOLLOW_ON_ARRIVAL]) === '1',
+            ankiConnected: ankiConnectedAction,
             follow: followEditionAction,
             unfollow: unfollowEditionAction,
           }

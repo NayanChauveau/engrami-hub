@@ -5,6 +5,12 @@ export const authorSpacePath = (locale: string) => `/${locale}/compte/decks`
 export const authorDeckPath = (locale: string, deckId: string) =>
   `${authorSpacePath(locale)}/${encodeURIComponent(deckId)}`
 
+/**
+ * The query parameter « Se connecter pour suivre » comes back to the deck page with
+ * (`?suivre=1`): the page follows the edition on arrival.
+ */
+export const FOLLOW_ON_ARRIVAL = 'suivre'
+
 /** The public catalogue (same path in both languages). */
 export const cataloguePath = (locale: string) => `/${locale}/decks`
 /** A tag's page: the catalogue filtered on the tag (`/{locale}/decks/tag/<slug>`). */
