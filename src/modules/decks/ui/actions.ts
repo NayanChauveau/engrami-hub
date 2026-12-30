@@ -33,6 +33,7 @@ import {
   sendSuggestion,
   startGithubLink,
   unlinkGithub,
+  updateGithubSettings,
 } from '../server'
 import { handleSchema, type HandleInput } from './account-forms'
 import { runAuthorAction, type AuthorActionEnv } from './author-action'
@@ -43,6 +44,7 @@ import type {
   Failed,
   FollowResult,
   GithubPickResult,
+  GithubSettingsResult,
   GithubStartResult,
   GithubUnlinkResult,
   HandleResult,
@@ -119,8 +121,8 @@ export async function chooseHandleAction(input: HandleInput): Promise<HandleResu
 }
 
 /**
- * Creates a deck with its first tags (the form's schema, checked again here); its first token
- * comes back once, to this page only.
+ * Creates a deck with its first tags (the form's schema, checked again here), without a token: one
+ * is created on demand on the deck's page (« Create a token »).
  */
 export async function createDeckAction(input: NewDeckInput): Promise<CreateDeckResult> {
   return asAuthor<CreateDeckResult>('create-deck', async (payload, customerId) => {
@@ -133,9 +135,9 @@ export async function createDeckAction(input: NewDeckInput): Promise<CreateDeckR
           : 'invalid_tags',
       }
     const { deckId, tags } = parsed.data
-    const { deck, token } = await createDeck(payload, customerId, deckId, tags)
+    const { deck } = await createDeck(payload, customerId, deckId, tags)
     refresh()
-    return { ok: true, deckId: deck.deckId, token }
+    return { ok: true, deckId: deck.deckId }
   })
 }
 
@@ -225,6 +227,7 @@ export async function removeTagAction(
   })
 }
 
+/** A new token, shown once; on a deck without one it is « Create a token ». */
 export async function regenerateTokenAction(deckId: string): Promise<TokenResult> {
   return asAuthor('regenerate-token', async (payload, customerId) => ({
     ok: true,
@@ -431,6 +434,44 @@ export async function unlinkGithubAction(deckId: string): Promise<GithubUnlinkRe
     await unlinkGithub(payload, customerId, asText(deckId))
     refresh()
     return { ok: true }
+  })
+}
+
+/** A switch or checkbox setting, or a field's text: anything else counts as left out. */
+const asOptionalYes = (value: unknown): boolean | undefined =>
+  typeof value === 'boolean' ? value : undefined
+const asOptionalText = (value: unknown): string | undefined =>
+  typeof value === 'string' ? value : undefined
+
+/**
+ * « Dépôt GitHub »: publishing from GitHub on or off, its branch and workflow file, learners'
+ * suggestions on or off. The use case validates the branch and the workflow file and checks the
+ * deck is the author's; a refused one comes back as its code, shown under its field.
+ */
+export async function updateRepositorySettingsAction(
+  deckId: string,
+  settings: {
+    publishing?: boolean
+    suggestions?: boolean
+    publishBranch?: string
+    publishWorkflow?: string
+  },
+): Promise<GithubSettingsResult> {
+  return asAuthor<GithubSettingsResult>('update-github-settings', async (payload, customerId) => {
+    // From the network: maybe not an object at all.
+    const given: unknown = settings
+    const field = (key: string): unknown =>
+      typeof given === 'object' && given !== null
+        ? (given as Record<string, unknown>)[key]
+        : undefined
+    const result = await updateGithubSettings(payload, customerId, asText(deckId), {
+      publishing: asOptionalYes(field('publishing')),
+      suggestions: asOptionalYes(field('suggestions')),
+      publishBranch: asOptionalText(field('publishBranch')),
+      publishWorkflow: asOptionalText(field('publishWorkflow')),
+    })
+    if (result.ok) refresh()
+    return result
   })
 }
 

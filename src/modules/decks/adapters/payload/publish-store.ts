@@ -22,16 +22,23 @@ function toFiles(value: unknown): FileMap {
   return files
 }
 
+/** Whether a version document carries a `source` (a verified publish's provenance). */
+const hasSourceOf = (doc: unknown): boolean => textOrNull(get(get(doc, 'source'), 'sha')) !== null
+
 const toVersion = (doc: unknown): StoredVersion => ({
+  id: Number(get(doc, 'id')),
   version: String(get(doc, 'version')),
   deckJsonSha256: String(get(doc, 'deckJsonSha256')),
   files: toFiles(get(doc, 'files')),
+  hasSource: hasSourceOf(doc),
 })
 
 /**
  * Editions and versions on Payload's Local API, as the system (access overridden). A version is
  * recorded with its edition and the edition's latest version in one database transaction; the
- * unique indexes on (deck, code) and (edition, version) settle concurrent publishes.
+ * unique indexes on (deck, code) and (edition, version) settle concurrent publishes. A version's
+ * `source` is written with it, or later once by `attachSource` (SQL, outside the API that keeps
+ * versions immutable).
  */
 export function payloadPublishStore(
   payload: Payload,
@@ -94,6 +101,20 @@ export function payloadPublishStore(
   }
 
   const store: PublishStore = {
+    async attachSource(version, source) {
+      // One conditional write: of two verified publishes of the same content, one fills `source`;
+      // a version that has one keeps it (the first proof stands).
+      const written = await payload.db.drizzle.execute(
+        sql`UPDATE versions SET source_repository_id = ${source.repositoryId},
+            source_repository = ${source.repository}, source_private = ${source.private},
+            source_sha = ${source.sha}, source_ref = ${source.ref},
+            source_workflow_ref = ${source.workflowRef}, source_run_url = ${source.runUrl},
+            updated_at = now()
+          WHERE id = ${version} AND source_sha IS NULL
+          RETURNING id`,
+      )
+      return written.rows.length > 0
+    },
     versionCount(deck) {
       return count(sql`
         SELECT count(*) AS value FROM versions v
@@ -122,6 +143,7 @@ export function payloadPublishStore(
               version: String(get(latest, 'version')),
               deckJsonSha256: String(get(latest, 'deckJsonSha256')),
               contentSha256: textOrNull(get(latest, 'contentSha256')),
+              hasSource: hasSourceOf(latest),
             }
           : null,
       }
@@ -173,6 +195,7 @@ export function payloadPublishStore(
               files: { ...input.files },
               deckJsonSha256: input.deckJsonSha256,
               contentSha256: input.contentSha256,
+              ...(input.source ? { source: { ...input.source } } : {}),
             },
             req,
             ...system,

@@ -31,7 +31,7 @@ options:
 | `description` | non | Un court texte (Markdown), affiché sur la page du deck. Un seul texte, ou un par édition. |
 | `icon` | non | Un seul emoji, affiché à côté du deck dans le catalogue et sur sa page. Un drapeau ou un emoji composé compte pour un. Sans icône, le site affiche l’initiale du nom. |
 | `license` | non | La licence du contenu, par exemple `CC-BY-4.0` ou `CC0-1.0`. Affichée sur la page du deck. |
-| `homepage` | non | L’adresse de la source du deck. Si vous ne l’écrivez pas, la CI de GitHub met l’adresse de votre dépôt. Le site l’affiche comme lien **Source** sur la page du deck, si elle commence par `https://`. |
+| `homepage` | non | L’adresse du site du deck. Si vous ne l’écrivez pas, la CI de GitHub met l’adresse de votre dépôt. Le site l’affiche comme lien **Site du deck** sur la page du deck, si elle commence par `https://`. Seul un dépôt relié depuis votre espace auteur est présenté comme la source vérifiée du deck (**Source vérifiée**). |
 | `options` | non | Les réglages d’étude proposés : `new_per_day` (nouvelles notes par jour) et `reviews_per_day` (révisions par jour), des nombres entiers. |
 
 > **Note**

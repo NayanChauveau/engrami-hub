@@ -13,6 +13,7 @@ import { MAX_QUERY_LENGTH } from '../domain/search'
 import { deckPagePath, editionAddress, previewPath, servePath } from '../domain/serving'
 import type { DeckStatus } from '../domain/status'
 import { tagSlug, type TagSlug } from '../domain/tags'
+import type { Provenance } from '../domain/trusted-publishing'
 import {
   SIZE_BUCKETS,
   type CatalogueIndex,
@@ -64,14 +65,28 @@ export interface EditionCard {
   notes: number
 }
 
+/** One version in a deck page's history, with where a verified publish built it (else `null`). */
+export interface PublicVersion {
+  version: string
+  receivedAt: Date
+  notes: number
+  source: Provenance | null
+}
+
 /** One edition on the deck page: its latest version, its history (newest first). */
 export interface PublicEdition extends EditionCard {
   license: string | null
+  /** The author's own page (unverified, `deck.json`): shown as « Deck website », never as a source. */
   homepage: string | null
   notes: number
   version: string
   receivedAt: Date
-  versions: { version: string; receivedAt: Date; notes: number }[]
+  /**
+   * The latest version's verified source, as recorded on that version (a later unlink or rename
+   * does not rewrite it); `null` when it was published with a deck token.
+   */
+  source: Provenance | null
+  versions: PublicVersion[]
   /** Notes of the latest version's preview. */
   previews: number
 }

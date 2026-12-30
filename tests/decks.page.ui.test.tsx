@@ -5,7 +5,8 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import type { DeckPageResult, PublicEdition } from '../src/modules/decks/application/catalogue'
 import { catalogueMessages } from '../src/modules/decks/catalogue-messages'
 import type { RatingsProps } from '../src/modules/decks/ui/RatingsSection'
-import { ADDON_URL, DeckView, issuesURL } from '../src/modules/decks/ui/DeckView'
+import { ADDON_URL, DeckView, issuesURL, websiteURL } from '../src/modules/decks/ui/DeckView'
+import type { Provenance } from '../src/modules/decks/domain/trusted-publishing'
 
 // The deck page's markup, drawn from a use case result (DeckView): the server page only reads the
 // request and the database (tests/decks.catalogue.http.ts, tests/e2e/decks-catalogue.spec.ts).
@@ -29,9 +30,10 @@ const edition = (over: Partial<PublicEdition> = {}): PublicEdition => ({
   notes: 1240,
   version: 'v2',
   receivedAt: new Date('2026-11-24T12:00:00Z'),
+  source: null,
   versions: [
-    { version: 'v2', receivedAt: new Date('2026-11-24T12:00:00Z'), notes: 1240 },
-    { version: 'v1', receivedAt: new Date('2026-11-10T12:00:00Z'), notes: 1228 },
+    { version: 'v2', receivedAt: new Date('2026-11-24T12:00:00Z'), notes: 1240, source: null },
+    { version: 'v1', receivedAt: new Date('2026-11-10T12:00:00Z'), notes: 1228, source: null },
   ],
   previews: 5,
   ...over,
@@ -152,15 +154,93 @@ void test('follow block: a tab per edition, the address to copy, how to add it, 
   assert.equal(ADDON_URL, 'https://ankiweb.net/shared/info/33416300')
 })
 
-void test('facts: notes, languages, licence, Source for an https homepage only', () => {
-  const { rerender } = render(<DeckView locale="fr" page={found()} now={NOW} />)
-  const facts = () => screen.getByRole('region', { name: t.facts })
-  const text = facts().textContent.replace(/\s/g, ' ')
+const SHA = 'abc1234def5678abc1234def5678abc1234def56'
+const provenance = (over: Partial<Provenance> = {}): Provenance => ({
+  repositoryId: 5_000_000_002,
+  repository: 'octo-author/verbs-deck',
+  private: false,
+  sha: SHA,
+  ref: 'refs/heads/main',
+  workflowRef: 'octo-author/verbs-deck/.github/workflows/deck.yml@refs/heads/main',
+  runUrl: 'https://github.com/octo-author/verbs-deck/actions/runs/1/attempts/1',
+  ...over,
+})
+const REL = 'nofollow ugc noopener noreferrer'
+
+void test('facts: notes, languages, licence', () => {
+  render(<DeckView locale="fr" page={found()} now={NOW} />)
+  const text = screen.getByRole('region', { name: t.facts }).textContent.replace(/\s/g, ' ')
   for (const part of ['Notes', '1 240', 'Langues', 'français', 'Licence', 'CC-BY-4.0'])
     assert.ok(text.includes(part), `${part} in « ${text} »`)
-  const source = within(facts()).getByRole('link', { name: /github\.com/ })
-  assert.equal(source.getAttribute('href'), 'https://github.com/alice/verbes')
-  assert.ok(text.includes(t.source))
+})
+
+void test('a verified latest version shows Verified source, owner/name and commit abc1234 with their links', () => {
+  const { rerender } = render(
+    <DeckView locale="fr" page={found({ source: provenance(), homepage: null })} now={NOW} />,
+  )
+  const facts = () => screen.getByRole('region', { name: t.facts })
+  assert.ok(within(facts()).getByText(t.verifiedSource))
+  // The check mark is drawn, not read: « Source vérifiée » says it.
+  assert.ok(facts().querySelector('[aria-hidden="true"]')?.textContent.includes('✓'))
+  const repository = within(facts()).getByRole('link', { name: /octo-author\/verbs-deck/ })
+  assert.equal(repository.getAttribute('href'), 'https://github.com/octo-author/verbs-deck')
+  assert.equal(repository.getAttribute('rel'), REL)
+  const commit = within(facts()).getByRole('link', { name: /commit abc1234/ })
+  assert.equal(
+    commit.getAttribute('href'),
+    `https://github.com/octo-author/verbs-deck/commit/${SHA}`,
+  )
+  assert.ok(!facts().textContent.includes(SHA), 'the short commit only')
+  // « Signaler une erreur » comes from the verified repository.
+  const issues = within(facts()).getByRole('link', { name: new RegExp(t.reportError) })
+  assert.equal(issues.getAttribute('href'), 'https://github.com/octo-author/verbs-deck/issues')
+  assert.equal(issues.getAttribute('rel'), REL)
+  // In English too.
+  rerender(
+    <DeckView locale="en" page={found({ source: provenance(), homepage: null })} now={NOW} />,
+  )
+  const en = catalogueMessages.en.deck
+  const english = screen.getByRole('region', { name: en.facts })
+  assert.ok(within(english).getByText(en.verifiedSource))
+  assert.equal(en.verifiedSource, 'Verified source')
+  assert.ok(within(english).getByRole('link', { name: /commit abc1234/ }))
+  assert.ok(within(english).getByRole('link', { name: new RegExp(en.reportError) }))
+})
+
+void test('a private verified source shows private repository and no links', () => {
+  render(
+    <DeckView
+      locale="fr"
+      page={found({ source: provenance({ private: true }), homepage: null })}
+      now={NOW}
+    />,
+  )
+  const facts = screen.getByRole('region', { name: t.facts })
+  assert.ok(within(facts).getByText(t.verifiedSource))
+  assert.ok(within(facts).getByText(t.privateRepository))
+  assert.equal(within(facts).queryAllByRole('link').length, 0)
+  // Neither the repository's name nor its commit leaves the hub.
+  assert.ok(!document.body.innerHTML.includes('octo-author'))
+  assert.ok(!document.body.innerHTML.includes('abc1234'))
+  assert.equal(catalogueMessages.en.deck.privateRepository, 'private repository')
+})
+
+void test('an unverified deck shows its https homepage as Deck website with rel nofollow ugc, never Source, and no Issues link', () => {
+  const { rerender } = render(
+    <DeckView locale="fr" page={found({ homepage: 'https://example.test/verbes' })} now={NOW} />,
+  )
+  const facts = () => screen.getByRole('region', { name: t.facts })
+  assert.ok(within(facts()).getByText(t.website))
+  assert.equal(catalogueMessages.en.deck.website, 'Deck website')
+  const website = within(facts()).getByRole('link', { name: /example\.test/ })
+  assert.equal(website.getAttribute('href'), 'https://example.test/verbes')
+  const rel = website.getAttribute('rel')?.split(' ') ?? []
+  assert.ok(rel.includes('nofollow') && rel.includes('ugc'), String(rel))
+  assert.ok(!facts().textContent.includes('Source'), facts().textContent)
+  assert.equal(
+    within(facts()).queryAllByRole('link', { name: new RegExp(t.reportError) }).length,
+    0,
+  )
   for (const homepage of [
     'http://example.test/verbes',
     'javascript:alert(1)',
@@ -169,63 +249,80 @@ void test('facts: notes, languages, licence, Source for an https homepage only',
     null,
   ]) {
     rerender(<DeckView locale="fr" page={found({ homepage })} now={NOW} />)
-    assert.ok(!facts().textContent.includes(t.source), String(homepage))
+    assert.ok(!facts().textContent.includes(t.website), String(homepage))
     assert.equal(within(facts()).queryAllByRole('link').length, 0, String(homepage))
     if (homepage) assert.ok(!document.body.innerHTML.includes(homepage.slice(0, 12)), homepage)
   }
+  assert.equal(websiteURL('https://example.test/verbes')?.href, 'https://example.test/verbes')
+  assert.equal(websiteURL('http://example.test/verbes'), null)
+  assert.equal(websiteURL(null), null)
 })
 
-void test('facts: « Signaler une erreur » to the GitHub issues of a repository homepage only', () => {
-  assert.equal(
-    issuesURL('https://github.com/alice/verbes'),
-    'https://github.com/alice/verbes/issues',
-  )
-  assert.equal(
-    issuesURL('https://github.com/alice/verbes/'),
-    'https://github.com/alice/verbes/issues',
-  )
-  assert.equal(
-    issuesURL('https://github.com/alice/verbes.git'),
-    'https://github.com/alice/verbes/issues',
-  )
-  assert.equal(
-    issuesURL('https://github.com/alice/verbes/?x=1#y'),
-    'https://github.com/alice/verbes/issues',
-  )
-  for (const no of [
-    'https://github.com/alice/verbes/tree/main',
-    'http://github.com/alice/verbes',
-    'https://www.github.com/alice/verbes',
-    'https://github.com/alice',
-    'https://gitlab.com/a/b',
-    'https://github.com:8443/a/b',
-    null,
-    'javascript:alert(1)',
-  ])
-    assert.equal(issuesURL(no), null, String(no))
-  const { rerender } = render(<DeckView locale="fr" page={found()} now={NOW} />)
-  const facts = () => screen.getByRole('region', { name: t.facts })
-  const link = within(facts()).getByRole('link', { name: new RegExp(t.reportError) })
-  assert.equal(link.getAttribute('href'), 'https://github.com/alice/verbes/issues')
-  assert.equal(link.getAttribute('rel'), 'nofollow ugc noopener noreferrer')
-  rerender(<DeckView locale="fr" page={found({ homepage: 'https://example.org/x' })} now={NOW} />)
-  assert.ok(facts().textContent.includes(t.source))
-  assert.equal(
-    within(facts()).queryAllByRole('link', { name: new RegExp(t.reportError) }).length,
-    0,
-  )
+void test('a github.com homepage on an unverified deck gives no Issues link', () => {
+  // The default fixture's homepage is `https://github.com/alice/verbes`, without a source.
+  render(<DeckView locale="fr" page={found()} now={NOW} />)
+  const facts = screen.getByRole('region', { name: t.facts })
+  assert.ok(within(facts).getByText(t.website))
+  assert.ok(within(facts).getByRole('link', { name: /github\.com/ }))
+  assert.equal(within(facts).queryAllByRole('link', { name: new RegExp(t.reportError) }).length, 0)
+  assert.ok(!document.body.innerHTML.includes('/issues'))
+  assert.equal(issuesURL(null), null)
+  assert.equal(issuesURL(provenance({ private: true })), null)
+  assert.equal(issuesURL(provenance()), 'https://github.com/octo-author/verbs-deck/issues')
 })
 
-void test('issuesURL: dotted names, a double .git, and a repository named exactly .git', () => {
-  assert.equal(issuesURL('https://github.com/a/x.git.git'), 'https://github.com/a/x.git/issues')
-  assert.equal(issuesURL('https://github.com/a/b.git/'), 'https://github.com/a/b/issues')
-  assert.equal(
-    issuesURL('https://github.com/a/my.repo_x-y'),
-    'https://github.com/a/my.repo_x-y/issues',
+void test('the version history marks verified versions with their short commit', () => {
+  const other = 'fedcba9876543210fedcba9876543210fedcba98'
+  render(
+    <DeckView
+      locale="fr"
+      page={found({
+        source: provenance(),
+        versions: [
+          {
+            version: 'v3',
+            receivedAt: new Date('2026-11-24T12:00:00Z'),
+            notes: 1240,
+            source: provenance(),
+          },
+          {
+            version: 'v2',
+            receivedAt: new Date('2026-11-20T12:00:00Z'),
+            notes: 1230,
+            source: provenance({ private: true, sha: other }),
+          },
+          {
+            version: 'v1',
+            receivedAt: new Date('2026-11-10T12:00:00Z'),
+            notes: 1228,
+            source: null,
+          },
+        ],
+      })}
+      now={NOW}
+    />,
   )
-  assert.equal(issuesURL('https://github.com/a/.git'), null)
-  assert.equal(issuesURL('https://github.com/a/.git/'), null)
-  assert.equal(issuesURL('https://github.com/a/.git.git'), null)
+  const history = screen.getByRole('region', { name: t.historyTitle })
+  const rows = within(history).getAllByRole('row').slice(1)
+  assert.equal(rows.length, 3)
+  const [v3, v2, v1] = rows as [HTMLElement, HTMLElement, HTMLElement]
+  // A public verified version: the check mark (read as « Source vérifiée ») and its commit.
+  const commit = within(v3).getByRole('link', { name: /abc1234/ })
+  assert.equal(
+    commit.getAttribute('href'),
+    `https://github.com/octo-author/verbs-deck/commit/${SHA}`,
+  )
+  assert.ok(v3.textContent.includes('✓'))
+  assert.ok(within(v3).getByText(t.verifiedSource))
+  // A private verified version: the check mark, « dépôt privé », no link and no commit.
+  assert.ok(v2.textContent.includes('✓'))
+  assert.ok(within(v2).getByText(t.privateRepository))
+  assert.equal(within(v2).queryAllByRole('link').length, 0)
+  assert.ok(!v2.textContent.includes('fedcba9'))
+  // An unverified version: nothing more.
+  assert.ok(!v1.textContent.includes('✓'))
+  assert.equal(within(v1).queryAllByRole('link').length, 0)
+  assert.equal(within(v1).queryByText(t.verifiedSource), null)
 })
 
 void test('the follow block comes right after the deck header, before the preview', () => {

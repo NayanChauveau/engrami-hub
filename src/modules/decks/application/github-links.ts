@@ -8,6 +8,8 @@
  */
 import { DecksError } from '../domain/errors'
 import type { RecordId } from '../domain/model'
+import type { DeckStatus } from '../domain/status'
+import { isWorkflowFileName } from '../domain/trusted-publishing'
 import type { GitHubLinking, RepositoryDetails } from './github'
 
 /** Between the page's language and the token in the state sent to GitHub (base64url has no dot). */
@@ -29,13 +31,71 @@ export const LINK_STATE_MINUTES = 10
 
 export type BrokenReason = 'uninstalled' | 'issues_disabled'
 
-export interface DeckLink extends RepositoryDetails {
+/**
+ * What the author chose for the link: receiving suggestions as issues, verified publishing from
+ * GitHub and from which branch and workflow file. A new link (or one to another repository) has
+ * publishing on and suggestions off, the repository's default branch and `deck.yml`; linking the
+ * same repository again keeps them.
+ */
+export interface PublishSettings {
+  publishing: boolean
+  suggestions: boolean
+  publishBranch: string
+  publishWorkflow: string
+  lastVerifiedPublishAt: Date | null
+}
+
+/** The workflow file a new link allows to publish (the template's). */
+export const DEFAULT_PUBLISH_WORKFLOW = 'deck.yml'
+
+/** The longest workflow file name a link takes. */
+export const MAX_PUBLISH_WORKFLOW = 100
+/** The longest branch name a link takes (Git's own limit on a ref's component is about the same). */
+export const MAX_PUBLISH_BRANCH = 255
+
+/** What the author may change of a link, from the author space; a key left out is unchanged. */
+export interface SettingsChange {
+  publishing?: boolean | undefined
+  suggestions?: boolean | undefined
+  publishBranch?: string | undefined
+  publishWorkflow?: string | undefined
+}
+
+export type SettingsRefusal = 'invalid_branch' | 'invalid_workflow'
+export type SettingsResult = { ok: true } | { ok: false; error: SettingsRefusal }
+
+/** No whitespace, no control character (C0, DEL, C1) anywhere in a branch name. */
+const SPACE_OR_CONTROL = /[\s\p{Cc}]/u
+
+/**
+ * A branch as the author types it, compared by the policy with `refs/heads/<branch>`: 1 to 255
+ * characters, no whitespace or control character, and not a full ref (`refs/...`).
+ */
+export const isPublishBranch = (branch: string): boolean =>
+  branch.length >= 1 &&
+  branch.length <= MAX_PUBLISH_BRANCH &&
+  !SPACE_OR_CONTROL.test(branch) &&
+  !branch.startsWith('refs/')
+
+/** A workflow file name of `.github/workflows/`: `isWorkflowFileName`, 100 characters at most. */
+export const isPublishWorkflow = (name: string): boolean =>
+  name.length <= MAX_PUBLISH_WORKFLOW && isWorkflowFileName(name)
+
+export interface DeckLink extends RepositoryDetails, PublishSettings {
   deck: RecordId
   installation: number
   repositoryId: number
   owner: string
   name: string
   broken: BrokenReason | null
+}
+
+/** A link that may publish a deck: its deck, the deck's author handle and status. */
+export interface PublishCandidate {
+  deck: RecordId
+  handle: string
+  status: DeckStatus
+  link: DeckLink
 }
 
 /** A repository the author may pick: where they are administrator, among the App's installation. */
@@ -54,11 +114,35 @@ export interface PendingPick {
 
 export interface GithubLinksStore {
   forDeck(deck: RecordId): Promise<DeckLink | null>
-  /** Which of these decks have a link (working or broken), for the author list's mark. */
+  /** Which of these decks have a link (working or broken). */
   linked(decks: readonly RecordId[]): Promise<Set<RecordId>>
-  /** Links the deck (replacing any link it had, which stops being broken). */
-  save(link: Omit<DeckLink, 'broken'> & { linkedBy: RecordId; at: Date }): Promise<void>
+  /**
+   * Links the deck (replacing any link it had, which stops being broken), and returns the link.
+   * The same repository id keeps the link's settings; a new link or another repository gets the
+   * defaults (`publishing` on, `suggestions` off, the default branch, `deck.yml`), and the deck's
+   * publish sessions are revoked (they were opened for the other repository).
+   */
+  save(
+    link: Omit<DeckLink, 'broken' | keyof PublishSettings> & { linkedBy: RecordId; at: Date },
+  ): Promise<DeckLink>
+  /** Deletes the link and revokes the deck's publish sessions. */
   remove(deck: RecordId): Promise<void>
+  /** The links of that repository id with `publishing` on whose deck's `deckId` is `deckId`. */
+  publishCandidates(repositoryId: number, deckId: string): Promise<PublishCandidate[]>
+  /**
+   * Changes the given settings of the deck's link (none: nothing changes). Turning `publishing`
+   * off revokes the deck's publish sessions.
+   */
+  updateSettings(
+    deck: RecordId,
+    settings: Partial<Omit<PublishSettings, 'lastVerifiedPublishAt'>>,
+  ): Promise<void>
+  /** A verified publish happened: its time, and the repository's name and privacy it saw. */
+  verifiedPublish(
+    deck: RecordId,
+    at: Date,
+    seen: { owner: string; name: string; private: boolean },
+  ): Promise<void>
   markBroken(deck: RecordId, reason: BrokenReason): Promise<void>
   /** The repository's current owner and name, and whichever details the answer carried. */
   refreshName(
@@ -105,8 +189,8 @@ export function githubLinksUseCases(deps: GithubLinksDeps) {
     deck: RecordId,
     repository: PickableRepository,
     at: Date,
-  ): Promise<DeckLink> => {
-    await store.save({
+  ): Promise<DeckLink> =>
+    store.save({
       deck,
       installation: repository.installation,
       repositoryId: repository.id,
@@ -118,18 +202,6 @@ export function githubLinksUseCases(deps: GithubLinksDeps) {
       linkedBy: customer,
       at,
     })
-    return {
-      deck,
-      installation: repository.installation,
-      repositoryId: repository.id,
-      owner: repository.owner,
-      name: repository.name,
-      ownerId: repository.ownerId,
-      defaultBranch: repository.defaultBranch,
-      private: repository.private,
-      broken: null,
-    }
-  }
   return {
     /** The address to send the author to: GitHub's installation page, or only its authorization. */
     async start(
@@ -192,6 +264,33 @@ export function githubLinksUseCases(deps: GithubLinksDeps) {
     async unlink(customer: RecordId, deck: RecordId): Promise<void> {
       await own(customer, deck)
       await store.remove(deck)
+    },
+
+    /**
+     * Changes the settings of the deck's link, for its author (`not_found` otherwise). A branch or
+     * workflow file that is not valid refuses the whole change. Turning publishing off revokes the
+     * deck's publish sessions (the store does); changing the branch or the workflow does not: the
+     * sessions already opened expire within 60 minutes.
+     */
+    async updateSettings(
+      customer: RecordId,
+      deck: RecordId,
+      change: SettingsChange,
+    ): Promise<SettingsResult> {
+      await own(customer, deck)
+      const { publishing, suggestions, publishBranch, publishWorkflow } = change
+      if (publishBranch !== undefined && !isPublishBranch(publishBranch))
+        return { ok: false, error: 'invalid_branch' }
+      if (publishWorkflow !== undefined && !isPublishWorkflow(publishWorkflow))
+        return { ok: false, error: 'invalid_workflow' }
+      // Only the keys given: an explicit `undefined` would otherwise reach the store.
+      await store.updateSettings(deck, {
+        ...(publishing === undefined ? {} : { publishing }),
+        ...(suggestions === undefined ? {} : { suggestions }),
+        ...(publishBranch === undefined ? {} : { publishBranch }),
+        ...(publishWorkflow === undefined ? {} : { publishWorkflow }),
+      })
+      return { ok: true }
     },
 
     /** The deck's link, for its author. */

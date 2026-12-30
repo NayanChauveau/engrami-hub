@@ -11,12 +11,12 @@ import { NewDeckForm } from './NewDeckForm'
 import type { CreateDeckResult } from './results'
 import type { NewDeckInput } from './tag-forms'
 import type { SuggestTags } from './TagInput'
-import { TokenReveal } from './TokenReveal'
 
 /**
  * « + Nouveau deck » (spec 2026-11-30-pre-launch-ux-review, point 11): a dialog with the form, then,
- * in the same dialog, the new deck's token shown once. Closing it, however it is closed, drops the
- * token; opened again, it starts from an empty form.
+ * in the same dialog, that the deck is created and the way to its page, where its repository is
+ * linked (no token is shown: one is created there on demand). Opened again, it starts from an
+ * empty form.
  */
 export function NewDeckDialog({
   locale,
@@ -31,27 +31,19 @@ export function NewDeckDialog({
   const messages = deckMessages[locale]
   const t = messages.space
   const [open, setOpen] = useState(false)
-  const [created, setCreated] = useState<{ deckId: string; token: string } | null>(null)
+  const [created, setCreated] = useState<string | null>(null)
   const change = (next: boolean) => {
     setOpen(next)
     if (!next) setCreated(null)
   }
   return (
-    // The token, once shown, is kept against a click beside the dialog and against Escape.
-    <Dialog open={open} onOpenChange={change} dismissible={created === null}>
+    <Dialog open={open} onOpenChange={change}>
       <DialogTrigger render={<Button size="lg" type="button" />}>{t.newDeck}</DialogTrigger>
       {created ? (
-        <DialogContent title={messages.token.newTitle} closeLabel={messages.token.close}>
-          <Notice>{t.created(created.deckId)}</Notice>
-          <TokenReveal
-            locale={locale}
-            token={created.token}
-            onHide={() => {
-              change(false)
-            }}
-          />
+        <DialogContent title={t.createdTitle} closeLabel={messages.token.close}>
+          <Notice>{t.created(created)}</Notice>
           <p className="text-sm">
-            <Link href={authorDeckPath(locale, created.deckId)} className="text-link">
+            <Link href={authorDeckPath(locale, created)} className="text-link">
               {t.openDeck}
             </Link>
           </p>
@@ -66,9 +58,9 @@ export function NewDeckDialog({
             locale={locale}
             create={create}
             {...(suggest ? { suggest } : {})}
-            onCreated={(deckId, token) => {
-              // Closed while the server was answering: open again, the token is shown only here.
-              setCreated({ deckId, token })
+            onCreated={(deckId) => {
+              // Closed while the server was answering: open again to say where the deck is.
+              setCreated(deckId)
               setOpen(true)
             }}
           />

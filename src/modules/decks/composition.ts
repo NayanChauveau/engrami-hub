@@ -24,6 +24,9 @@ import {
   payloadGithubLinksStore,
   purgeExpiredGithubLinkStates,
 } from './adapters/payload/github-links-store'
+import { payloadPublishSessionsStore } from './adapters/payload/publish-sessions-store'
+import { GITHUB_OIDC_JWKS_URL, githubOidcVerifier } from './adapters/github/oidc'
+import { EXCHANGE_RATE, type TrustedPublishingDeps } from './application/trusted-publishing'
 import { hideDeck } from './application/review'
 import { payloadDeckReportsStore } from './adapters/payload/deck-reports-store'
 import { deckReportNotifier } from './adapters/email/deck-report-notice'
@@ -59,7 +62,8 @@ import { cardRenderer } from './adapters/preview/card-document'
 import { pythonChecker } from './adapters/python/checker'
 import type { CatalogueDeps } from './application/catalogue'
 import { PREVIEW_HEIGHT_SCRIPT } from './application/preview-height'
-import type { DecksDeps } from './application/ports'
+import type { DecksDeps, OidcVerifier } from './application/ports'
+import type { PublisherDeps } from './application/decks'
 import type { MediaDeps } from './application/media'
 import { EXCLUSIVE_DECK_JSON_BYTES, type PublishDeps } from './application/publish'
 import type { ServeDeps } from './application/serve'
@@ -213,12 +217,22 @@ const publishLimiter = windowRateLimiter({ ...PUBLISH_RATE, clock: () => Date.no
 export const PUBLISH_CONCURRENCY = { max: 2, waitMs: 30_000 }
 const publishSlots = semaphore(PUBLISH_CONCURRENCY)
 
+/**
+ * The decks as the publish routes see them: a deck token, or a session token of verified
+ * publishing checked against its session and the deck's link (application/decks.ts).
+ */
+const publisherDeps = (payload: Payload): PublisherDeps => ({
+  ...decksDeps(payload),
+  sessions: payloadPublishSessionsStore(payload),
+  links: payloadGithubLinksStore(payload, { token: newLinkState, hash: sha256Hex }),
+})
+
 export const publishDeps = (payload: Payload): PublishDeps<Upload> => {
   const dataDir = hubDataDir()
   const limit = maxUploadBytes()
   const checker = pythonChecker()
   return {
-    decks: decksDeps(payload),
+    decks: publisherDeps(payload),
     store: payloadPublishStore(payload, () => new Date()),
     holdings: payloadHoldingsStore(payload),
     // keep() and record() under the shared blob lock: the media collection unlinks nothing meanwhile.
@@ -244,7 +258,7 @@ export const mediaDeps = (payload: Payload): MediaDeps<Upload> => {
   const dataDir = hubDataDir()
   const limit = maxUploadBytes()
   return {
-    decks: decksDeps(payload),
+    decks: publisherDeps(payload),
     holdings: payloadHoldingsStore(payload),
     // keep() and the holdings' insert under the shared blob lock, as for an edition.
     blobWindow: (fn) => withBlobLock(payload, 'shared', fn),
@@ -533,9 +547,10 @@ export const githubLinks = (payload: Payload, req?: Partial<PayloadRequest>) => 
 export const githubLinkOf = (payload: Payload, deck: number) =>
   payloadGithubLinksStore(payload, { token: newLinkState, hash: sha256Hex }).forDeck(deck)
 
-/** The decks (by numeric id) that have a link, for the author list's mark. */
-export const linkedDecks = (payload: Payload, decks: readonly number[]) =>
-  payloadGithubLinksStore(payload, { token: newLinkState, hash: sha256Hex }).linked(decks)
+/** Whether the edition's latest version carries a verified source (false without a version). */
+export const latestHasSource = async (payload: Payload, deck: number, edition: string) =>
+  (await payloadPublishStore(payload, () => new Date()).edition(deck, edition))?.latest
+    ?.hasSource ?? false
 
 /** Suggestions sent from the whole site: 120 per hour (per process, see rate-limit.ts), a backstop. */
 export const CARD_SUGGESTION_TOTAL = { limit: 120, windowMs: 60 * 60 * 1000 }
@@ -577,10 +592,14 @@ export const purgeCardSuggestions = async (
   payload: Payload,
   at = new Date(),
   purgeStates: (payload: Payload, at: Date) => Promise<number> = purgeExpiredGithubLinkStates,
+  purgeSessions: (payload: Payload, at: Date) => Promise<number> = (payload, at) =>
+    payloadPublishSessionsStore(payload).purgeExpired(at),
 ) => {
   const purged = await payloadCardSuggestionsStore(payload).purge(suggestionRetention(at))
-  // The expired linking states (repository list, customer, deck) go the same day, linking or not.
+  // The expired linking states (repository list, customer, deck) go the same day, linking or not,
+  // and so do the expired publish sessions of verified publishing.
   await purgeStates(payload, at)
+  await purgeSessions(payload, at)
   return purged
 }
 
@@ -638,3 +657,44 @@ export const suggestionModeration = (payload: Payload, req?: Partial<PayloadRequ
   }
 }
 export type SuggestionModeration = ReturnType<typeof suggestionModeration>
+
+/** The JWKS of GitHub's OIDC issuer: a plain request, 5 s at most, no redirect followed. */
+const fetchGithubJwks = async (): Promise<unknown> => {
+  const response = await fetch(GITHUB_OIDC_JWKS_URL, {
+    redirect: 'error',
+    signal: AbortSignal.timeout(5_000),
+    headers: { accept: 'application/json' },
+  })
+  if (!response.ok) throw new Error(`GitHub's JWKS answered ${String(response.status)}`)
+  return response.json()
+}
+
+// Per process: the verifier keeps GitHub's keys cached, for the hub's own origin.
+let oidcVerifier: { audience: string; verifier: OidcVerifier } | null = null
+/** The verifier of GitHub Actions OIDC tokens minted for this hub (`aud`: its public origin). */
+const githubOidc = (payload: Payload): OidcVerifier => {
+  const audience = new URL(payload.config.serverURL).origin
+  if (oidcVerifier?.audience !== audience)
+    oidcVerifier = {
+      audience,
+      verifier: githubOidcVerifier({ audience, fetchJwks: fetchGithubJwks, now: Date.now }),
+    }
+  return oidcVerifier.verifier
+}
+
+const exchangeLimiter = windowRateLimiter({ ...EXCHANGE_RATE, clock: () => Date.now() })
+
+/** Trading a GitHub Actions OIDC token for an `ens_` publish token (`POST /api/publish-token`). */
+export const trustedPublishingDeps = (payload: Payload): TrustedPublishingDeps => ({
+  verifier: githubOidc(payload),
+  links: payloadGithubLinksStore(payload, { token: newLinkState, hash: sha256Hex }),
+  sessions: payloadPublishSessionsStore(payload),
+  random: (n) => new Uint8Array(randomBytes(n)),
+  hash: sha256Hex,
+  clock: () => new Date(),
+  rateLimit: exchangeLimiter,
+  // The repository id and the deck only (application/trusted-publishing.ts).
+  log: (message, data) => {
+    logger.info(data, message)
+  },
+})

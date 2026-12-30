@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
 import { test } from 'node:test'
-import { chooseHandle, createDeck, type DecksDeps } from '../src/modules/decks/application/decks'
+import {
+  chooseHandle,
+  createDeck,
+  regenerateToken,
+  type PublisherDeps,
+} from '../src/modules/decks/application/decks'
 import {
   missingMedia,
   uploadMedia,
@@ -35,6 +40,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Payload } from 'payload'
 import { inMemoryDecksStore } from './support/in-memory-decks'
+import { inMemoryGithubLinks } from './support/in-memory-github-links'
+import { inMemoryPublishSessions } from './support/in-memory-publish-sessions'
+import { newPublishToken, SESSION_TOKEN_PREFIX } from '../src/modules/decks/domain/token'
 import { present } from './support/present'
 import { TEST_TAGS, taggingDeps } from './support/in-memory-tags'
 import {
@@ -192,7 +200,11 @@ function fakeChunk(script: ChunkScript, calls: string[]): MediaChunkWorkspace {
 async function mediaSetup() {
   const decksStore = inMemoryDecksStore()
   const now = new Date('2026-12-26T10:00:00Z')
-  const decks: DecksDeps = {
+  const sessions = inMemoryPublishSessions()
+  const links = inMemoryGithubLinks()
+  const decks: PublisherDeps = {
+    sessions,
+    links,
     store: decksStore,
     ...taggingDeps(),
     index: { upsertDeck: async () => undefined },
@@ -201,7 +213,8 @@ async function mediaSetup() {
     clock: () => now,
   }
   await chooseHandle(decks, 1, 'alice')
-  const { deck, token } = await createDeck(decks, 1, 'verbs', TEST_TAGS)
+  const { deck } = await createDeck(decks, 1, 'verbs', TEST_TAGS)
+  const token = await regenerateToken(decks, 1, 'verbs')
   const holdings = fakeHoldings()
   let clock = 0
   const slots = { taken: 0, released: 0, free: true }
@@ -245,6 +258,39 @@ async function mediaSetup() {
       clock += ms
     },
     lastUse: async () => (await decksStore.deckByTokenHash(sha(token)))?.tokenLastUsedAt ?? null,
+    links,
+    /** An `ens_` token of a verified exchange: the deck linked to its repository, a session open. */
+    session: async () => {
+      await links.save({
+        deck: deck.id,
+        installation: 9,
+        repositoryId: 555,
+        owner: 'octo-author',
+        name: 'verbs-deck',
+        ownerId: 1000,
+        defaultBranch: 'main',
+        private: false,
+        linkedBy: 1,
+        at: now,
+      })
+      const opened = newPublishToken(decks.random, sha, SESSION_TOKEN_PREFIX)
+      await sessions.create({
+        deck: deck.id,
+        tokenHash: opened.hash,
+        jti: 'jti-1',
+        expiresAt: new Date(now.getTime() + 60 * 60 * 1000),
+        source: {
+          repositoryId: 555,
+          repository: 'octo-author/verbs-deck',
+          private: false,
+          sha: 'a'.repeat(40),
+          ref: 'refs/heads/main',
+          workflowRef: 'octo-author/verbs-deck/.github/workflows/deck.yml@refs/heads/main',
+          runUrl: 'https://github.com/octo-author/verbs-deck/actions/runs/777/attempts/1',
+        },
+      })
+      return opened.token
+    },
     hide: () => {
       const stored = (decksStore.dump() as { decks: { id: number; status: string }[] }).decks
       const found = stored.find((d) => d.id === deck.id)
@@ -381,6 +427,38 @@ void test('missing: the 61st query in 10 minutes is 429 with retryAfter', async 
   })
   assert.equal(limited.httpStatus, 429)
   assert.ok((limited.retryAfter ?? 0) > 0)
+})
+
+void test('publish-missing and publish-media accept an ens_ token', async () => {
+  const ctx = await mediaSetup()
+  const token = await ctx.session()
+  ctx.holdings.hold(ctx.deck.authorId, B)
+  const missing = await missingMedia(ctx.deps, { token, body: async () => ({ media: [A, B] }) })
+  assert.equal(missing.httpStatus, 200)
+  assert.deepEqual(missing.body, { missing: [A.sha256] })
+  ctx.script({ files: [A, B] })
+  const uploaded = await uploadMedia(ctx.deps, { token, archive: 'body' })
+  assert.equal(uploaded.httpStatus, 200)
+  assert.deepEqual(uploaded.body, { status: 'stored', received: 2, new: 1, errors: [] })
+  // The deck token's last use is its own.
+  assert.equal(await ctx.lastUse(), null)
+  // Once the deck is unlinked, both refuse it as an invalid token, and read nothing.
+  await ctx.links.remove(ctx.deck.id)
+  const invalid = [{ where: 'token', message: 'Invalid or revoked publish token.' }]
+  let read = false
+  const refusedMissing = await missingMedia(ctx.deps, {
+    token,
+    body: async () => {
+      read = true
+      return { media: [] }
+    },
+  })
+  assert.equal(refusedMissing.httpStatus, 401)
+  assert.deepEqual('errors' in refusedMissing.body && refusedMissing.body.errors, invalid)
+  assert.equal(read, false)
+  const refusedUpload = await uploadMedia(ctx.deps, { token, archive: 'body' })
+  assert.equal(refusedUpload.httpStatus, 401)
+  assert.deepEqual('errors' in refusedUpload.body && refusedUpload.body.errors, invalid)
 })
 
 void test('upload: a valid chunk is stored, then its holdings added, in one blob window', async () => {

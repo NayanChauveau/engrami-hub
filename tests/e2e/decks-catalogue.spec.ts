@@ -146,11 +146,18 @@ test('catalogue : recherche sans accents, pastilles de langue et tri', async ({ 
   // The tag search suggests existing tags; choosing one adds it to the filters at once.
   await page.goto('/fr/decks')
   await page.getByRole('search').getByText(t.filters, { exact: true }).click()
-  await page.getByRole('combobox', { name: t.addTag }).fill(series.tag.label.slice(0, 3))
-  await page
+  // The suggestions are asked for once the field is hydrated (its change handler): typed before
+  // that, nothing is requested. Type again until they come (a loaded machine hydrates late).
+  const tagField = page.getByRole('combobox', { name: t.addTag })
+  const suggestion = page
     .getByRole('listbox', { name: t.tagSuggestions })
     .getByRole('option', { name: series.tag.label })
-    .click()
+  await expect(async () => {
+    await tagField.fill('')
+    await tagField.fill(series.tag.label.slice(0, 3))
+    await expect(suggestion).toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 30_000 })
+  await suggestion.click()
   await expect(page).toHaveURL(new RegExp(`tag=${series.tag.slug}`))
   await expect(
     page
@@ -338,7 +345,7 @@ test('page de deck en français : suivre dans Anki, aperçu en carrousel isolé,
     'href',
     'https://ankiweb.net/shared/info/33416300',
   )
-  // « En bref »: notes, languages, licence and the https homepage as « Source ».
+  // « En bref »: notes, languages, licence and the https homepage as « Site du deck ».
   const facts = page.getByRole('region', { name: t.facts })
   await expect(facts).toContainText('CC-BY-4.0')
   await expect(facts.getByRole('link', { name: /example\.test/ })).toHaveAttribute(

@@ -160,6 +160,11 @@ const linkRow = {
   default_branch: 'main',
   private: false,
   broken: 'uninstalled',
+  suggestions: true,
+  publishing: false,
+  publish_branch: 'main',
+  publish_workflow: 'deck.yml',
+  last_verified_publish_at: '2026-12-28T11:00:00.000Z',
 }
 const options = { token: () => 'secret-token', hash: (token: string) => `h(${token})` }
 
@@ -176,6 +181,11 @@ void test('a deck link as stored, its broken mark only when it is a known one', 
     defaultBranch: 'main',
     private: false,
     broken: 'uninstalled',
+    suggestions: true,
+    publishing: false,
+    publishBranch: 'main',
+    publishWorkflow: 'deck.yml',
+    lastVerifiedPublishAt: new Date('2026-12-28T11:00:00.000Z'),
   })
   assert.equal(await store.forDeck(5), null)
   assert.equal(present(await store.forDeck(4)).broken, null)
@@ -191,9 +201,9 @@ void test('which decks are linked: none asked, none read; else the ids found', a
 })
 
 void test('saving, removing, breaking and renaming a link', async () => {
-  const { payload, statements } = fakeDrizzle()
+  const { payload, statements } = fakeDrizzle([{ ...linkRow, broken: null }])
   const store = payloadGithubLinksStore(payload, options)
-  await store.save({
+  const saved = await store.save({
     deck: 4,
     installation: 99,
     repositoryId: 12,
@@ -205,13 +215,30 @@ void test('saving, removing, breaking and renaming a link', async () => {
     linkedBy: 7,
     at: AT,
   })
+  // The link as written comes back from the statement.
+  assert.equal(saved.suggestions, true)
   await store.remove(4)
   await store.markBroken(4, 'issues_disabled')
   await store.refreshName(4, 'ada', 'capitales-2')
   assert.match(present(statements[0]).text, /ON CONFLICT \(deck_id\) DO UPDATE .* broken = NULL/)
-  assert.deepEqual(present(statements[2]).values, ['issues_disabled', 4])
+  // Each setting is kept when the repository id is the same, the default otherwise.
+  assert.match(
+    present(statements[0]).text,
+    /publishing = CASE WHEN l\.repository_id = EXCLUDED\.repository_id\s+THEN l\.publishing ELSE EXCLUDED\.publishing END/,
+  )
+  // Removing the link revokes the deck's publish sessions (marked, never deleted).
+  assert.match(
+    present(statements[2]).text,
+    /UPDATE deck_publish_sessions SET revoked_at = now\(\), updated_at = now\(\) WHERE deck_id = \? AND revoked_at IS NULL/,
+  )
+  // Saving revokes the sessions unless the link was to the same repository, in the same statement.
+  assert.match(
+    present(statements[0]).text,
+    /^WITH revoked AS \( UPDATE deck_publish_sessions SET revoked_at = now\(\).* NOT EXISTS \( SELECT 1 FROM deck_github_links WHERE deck_id = \? AND repository_id = \? \) \) INSERT INTO deck_github_links/,
+  )
+  assert.deepEqual(present(statements[3]).values, ['issues_disabled', 4])
   // A rename only touches a link whose names differ.
-  assert.match(present(statements[3]).text, /owner <> \? OR name <> \?/)
+  assert.match(present(statements[4]).text, /owner <> \? OR name <> \?/)
 })
 
 void test('a state: only the token hash is stored, expired ones of a day ago are purged first', async () => {
@@ -283,4 +310,17 @@ void test("an account's links go with it, expired states are purged: the rows co
   const { payload } = fakeDrizzle([{ id: 1 }, { id: 2 }], [{ id: 3 }])
   assert.equal(await removeGithubLinksOfCustomer(payload, 7), 2)
   assert.equal(await purgeExpiredGithubLinkStates(payload, AT), 1)
+})
+
+void test('turning publishing off revokes the sessions; other settings, or none, do not', async () => {
+  const { payload, statements } = fakeDrizzle()
+  const store = payloadGithubLinksStore(payload, options)
+  await store.updateSettings(4, {})
+  assert.equal(statements.length, 0)
+  await store.updateSettings(4, { publishing: true, suggestions: false })
+  assert.equal(statements.length, 1)
+  await store.updateSettings(4, { publishing: false })
+  assert.equal(statements.length, 3)
+  assert.match(present(statements[2]).text, /UPDATE deck_publish_sessions SET revoked_at/)
+  assert.deepEqual(present(statements[2]).values, [4])
 })

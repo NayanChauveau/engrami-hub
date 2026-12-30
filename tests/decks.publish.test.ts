@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
 import { test } from 'node:test'
-import { createDeck, chooseHandle, type DecksDeps } from '../src/modules/decks/application/decks'
+import {
+  createDeck,
+  regenerateToken,
+  chooseHandle,
+  type PublisherDeps,
+} from '../src/modules/decks/application/decks'
 import {
   EXCLUSIVE_DECK_JSON_BYTES,
   publishEdition,
@@ -15,6 +20,8 @@ import {
 import type { HoldingsStore } from '../src/modules/decks/application/ports'
 import type { MediaRef } from '../src/modules/decks/domain/media'
 import { contentText } from '../src/modules/decks/domain/content'
+import type { Provenance } from '../src/modules/decks/domain/trusted-publishing'
+import { newPublishToken, SESSION_TOKEN_PREFIX } from '../src/modules/decks/domain/token'
 import { isEditionCode } from '../src/modules/decks/domain/edition'
 import {
   MAX_AUTHOR_STORED_BYTES,
@@ -23,6 +30,8 @@ import {
 import { windowRateLimiter } from '../src/modules/decks/adapters/http/rate-limit'
 import { semaphore } from '../src/modules/decks/adapters/http/semaphore'
 import { inMemoryDecksStore } from './support/in-memory-decks'
+import { inMemoryGithubLinks } from './support/in-memory-github-links'
+import { inMemoryPublishSessions } from './support/in-memory-publish-sessions'
 import { present } from './support/present'
 import { TEST_TAGS, taggingDeps } from './support/in-memory-tags'
 
@@ -138,6 +147,8 @@ interface Stored {
   files: FileMap
   /** The content fingerprint (domain/content.ts); absent on versions recorded before it. */
   contentSha256?: string | null
+  /** The provenance of a verified publish, when it has one. */
+  source?: Provenance
 }
 function inMemoryPublishStore() {
   const editions: { id: number; deck: number; code: string; latest: number | null }[] = []
@@ -164,6 +175,8 @@ function inMemoryPublishStore() {
   const forgotten: { author: number; sha256s: string[] }[] = []
   /** Every `record` input, refused or not. */
   const recordInputs: NewVersionInput[] = []
+  /** The version ids of every `attachSource` call. */
+  const attachCalls: number[] = []
   /** Set to make the next `record` find a linked holding gone (removed by the collection). */
   let holdingGone = false
   /** Called first by every `record` (the test logs it among the workspace calls). */
@@ -194,14 +207,28 @@ function inMemoryPublishStore() {
               version: latest.version,
               deckJsonSha256: latest.deckJsonSha256,
               contentSha256: latest.contentSha256 ?? null,
+              hasSource: latest.source !== undefined,
             }
           : null,
       }
     },
+    attachSource: async (version, source) => {
+      attachCalls.push(version)
+      const found = versions.find((v) => v.id === version)
+      if (!found || found.source) return false
+      found.source = source
+      return true
+    },
     version: async (edition, version) => {
       const found = versions.find((v) => v.edition === edition && v.version === version)
       return found
-        ? { version: found.version, deckJsonSha256: found.deckJsonSha256, files: found.files }
+        ? {
+            id: found.id,
+            version: found.version,
+            deckJsonSha256: found.deckJsonSha256,
+            files: found.files,
+            hasSource: found.source !== undefined,
+          }
         : null
     },
     record: async (input) => {
@@ -229,6 +256,7 @@ function inMemoryPublishStore() {
         version: input.version,
         deckJsonSha256: input.deckJsonSha256,
         contentSha256: input.contentSha256,
+        ...(input.source ? { source: input.source } : {}),
         files: input.files,
         summary: input.summary,
         preview: input.preview,
@@ -276,6 +304,7 @@ function inMemoryPublishStore() {
     forgotten,
     heldQueries,
     recordInputs,
+    attachCalls,
     /** The author already holds this file (sent ahead, or by another of their decks). */
     hold: (file: MediaRef) => {
       holdings.set(file.sha256, file.size)
@@ -302,11 +331,29 @@ function inMemoryPublishStore() {
   }
 }
 
+/** The repository a verified publish comes from, and the provenance its session carries. */
+const REPO_ID = 555
+const provenance = (commit: string): Provenance => ({
+  repositoryId: REPO_ID,
+  repository: 'octo-author/verbs-deck',
+  private: false,
+  sha: commit.repeat(40).slice(0, 40),
+  ref: 'refs/heads/main',
+  workflowRef: 'octo-author/verbs-deck/.github/workflows/deck.yml@refs/heads/main',
+  runUrl: 'https://github.com/octo-author/verbs-deck/actions/runs/777/attempts/1',
+})
+const SOURCE = provenance('a')
+const SESSION_MS = 60 * 60 * 1000
+
 async function setup() {
   const decksStore = inMemoryDecksStore()
   let now = new Date('2026-11-26T10:00:00Z')
   const upserts: number[] = []
-  const decks: DecksDeps = {
+  const sessions = inMemoryPublishSessions()
+  const links = inMemoryGithubLinks()
+  const decks: PublisherDeps = {
+    sessions,
+    links,
     store: decksStore,
     ...taggingDeps(),
     index: {
@@ -319,8 +366,37 @@ async function setup() {
     clock: () => now,
   }
   await chooseHandle(decks, 1, 'alice')
-  const { deck, token } = await createDeck(decks, 1, 'verbs', TEST_TAGS)
+  const { deck } = await createDeck(decks, 1, 'verbs', TEST_TAGS)
+  const token = await regenerateToken(decks, 1, 'verbs')
   const publish = inMemoryPublishStore()
+  /** Links the deck to a repository (publishing on by default), as the author space does. */
+  const linkRepository = (repositoryId = REPO_ID) =>
+    links.save({
+      deck: deck.id,
+      installation: 9,
+      repositoryId,
+      owner: 'octo-author',
+      name: 'verbs-deck',
+      ownerId: 1000,
+      defaultBranch: 'main',
+      private: false,
+      linkedBy: 1,
+      at: now,
+    })
+  let jtis = 0
+  /** An `ens_` token, as a verified exchange opens one: the deck linked, the session saved. */
+  const session = async (source: Provenance = SOURCE) => {
+    if (!(await links.forDeck(deck.id))) await linkRepository()
+    const opened = newPublishToken(random, hash, SESSION_TOKEN_PREFIX)
+    await sessions.create({
+      deck: deck.id,
+      tokenHash: opened.hash,
+      jti: `jti-${String(++jtis)}`,
+      expiresAt: new Date(now.getTime() + SESSION_MS),
+      source,
+    })
+    return opened.token
+  }
   let limited: number | null = null
   let slotFree = true
   let heavySlotFree = true
@@ -381,6 +457,12 @@ async function setup() {
     tick: () => {
       now = new Date(now.getTime() + 1000)
     },
+    later: (ms: number) => {
+      now = new Date(now.getTime() + ms)
+    },
+    links,
+    linkRepository,
+    session,
     setStatus: async (status: 'approved' | 'hidden') => {
       const stored = (decksStore.dump() as { decks: { id: number; status: string }[] }).decks
       const found = stored.find((d) => d.id === deck.id)
@@ -1334,4 +1416,178 @@ void test('a concurrent publish of the same content wins: the other one is uncha
   assert.equal(result.body.status, 'unchanged')
   assert.equal(result.body.version, 'v2')
   assert.equal(ctx.publish.versions.length, 2)
+})
+
+// Verified publishing: an `ens_` token, opened by the exchange of a GitHub OIDC token, publishes
+// like the deck's token and records where the version was built (its `source`).
+
+/** The answer to an unknown or revoked token, whatever check refused it. */
+const INVALID_TOKEN = {
+  httpStatus: 401,
+  body: {
+    status: 'rejected',
+    version: '',
+    notes: 0,
+    warnings: [],
+    errors: [{ where: 'token', message: 'Invalid or revoked publish token.' }],
+  },
+}
+
+void test('an ens_ token publishes and the version carries its source', async () => {
+  const ctx = await setup()
+  const token = await ctx.session()
+  assert.match(token, /^ens_[A-Za-z0-9_-]{43}$/)
+  const { deps, calls } = ctx.deps({})
+  const result = await run(deps, token)
+  assert.equal(result.httpStatus, 200)
+  assert.equal(result.body.status, 'pending_review')
+  assert.deepEqual(present(ctx.publish.recordInputs[0]).source, SOURCE)
+  assert.deepEqual(present(ctx.publish.versions[0]).source, SOURCE)
+  // A new version takes its source in the record, not by a later write.
+  assert.deepEqual(ctx.publish.attachCalls, [])
+  assert.ok(calls.includes('record'))
+})
+
+void test('an enk_ publish records no source', async () => {
+  const ctx = await setup()
+  const first = await run(ctx.deps({}).deps, ctx.token)
+  assert.equal(first.body.status, 'pending_review')
+  assert.ok(!('source' in present(ctx.publish.recordInputs[0])))
+  assert.equal(present(ctx.publish.versions[0]).source, undefined)
+  // Its re-run and an unchanged publish touch no source either.
+  assert.equal((await run(ctx.deps({}).deps, ctx.token)).body.status, 'already_published')
+  const unchanged = await run(ctx.deps({ deck: deckJson({ version: 'v2' }) }).deps, ctx.token)
+  assert.equal(unchanged.body.status, 'unchanged')
+  assert.deepEqual(ctx.publish.attachCalls, [])
+  assert.equal(present(ctx.publish.versions[0]).source, undefined)
+})
+
+void test('an unchanged verified publish adds the source to a latest version that has none', async () => {
+  const ctx = await setup()
+  await ctx.setStatus('approved')
+  const v1 = { 'deck.json': { sha256: sha('v1'), size: 10 } }
+  const first = await run(
+    ctx.deps({ deck: deckJson({ version: 'v1' }), files: v1 }).deps,
+    ctx.token,
+  )
+  assert.equal(first.body.status, 'published')
+  const token = await ctx.session()
+  const v2 = { 'deck.json': { sha256: sha('v2'), size: 10 } }
+  const result = await run(ctx.deps({ deck: deckJson({ version: 'v2' }), files: v2 }).deps, token)
+  assert.equal(result.httpStatus, 200)
+  assert.deepEqual(result.body, {
+    status: 'unchanged',
+    version: 'v1',
+    notes: 3,
+    warnings: [],
+    errors: [],
+  })
+  assert.equal(ctx.publish.versions.length, 1)
+  assert.deepEqual(present(ctx.publish.versions[0]).source, SOURCE)
+  assert.deepEqual(ctx.publish.attachCalls, [present(ctx.publish.versions[0]).id])
+})
+
+void test('an already_published verified re-run adds the source to that version when it has none', async () => {
+  const ctx = await setup()
+  assert.equal((await run(ctx.deps({}).deps, ctx.token)).body.status, 'pending_review')
+  const token = await ctx.session()
+  const rerun = await run(ctx.deps({}).deps, token)
+  assert.equal(rerun.httpStatus, 200)
+  assert.equal(rerun.body.status, 'already_published')
+  assert.deepEqual(present(ctx.publish.versions[0]).source, SOURCE)
+  // A concurrent publish of the same version wins the unique index: judged as a re-run, and the
+  // version it recorded gets the source too.
+  await ctx.setStatus('approved')
+  const files = { 'deck.json': { sha256: sha('v9'), size: 10 } }
+  ctx.publish.race({ version: 'v9', deckJsonSha256: sha('v9'), files })
+  const raced = await run(ctx.deps({ deck: release('v9'), files }).deps, token)
+  assert.equal(raced.body.status, 'already_published')
+  const winner = present(ctx.publish.versions.find((v) => v.version === 'v9'))
+  assert.deepEqual(winner.source, SOURCE)
+  assert.equal(ctx.publish.versions.length, 2)
+})
+
+void test('a verified publish never replaces an existing source', async () => {
+  const ctx = await setup()
+  await ctx.setStatus('approved')
+  const v1 = { 'deck.json': { sha256: sha('v1'), size: 10 } }
+  const first = await run(
+    ctx.deps({ deck: deckJson({ version: 'v1' }), files: v1 }).deps,
+    await ctx.session(),
+  )
+  assert.equal(first.body.status, 'published')
+  // A later commit with the same content: a re-run of v1, then a new stamp (unchanged).
+  const later = await ctx.session(provenance('b'))
+  const rerun = await run(ctx.deps({ deck: deckJson({ version: 'v1' }), files: v1 }).deps, later)
+  assert.equal(rerun.body.status, 'already_published')
+  const v2 = { 'deck.json': { sha256: sha('v2'), size: 10 } }
+  const same = await run(ctx.deps({ deck: deckJson({ version: 'v2' }), files: v2 }).deps, later)
+  assert.equal(same.body.status, 'unchanged')
+  assert.deepEqual(present(ctx.publish.versions[0]).source, SOURCE, 'the first proof stands')
+  assert.deepEqual(ctx.publish.attachCalls, [], 'a version with a source is not written to')
+  // The deck's token changes nothing either.
+  assert.equal(
+    (await run(ctx.deps({ deck: deckJson({ version: 'v1' }), files: v1 }).deps, ctx.token)).body
+      .status,
+    'already_published',
+  )
+  assert.deepEqual(present(ctx.publish.versions[0]).source, SOURCE)
+})
+
+void test('an ens_ token stops working once its deck is unlinked or publishing is turned off', async () => {
+  // Unlinked while the session is still valid (a large publish mid-run).
+  const unlinked = await setup()
+  const token = await unlinked.session()
+  assert.equal((await run(unlinked.deps({}).deps, token)).httpStatus, 200)
+  await unlinked.links.remove(unlinked.deck.id)
+  const afterUnlink = unlinked.deps({})
+  assert.deepEqual(await run(afterUnlink.deps, token), INVALID_TOKEN)
+  assert.ok(!afterUnlink.calls.includes('receive'), 'nothing is received')
+  // Publishing turned off.
+  const off = await setup()
+  const offToken = await off.session()
+  await off.links.updateSettings(off.deck.id, { publishing: false })
+  assert.deepEqual(await run(off.deps({}).deps, offToken), INVALID_TOKEN)
+  // Linked to another repository since (a session the relink did not revoke).
+  const moved = await setup()
+  const movedToken = await moved.session()
+  await moved.links.remove(moved.deck.id)
+  await moved.linkRepository(REPO_ID + 1)
+  assert.deepEqual(await run(moved.deps({}).deps, movedToken), INVALID_TOKEN)
+  // The deck's token still works in every case.
+  assert.equal((await run(moved.deps({}).deps, moved.token)).httpStatus, 200)
+})
+
+void test('an expired ens_ token is 401 Invalid or revoked publish token.', async () => {
+  const ctx = await setup()
+  const token = await ctx.session()
+  ctx.later(SESSION_MS - 1000)
+  assert.equal((await run(ctx.deps({}).deps, token)).httpStatus, 200)
+  ctx.later(1000)
+  const expired = ctx.deps({})
+  assert.deepEqual(await run(expired.deps, token), INVALID_TOKEN)
+  assert.ok(!expired.calls.includes('receive'))
+  // A well-formed token no session holds, and a malformed one, get the same answer.
+  const unknown = newPublishToken(random, hash, SESSION_TOKEN_PREFIX).token
+  assert.deepEqual(await run(ctx.deps({}).deps, unknown), INVALID_TOKEN)
+  assert.deepEqual(await run(ctx.deps({}).deps, 'ens_short'), INVALID_TOKEN)
+})
+
+void test('a hidden deck refuses an ens_ token as it refuses the deck token', async () => {
+  const ctx = await setup()
+  const token = await ctx.session()
+  await ctx.setStatus('hidden')
+  const viaSession = await run(ctx.deps({}).deps, token)
+  const viaToken = await run(ctx.deps({}).deps, ctx.token)
+  assert.equal(viaSession.httpStatus, 410)
+  assert.deepEqual(viaSession, viaToken)
+})
+
+void test("an ens_ token does not change the deck token's last use", async () => {
+  const ctx = await setup()
+  const token = await ctx.session()
+  assert.equal((await run(ctx.deps({}).deps, token)).httpStatus, 200)
+  assert.equal(await ctx.lastUse(), null)
+  await run(ctx.deps({}).deps, ctx.token)
+  assert.ok(await ctx.lastUse(), 'the deck token records its own use')
 })

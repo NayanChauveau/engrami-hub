@@ -6,7 +6,13 @@ import { previewCSP, previewMetaCSP } from '../src/modules/decks/adapters/previe
 import { PREVIEW_POLICY } from '../src/site/headers.mjs'
 import { PREVIEW_HEIGHT_SCRIPT } from '../src/modules/decks/application/preview-height'
 import { catalogueMaintenance, tags } from '../src/modules/decks/composition'
-import { approveDeck, chooseHandle, createDeck, hideDeck } from '../src/modules/decks/server'
+import {
+  approveDeck,
+  chooseHandle,
+  createDeck,
+  hideDeck,
+  regenerateToken,
+} from '../src/modules/decks/server'
 import { catalogueArchive, catalogueDeck } from './support/catalogue-seed'
 import { present } from './support/present'
 import { TEST_TAGS } from './support/in-memory-tags'
@@ -30,7 +36,8 @@ async function author(handle: string, deckId: string) {
     overrideAccess: true,
   })
   await chooseHandle(payload, customer.id, handle)
-  const { deck, token } = await createDeck(payload, customer.id, deckId, TEST_TAGS)
+  const { deck } = await createDeck(payload, customer.id, deckId, TEST_TAGS)
+  const token = await regenerateToken(payload, customer.id, deckId)
   return { customerId: customer.id, deck, token }
 }
 
@@ -344,9 +351,9 @@ try {
     )
     assert.ok(html.includes('Outils › Engrami › Ajouter'))
     assert.ok(html.includes('href="https://ankiweb.net/shared/info/33416300"'))
-    // « En bref »: the https homepage as « Source ».
+    // « En bref »: the https homepage as « Site du deck » (unverified: no issues link).
     assert.ok(html.includes('En bref'))
-    assert.ok(html.includes('href="https://example.test/verbes"'), 'Source link')
+    assert.ok(html.includes('href="https://example.test/verbes"'), 'Deck website link')
     // Description: safe Markdown, the author's HTML as text.
     assert.ok(html.includes('<strong>irréguliers</strong>'))
     assert.ok(html.includes('&lt;b&gt;pas du HTML&lt;/b&gt;'))

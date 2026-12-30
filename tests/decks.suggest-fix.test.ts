@@ -121,8 +121,8 @@ const NOTETYPE: Notetype = {
   css: '',
 }
 
-/** The use case over a deck with one note and a link that works (or not). */
-function useCase(options: { linked?: boolean; published?: boolean } = {}) {
+/** The use case over a deck with one note and a link that works and takes suggestions (or not). */
+function useCase(options: { linked?: boolean; published?: boolean; suggestions?: boolean } = {}) {
   const deps = {
     store: {
       target: (ref: { handle: string; deckId: string }, edition: string) =>
@@ -144,6 +144,7 @@ function useCase(options: { linked?: boolean; published?: boolean } = {}) {
                 owner: 'ada',
                 name: 'capitales',
                 broken: null,
+                suggestions: options.suggestions ?? true,
               },
         ),
     },
@@ -179,6 +180,9 @@ void test('the page opens only for a published deck with a working link', async 
   assert.deepEqual(await useCase().access(REF, 'inconnue'), { kind: 'not_found' })
   assert.deepEqual(await useCase({ published: false }).access(REF, 'capitales'), {
     kind: 'not_found',
+  })
+  assert.deepEqual(await useCase({ suggestions: false }).access(REF, 'capitales'), {
+    kind: 'not_linked',
   })
   assert.deepEqual(await useCase({ linked: false }).access(REF, 'capitales'), {
     kind: 'not_linked',

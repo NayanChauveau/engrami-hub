@@ -75,14 +75,35 @@ test('corrections : l’auteur relie son deck, un apprenant trouve une note et e
 
   await signIn(page, author.email)
   if (!alreadyLinked) {
-    // The author installs the App (the fake GitHub sends them straight back with a code).
     await page.goto(`/fr/compte/decks/${linked.deckId}`)
     await page.waitForLoadState('networkidle')
-    await page.getByRole('button', { name: space.start }).click()
-    await expect(page).toHaveURL(new RegExp(`/fr/compte/decks/${linked.deckId}\\?github=linked$`))
-    await expect(page.getByText(space.notices.linked)).toBeVisible()
-    await expect(page.getByTestId('github-repository')).toHaveText('demo-author/demo-deck')
+    // On a retry the link may exist already, with suggestions still off.
+    if ((await page.getByRole('button', { name: space.start }).count()) > 0) {
+      // The author installs the App (the fake GitHub sends them straight back with a code).
+      await page.getByRole('button', { name: space.start }).click()
+      await expect(page).toHaveURL(new RegExp(`/fr/compte/decks/${linked.deckId}\\?github=linked$`))
+      await expect(page.getByText(space.notices.linked)).toBeVisible()
+      await expect(page.getByTestId('github-repository')).toHaveText('demo-author/demo-deck')
+      // A new link publishes from GitHub and takes no suggestions until the author says so.
+      await expect(page.getByRole('switch', { name: space.publishing })).toBeChecked()
+      await expect(page.getByTestId('github-publish-snippet')).toContainText('id-token: write')
+      expect(await accessibilityViolations(page)).toEqual([])
+    }
+    const suggestions = page.getByRole('checkbox', { name: space.suggestions })
+    await expect(suggestions).not.toBeChecked()
+    await page.goto(deckPath)
+    await page.waitForLoadState('networkidle')
+    // Linked, suggestions off: still no button on the deck page.
+    await expect(page.getByRole('link', { name: t.deck.suggestFix })).toHaveCount(0)
+    await page.goto(`/fr/compte/decks/${linked.deckId}`)
+    await page.waitForLoadState('networkidle')
+    await page.getByRole('checkbox', { name: space.suggestions }).check()
+    await expect(page.getByRole('checkbox', { name: space.suggestions })).toBeChecked()
     expect(await accessibilityViolations(page)).toEqual([])
+    const size = page.viewportSize()
+    await page.setViewportSize({ width: 390, height: 844 })
+    expect(await pageOverflow(page), page.url()).toBeLessThanOrEqual(0)
+    if (size) await page.setViewportSize(size)
   }
 
   // The other deck of the author stays unlinked: no button, and its suggestion page says so.

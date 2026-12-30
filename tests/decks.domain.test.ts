@@ -16,6 +16,7 @@ import {
   chooseHandle,
   createDeck,
   deckForToken,
+  findDeckByToken,
   regenerateToken,
   revokeToken,
   type DecksDeps,
@@ -161,17 +162,25 @@ void test('chooseHandle validates, reserves once, and refuses a taken handle', a
   assert.equal(await code(chooseHandle(d, 2, 'alice')), 'handle_taken')
 })
 
-void test('createDeck gives a token whose hash only is stored, and deckForToken finds it', async () => {
+void test('createDeck creates the deck without a token; regenerateToken creates one, whose hash only is stored', async () => {
   const d = deps()
   assert.equal(await code(createDeck(d, 1, 'verbs', TEST_TAGS)), 'no_handle')
   await chooseHandle(d, 1, 'alice')
   assert.equal(await code(createDeck(d, 1, 'Bad Id', TEST_TAGS)), 'invalid_deck_id')
-  const { deck, token } = await createDeck(d, 1, 'verbs', TEST_TAGS)
+  const created = await createDeck(d, 1, 'verbs', TEST_TAGS)
+  assert.deepEqual(Object.keys(created), ['deck'])
+  const { deck } = created
   assert.equal(deck.status, 'pending')
   assert.equal(deck.deckId, 'verbs')
   assert.equal(deck.tokenLastUsedAt, null)
-  assert.ok(!JSON.stringify(d.store.dump()).includes(token))
+  assert.equal(deck.hasToken, false)
+  assert.equal(d.store.tokenHashOf(deck.id), null)
   assert.equal(await code(createDeck(d, 1, 'verbs', TEST_TAGS)), 'deck_exists')
+  // « Create a token » is regenerateToken: shown once, only its hash kept.
+  const token = await regenerateToken(d, 1, 'verbs')
+  assert.ok(isPublishTokenFormat(token))
+  assert.ok(!JSON.stringify(d.store.dump()).includes(token))
+  assert.equal((await d.store.deckOf(deck.authorId, deck.deckId))?.hasToken, true)
   const found = present(await deckForToken(d, token))
   assert.equal(found.id, deck.id)
   assert.ok(found.tokenLastUsedAt instanceof Date)
@@ -181,10 +190,40 @@ void test('createDeck gives a token whose hash only is stored, and deckForToken 
   )
 })
 
+void test('a deck without a token hash is never matched by a deck token, even by an empty hash', async () => {
+  const d = deps()
+  await chooseHandle(d, 1, 'alice')
+  const { deck } = await createDeck(d, 1, 'verbs', TEST_TAGS)
+  const publisher = {
+    ...d,
+    sessions: { byTokenHash: async () => null },
+    links: { forDeck: async () => null },
+  }
+  // Whatever the hasher gives, an empty or missing hash never names a deck.
+  for (const hasher of [d.hash, () => '', () => null as unknown as string]) {
+    const odd = { ...publisher, hash: hasher }
+    const token = newPublishToken(random, d.hash).token
+    assert.equal(await deckForToken(odd, token), null)
+    assert.equal(await findDeckByToken(odd, token), null)
+  }
+  assert.equal(await d.store.deckByTokenHash(''), null)
+  assert.equal(await d.store.deckByTokenHash(null as unknown as string), null)
+  // Revoked: the hash is gone, the same holds.
+  await regenerateToken(d, 1, 'verbs')
+  await revokeToken(d, 1, 'verbs')
+  assert.equal((await d.store.deckById(deck.id))?.hasToken, false)
+  assert.equal(await d.store.deckByTokenHash(''), null)
+  assert.equal(
+    await findDeckByToken({ ...publisher, hash: () => '' }, newPublishToken(random, d.hash).token),
+    null,
+  )
+})
+
 void test('regenerate invalidates the old token; revoke leaves none; malformed is null', async () => {
   const d = deps()
   await chooseHandle(d, 1, 'alice')
-  const { token } = await createDeck(d, 1, 'verbs', TEST_TAGS)
+  await createDeck(d, 1, 'verbs', TEST_TAGS)
+  const token = await regenerateToken(d, 1, 'verbs')
   const next = await regenerateToken(d, 1, 'verbs')
   assert.notEqual(next, token)
   assert.equal(await deckForToken(d, token), null)

@@ -52,6 +52,34 @@ async function noOverflowAt390(page: Page) {
   if (size) await page.setViewportSize(size)
 }
 
+/**
+ * Creates the deck in the « + Nouveau deck » dialog (no token is shown there), then its token from
+ * « Publier hors de GitHub » on its page, shown once and hidden again. Ends on the deck's page.
+ */
+async function createDeckWithToken(page: Page, deckId: string): Promise<string> {
+  const t = deckMessages.fr
+  await page.getByRole('button', { name: t.space.newDeck }).click()
+  await page.getByRole('dialog').getByRole('textbox', { name: t.space.deckIdLabel }).fill(deckId)
+  await page
+    .getByRole('dialog')
+    .getByRole('combobox', { name: catalogueMessages.fr.tags.inputLabel })
+    .fill('Test')
+  await page.getByRole('dialog').getByRole('button', { name: t.space.newSubmit }).click()
+  const created = page.getByRole('dialog', { name: t.space.createdTitle })
+  await created.getByRole('link', { name: t.space.openDeck }).click()
+  await page.waitForLoadState('networkidle')
+  await page
+    .getByRole('region', { name: t.token.sectionTitle })
+    .getByRole('button', { name: t.token.create })
+    .click()
+  const token = await page
+    .getByRole('dialog', { name: t.token.newTitle })
+    .getByRole('textbox', { name: t.token.label })
+    .inputValue()
+  await page.getByRole('button', { name: t.token.hide }).click()
+  return token
+}
+
 const suffix = () => randomBytes(3).toString('hex')
 const { long } = CATALOGUE_SEED
 
@@ -103,7 +131,7 @@ test('espace auteur : pseudo, deck, jeton copié, publication, validation par l�
   await page.keyboard.press('Escape')
   await expect(page.getByText(t.space.noDecks)).toBeVisible()
 
-  // A deck and its token, shown once in a dialog and copied.
+  // A deck: the dialog says it is created and leads to its page; no token is shown.
   await expect(page.getByRole('button', { name: t.space.newSubmit })).toHaveCount(0)
   await page.getByRole('button', { name: t.space.newDeck }).click()
   await page.getByRole('dialog').getByRole('textbox', { name: t.space.deckIdLabel }).fill('verbs')
@@ -112,28 +140,20 @@ test('espace auteur : pseudo, deck, jeton copié, publication, validation par l�
     .getByRole('combobox', { name: catalogueMessages.fr.tags.inputLabel })
     .fill('Test')
   await page.getByRole('dialog').getByRole('button', { name: t.space.newSubmit }).click()
-  const tokenField = page.getByRole('textbox', { name: t.token.label })
-  await expect(tokenField).toHaveValue(/^enk_[A-Za-z0-9_-]{43}$/)
-  const token = await tokenField.inputValue()
-  expect(page.url()).not.toContain(token)
-  await page.getByRole('button', { name: t.token.copy }).click()
-  await expect(page.getByText(t.token.copied)).toBeVisible()
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(token)
+  const created = page.getByRole('dialog', { name: t.space.createdTitle })
+  await expect(created).toContainText(t.space.created('verbs'))
+  await expect(created.getByRole('link', { name: t.space.openDeck })).toHaveAttribute(
+    'href',
+    '/fr/compte/decks/verbs',
+  )
+  await expect(page.getByRole('textbox', { name: t.token.label })).toHaveCount(0)
+  expect(await page.content()).not.toContain('enk_')
   expect(await accessibilityViolations(page)).toEqual([])
   await noOverflowAt390(page)
-  await expect(page.getByRole('dialog', { name: t.token.newTitle })).toContainText(t.token.warning)
-  // Shown once: neither Escape nor a click beside the dialog closes it, the token would be lost.
   await page.keyboard.press('Escape')
-  await page.mouse.click(4, 4)
-  await expect(page.getByRole('dialog', { name: t.token.newTitle })).toBeVisible()
-  await expect(tokenField).toHaveValue(token)
-  await page.getByRole('button', { name: t.token.hide }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.getByRole('textbox', { name: t.token.label })).toHaveCount(0)
-  expect(await page.content()).not.toContain(token)
   await expect(page.getByRole('link', { name: 'verbs' })).toBeVisible()
   await page.reload()
-  expect(await page.content()).not.toContain(token)
   // The list: its status pill, and the sidebar of the author space (tabs at 390 px).
   const account = accountMessages.fr.account
   const sidebar = page.getByRole('navigation', { name: account.linksLabel })
@@ -176,6 +196,40 @@ test('espace auteur : pseudo, deck, jeton copié, publication, validation par l�
   expect(await accessibilityViolations(page)).toEqual([])
   await page.emulateMedia({ colorScheme: 'light' })
   await page.reload()
+
+  // « Publier hors de GitHub »: no token yet; « Créer un jeton » shows one once, copied.
+  const outside = page.getByRole('region', { name: t.token.sectionTitle })
+  await expect(outside.getByText(t.token.none)).toBeVisible()
+  await outside.getByRole('button', { name: t.token.create }).click()
+  const tokenField = page.getByRole('textbox', { name: t.token.label })
+  await expect(tokenField).toHaveValue(/^enk_[A-Za-z0-9_-]{43}$/)
+  const token = await tokenField.inputValue()
+  expect(page.url()).not.toContain(token)
+  await page
+    .getByRole('dialog', { name: t.token.newTitle })
+    .getByRole('button', { name: t.token.copy })
+    .click()
+  await expect(page.getByText(t.token.copied)).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(token)
+  expect(await accessibilityViolations(page)).toEqual([])
+  await noOverflowAt390(page)
+  await expect(page.getByRole('dialog', { name: t.token.newTitle })).toContainText(t.token.warning)
+  // Shown once: neither Escape nor a click beside the dialog closes it, the token would be lost.
+  await page.keyboard.press('Escape')
+  await page.mouse.click(4, 4)
+  await expect(page.getByRole('dialog', { name: t.token.newTitle })).toBeVisible()
+  await expect(tokenField).toHaveValue(token)
+  await page.getByRole('button', { name: t.token.hide }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: t.token.label })).toHaveCount(0)
+  expect(await page.content()).not.toContain(token)
+  await page.reload()
+  expect(await page.content()).not.toContain(token)
+  await expect(
+    page.getByRole('region', { name: t.token.sectionTitle }).getByRole('button', {
+      name: t.token.revoke,
+    }),
+  ).toBeVisible()
   await page.getByRole('navigation', { name: t.deck.breadcrumb }).getByRole('link').click()
   await expect(page).toHaveURL(/\/fr\/compte\/decks$/)
 
@@ -325,14 +379,7 @@ test('un administrateur aussi connecté comme visiteur : son menu, puis son espa
   await page.getByRole('textbox', { name: t.space.handleLabel }).fill(handle)
   await page.getByRole('button', { name: t.space.handleSubmit }).click()
   await expect(page.getByRole('main').getByText(handle, { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: t.space.newDeck }).click()
-  await page.getByRole('dialog').getByRole('textbox', { name: t.space.deckIdLabel }).fill('verbs')
-  await page
-    .getByRole('dialog')
-    .getByRole('combobox', { name: catalogueMessages.fr.tags.inputLabel })
-    .fill('Test')
-  await page.getByRole('dialog').getByRole('button', { name: t.space.newSubmit }).click()
-  const token = await page.getByRole('textbox', { name: t.token.label }).inputValue()
+  const token = await createDeckWithToken(page, 'verbs')
   const published = await page.request.post('/api/envois/publish/en', {
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/gzip' },
     data: await editionArchive(
@@ -442,14 +489,7 @@ test('espace auteur à 390 px : nom de 80 caractères, pseudo de 30, identifiant
   await expect(page.getByRole('main').getByText(handle, { exact: true })).toBeVisible()
   const deckId = `${'tres-long-'.repeat(10).slice(0, 99)}9`
   expect(deckId).toHaveLength(100)
-  await page.getByRole('button', { name: t.space.newDeck }).click()
-  await page.getByRole('dialog').getByRole('textbox', { name: t.space.deckIdLabel }).fill(deckId)
-  await page
-    .getByRole('dialog')
-    .getByRole('combobox', { name: catalogueMessages.fr.tags.inputLabel })
-    .fill('Test')
-  await page.getByRole('dialog').getByRole('button', { name: t.space.newSubmit }).click()
-  const token = await page.getByRole('textbox', { name: t.token.label }).inputValue()
+  const token = await createDeckWithToken(page, deckId)
   // An 80-character name, as the CI's deck.json gives it.
   const longDeck = deckJson({ id: deckId, edition: 'en', version: '2026-11-26-long' })
   longDeck.deck.name = long.name
@@ -532,6 +572,16 @@ test('tags : l’auteur les choisit, un abonné en propose un, l’auteur l’ac
   await expect(dialog.getByRole('list', { name: tags.chosen })).toContainText('Test')
   expect(await accessibilityViolations(page)).toEqual([])
   await dialog.getByRole('button', { name: t.space.newSubmit }).click()
+  // No token at creation: the deck's page creates one.
+  await page
+    .getByRole('dialog', { name: t.space.createdTitle })
+    .getByRole('link', { name: t.space.openDeck })
+    .click()
+  await page.waitForLoadState('networkidle')
+  await page
+    .getByRole('region', { name: t.token.sectionTitle })
+    .getByRole('button', { name: t.token.create })
+    .click()
   const token = await page.getByRole('textbox', { name: t.token.label }).inputValue()
   await page.getByRole('button', { name: t.token.hide }).click()
   const published = await page.request.post('/api/envois/publish/fr', {

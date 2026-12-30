@@ -465,11 +465,11 @@ async function customer(label: string, handle?: string): Promise<number> {
   return id
 }
 
-/** The author's deck `deckId` (found, or made with `tags`), and a token when it was just made. */
+/** The author's deck `deckId` (found, or made with `tags`); its token is made when it publishes. */
 async function deck(owner: number, deckId: string, labels: readonly string[]) {
   const existing = (await authorSpace(payload, owner)).decks.find((one) => one.deckId === deckId)
-  if (existing) return { deck: existing, token: null as string | null }
-  return createDeck(payload, owner, deckId, labels)
+  const made = existing ?? (await createDeck(payload, owner, deckId, labels)).deck
+  return { deck: made, token: null as string | null }
 }
 
 /** Publishes the edition once: skipped when the deck already received a version of it. */

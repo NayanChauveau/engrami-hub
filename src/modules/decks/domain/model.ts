@@ -1,5 +1,6 @@
 import type { DeckId, Handle } from './handle'
 import type { DeckStatus } from './status'
+import type { Provenance } from './trusted-publishing'
 
 /** Payload document ids (Postgres serials). */
 export type RecordId = number
@@ -15,6 +16,8 @@ export type Deck = Readonly<{
   approvedAt: Date | null
   hiddenReason: string | null
   tokenLastUsedAt: Date | null
+  /** Whether the deck has a deck token (`enk_`) now: none at creation, none once revoked. */
+  hasToken: boolean
 }>
 
 /** A deck awaiting an administrator's review, as the admin lists it. */
@@ -27,6 +30,8 @@ export type PendingEdition = Readonly<{
   icon: string | null
   notes: number
   version: string
+  /** Where a verified publish built the latest version, `null` for a deck token publish. */
+  source: Provenance | null
 }>
 
 /** A deck awaiting review: only once it has received a version (a bare name has nothing to review). */

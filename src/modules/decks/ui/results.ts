@@ -1,5 +1,6 @@
 import type { DeckReportsRefusal } from '../application/deck-reports'
 import type { SuggestionSendRefusal } from '../application/card-suggestions'
+import type { SettingsRefusal } from '../application/github-links'
 import type { NoteHit } from '../application/note-search'
 import type { RatingRefusal } from '../application/ratings'
 import type { DecksErrorCode } from '../domain/errors'
@@ -21,7 +22,8 @@ export interface Failed {
 }
 
 export type HandleResult = { ok: true } | Failed
-export type CreateDeckResult = { ok: true; deckId: string; token: string } | Failed
+/** A new deck has no token: « Create a token » on its page makes one when the author wants it. */
+export type CreateDeckResult = { ok: true; deckId: string } | Failed
 export type TokenResult = { ok: true; token: string } | Failed
 export type RevokeResult = { ok: true } | Failed
 export type FollowResult = { ok: true } | Failed
@@ -35,6 +37,9 @@ export type DeckReportResult =
 /** « Recevoir les corrections »: GitHub's address to send the author to. */
 export type GithubStartResult = { ok: true; url: string } | Failed
 export type GithubUnlinkResult = { ok: true } | Failed
+/** The link's settings saved, or why not (a branch or workflow file refused comes with the others). */
+export type GithubSettingsResult =
+  { ok: true } | { ok: false; error: ActionError | SettingsRefusal }
 /** The pick's own refusals (`link_state`, `link_repository`) come with the others. */
 export type GithubPickResult =
   { ok: true } | { ok: false; error: ActionError | 'link_state' | 'link_repository' }

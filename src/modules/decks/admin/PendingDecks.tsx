@@ -1,7 +1,9 @@
 import type { Payload } from 'payload'
 import { isAdminCollectionUser } from '@/core/payload/access'
 import { deckPagePath } from '../paths'
+import { reviewSource } from '../application/review'
 import { versionLabel } from '../ui/format'
+import { websiteURL } from '../ui/source-links'
 import { pendingDecks, servePath } from '../server'
 import { ReviewList } from './ReviewList'
 
@@ -13,7 +15,7 @@ const dateFormat = new Intl.DateTimeFormat('fr-FR', {
 
 /**
  * Dashboard panel: the decks awaiting review (only once they received a version), each with what a
- * reviewer needs (editions, notes, version, description, source, a link to the deck page and its
+ * reviewer needs (editions, notes, version and verified source, description, website, a link to the deck page and its
  * card preview, which administrators may see while it is pending), "Valider" and "Masquer".
  * The actions call `POST /api/decks/:id/approve|hide`, which only a verified administrator passes.
  */
@@ -44,11 +46,12 @@ export async function PendingDecks({ payload, user }: { payload: Payload; user?:
             index: servePath(deck.handle, deck.deckId, 'index.json'),
             page: deckPagePath('fr', deck.handle, deck.deckId),
             description: first?.description ?? null,
-            homepage: first?.homepage ?? null,
+            homepage: websiteURL(first?.homepage ?? null)?.href ?? null,
             editions: deck.editions.map((edition) => ({
               code: edition.code,
               notes: edition.notes,
               version: versionLabel('fr', edition.version),
+              source: reviewSource(edition.source),
             })),
           }
         })}

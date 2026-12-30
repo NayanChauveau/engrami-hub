@@ -160,31 +160,60 @@ For an image: copy the file into the `media/` folder, then write `![Description 
 1. **Sign in** with the **Sign in** button at the top of the page: enter your email address and open the link you receive. There is no password; the link works once and expires after 15 minutes.
 2. **Choose your handle** in the **Author space**. It appears in the address of all your decks and **cannot be changed afterwards**: 3 to 30 characters, lowercase letters, digits and dashes.
 3. Click **+ New deck** and enter the deck’s id: exactly the value of `id` in your `engrami.yaml`. Also choose 1 to 5 **tags** (words that describe the deck, such as “anatomy” or “JLPT N5”, separated by a comma or Enter): they help people find it in the catalogue. Confirm with **Create the deck**.
-4. The site shows the **publish token**, a long string of characters starting with `enk_`. **Copy it right away**: it is shown only once.
+
+No token is shown, and none is needed: a deck published from its GitHub repository needs no secret.
 
 You can edit the tags later in the author space. People who follow your deck can also propose tags: you accept or dismiss them from the deck’s page (a tag proposed by 3 people shows up by itself, and you can always remove it).
 
-> **Warning**
-> The token lets anyone publish in your name: never paste it into a file of the repository, where everyone could see it. It only goes into a *secret*, in the next step. Lost or leaked token? On the deck’s page, **Regenerate the token** creates a new one and disables the old one.
+> **Note**
+> Publishing from somewhere other than GitHub Actions (your computer, another CI service)? That needs a token: create it on the deck’s page, under **Publish outside GitHub**, with **Create a token**. See [Publish without GitHub](/en/guide/publish-without-github).
 
 ## 8. Link the repository to this site
 
-The workflow needs two things: the token (a **secret**, which GitHub keeps hidden) and this site’s address (a **variable**, which stays visible).
+There is no secret to copy: Engrami recognises your repository’s workflow through GitHub. It needs two things: the link between the deck and its repository, and this site’s address (a **variable**, which stays visible).
 
-1. In your repository, open the **Settings** tab (at the top, to the right of the other tabs).
-2. In the menu on the left, open **Secrets and variables**, then **Actions**.
-3. **Secrets** tab: click **New repository secret**. Name: `ENGRAMI_TOKEN`. Secret: the token you copied in step 7. Confirm with **Add secret**.
+1. In your author space, open the deck’s page. In the **GitHub repository** section, click **Link the GitHub repository** and follow the steps: install the Engrami App on the repository (or click **I have already installed the App**), authorize it, then pick the repository. You must be an **administrator** of the repository.
+2. In your repository, open the **Settings** tab (at the top, to the right of the other tabs).
+3. In the menu on the left, open **Secrets and variables**, then **Actions**.
 4. **Variables** tab: click **New repository variable**. Name: `ENGRAMI_HUB_URL`. Value: this site’s address, as shown on your deck’s page in your author space. Confirm with **Add variable**.
 
-<!-- capture: the "Secrets and variables › Actions" page with the "New repository secret" button -->
+<!-- capture: the "GitHub repository" section of the deck's page with the "Link the GitHub repository" button -->
 
 <!-- capture: the "New repository variable" form filled in with ENGRAMI_HUB_URL -->
 
-Copy the names exactly, in capitals: `ENGRAMI_TOKEN` and `ENGRAMI_HUB_URL`.
+Copy the name exactly, in capitals: `ENGRAMI_HUB_URL`. Once linked, **Publishing from GitHub** is on, for the repository’s default branch and the `deck.yml` workflow file; you can change both in the same section.
+
+Each version published this way is **verified**: the deck’s page shows **Verified source**, with the commit. Only a linked repository is shown as the deck’s source.
+
+### A repository created from an older template
+
+The template publishes in a job of its own, `publish`, the only one allowed to ask GitHub for its identity (the `id-token: write` permission). An older repository publishes from its `build` job with the `ENGRAMI_TOKEN` secret: it goes on publishing that way, unverified. To publish verified, replace the publish step of `.github/workflows/deck.yml` with this job, after the `build` job (the deck’s page gives it, ready to copy, in the **GitHub repository** section):
+
+```yaml
+  publish:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.ENGRAMI_HUB_URL != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: deck
+          path: dist
+      - uses: NayanChauveau/engrami/action@v0
+        with:
+          command: publish
+          path: dist
+          hub-url: ${{ vars.ENGRAMI_HUB_URL }}
+```
+
+The `build` job must end by saving the compiled deck with `actions/upload-artifact@v4` (name `deck`, path `dist/`), as the template does. Keep `id-token: write` out of the `build` job. Once the deck publishes verified, revoke its token on the deck’s page and delete the `ENGRAMI_TOKEN` secret.
 
 ## 9. Publish and follow the publication
 
-Adding the secret and the variable doesn’t start anything: publishing happens on the **next push to `main`**. Make a small change (fix a note, for example), commit it and push it.
+Linking the repository and adding the variable don’t start anything: publishing happens on the **next push to `main`**. Make a small change (fix a note, for example), commit it and push it.
 
 Then open your repository’s **Actions** tab. Every push starts a run of the **Deck** workflow:
 
@@ -194,7 +223,7 @@ Then open your repository’s **Actions** tab. Every push starts a run of the **
 
 <!-- capture: the Actions tab with a successful run (green tick) and a failed run (red cross) -->
 
-Click a run, then **build**, to see its steps one by one: the tests, building the deck (*Compile the deck*), checking it, then sending it (*Publish to Engrami hub*), once per edition.
+Click a run to see its jobs: **build** runs the tests, builds the deck (*Compile the deck*) and checks it; **publish** then sends it to this site, once per edition. Click a job to see its steps one by one.
 
 After the first publication:
 
@@ -207,7 +236,7 @@ From then on, every push to `main` publishes a new version, which reaches learne
 
 A red cross is nothing serious: nothing was published, and the previous version stays online. To find the cause:
 
-1. open the failed run in the **Actions** tab, then **build**;
+1. open the failed run in the **Actions** tab, then the job marked with a red cross (**build** or **publish**);
 2. expand the step marked with a red cross and read its last lines: the message says what is wrong, and often where.
 
 An error in your files looks like this, with the file and the line number:
@@ -227,12 +256,15 @@ The most common causes:
 | A duplicate id | Every note needs a different `id` across the whole deck. |
 | A file not found in `media/` | Check the exact spelling of the name, capitals and extension included. |
 | A multiple-choice note refused | An `mcq` note has at least two choices, exactly one of them with `correct: true`. |
-| `Invalid or revoked publish token` | The `ENGRAMI_TOKEN` secret is wrong or the token was regenerated: copy a new token into the secret. |
+| `Invalid GitHub OIDC token` (401) | Engrami refused the exchange of the workflow’s GitHub identity for a publish token: check that `ENGRAMI_HUB_URL` is exactly this site’s address, as shown on your deck’s page, then re-run with **Re-run jobs**. |
+| `This repository is not linked to the deck…` | Link the repository (step 8), or turn **Publishing from GitHub** back on in the deck’s **GitHub repository** section. |
+| `No credentials to publish` | The publish job lacks the `id-token: write` permission: give it as in step 8, or link the repository first. |
+| `Invalid or revoked publish token` | Only with an `ENGRAMI_TOKEN` secret: the token was regenerated or revoked. Publish from the linked repository and delete the secret, or copy a new token into it. |
 | `deck.id … does not match the deck of this token` | The `id` in `engrami.yaml` differs from the id of the deck created on this site: they must be the same. |
 | `This deck awaits approval and already has 3 versions` | A deck awaiting approval receives at most 3 versions: wait for the review, then publish again. |
 | `Too many publish requests` | Wait a few minutes, then re-run with **Re-run jobs**. |
 
-An error in the *Publish to Engrami hub* step comes from this site; the table of possible answers is in [Publish without GitHub](/en/guide/publish-without-github#engrami-s-answers).
+An error in the **publish** job comes from this site; the table of possible answers is in [Publish without GitHub](/en/guide/publish-without-github#engrami-s-answers).
 
 > **Note**
 > Changing the structure of a note type that is already published (removing, renaming or reordering its fields) is refused, to protect learners’ progress. This only concerns people who change the compiler’s note types (`compiler/notetypes.py`): writing your notes or changing their `type` does not touch that structure. See [The format in detail](/en/guide/format#what-breaks-compatibility).

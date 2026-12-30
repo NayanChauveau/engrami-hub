@@ -72,7 +72,7 @@ const fr = {
     noDecks: 'Vous n’avez pas encore de deck.',
     newTitle: 'Nouveau deck',
     newIntro:
-      'Donnez l’identifiant de votre deck : la valeur de deck.id dans son deck.json. Engrami vous donne ensuite son jeton de publication.',
+      'Donnez l’identifiant de votre deck : la valeur de deck.id dans son deck.json. Vous relierez ensuite son dépôt GitHub depuis sa page.',
     deckIdLabel: 'Identifiant du deck (deck.id)',
     deckIdHint: 'Lettres minuscules, chiffres et tirets, comme dans deck.json.',
     newSubmit: 'Créer le deck',
@@ -83,6 +83,7 @@ const fr = {
       deck_limit: `Vous avez atteint la limite de ${MAX_DECKS_PER_AUTHOR} decks par auteur.`,
       no_handle: 'Choisissez d’abord votre pseudo.',
     },
+    createdTitle: 'Deck créé',
     created: (deckId: string) =>
       `Le deck ${deckId} est créé. Il reste en attente de validation jusqu’à sa relecture par un administrateur.`,
     openDeck: 'Voir le deck',
@@ -90,7 +91,7 @@ const fr = {
     noVersion: 'Aucune version reçue',
     lastVersion: (version: string) => `version ${version}`,
     nav: 'Espace auteur',
-    noCorrections: 'Corrections non reçues',
+    unverified: 'Source non vérifiée',
   },
   status: {
     pending: 'En attente de validation',
@@ -104,16 +105,18 @@ const fr = {
     guideTitle: 'Mettre en ligne ce deck',
     guideIntro: 'Trois étapes, depuis le dépôt GitHub du deck :',
     guideSteps: {
-      token: {
-        title: 'Le jeton',
-        before:
-          'Dans le dépôt, ouvrez Settings → Secrets and variables → Actions et ajoutez le secret',
-        after: 'avec le jeton reçu à la création du deck.',
-        link: 'Jeton perdu ? Régénérez-le',
+      repository: {
+        title: 'Le dépôt',
+        before: 'Reliez le deck à son dépôt GitHub et donnez au job de publication la permission',
+        after:
+          ' : il publie alors sans secret. Hors de GitHub, créez plutôt un jeton (secret ENGRAMI_TOKEN).',
+        link: 'Relier le dépôt',
+        tokenLink: 'Créer un jeton',
       },
       address: {
         title: 'L’adresse du site',
-        before: 'Au même endroit, dans l’onglet Variables, ajoutez la variable',
+        before:
+          'Dans le dépôt, ouvrez Settings → Secrets and variables → Actions, onglet Variables, et ajoutez la variable',
         after: 'avec cette valeur :',
         label: 'Valeur de ENGRAMI_HUB_URL',
       },
@@ -179,7 +182,7 @@ const fr = {
     ciIntro:
       'Dans le dépôt GitHub du deck, ouvrez Settings → Secrets and variables → Actions, puis ajoutez :',
     ciSecret: 'Secret',
-    ciSecretValue: 'le jeton de publication de ce deck',
+    ciSecretValue: 'le jeton de ce deck, seulement pour publier sans dépôt relié',
     ciVariable: 'Variable',
     ciOutro:
       'Poussez ensuite sur main : l’étape de publication du workflow envoie chaque édition à Engrami.',
@@ -193,29 +196,52 @@ const fr = {
     neverUsed: 'Le jeton n’a pas encore servi.',
   },
   github: {
-    title: 'Corrections des apprenants',
-    intro: 'Recevez les corrections des apprenants en issues GitHub',
-    help: 'Installez l’App Engrami sur le dépôt du deck : Engrami y ouvrira une issue pour chaque correction proposée. Il faut en être administrateur.',
-    start: 'Recevoir les corrections',
+    title: 'Dépôt GitHub',
+    intro:
+      'Reliez ce deck à son dépôt GitHub pour publier sans jeton et afficher une source vérifiée',
+    help: 'Installez l’App Engrami sur le dépôt du deck. Il faut en être administrateur.',
+    start: 'Relier le dépôt GitHub',
     alreadyInstalled: 'J’ai déjà installé l’App',
-    linkedTo: 'Les corrections arrivent en issues dans',
-    issuesOf: (repository: string) => `Issues de ${repository}`,
-    unlink: 'Ne plus recevoir les corrections',
+    linkedTo: 'Relié à',
+    repositoryOf: (repository: string) => `Le dépôt ${repository} sur GitHub`,
+    publishing: 'Publier depuis GitHub',
+    branch: 'Branche',
+    workflow: 'Fichier du workflow',
+    save: 'Enregistrer',
+    saved: 'Réglages enregistrés.',
+    noVerifiedBefore: 'Aucune publication vérifiée pour l’instant : ajoutez',
+    noVerifiedAfter: 'au job de publication.',
+    snippetLabel: 'Le job de publication du modèle',
+    lastVerified: (date: string) => `Dernière publication vérifiée : ${date}`,
+    suggestions: 'Recevoir les suggestions des apprenants',
+    suggestionsHelp:
+      'Engrami ouvre une issue dans ce dépôt pour chaque correction proposée depuis la page du deck.',
+    unlink: 'Délier',
+    unlinkQuestion:
+      'Délier le dépôt ? La publication depuis GitHub s’arrête aussitôt, et les apprenants ne peuvent plus envoyer de suggestions.',
+    unlinkConfirm: 'Oui, délier',
+    cancel: 'Annuler',
     relink: 'Relier à nouveau',
-    unlinked: 'Les corrections ne sont plus reçues.',
+    unlinked: 'Le dépôt est délié.',
+    settingsErrors: {
+      invalid_branch:
+        'Ce nom de branche n’est pas valable : de 1 à 255 caractères, sans espace, et sans « refs/ » devant.',
+      invalid_workflow:
+        'Ce nom de fichier n’est pas valable : un nom en .yml ou .yaml (lettres, chiffres, point, tiret, tiret bas) de 100 caractères au plus, comme deck.yml.',
+    },
     broken: {
       uninstalled:
-        'L’App Engrami n’est plus installée sur ce dépôt (ou n’y a plus accès) : les corrections ne peuvent plus arriver.',
+        'L’App Engrami n’est plus installée sur ce dépôt (ou n’y a plus accès) : les suggestions ne peuvent plus arriver.',
       issues_disabled:
         'Les issues sont désactivées sur ce dépôt : activez-les, ou reliez le deck à un autre dépôt.',
     },
     notices: {
-      linked: 'Le deck est relié : les corrections arriveront en issues dans ce dépôt.',
+      linked: 'Le deck est relié à ce dépôt.',
       pick: 'Plusieurs dépôts conviennent : choisissez celui du deck.',
       'error-state': 'Ce lien a expiré ou a déjà servi. Recommencez depuis cette page.',
       'error-denied': 'GitHub n’a pas confirmé que vous aviez accès à cette installation.',
       'error-no_admin_repository':
-        'Aucun dépôt de cette installation ne vous donne le droit d’administrateur. Seul un administrateur d’un dépôt peut y recevoir les corrections.',
+        'Aucun dépôt de cette installation ne vous donne le droit d’administrateur. Seul un administrateur d’un dépôt peut y relier un deck.',
       'error-unavailable': 'GitHub ne répond pas pour le moment. Réessayez dans quelques instants.',
     },
     pickTitle: 'Choisissez le dépôt du deck',
@@ -223,15 +249,21 @@ const fr = {
     pick: (repository: string) => `Choisir ${repository}`,
     pickErrors: {
       state:
-        'Ce choix a expiré ou a déjà servi. Recommencez depuis le bouton « Recevoir les corrections ».',
+        'Ce choix a expiré ou a déjà servi. Recommencez depuis le bouton « Relier le dépôt GitHub ».',
       repository:
-        'Ce dépôt ne fait pas partie de la liste. Recommencez depuis le bouton « Recevoir les corrections ».',
+        'Ce dépôt ne fait pas partie de la liste. Recommencez depuis le bouton « Relier le dépôt GitHub ».',
     },
   },
   token: {
     title: 'Jeton de publication',
+    sectionTitle: 'Publier hors de GitHub',
     intro:
-      'La CI s’identifie auprès d’Engrami avec ce jeton. Il n’est affiché qu’une fois : s’il est perdu, régénérez-en un.',
+      'Hors de GitHub Actions (la CLI sur votre machine, une autre CI), Engrami reconnaît le deck à son jeton. Il n’est affiché qu’une fois : s’il est perdu, régénérez-en un.',
+    none: 'Ce deck n’a pas de jeton.',
+    create: 'Créer un jeton',
+    revokedState: 'Le jeton de ce deck est révoqué.',
+    verifiedHint:
+      'Ce deck publie depuis GitHub sans jeton : vous pouvez révoquer celui-ci et supprimer le secret ENGRAMI_TOKEN.',
     newTitle: 'Votre nouveau jeton',
     warning:
       'Copiez ce jeton maintenant : il ne sera plus affiché. Perdu ? Régénérez-le depuis la page du deck.',
@@ -248,10 +280,10 @@ const fr = {
     regenerateConfirm: 'Oui, régénérer',
     revoke: 'Révoquer le jeton',
     revokeQuestion:
-      'Révoquer le jeton ? La CI ne pourra plus publier ce deck tant que vous n’en aurez pas régénéré un.',
+      'Révoquer le jeton ? Il ne pourra plus publier ce deck ; la publication depuis un dépôt GitHub relié continue.',
     revokeConfirm: 'Oui, révoquer',
     cancel: 'Annuler',
-    revoked: 'Le jeton est révoqué. Régénérez-en un pour publier à nouveau.',
+    revoked: 'Le jeton est révoqué. Créez-en un pour publier à nouveau hors de GitHub.',
   },
 }
 
@@ -325,7 +357,7 @@ const en: DeckMessages = {
     noDecks: 'You have no deck yet.',
     newTitle: 'New deck',
     newIntro:
-      'Give your deck’s identifier: the value of deck.id in its deck.json. Engrami then gives you its publish token.',
+      'Give your deck’s identifier: the value of deck.id in its deck.json. You then link its GitHub repository from its page.',
     deckIdLabel: 'Deck identifier (deck.id)',
     deckIdHint: 'Lowercase letters, digits and hyphens, as in deck.json.',
     newSubmit: 'Create the deck',
@@ -336,6 +368,7 @@ const en: DeckMessages = {
       deck_limit: `You have reached the limit of ${MAX_DECKS_PER_AUTHOR} decks per author.`,
       no_handle: 'Choose your handle first.',
     },
+    createdTitle: 'Deck created',
     created: (deckId: string) =>
       `The deck ${deckId} is created. It awaits approval until an administrator reviews it.`,
     openDeck: 'Open the deck',
@@ -343,7 +376,7 @@ const en: DeckMessages = {
     noVersion: 'No version received yet',
     lastVersion: (version: string) => `version ${version}`,
     nav: 'Author space',
-    noCorrections: 'Corrections not received',
+    unverified: 'Unverified source',
   },
   status: {
     pending: 'Awaiting approval',
@@ -356,16 +389,18 @@ const en: DeckMessages = {
     guideTitle: 'Put this deck online',
     guideIntro: 'Three steps, from the deck’s GitHub repository:',
     guideSteps: {
-      token: {
-        title: 'The token',
-        before:
-          'In the repository, open Settings → Secrets and variables → Actions and add the secret',
-        after: 'with the token you got when you created the deck.',
-        link: 'Lost it? Regenerate it',
+      repository: {
+        title: 'The repository',
+        before: 'Link the deck to its GitHub repository and give the publish job the',
+        after:
+          ' permission: it then publishes without a secret. Outside GitHub, create a token instead (the ENGRAMI_TOKEN secret).',
+        link: 'Link the repository',
+        tokenLink: 'Create a token',
       },
       address: {
         title: 'The site address',
-        before: 'In the same place, on the Variables tab, add the variable',
+        before:
+          'In the repository, open Settings → Secrets and variables → Actions, Variables tab, and add the variable',
         after: 'with this value:',
         label: 'Value of ENGRAMI_HUB_URL',
       },
@@ -430,7 +465,7 @@ const en: DeckMessages = {
     ciIntro:
       'In the deck’s GitHub repository, open Settings → Secrets and variables → Actions, then add:',
     ciSecret: 'Secret',
-    ciSecretValue: 'this deck’s publish token',
+    ciSecretValue: 'this deck’s token, only to publish without a linked repository',
     ciVariable: 'Variable',
     ciOutro: 'Then push to main: the workflow’s publish step sends each edition to Engrami.',
     badgeTitle: 'README badge',
@@ -443,29 +478,52 @@ const en: DeckMessages = {
     neverUsed: 'The token has not been used yet.',
   },
   github: {
-    title: 'Learners’ corrections',
-    intro: 'Receive learners’ corrections as GitHub issues',
-    help: 'Install the Engrami App on the deck’s repository: Engrami opens an issue there for each correction proposed. You must be its administrator.',
-    start: 'Receive corrections',
+    title: 'GitHub repository',
+    intro:
+      'Link this deck to its GitHub repository to publish without a token and show a verified source',
+    help: 'Install the Engrami App on the deck’s repository. You must be its administrator.',
+    start: 'Link the GitHub repository',
     alreadyInstalled: 'I have already installed the App',
-    linkedTo: 'Corrections arrive as issues in',
-    issuesOf: (repository: string) => `Issues of ${repository}`,
-    unlink: 'Stop receiving corrections',
+    linkedTo: 'Linked to',
+    repositoryOf: (repository: string) => `The ${repository} repository on GitHub`,
+    publishing: 'Publishing from GitHub',
+    branch: 'Branch',
+    workflow: 'Workflow file',
+    save: 'Save',
+    saved: 'Settings saved.',
+    noVerifiedBefore: 'No verified publish yet: add',
+    noVerifiedAfter: 'to the publish job.',
+    snippetLabel: 'The template’s publish job',
+    lastVerified: (date: string) => `Last verified publish: ${date}`,
+    suggestions: 'Receive learners’ suggestions',
+    suggestionsHelp:
+      'Engrami opens an issue in this repository for each correction proposed from the deck’s page.',
+    unlink: 'Unlink',
+    unlinkQuestion:
+      'Unlink the repository? Publishing from GitHub stops at once, and learners can no longer send suggestions.',
+    unlinkConfirm: 'Yes, unlink',
+    cancel: 'Cancel',
     relink: 'Link again',
-    unlinked: 'Corrections are no longer received.',
+    unlinked: 'The repository is unlinked.',
+    settingsErrors: {
+      invalid_branch:
+        'This branch name is not valid: 1 to 255 characters, no spaces, and no “refs/” in front.',
+      invalid_workflow:
+        'This file name is not valid: a .yml or .yaml name (letters, digits, dot, hyphen, underscore) of at most 100 characters, such as deck.yml.',
+    },
     broken: {
       uninstalled:
-        'The Engrami App is no longer installed on this repository (or lost access to it): corrections cannot arrive any more.',
+        'The Engrami App is no longer installed on this repository (or lost access to it): suggestions cannot arrive any more.',
       issues_disabled:
         'Issues are disabled on this repository: enable them, or link the deck to another repository.',
     },
     notices: {
-      linked: 'The deck is linked: corrections will arrive as issues in this repository.',
+      linked: 'The deck is linked to this repository.',
       pick: 'Several repositories qualify: choose the deck’s.',
       'error-state': 'This link has expired or was already used. Start again from this page.',
       'error-denied': 'GitHub did not confirm that you have access to this installation.',
       'error-no_admin_repository':
-        'No repository of this installation gives you administrator rights. Only a repository’s administrator can receive corrections there.',
+        'No repository of this installation gives you administrator rights. Only a repository’s administrator can link a deck to it.',
       'error-unavailable': 'GitHub is not answering right now. Try again in a few moments.',
     },
     pickTitle: 'Choose the deck’s repository',
@@ -473,15 +531,21 @@ const en: DeckMessages = {
     pick: (repository: string) => `Choose ${repository}`,
     pickErrors: {
       state:
-        'This choice has expired or was already used. Start again with the « Receive corrections » button.',
+        'This choice has expired or was already used. Start again with the “Link the GitHub repository” button.',
       repository:
-        'This repository is not in the list. Start again with the « Receive corrections » button.',
+        'This repository is not in the list. Start again with the “Link the GitHub repository” button.',
     },
   },
   token: {
     title: 'Publish token',
+    sectionTitle: 'Publish outside GitHub',
     intro:
-      'The CI identifies itself to Engrami with this token. It is shown only once: if it is lost, regenerate one.',
+      'Outside GitHub Actions (the CLI on your machine, another CI), Engrami recognises the deck by its token. It is shown only once: if it is lost, regenerate one.',
+    none: 'This deck has no token.',
+    create: 'Create a token',
+    revokedState: 'This deck’s token is revoked.',
+    verifiedHint:
+      'This deck publishes from GitHub without a token: you can revoke this one and delete the ENGRAMI_TOKEN secret.',
     newTitle: 'Your new token',
     warning:
       'Copy this token now: it will not be shown again. Lost? Regenerate it from the deck’s page.',
@@ -498,10 +562,10 @@ const en: DeckMessages = {
     regenerateConfirm: 'Yes, regenerate',
     revoke: 'Revoke the token',
     revokeQuestion:
-      'Revoke the token? The CI will not be able to publish this deck until you regenerate one.',
+      'Revoke the token? It will no longer publish this deck; publishing from a linked GitHub repository goes on.',
     revokeConfirm: 'Yes, revoke',
     cancel: 'Cancel',
-    revoked: 'The token is revoked. Regenerate one to publish again.',
+    revoked: 'The token is revoked. Create one to publish outside GitHub again.',
   },
 }
 

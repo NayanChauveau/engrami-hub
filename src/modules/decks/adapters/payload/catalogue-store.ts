@@ -2,6 +2,7 @@ import { sql } from '@payloadcms/db-postgres'
 import type { Payload } from 'payload'
 import type { CatalogueStore, PublicEdition } from '../../application/catalogue'
 import { isDeckStatus } from '../../domain/status'
+import { storedProvenance } from './provenance-fields'
 
 const get = (value: unknown, key: string): unknown =>
   typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined
@@ -70,9 +71,14 @@ export function payloadCatalogueStore(payload: Payload): CatalogueStore {
         received_at: unknown
         summary: unknown
         previews: unknown
+        source: unknown
       }>(sql`
         SELECT e.code, e.latest_version_id AS latest, v.id, v.version, v.received_at,
           v.summary - 'search' AS summary,
+          CASE WHEN v.source_sha IS NOT NULL THEN jsonb_build_object(
+            'repositoryId', v.source_repository_id, 'repository', v.source_repository,
+            'private', v.source_private, 'sha', v.source_sha, 'ref', v.source_ref,
+            'workflowRef', v.source_workflow_ref, 'runUrl', v.source_run_url) END AS source,
           CASE WHEN jsonb_typeof(v.preview->'notes') = 'array'
             THEN jsonb_array_length(v.preview->'notes') ELSE 0 END AS previews
         FROM editions e
@@ -89,6 +95,7 @@ export function payloadCatalogueStore(payload: Payload): CatalogueStore {
           version: text(row.version),
           receivedAt: date(row.received_at),
           notes: count(get(summary, 'notes')),
+          source: storedProvenance(row.source),
         }
         history.set(code, [...(history.get(code) ?? []), entry])
         if (count(row.id) !== count(row.latest)) continue
@@ -103,6 +110,7 @@ export function payloadCatalogueStore(payload: Payload): CatalogueStore {
           notes: entry.notes,
           version: entry.version,
           receivedAt: entry.receivedAt,
+          source: entry.source,
           versions: [],
           previews: count(row.previews),
         })

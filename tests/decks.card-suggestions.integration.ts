@@ -123,6 +123,8 @@ async function publishedDeck(deckId: string, status: 'approved' | 'hidden' = 'ap
     linkedBy: owner.id,
     at: new Date(),
   })
+  // A new link takes no suggestions until its author turns them on.
+  await links().updateSettings(deck.id, { suggestions: true })
   return { id: deck.id, owner: owner.id, ref: { handle, deckId } }
 }
 

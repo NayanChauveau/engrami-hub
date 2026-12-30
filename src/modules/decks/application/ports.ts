@@ -5,6 +5,7 @@ import type { CatalogueWrites } from './catalogue-index'
 import type { Author, Deck, EditionHistory, PendingDeck, RecordId } from '../domain/model'
 import type { DeckStatus } from '../domain/status'
 import type { TokenHasher } from '../domain/token'
+import type { Provenance } from '../domain/trusted-publishing'
 
 /**
  * Where authors and decks live. Uniqueness (one author per customer, one handle, one `deckId` per
@@ -15,11 +16,14 @@ export interface DecksStore {
   authorOfCustomer(customerId: RecordId): Promise<Author | null>
   createAuthor(customerId: RecordId, handle: Handle): Promise<Author>
   deckOf(authorId: RecordId, deckId: DeckId): Promise<Deck | null>
-  /** A new `pending` deck holding the hash of its first token. */
-  createDeck(authorId: RecordId, deckId: DeckId, tokenHash: string): Promise<Deck>
+  /** A new `pending` deck, without a token (`null`) unless a hash is given. */
+  createDeck(authorId: RecordId, deckId: DeckId, tokenHash: string | null): Promise<Deck>
   /** Replaces the token hash; `null` revokes the token. */
   setTokenHash(deck: RecordId, tokenHash: string | null): Promise<void>
-  /** Looked up by the hash (an indexed equality), never by comparing tokens. */
+  /**
+   * Looked up by the hash (an indexed equality), never by comparing tokens. An empty hash names no
+   * deck: a deck without a token never matches.
+   */
   deckByTokenHash(tokenHash: string): Promise<Deck | null>
   touchToken(deck: RecordId, at: Date): Promise<void>
   authorById(id: RecordId): Promise<Author | null>
@@ -175,4 +179,41 @@ export interface HoldingsStore {
    * the author must send the bytes again (the versions' maps still name the blob paths).
    */
   forget(author: RecordId, sha256s: readonly string[]): Promise<void>
+}
+
+/** Why an OIDC token was refused. `unavailable`: the issuer's keys could not be fetched. */
+export type OidcRefusal =
+  'malformed' | 'signature' | 'issuer' | 'audience' | 'expired' | 'unavailable'
+
+/**
+ * Checks a GitHub Actions OIDC token: its signature by a key of the issuer's JWKS, its header, and
+ * its `iss`, `aud`, `exp`, `nbf` and `iat`. The other claims are left to `parseClaims`. Never
+ * throws, whatever the token holds.
+ */
+export interface OidcVerifier {
+  verify(jwt: string): Promise<{ ok: true; payload: unknown } | { ok: false; reason: OidcRefusal }>
+}
+
+/**
+ * The short-lived publish sessions a verified OIDC exchange opens: one deck, the sha256 of the
+ * `ens_` token (never the token), the OIDC token's `jti` and the provenance. The `jti` is unique in
+ * the database: a second exchange of one OIDC token is `jti_used`, whatever runs concurrently.
+ */
+export interface PublishSessionsStore {
+  create(row: {
+    deck: RecordId
+    tokenHash: string
+    jti: string
+    expiresAt: Date
+    source: Provenance
+  }): Promise<'created' | 'jti_used'>
+  /** The session of that token hash, or null (unknown, revoked, or expired at `at`). */
+  byTokenHash(hash: string, at: Date): Promise<{ deck: RecordId; source: Provenance } | null>
+  /**
+   * Revokes every session of the deck (unlinked, another repository, publishing turned off): their
+   * tokens stop working, and the rows stay until they expire, so their `jti` stays used.
+   */
+  revokeDeck(deck: RecordId): Promise<void>
+  /** Deletes the sessions expired at `at` (revoked or not); returns how many. */
+  purgeExpired(at: Date): Promise<number>
 }

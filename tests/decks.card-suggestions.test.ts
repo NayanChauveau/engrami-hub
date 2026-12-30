@@ -6,6 +6,7 @@ import {
   CARD_SUGGESTION_LIMITS,
   cardSuggestionsUseCases,
   suggestionRetention,
+  takesSuggestions,
   type CardSuggestionsStore,
   type SuggestionReportNotice,
   type SuggestionTarget,
@@ -22,6 +23,14 @@ const REF = { handle: HANDLE, deckId: 'demo-deck' }
 const DECK = 7
 const EDITION = 70
 const CUSTOMER = 1
+/** A link made by Suggest a fix before verified publishing: suggestions on, publishing off. */
+const LINK_SETTINGS = {
+  suggestions: true,
+  publishing: false,
+  publishBranch: 'main',
+  publishWorkflow: 'deck.yml',
+  lastVerifiedPublishAt: null,
+}
 const sha = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex')
 
 interface Row {
@@ -207,6 +216,7 @@ function setup(
           defaultBranch: 'main',
           private: false,
           broken: null,
+          ...LINK_SETTINGS,
         }
       : options.link
   let tokens = 0
@@ -424,6 +434,7 @@ void test('the process-wide backstop refuses once over its limit, before anythin
           defaultBranch: 'main',
           private: false,
           broken: null,
+          ...LINK_SETTINGS,
         }),
       markBroken: () => Promise.resolve(),
       refreshName: () => Promise.resolve(),
@@ -483,6 +494,7 @@ void test('a deck that is not published, or has no working link, is refused', as
       defaultBranch: 'main',
       private: false,
       broken: 'uninstalled',
+      ...LINK_SETTINGS,
     },
   })
   assert.deepEqual(await broken.use.send(CUSTOMER, REF, input()), {
@@ -490,6 +502,34 @@ void test('a deck that is not published, or has no working link, is refused', as
     error: 'not_linked',
   })
   assert.equal(await broken.use.note(REF, 'capitales', 'abc123'), null)
+})
+
+void test('a deck whose link has suggestions off takes none: refused like an unlinked deck', async () => {
+  const off: DeckLink = {
+    deck: DECK,
+    installation: 5,
+    repositoryId: 9,
+    owner: 'm',
+    name: 'c',
+    ownerId: 1000,
+    defaultBranch: 'main',
+    private: false,
+    broken: null,
+    ...LINK_SETTINGS,
+    suggestions: false,
+    publishing: true,
+  }
+  const { use, github, rows } = setup({ link: off })
+  assert.deepEqual(await use.send(CUSTOMER, REF, input()), { ok: false, error: 'not_linked' })
+  assert.deepEqual(await use.access(REF, 'capitales'), { kind: 'not_linked' })
+  assert.equal(await use.note(REF, 'capitales', 'abc123'), null)
+  assert.deepEqual(await use.search(REF, 'capitales', 'paris'), [])
+  assert.equal(github.issues.length, 0)
+  assert.equal(rows.length, 0)
+  assert.equal(takesSuggestions(off), false)
+  assert.equal(takesSuggestions({ ...off, suggestions: true }), true)
+  assert.equal(takesSuggestions({ ...off, suggestions: true, broken: 'uninstalled' }), false)
+  assert.equal(takesSuggestions(null), false)
 })
 
 void test('a note or a field the latest version no longer has is note_changed', async () => {

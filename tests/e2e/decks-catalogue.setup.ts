@@ -11,6 +11,7 @@ import {
   approveDeck,
   chooseHandle,
   createDeck,
+  regenerateToken,
   editionAddress,
   followEdition,
   publishEdition,
@@ -37,8 +38,11 @@ async function account(handle: string) {
   return customer
 }
 
+/** A deck of a new author, and a token to publish it (decks start without one). */
 async function author(handle: string, deckId: string) {
-  return createDeck(payload, (await account(handle)).id, deckId, TEST_TAGS)
+  const owner = (await account(handle)).id
+  const { deck } = await createDeck(payload, owner, deckId, TEST_TAGS)
+  return { deck, token: await regenerateToken(payload, owner, deckId) }
 }
 
 async function publish(token: string, deck: ReturnType<typeof catalogueDeck>) {
@@ -105,7 +109,7 @@ try {
     const id = series.deckId(n)
     const made = await createDeck(payload, owner.id, id, [series.tag.label])
     await publish(
-      made.token,
+      await regenerateToken(payload, owner.id, id),
       catalogueDeck({ id, edition: 'fr', version: 'v1', name: series.name(n) }),
     )
     await approveDeck(payload, made.deck.id)

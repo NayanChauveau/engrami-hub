@@ -1,6 +1,8 @@
 'use client'
 
 import { useState } from 'react'
+import type { ReviewSource } from '../application/review'
+import { EditionSource } from './EditionSource'
 import { ReviewActions } from './ReviewActions'
 
 export interface ReviewRow {
@@ -14,8 +16,15 @@ export interface ReviewRow {
   /** The deck's public page (card preview), visible to administrators while pending. */
   page: string
   description: string | null
+  /** The author's homepage (`deck.json`, unverified), https only. */
   homepage: string | null
-  editions: readonly { code: string; notes: number; version: string }[]
+  editions: readonly {
+    code: string
+    notes: number
+    version: string
+    /** The latest version's verified source, `null` when it is not verified. */
+    source: ReviewSource | null
+  }[]
 }
 
 const excerpt = (text: string) => (text.length > 280 ? `${text.slice(0, 277)}…` : text)
@@ -51,7 +60,7 @@ export function ReviewList({ decks }: { decks: readonly ReviewRow[] }) {
                 {deck.editions.map((edition) => (
                   <li key={edition.code}>
                     Édition {edition.code} : {edition.notes.toLocaleString('fr-FR')} notes, version{' '}
-                    {edition.version}
+                    {edition.version} — <EditionSource source={edition.source} />
                   </li>
                 ))}
               </ul>
@@ -66,7 +75,7 @@ export function ReviewList({ decks }: { decks: readonly ReviewRow[] }) {
                   <>
                     {' — '}
                     <a href={deck.homepage} target="_blank" rel="noopener noreferrer">
-                      source
+                      site du deck (non vérifié)
                     </a>
                   </>
                 ) : null}

@@ -1,6 +1,7 @@
 import { parseMissingQuery, type MediaRef } from '../domain/media'
 import type { RecordId } from '../domain/model'
-import type { DecksDeps, HoldingsStore } from './ports'
+import type { PublisherDeps } from './decks'
+import type { HoldingsStore } from './ports'
 import {
   admitPublisher,
   busyResult,
@@ -33,7 +34,8 @@ export interface MediaChunkWorkspace {
 }
 
 export interface MediaDeps<Archive> {
-  decks: DecksDeps
+  /** As `PublishDeps.decks`: a deck token or a session token admits the request. */
+  decks: PublisherDeps
   holdings: HoldingsStore
   /** As `PublishDeps.blobWindow`: from storing blobs to recording their holdings. */
   blobWindow: <T>(fn: () => Promise<T>) => Promise<T>
