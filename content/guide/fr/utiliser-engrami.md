@@ -19,11 +19,13 @@ Reliez une fois chaque profil Anki à votre compte Engrami : les decks que vous 
 
 1. dans Anki, ouvrez **Outils › Engrami** et cliquez sur **Se connecter…** ;
 2. une page de ce site s’ouvre avec un code : vérifiez qu’il est identique à celui affiché dans Anki, connectez-vous si besoin (un lien de connexion arrive par e-mail), puis cliquez sur **Autoriser** ;
-3. de retour dans Anki, l’extension indique le compte connecté.
+3. de retour dans Anki, l’extension indique le compte connecté. Pour recevoir tout de suite les decks déjà suivis, ouvrez **Outils › Engrami** et cliquez sur **Synchroniser maintenant** ; sinon, ils arrivent à la prochaine ouverture d’Anki.
 
 ## Suivre un deck
 
 Trouvez un deck dans le [catalogue](/fr/decks), ouvrez sa page et cliquez sur **Suivre dans Anki**. Un Anki connecté à votre compte l’installe à l’ouverture du profil, puis à chaque vérification des mises à jour.
+
+Pour un premier deck, la page vous guide en trois étapes : sans compte, cliquez sur **Se connecter pour suivre** ; au retour de la connexion, le deck est déjà suivi. La page donne ensuite le code de l’extension à copier, puis attend que vous connectiez Anki, et coche chaque étape faite. Le deck arrive à la première synchronisation, sans revenir sur la page.
 
 Le suivi vaut pour l’édition affichée : un deck peut exister en plusieurs éditions, souvent une par langue. Suivre l’édition en français et l’édition en anglais d’un même deck, ce sont deux suivis.
 

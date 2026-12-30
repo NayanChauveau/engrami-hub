@@ -19,11 +19,13 @@ Link each Anki profile to your Engrami account once: the decks you follow will i
 
 1. in Anki, open **Tools › Engrami** and click **Connect…**;
 2. a page of this site opens with a code: check that it matches the one shown in Anki, sign in if needed (a sign-in link arrives by email), then click **Authorize**;
-3. back in Anki, the add-on shows the connected account.
+3. back in Anki, the add-on shows the connected account. To get the decks you already follow right away, open **Tools › Engrami** and click **Sync now**; otherwise they arrive the next time you open Anki.
 
 ## Follow a deck
 
 Find a deck in the [catalogue](/en/decks), open its page and click **Follow in Anki**. An Anki connected to your account installs it when the profile opens, then at every update check.
+
+For a first deck, the page guides you in three steps: without an account, click **Sign in to follow**; back from signing in, the deck is already followed. The page then gives the add-on code to copy, waits for you to connect Anki, and checks each step once done. The deck arrives at the first sync, without coming back to the page.
 
 Following applies to the edition shown: a deck can come in several editions, often one per language. Following the French and the English edition of the same deck makes two follows.
 

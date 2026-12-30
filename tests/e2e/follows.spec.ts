@@ -8,8 +8,9 @@ import { CATALOGUE_SEED } from '../support/catalogue-seed'
 import { accessibilityViolations, guardEveryPage, pageOverflow } from './site-support'
 
 // « Suivre dans Anki » on a deck published by tests/e2e/decks-catalogue.setup.ts: signed out, the
-// button leads to the sign-in page and back to the same edition; signed in, it follows the edition,
-// which « Mes decks suivis » lists until « Ne plus suivre ».
+// three steps ahead show and the button leads to the sign-in page, back to the same edition, which
+// is then followed without a second click; the steps wait for an Anki and check themselves once one
+// is connected. « Mes decks suivis » lists the edition until « Ne plus suivre ».
 guardEveryPage()
 const field = (value: unknown, key: string): string => {
   const result: unknown = Reflect.get(Object(value), key)
@@ -47,6 +48,7 @@ for (const locale of ['fr', 'en'] as const)
     const follow = page.getByRole('region', { name: t.followTitle })
     await expect(follow.getByTestId(`address-${edition}`)).toBeAttached()
     await expect(follow.getByRole('button', { name: t.follow })).toHaveCount(0)
+    await expect(follow.getByRole('region', { name: t.steps.title })).toBeVisible()
     await follow.getByRole('link', { name: t.followSignIn }).click()
     await page.waitForLoadState('networkidle')
 
@@ -62,13 +64,44 @@ for (const locale of ['fr', 'en'] as const)
       .filter(Boolean)
       .map((line) => JSON.parse(line) as unknown)
     await page.goto(field(mails.filter((mail) => field(mail, 'to') === email).at(-1), 'url'))
+    // Back on the edition, already followed: no second click, and `?suivre=1` is dropped from the
+    // address (a reload after « Ne plus suivre » must not follow again).
+    await expect(follow.getByText(t.following, { exact: true })).toBeVisible()
     await expect(page).toHaveURL(
-      new RegExp(`/${locale}/d/${approved.handle}/${approved.deckId}\\?edition=${edition}$`),
+      new RegExp(
+        `/${locale}/d/${approved.handle}/${approved.deckId}\\?edition=${edition}#deck-follow$`,
+      ),
     )
     await page.waitForLoadState('networkidle')
+    const steps = follow.getByRole('region', { name: t.steps.queuedTitle })
+    await expect(steps.getByTestId('addon-code')).toHaveText('33416300')
+    await expect(steps.getByText(t.steps.waiting)).toBeVisible()
+    await checkPage(page)
 
-    await follow.getByRole('button', { name: t.follow }).click()
-    await expect(follow.getByText(t.following, { exact: true })).toBeVisible()
+    // Anki connects (« Se connecter… », « Autoriser », then its token): the steps check themselves.
+    const grant: unknown = await (
+      await page.request.post('/api/anki/device', {
+        data: { device_name: `Anki ${locale}` },
+        headers: { 'Accept-Language': locale },
+      })
+    ).json()
+    const anki = await page.context().newPage()
+    await anki.goto(field(grant, 'verification_uri_complete'))
+    await anki
+      .getByRole('button', { name: deckMessages[locale].devices.approve, exact: true })
+      .click()
+    await expect(anki.getByRole('main').getByRole('status')).toHaveText(
+      deckMessages[locale].devices.approved,
+    )
+    await anki.close()
+    // Back on the deck page's tab (it asks again when shown).
+    await page.bringToFront()
+    const issued = await page.request.post('/api/anki/token', {
+      data: { device_code: field(grant, 'device_code') },
+    })
+    expect(issued.status()).toBe(200)
+    await expect(steps.getByText(t.steps.done)).toBeVisible({ timeout: 15_000 })
+    await expect(steps.locator('li[data-done="true"]')).toHaveCount(3)
     await expect(follow.getByRole('button', { name: t.unfollow })).toBeVisible()
     await expect(follow.getByTestId(`address-${edition}`)).toBeAttached()
     await checkPage(page)

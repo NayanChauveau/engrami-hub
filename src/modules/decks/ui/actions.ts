@@ -15,6 +15,7 @@ import {
   deviceCodeAttempt,
   revokeDevice,
   followEdition,
+  listDevices,
   unfollowEdition,
   saveRating,
   removeRating,
@@ -39,6 +40,7 @@ import { handleSchema, type HandleInput } from './account-forms'
 import { runAuthorAction, type AuthorActionEnv } from './author-action'
 import { deckReportSchema, type DeckReportFormInput } from './deck-report-forms'
 import type {
+  AnkiConnectedResult,
   CreateDeckResult,
   DeckReportResult,
   Failed,
@@ -283,6 +285,18 @@ export async function followEditionAction(address: string): Promise<FollowResult
       throw new DecksError('not_found')
     refresh()
     return { ok: true }
+  })
+}
+
+/**
+ * Whether an Anki is connected to the visitor's account yet: the deck page's « Suivre » steps ask
+ * it now and then while they wait for step 3. A yes refreshes the page (it now has a device).
+ */
+export async function ankiConnectedAction(): Promise<AnkiConnectedResult> {
+  return asAuthor<AnkiConnectedResult>('anki-connected', async (payload, customerId) => {
+    const connected = (await listDevices(payload, customerId)).length > 0
+    if (connected) refresh()
+    return { ok: true, connected }
   })
 }
 

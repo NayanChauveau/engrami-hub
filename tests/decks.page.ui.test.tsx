@@ -18,6 +18,8 @@ afterEach(() => {
 type Found = Extract<DeckPageResult, { kind: 'found' }>
 const NOW = new Date('2026-11-26T12:00:00Z')
 const t = catalogueMessages.fr.deck
+/** No Anki connected yet (the « Suivre » steps' check). */
+const notYet = async () => ({ ok: true as const, connected: false })
 
 const edition = (over: Partial<PublicEdition> = {}): PublicEdition => ({
   code: 'fr',
@@ -517,7 +519,9 @@ void test('follow button: signed out, a sign-in link back to this edition; the a
     '/fr/d/alice/verbes?edition=fr',
   )
   assert.equal(within(follow).queryByRole('button', { name: t.follow }), null)
-  assert.ok(within(follow).getByText(/Il s’installe tout seul/))
+  // The three steps say what comes next, instead of « Il s’installe tout seul… ».
+  assert.ok(within(follow).getByText(t.steps.intro))
+  assert.equal(within(follow).queryByText(/Il s’installe tout seul/), null)
   assert.equal(t.connectAnki, 'Comment connecter Anki ?')
   assert.equal(
     within(follow).getByRole('link', { name: t.connectAnki }).getAttribute('href'),
@@ -560,6 +564,7 @@ void test('follow button: follows, then « Suivi » and unfollows, for the editi
         kind: 'signed_in',
         following: false,
         hasDevice: true,
+        ankiConnected: notYet,
         follow: async (address) => {
           calls.push(`follow ${address}`)
           return { ok: true }
@@ -594,6 +599,7 @@ void test('follow button: already followed; a refused action says why, in Englis
         kind: 'signed_in',
         following: true,
         hasDevice: true,
+        ankiConnected: notYet,
         follow: async () => ({ ok: true }),
         unfollow: async () => ({ ok: false, error: 'signed_out' }),
       }}
@@ -618,6 +624,7 @@ void test('follow button: optimistic, « Suivi » at once while the server answe
         kind: 'signed_in',
         following: false,
         hasDevice: true,
+        ankiConnected: notYet,
         follow: () =>
           new Promise((resolve) => {
             answer = resolve
@@ -652,6 +659,7 @@ void test('follow button: a refused follow goes back to « Suivre » and says wh
         kind: 'signed_in',
         following: false,
         hasDevice: true,
+        ankiConnected: notYet,
         follow: () =>
           new Promise((resolve) => {
             answer = resolve
@@ -674,7 +682,34 @@ void test('follow button: a refused follow goes back to « Suivre » and says wh
   assert.equal(document.activeElement, back, 'the focus follows the button back')
 })
 
-void test('follow button: followed but no Anki connected, the page says so and links to the guide', async () => {
+void test('follow steps: signed out, the three steps ahead show under the sign-in link', () => {
+  render(
+    <DeckView
+      locale="fr"
+      page={found()}
+      now={NOW}
+      follow={{ kind: 'signed_out', signInHref: '/fr/compte/connexion?retour=x' }}
+    />,
+  )
+  const follow = screen.getByRole('region', { name: t.followTitle })
+  const steps = within(follow).getByRole('region', { name: t.steps.title })
+  assert.ok(within(steps).getByText(t.steps.intro))
+  assert.deepEqual(
+    within(steps)
+      .getAllByRole('listitem')
+      .map((item) => item.querySelector('p')?.textContent),
+    [t.steps.account, t.steps.addon, t.steps.connect],
+  )
+  assert.ok(within(steps).getByText(t.steps.accountHint))
+  assert.equal(steps.querySelector('[data-done]'), null, 'nothing checked yet')
+  assert.equal(within(steps).queryByTestId('addon-code'), null, 'the code comes after signing in')
+  // The sign-in link, unchanged, comes first.
+  const link = within(follow).getByRole('link', { name: t.followSignIn })
+  assert.equal(link.getAttribute('href'), '/fr/compte/connexion?retour=x')
+  assert.ok(link.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING)
+})
+
+void test('follow steps: followed with no Anki, the two steps left, the add-on code to copy, waiting', async () => {
   render(
     <DeckView
       locale="fr"
@@ -684,27 +719,235 @@ void test('follow button: followed but no Anki connected, the page says so and l
         kind: 'signed_in',
         following: false,
         hasDevice: false,
+        ankiConnected: notYet,
         follow: async () => ({ ok: true }),
         unfollow: async () => ({ ok: true }),
       }}
     />,
   )
   const follow = screen.getByRole('region', { name: t.followTitle })
-  assert.equal(within(follow).queryByText(/Aucun Anki n’est connecté/), null)
+  assert.equal(within(follow).queryByRole('region', { name: t.steps.queuedTitle }), null)
+  assert.ok(
+    within(follow).getByText(t.followAuto, { exact: false }),
+    'before following: the help line',
+  )
   fireEvent.click(within(follow).getByRole('button', { name: t.follow }))
   await within(follow).findByRole('button', { name: t.unfollow })
-  const notice = within(follow).getByText(
-    'Aucun Anki n’est connecté à votre compte : ce deck s’installera dès que vous en connecterez un.',
+  const steps = within(follow).getByRole('region', { name: t.steps.queuedTitle })
+  const items = within(steps).getAllByRole('listitem')
+  assert.deepEqual(
+    items.map((item) => item.dataset['done'] ?? ''),
+    ['true', '', ''],
+    'only the account is checked',
   )
-  const box = notice.closest('[role="status"]')
-  assert.ok(box instanceof HTMLElement, 'the notice is a status')
-  const link = within(box).getByRole('link', {
-    name: t.connectAnki,
-  })
+  const [account] = items
+  assert.ok(account)
+  assert.ok(within(account).getByText(`(${t.steps.doneStep})`, { exact: false }))
+  assert.ok(within(steps).getByText(t.steps.accountDone))
+  assert.equal(within(steps).getByTestId('addon-code').textContent, '33416300')
+  assert.ok(within(steps).getByText(t.steps.addonHint))
   assert.equal(
-    link.getAttribute('href'),
+    within(steps)
+      .getByRole('link', { name: /Pas encore Anki/ })
+      .getAttribute('href'),
+    'https://apps.ankiweb.net/',
+  )
+  assert.ok(within(steps).getByText(t.steps.connectHint))
+  assert.ok(within(steps).getByText(t.steps.waiting))
+  // The guide stays one click away; the old « Aucun Anki n’est connecté » notice is gone.
+  assert.equal(
+    within(follow).getByRole('link', { name: t.connectAnki }).getAttribute('href'),
     '/fr/guide/utiliser-engrami#connecter-anki-a-votre-compte',
   )
+  assert.equal(within(follow).queryByText(/Aucun Anki n’est connecté/), null)
+  assert.equal(within(follow).queryByText(t.followAuto, { exact: false }), null)
+})
+
+void test('follow steps: the add-on code copies to the clipboard', async () => {
+  const copied: string[] = []
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: async (text: string) => void copied.push(text) },
+  })
+  try {
+    render(
+      <DeckView
+        locale="en"
+        page={found()}
+        now={NOW}
+        follow={{
+          kind: 'signed_in',
+          following: true,
+          hasDevice: false,
+          ankiConnected: notYet,
+          follow: async () => ({ ok: true }),
+          unfollow: async () => ({ ok: true }),
+        }}
+      />,
+    )
+    const en = catalogueMessages.en.deck
+    const steps = screen.getByRole('region', { name: en.steps.queuedTitle })
+    const field = within(steps).getByTestId('addon-code').parentElement
+    assert.ok(field)
+    fireEvent.click(within(field).getByRole('button', { name: en.copy }))
+    assert.ok(await within(steps).findByText(en.steps.codeCopied))
+    assert.deepEqual(copied, ['33416300'])
+  } finally {
+    Reflect.deleteProperty(navigator, 'clipboard')
+  }
+})
+
+void test('follow steps: once an Anki connects, all three are checked and the page says what comes next', async () => {
+  const answers = [false, true]
+  let asked = 0
+  render(
+    <DeckView
+      locale="fr"
+      page={found()}
+      now={NOW}
+      follow={{
+        kind: 'signed_in',
+        following: true,
+        hasDevice: false,
+        ankiConnected: async () => ({ ok: true, connected: answers[asked++] ?? true }),
+        follow: async () => ({ ok: true }),
+        unfollow: async () => ({ ok: true }),
+      }}
+    />,
+  )
+  const steps = screen.getByRole('region', { name: t.steps.queuedTitle })
+  // Coming back to the tab (from Anki) asks at once; not connected yet the first time.
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  assert.equal(asked, 1)
+  assert.ok(within(steps).getByText(t.steps.waiting))
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  assert.equal(asked, 2)
+  assert.ok(within(steps).getByText(t.steps.done))
+  assert.deepEqual(
+    within(steps)
+      .getAllByRole('listitem')
+      .map((item) => item.dataset['done']),
+    ['true', 'true', 'true'],
+  )
+  assert.equal(within(steps).queryByTestId('addon-code'), null)
+  assert.equal(within(steps).queryByText(t.steps.waiting), null)
+  // Connected: nothing more to ask.
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  assert.equal(asked, 2)
+})
+
+void test('follow steps: a refused check stops asking, the steps stay', async () => {
+  let asked = 0
+  render(
+    <DeckView
+      locale="fr"
+      page={found()}
+      now={NOW}
+      follow={{
+        kind: 'signed_in',
+        following: true,
+        hasDevice: false,
+        ankiConnected: async () => {
+          asked++
+          return { ok: false, error: 'signed_out' }
+        },
+        follow: async () => ({ ok: true }),
+        unfollow: async () => ({ ok: true }),
+      }}
+    />,
+  )
+  for (let i = 0; i < 3; i++)
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+  assert.equal(asked, 1)
+  assert.ok(screen.getByRole('region', { name: t.steps.queuedTitle }))
+})
+
+void test('follow steps: an Anki already connected sees no steps, as before', () => {
+  render(
+    <DeckView
+      locale="fr"
+      page={found()}
+      now={NOW}
+      follow={{
+        kind: 'signed_in',
+        following: true,
+        hasDevice: true,
+        ankiConnected: notYet,
+        follow: async () => ({ ok: true }),
+        unfollow: async () => ({ ok: true }),
+      }}
+    />,
+  )
+  assert.equal(screen.queryByTestId('follow-steps'), null)
+  assert.ok(screen.getByText(t.followAuto, { exact: false }))
+})
+
+void test('follow on arrival: back from signing in, the edition is followed without a click, and ?suivre=1 dropped', async () => {
+  window.history.replaceState(null, '', '/fr/d/alice/verbes?edition=fr&suivre=1#deck-follow')
+  const calls: string[] = []
+  render(
+    <DeckView
+      locale="fr"
+      page={found()}
+      now={NOW}
+      follow={{
+        kind: 'signed_in',
+        following: false,
+        hasDevice: false,
+        followOnArrival: true,
+        ankiConnected: notYet,
+        follow: async (address) => {
+          calls.push(address)
+          return { ok: true }
+        },
+        unfollow: async () => ({ ok: true }),
+      }}
+    />,
+  )
+  const follow = screen.getByRole('region', { name: t.followTitle })
+  await within(follow).findByRole('button', { name: t.unfollow })
+  await act(async () => undefined)
+  assert.deepEqual(calls, ['https://hub.test/d/alice/verbes/fr/'])
+  assert.notEqual(document.activeElement, within(follow).getByRole('button', { name: t.unfollow }))
+  assert.ok(within(follow).getByRole('region', { name: t.steps.queuedTitle }))
+  assert.equal(window.location.search, '?edition=fr')
+  assert.equal(window.location.hash, '#deck-follow')
+})
+
+void test('follow on arrival: already followed, nothing is sent and ?suivre=1 is dropped', async () => {
+  window.history.replaceState(null, '', '/fr/d/alice/verbes?edition=fr&suivre=1')
+  let calls = 0
+  render(
+    <DeckView
+      locale="fr"
+      page={found()}
+      now={NOW}
+      follow={{
+        kind: 'signed_in',
+        following: true,
+        hasDevice: true,
+        followOnArrival: true,
+        ankiConnected: notYet,
+        follow: async () => {
+          calls++
+          return { ok: true }
+        },
+        unfollow: async () => ({ ok: true }),
+      }}
+    />,
+  )
+  // The arrival runs right after the first render (a timer).
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+  assert.equal(calls, 0)
+  assert.equal(window.location.search, '?edition=fr')
 })
 
 void test('deck page: the history table names the edition by its language', () => {

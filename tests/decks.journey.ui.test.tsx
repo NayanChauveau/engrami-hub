@@ -85,6 +85,7 @@ void test('follow: the click is marked, signed out or in', () => {
         kind: 'signed_in',
         following: false,
         hasDevice: true,
+        ankiConnected: async () => ({ ok: true, connected: true }),
         follow: async () => ({ ok: true }),
         unfollow: async () => ({ ok: true }),
       }}
@@ -107,6 +108,7 @@ void test('follow: « deck-suivi » once the server confirms, never on a refusal
         kind: 'signed_in',
         following: false,
         hasDevice: true,
+        ankiConnected: async () => ({ ok: true, connected: true }),
         follow: async () => answer,
         unfollow: async () => ({ ok: true }),
       }}
@@ -136,6 +138,30 @@ void test('follow: « deck-suivi » once the server confirms, never on a refusal
     assert.ok(screen.getByRole('button', { name: t.follow }))
   })
   assert.equal(sent.length, 1, 'an unfollow sends nothing')
+})
+
+void test('follow on arrival: back from signing in, the automatic follow sends « deck-suivi » too', async () => {
+  const sent = stubTracker()
+  window.history.replaceState(null, '', '/fr/d/alice/verbes?edition=fr&suivre=1')
+  render(
+    <FollowButton
+      locale="fr"
+      address={ADDRESS}
+      status={{
+        kind: 'signed_in',
+        following: false,
+        hasDevice: false,
+        followOnArrival: true,
+        ankiConnected: async () => ({ ok: true, connected: false }),
+        follow: async () => ({ ok: true }),
+        unfollow: async () => ({ ok: true }),
+      }}
+    />,
+  )
+  await waitFor(() => {
+    assert.deepEqual(sent, [{ ...PAGE, name: 'deck-suivi' }])
+  })
+  assert.ok(await screen.findByRole('button', { name: t.unfollow }))
 })
 
 void test('Anki authorization: « anki-connecte » on approval only, from the locale home', async () => {
