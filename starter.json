@@ -321,6 +321,8 @@
     "*.md",
     "starter.json",
     ".starter.json",
+    "LICENSE",
+    "LICENSE-AGPL",
     "site.config.json",
     "package.json",
     "pnpm-lock.yaml",
