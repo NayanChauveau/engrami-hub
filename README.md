@@ -58,6 +58,13 @@ and are updated from the kit, so please don't change them here: open an issue in
 The layers and their rules are described in [ARCHITECTURE.md](ARCHITECTURE.md) and
 [CODE_QUALITY.md](CODE_QUALITY.md), the UI components in [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md).
 
+## License
+
+The Engrami-specific code (the `decks` module, the site's own pages and texts, the guide) is
+AGPL-3.0-or-later. The files that come from the private site kit are not covered, and
+`vendor/engrami/` is MIT. The exact scope is in [LICENSE](LICENSE), the full AGPL text in
+[LICENSE-AGPL](LICENSE-AGPL).
+
 ## Contributing
 
 1. Open an issue first for anything larger than a small fix, so we can agree on the approach.

@@ -1,0 +1,23 @@
+Engrami hub: license notice
+===========================
+
+Copyright (C) 2026 Nayan Chauveau
+
+The code specific to Engrami in this repository is free software: you can redistribute it and/or
+modify it under the terms of the GNU Affero General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option) any later version. The
+full text is in LICENSE-AGPL.
+
+This covers every file of this repository except the two groups below.
+
+1. Files from the site kit. The hub is built on a private site kit. The files that come from it
+   are the ones listed in starter.json under every piece except "decks". They are not covered by
+   the AGPL: all rights reserved. You may read them here, but this repository grants no license to
+   reuse them.
+
+2. vendor/engrami/. It is a copy of the checker from the engrami repository
+   (https://github.com/NayanChauveau/engrami), under the MIT license given there.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+Affero General Public License for more details.
