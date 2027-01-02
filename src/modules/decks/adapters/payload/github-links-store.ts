@@ -174,6 +174,16 @@ export function payloadGithubLinksStore(
       // Publishing from GitHub stops at once: the deck's unexpired `ens_` tokens are revoked.
       await payloadPublishSessionsStore(payload, req).revokeDeck(deck)
     },
+    async knownRepository(repositoryId) {
+      const found = await run(
+        sql`SELECT EXISTS (
+            SELECT 1 FROM deck_github_links WHERE repository_id = ${repositoryId}
+          ) OR EXISTS (
+            SELECT 1 FROM versions WHERE source_repository_id = ${repositoryId}
+          ) AS known`,
+      )
+      return found.rows[0]?.['known'] === true
+    },
     async publishCandidates(repositoryId, deckId) {
       const found = await run(
         sql`SELECT ${LINK_COLUMNS}, a.handle, d.status

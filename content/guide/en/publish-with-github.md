@@ -1,6 +1,6 @@
 # Publish with GitHub
 
-This guide takes you from nothing to a deck online, without knowing how to code. Allow an hour the first time. You need an email address, a web browser and a computer where you can install a few free tools.
+This guide takes you from nothing to a deck online, without knowing how to code. Allow half an hour for a first deck online, installing the tools included; the rest is the time it takes to write your notes. You need an email address, a web browser and a computer where you can install a few free tools.
 
 ## 1. GitHub in a nutshell
 
@@ -92,7 +92,7 @@ VS Code can also commit and push from its **Source Control** panel.
 
 <!-- capture: the deck's folder open in VS Code, with the terminal showing uv run compile --validate-only -->
 
-Every push to `main` runs the workflow, which checks the deck (you will see it in step 9). Until the deck is linked to this site, it publishes nothing: you can experiment as much as you like.
+Every push to `main` runs the workflow, which checks the deck (you will see it in step 9). Until the deck is linked to this site, it publishes nothing: the **publish** job ends with a warning (*Nothing published*) that gives the address to link it, without a red cross. You can experiment as much as you like.
 
 > **Note**
 > For a one-word fix, GitHub’s website is enough: open the file in your repository, click the pencil icon (**Edit this file**), fix it, then click **Commit changes**.
@@ -170,18 +170,13 @@ You can edit the tags later in the author space. People who follow your deck can
 
 ## 8. Link the repository to this site
 
-There is no secret to copy: Engrami recognises your repository’s workflow through GitHub. It needs two things: the link between the deck and its repository, and this site’s address (a **variable**, which stays visible).
+There is nothing to copy, no secret and no setting: Engrami recognises your repository’s workflow through GitHub, and the template already publishes to this site. All that is left is to link the deck to its repository.
 
-1. In your author space, open the deck’s page. In the **GitHub repository** section, click **Link the GitHub repository** and follow the steps: install the Engrami App on the repository (or click **I have already installed the App**), authorize it, then pick the repository. You must be an **administrator** of the repository.
-2. In your repository, open the **Settings** tab (at the top, to the right of the other tabs).
-3. In the menu on the left, open **Secrets and variables**, then **Actions**.
-4. **Variables** tab: click **New repository variable**. Name: `ENGRAMI_HUB_URL`. Value: this site’s address, as shown on your deck’s page in your author space. Confirm with **Add variable**.
+In your author space, open the deck’s page. In the **GitHub repository** section, click **Link the GitHub repository** and follow the steps: install the Engrami App on the repository (or click **I have already installed the App**), authorize it, then pick the repository. You must be an **administrator** of the repository.
 
 <!-- capture: the "GitHub repository" section of the deck's page with the "Link the GitHub repository" button -->
 
-<!-- capture: the "New repository variable" form filled in with ENGRAMI_HUB_URL -->
-
-Copy the name exactly, in capitals: `ENGRAMI_HUB_URL`. Once linked, **Publishing from GitHub** is on, for the repository’s default branch and the `deck.yml` workflow file; you can change both in the same section.
+Once linked, **Publishing from GitHub** is on, for the repository’s default branch and the `deck.yml` workflow file; you can change both in the same section.
 
 Each version published this way is **verified**: the deck’s page shows **Verified source**, with the commit. Only a linked repository is shown as the deck’s source.
 
@@ -192,7 +187,7 @@ The template publishes in a job of its own, `publish`, the only one allowed to a
 ```yaml
   publish:
     needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.ENGRAMI_HUB_URL != ''
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -206,16 +201,15 @@ The template publishes in a job of its own, `publish`, the only one allowed to a
         with:
           command: publish
           path: dist
-          hub-url: ${{ vars.ENGRAMI_HUB_URL }}
 ```
 
 The `build` job must end by saving the compiled deck with `actions/upload-artifact@v4` (name `deck`, path `dist/`), as the template does. Keep `id-token: write` out of the `build` job. Once the deck publishes verified, revoke its token on the deck’s page and delete the `ENGRAMI_TOKEN` secret.
 
 ## 9. Publish and follow the publication
 
-Linking the repository and adding the variable don’t start anything: publishing happens on the **next push to `main`**. Make a small change (fix a note, for example), commit it and push it.
+Linking the repository doesn’t start anything: the workflow needs to run again. Open your repository’s **Actions** tab, click the latest run of the **Deck** workflow, then **Re-run all jobs** (top right). The deck’s page, in your author space, leads there with **Open the repository’s Actions**. After that, every push to `main` publishes by itself.
 
-Then open your repository’s **Actions** tab. Every push starts a run of the **Deck** workflow:
+In the **Actions** tab, every push (or re-run) shows as a run of the **Deck** workflow:
 
 - a yellow dot: running;
 - a green tick: all went well;
@@ -256,8 +250,9 @@ The most common causes:
 | A duplicate id | Every note needs a different `id` across the whole deck. |
 | A file not found in `media/` | Check the exact spelling of the name, capitals and extension included. |
 | A multiple-choice note refused | An `mcq` note has at least two choices, exactly one of them with `correct: true`. |
-| `Invalid GitHub OIDC token` (401) | Engrami refused the exchange of the workflow’s GitHub identity for a publish token: check that `ENGRAMI_HUB_URL` is exactly this site’s address, as shown on your deck’s page, then re-run with **Re-run jobs**. |
-| `This repository is not linked to the deck…` | Link the repository (step 8), or turn **Publishing from GitHub** back on in the deck’s **GitHub repository** section. |
+| `Nothing published: This repository is not linked to Engrami yet` (a warning, no red cross) | The repository is not linked yet: link it (step 8), then re-run with **Re-run all jobs**. |
+| `Invalid GitHub OIDC token` (401) | Engrami refused the exchange of the workflow’s GitHub identity for a publish token: check that the publish step of `.github/workflows/deck.yml` gives no other address in `hub-url` (without `hub-url`, it publishes to this site), then re-run with **Re-run jobs**. |
+| `This repository is not linked to the deck…` | The repository was linked before but is no longer linked to this deck: link it again (step 8), turn **Publishing from GitHub** back on in the deck’s **GitHub repository** section, or check that the `id` in `engrami.yaml` is the deck’s. |
 | `No credentials to publish` | The publish job lacks the `id-token: write` permission: give it as in step 8, or link the repository first. |
 | `Invalid or revoked publish token` | Only with an `ENGRAMI_TOKEN` secret: the token was regenerated or revoked. Publish from the linked repository and delete the secret, or copy a new token into it. |
 | `deck.id … does not match the deck of this token` | The `id` in `engrami.yaml` differs from the id of the deck created on this site: they must be the same. |

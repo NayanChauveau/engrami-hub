@@ -202,8 +202,11 @@ void test('« Publier avec GitHub » keeps marked screenshot placeholders, not r
     assert.ok((source(locale, slug).match(/<!-- capture: .+ -->/g) ?? []).length >= 3, locale)
     const html = guidePage(locale, slug)?.html ?? ''
     assert.ok(!html.includes('capture:'), locale)
-    for (const word of ['Use this template', 'ENGRAMI_TOKEN', 'ENGRAMI_HUB_URL', 'Actions'])
+    for (const word of ['Use this template', 'ENGRAMI_TOKEN', 'Re-run all jobs', 'Actions'])
       assert.ok(html.includes(word), `${locale}: ${word}`)
+    // The Action publishes to the public hub by default: no variable to create any more.
+    assert.ok(!html.includes('ENGRAMI_HUB_URL'), `${locale}: ENGRAMI_HUB_URL`)
+    assert.ok(!html.includes('New repository variable'), `${locale}: New repository variable`)
   }
 })
 

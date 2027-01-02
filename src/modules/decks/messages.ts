@@ -103,26 +103,20 @@ const fr = {
   deck: {
     breadcrumb: 'Fil d’Ariane',
     guideTitle: 'Mettre en ligne ce deck',
-    guideIntro: 'Trois étapes, depuis le dépôt GitHub du deck :',
+    guideIntro: 'Deux étapes, depuis le dépôt GitHub du deck :',
     guideSteps: {
       repository: {
         title: 'Le dépôt',
         before: 'Reliez le deck à son dépôt GitHub et donnez au job de publication la permission',
         after:
-          ' : il publie alors sans secret. Hors de GitHub, créez plutôt un jeton (secret ENGRAMI_TOKEN).',
+          ' : il publie alors sans secret ni réglage (le modèle la donne déjà). Hors de GitHub, créez plutôt un jeton (secret ENGRAMI_TOKEN).',
         link: 'Relier le dépôt',
         tokenLink: 'Créer un jeton',
       },
-      address: {
-        title: 'L’adresse du site',
-        before:
-          'Dans le dépôt, ouvrez Settings → Secrets and variables → Actions, onglet Variables, et ajoutez la variable',
-        after: 'avec cette valeur :',
-        label: 'Valeur de ENGRAMI_HUB_URL',
-      },
       push: {
-        title: 'Le push',
-        text: 'Poussez sur main : le workflow envoie chaque édition à Engrami. La première version attend la validation d’un administrateur.',
+        title: 'La publication',
+        text: 'Poussez sur main, ou relancez la dernière exécution du workflow Deck dans l’onglet Actions (Re-run all jobs) : chaque édition part sur Engrami. La première version attend la validation d’un administrateur.',
+        actions: 'Ouvrir les Actions du dépôt',
       },
     },
     guideLink: 'Lire le guide complet',
@@ -183,7 +177,6 @@ const fr = {
       'Dans le dépôt GitHub du deck, ouvrez Settings → Secrets and variables → Actions, puis ajoutez :',
     ciSecret: 'Secret',
     ciSecretValue: 'le jeton de ce deck, seulement pour publier sans dépôt relié',
-    ciVariable: 'Variable',
     ciOutro:
       'Poussez ensuite sur main : l’étape de publication du workflow envoie chaque édition à Engrami.',
     badgeTitle: 'Badge du README',
@@ -387,26 +380,20 @@ const en: DeckMessages = {
   deck: {
     breadcrumb: 'Breadcrumb',
     guideTitle: 'Put this deck online',
-    guideIntro: 'Three steps, from the deck’s GitHub repository:',
+    guideIntro: 'Two steps, from the deck’s GitHub repository:',
     guideSteps: {
       repository: {
         title: 'The repository',
         before: 'Link the deck to its GitHub repository and give the publish job the',
         after:
-          ' permission: it then publishes without a secret. Outside GitHub, create a token instead (the ENGRAMI_TOKEN secret).',
+          ' permission (the template already does): it then publishes without a secret or a setting. Outside GitHub, create a token instead (the ENGRAMI_TOKEN secret).',
         link: 'Link the repository',
         tokenLink: 'Create a token',
       },
-      address: {
-        title: 'The site address',
-        before:
-          'In the repository, open Settings → Secrets and variables → Actions, Variables tab, and add the variable',
-        after: 'with this value:',
-        label: 'Value of ENGRAMI_HUB_URL',
-      },
       push: {
-        title: 'The push',
-        text: 'Push to main: the workflow sends each edition to Engrami. The first version waits for an administrator’s approval.',
+        title: 'Publishing',
+        text: 'Push to main, or re-run the latest run of the Deck workflow in the Actions tab (Re-run all jobs): each edition goes to Engrami. The first version waits for an administrator’s approval.',
+        actions: 'Open the repository’s Actions',
       },
     },
     guideLink: 'Read the full guide',
@@ -466,7 +453,6 @@ const en: DeckMessages = {
       'In the deck’s GitHub repository, open Settings → Secrets and variables → Actions, then add:',
     ciSecret: 'Secret',
     ciSecretValue: 'this deck’s token, only to publish without a linked repository',
-    ciVariable: 'Variable',
     ciOutro: 'Then push to main: the workflow’s publish step sends each edition to Engrami.',
     badgeTitle: 'README badge',
     badgeIntro:

@@ -13,6 +13,7 @@ import { ratingsUseCases } from './application/ratings'
 import { deckReportsUseCases } from './application/deck-reports'
 import { githubConfig } from './application/github'
 import { githubLinksUseCases } from './application/github-links'
+import { authorSpacePath } from './paths'
 import { cardSuggestionsUseCases, suggestionRetention } from './application/card-suggestions'
 import { payloadCardSuggestionsStore } from './adapters/payload/card-suggestions-store'
 import { payloadSuggestionReportsStore } from './adapters/payload/suggestion-reports-store'
@@ -697,4 +698,5 @@ export const trustedPublishingDeps = (payload: Payload): TrustedPublishingDeps =
   log: (message, data) => {
     logger.info(data, message)
   },
+  authorSpaceUrl: `${new URL(payload.config.serverURL).origin}${authorSpacePath('en')}`,
 })

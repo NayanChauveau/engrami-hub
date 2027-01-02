@@ -34,6 +34,8 @@ export function inMemoryGithubLinks() {
   const links = new Map<number, DeckLink>()
   const decks = new Map<number, DeckFacts>()
   const states = new Map<string, State>()
+  /** Repository ids a verified version was built from (the versions table), kept after an unlink. */
+  const published = new Set<number>()
   let counter = 0
   const live = (state: State | undefined, customer: number, at: Date): state is State =>
     state?.customer === customer && state.expiresAt.getTime() > at.getTime()
@@ -51,10 +53,12 @@ export function inMemoryGithubLinks() {
     states: Map<string, State>
     links: Map<number, DeckLink>
     decks: Map<number, DeckFacts>
+    published: Set<number>
   } = {
     states,
     links,
     decks,
+    published,
     forDeck: async (deck) => links.get(deck) ?? null,
     linked: async (decks) => new Set(decks.filter((deck) => links.has(deck))),
     save: async ({
@@ -102,6 +106,9 @@ export function inMemoryGithubLinks() {
     remove: async (deck) => {
       links.delete(deck)
     },
+    knownRepository: async (repositoryId) =>
+      published.has(repositoryId) ||
+      [...links.values()].some((link) => link.repositoryId === repositoryId),
     publishCandidates: async (repositoryId, deckId) =>
       [...links.values()].flatMap((link) => {
         const facts = decks.get(link.deck)
@@ -115,7 +122,10 @@ export function inMemoryGithubLinks() {
     },
     verifiedPublish: async (deck, at, seen) => {
       const link = links.get(deck)
-      if (link) Object.assign(link, { lastVerifiedPublishAt: at, ...seen })
+      if (link) {
+        Object.assign(link, { lastVerifiedPublishAt: at, ...seen })
+        published.add(link.repositoryId)
+      }
     },
     markBroken: async (deck, reason: BrokenReason) => {
       const link = links.get(deck)

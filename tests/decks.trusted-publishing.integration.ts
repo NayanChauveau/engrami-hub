@@ -286,6 +286,25 @@ try {
     },
   )
 
+  await check(
+    'knownRepository: a link of any deck or setting, or a verified version, never a stranger',
+    async () => {
+      const repository = 33_000 + Math.floor(Math.random() * 1000)
+      assert.equal(await links.knownRepository(repository), false)
+      const d = await deck('known', `known-${u}`)
+      await link(d, repository)
+      await links.updateSettings(d.id, { publishing: false })
+      assert.equal(await links.knownRepository(repository), true)
+      // Unlinked before any verified publish: a stranger again.
+      await links.remove(d.id)
+      assert.equal(await links.knownRepository(repository), false)
+      // A verified version keeps it known after the unlink.
+      await version(d.id, '2026.03', source('7'.repeat(40), repository))
+      assert.equal(await links.knownRepository(repository), true)
+      assert.equal(await links.knownRepository(repository + 1), false)
+    },
+  )
+
   await check('a second session with the same jti is jti_used', async () => {
     const d = await deck('jti')
     const jti = `jti-${u}`

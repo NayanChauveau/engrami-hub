@@ -29,15 +29,15 @@ The `engrami` library (version 0.3.0 or later) provides the `engrami publish` co
 
 ```sh
 export ENGRAMI_TOKEN=enk_your_token
-uvx --from "git+https://github.com/NayanChauveau/engrami@v0#subdirectory=cli" engrami publish dist --hub https://<hub>
+uvx --from "git+https://github.com/NayanChauveau/engrami@v0#subdirectory=cli" engrami publish dist --hub https://engrami.app
 ```
 
-Replace `https://<hub>` with this site’s address, as shown on your deck’s page. In a repository created from the template, the library is already there:
+In a repository created from the template, the library is already there:
 
 ```sh
 export ENGRAMI_TOKEN=enk_your_token
 ENGRAMI_VERSION="$(date -u +%Y-%m-%dT%H:%M:%SZ)" uv run compile
-uv run engrami publish dist --hub https://<hub>
+uv run engrami publish dist --hub https://engrami.app
 ```
 
 Good to know:
@@ -59,7 +59,7 @@ For example with `curl`, for the `en` edition:
 ```sh
 export ENGRAMI_TOKEN=enk_your_token
 tar -czf en.tar.gz -C dist/en .
-curl --request POST "https://<hub>/api/publish/en" \
+curl --request POST "https://engrami.app/api/publish/en" \
   --header "Authorization: Bearer $ENGRAMI_TOKEN" \
   --header "Content-Type: application/gzip" \
   --data-binary @en.tar.gz

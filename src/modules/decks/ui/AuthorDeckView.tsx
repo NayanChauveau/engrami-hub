@@ -16,7 +16,7 @@ import { AuthorTagsForm } from './AuthorTagsForm'
 import { formatDate, statusLabel } from './format'
 import type { RevokeResult, TagResult, TokenResult } from './results'
 import type { AuthorTagsInput } from './tag-forms'
-import { RepositorySection, type RepositoryLink } from './RepositorySection'
+import { RepositorySection, workflowRunsURL, type RepositoryLink } from './RepositorySection'
 import { TokenPanel, type TokenState } from './TokenPanel'
 
 const focus =
@@ -31,9 +31,9 @@ const tokenStateOf = (deck: Deck): TokenState =>
 /**
  * One deck of the author (spec 2026-11-26-refonte-ux, « Détail d'un deck »; spec
  * 2026-12-28-trusted-publishing, « Author space »): breadcrumb, icon, name and status (a hidden
- * deck's reason with it). Until a first version is received, the 3-step guide (the repository
- * linked with the publish job's `id-token: write`, or a token outside GitHub; the
- * `ENGRAMI_HUB_URL` variable with the hub's address to copy; the push), then « Dépôt GitHub », the
+ * deck's reason with it). Until a first version is received, the 2-step guide (the repository
+ * linked with the publish job's `id-token: write`, or a token outside GitHub; the push or a re-run,
+ * with a link to the linked repository's Actions), then « Dépôt GitHub », the
  * editions with their addresses and versions, and « Publier hors de GitHub » (the token, created on
  * demand). Once a version is in, a short CI reminder takes the guide's place, and the README badge's
  * Markdown is offered to copy (not for a hidden deck, whose badge is neutral).
@@ -52,7 +52,7 @@ export function AuthorDeckView({
   github,
 }: {
   locale: Locale
-  /** The hub's public address: `ENGRAMI_HUB_URL` and the editions' addresses. */
+  /** The hub's public address: the editions' addresses and the README badge. */
   origin: string
   handle: string
   deck: Deck
@@ -138,7 +138,7 @@ export function AuthorDeckView({
         <Section id="deck-guide" title={t.guideTitle} className="border border-primary/40">
           <div className="flex flex-col gap-4">
             <p className="text-sm text-muted-foreground">{t.guideIntro}</p>
-            <ol className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-3">
+            <ol className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">
               <li className="flex min-w-0 flex-col gap-2 rounded-lg border border-dashed border-border p-4 text-sm">
                 <h3 className="font-semibold">1 · {steps.repository.title}</h3>
                 <p className="text-muted-foreground">
@@ -157,24 +157,15 @@ export function AuthorDeckView({
                 </p>
               </li>
               <li className="flex min-w-0 flex-col gap-2 rounded-lg border border-dashed border-border p-4 text-sm">
-                <h3 className="font-semibold">2 · {steps.address.title}</h3>
-                <p className="text-muted-foreground">
-                  {steps.address.before} <code className={code}>ENGRAMI_HUB_URL</code>{' '}
-                  {steps.address.after}
-                </p>
-                <CopyField
-                  key={origin}
-                  label={steps.address.label}
-                  value={origin}
-                  testId="hub-url"
-                  copy={messages.token.copy}
-                  copied={messages.token.copied}
-                  failed={messages.token.copyFailed}
-                />
-              </li>
-              <li className="flex min-w-0 flex-col gap-2 rounded-lg border border-dashed border-border p-4 text-sm">
-                <h3 className="font-semibold">3 · {steps.push.title}</h3>
+                <h3 className="font-semibold">2 · {steps.push.title}</h3>
                 <p className="text-muted-foreground">{steps.push.text}</p>
+                {github?.link && (
+                  <p>
+                    <a href={workflowRunsURL(github.link)} className={inlineLink}>
+                      {steps.push.actions}
+                    </a>
+                  </p>
+                )}
               </li>
             </ol>
             {guideLink}
@@ -269,14 +260,6 @@ export function AuthorDeckView({
                   {t.ciSecret} <code className={code}>ENGRAMI_TOKEN</code>
                 </dt>
                 <dd className="text-muted-foreground">{t.ciSecretValue}</dd>
-              </div>
-              <div className="flex min-w-0 flex-col gap-1">
-                <dt className="font-medium">
-                  {t.ciVariable} <code className={code}>ENGRAMI_HUB_URL</code>
-                </dt>
-                <dd>
-                  <code className="font-mono break-all">{origin}</code>
-                </dd>
               </div>
             </dl>
             <p className="text-muted-foreground">{t.ciOutro}</p>

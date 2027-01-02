@@ -90,6 +90,7 @@ function setup(options: { status?: DeckStatus; wait?: number | null } = {}) {
     log: (message, data) => {
       logs.push({ message, data })
     },
+    authorSpaceUrl: 'https://hub.example/en/compte/decks',
   }
   /** A JWT the fake verifier accepts with these claims. */
   const mint = (overrides: Record<string, unknown> = {}) => {
@@ -200,6 +201,43 @@ void test('no linked deck with publishing on is a 403 link', async () => {
   await t.links.updateSettings(OTHER_DECK, { publishing: false })
   assert.equal(refusal(await t.exchange(t.mint())).where, 'link')
   assert.equal(t.sessions.rows.size, 0)
+})
+
+const NEW_REPOSITORY = {
+  status: 403,
+  where: 'new_repository',
+  message:
+    'This repository is not linked to Engrami yet. To publish it, link it from your author space: https://hub.example/en/compte/decks',
+}
+
+void test('a repository never linked nor verified-published is a 403 new_repository', async () => {
+  const t = setup()
+  assert.deepEqual(refusal(await t.exchange(t.mint())), NEW_REPOSITORY)
+  // Another repository linked to the same deck id does not make this one known.
+  await t.link(DECK, {}, { id: REPO_ID + 1 })
+  assert.deepEqual(refusal(await t.exchange(t.mint({ jti: 'j2' }))), NEW_REPOSITORY)
+  assert.equal(t.sessions.rows.size, 0)
+})
+
+void test('a repository that published verified stays a 403 link after its link is removed', async () => {
+  const t = setup()
+  await t.link(DECK)
+  success(await t.exchange(t.mint()))
+  await t.links.remove(DECK)
+  assert.equal(refusal(await t.exchange(t.mint({ jti: 'j2' }))).where, 'link')
+})
+
+void test('a repository linked then unlinked before any publish is new again', async () => {
+  const t = setup()
+  await t.link(DECK)
+  await t.links.remove(DECK)
+  assert.equal(refusal(await t.exchange(t.mint())).where, 'new_repository')
+})
+
+void test('a repository known from a verified version stays a 403 link', async () => {
+  const t = setup()
+  t.links.published.add(REPO_ID)
+  assert.equal(refusal(await t.exchange(t.mint())).where, 'link')
 })
 
 void test('several candidates with that deck id are a 409 naming the handles', async () => {
@@ -361,12 +399,12 @@ void test('a renamed repository (same ids, new owner/name) is accepted and the l
   assert.equal(link.name, 'verbs-deck-2')
 })
 
-void test('a re-created repository (new id, same name) is not linked', async () => {
+void test('a re-created repository (new id, same name) is a new repository', async () => {
   const t = setup()
   await t.link(DECK)
   assert.equal(
     refusal(await t.exchange(t.mint({ repository_id: String(REPO_ID + 1) }))).where,
-    'link',
+    'new_repository',
   )
   assert.equal(t.sessions.rows.size, 0)
 })

@@ -127,6 +127,11 @@ export interface GithubLinksStore {
   ): Promise<DeckLink>
   /** Deletes the link and revokes the deck's publish sessions. */
   remove(deck: RecordId): Promise<void>
+  /**
+   * Whether this repository id was ever seen by Engrami: a link (of any deck, publishing on or
+   * off, broken or not), or a version a verified publish built from it (kept after an unlink).
+   */
+  knownRepository(repositoryId: number): Promise<boolean>
   /** The links of that repository id with `publishing` on whose deck's `deckId` is `deckId`. */
   publishCandidates(repositoryId: number, deckId: string): Promise<PublishCandidate[]>
   /**
