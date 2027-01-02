@@ -2,7 +2,7 @@ import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import type { Locale } from '@/core/i18n/locales'
 import { accountPath, asDeletionLinkError, providerFailureOf } from '../paths'
-import { appleSignIn, googleSignIn, visitorSession } from '../server'
+import { appleSignIn, googleSignIn, passkeySignIn, visitorSession } from '../server'
 import { providerNotice, signInNotice } from './sign-in-notice'
 
 /**
@@ -20,7 +20,7 @@ export async function signInState(
   locale: Locale,
   error: string | undefined,
   failure?: string,
-): Promise<{ notice: string | null; google: boolean; apple: boolean }> {
+): Promise<{ notice: string | null; google: boolean; apple: boolean; passkey: boolean }> {
   const linkError = asDeletionLinkError(error)
   if (await visitorSession(await headers()))
     redirect(linkError ? `${accountPath(locale)}?error=${linkError}` : accountPath(locale))
@@ -29,5 +29,7 @@ export async function signInState(
     notice: failed ? providerNotice(locale, failed) : signInNotice(locale, error),
     google: googleSignIn(),
     apple: appleSignIn(),
+    // CPT-099: the browser suggests its passkeys in the email field.
+    passkey: passkeySignIn(),
   }
 }

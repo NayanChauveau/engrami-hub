@@ -20,6 +20,14 @@ export const accountMessages = textes({
       ignore:
         'Vous n’avez rien demandé ? Ignorez cet e-mail : personne ne peut se connecter sans ce code.',
     },
+    passkeyCode: {
+      subject: (site: string) => `Votre code de confirmation ${site}`,
+      title: 'Vérifiez qu’il s’agit bien de vous',
+      intro: 'Saisissez ce code pour ajouter une passkey à votre compte.',
+      validity: 'Il est valable 10 minutes.',
+      ignore:
+        'Vous n’avez rien demandé ? Sans ce code, personne ne peut ajouter de passkey. Fermez dans Mon compte les sessions que vous ne reconnaissez pas.',
+    },
     deletionEmail: {
       subject: (site: string) => `Confirmez la suppression de votre compte ${site}`,
       title: 'Suppression de votre compte',
@@ -45,6 +53,35 @@ export const accountMessages = textes({
       newCode: 'Ce code n’est plus valable. Demandez-en un nouveau.',
       refused: 'Ce compte ne peut pas être créé. Écrivez-nous.',
       error: 'Connexion impossible. Réessayez.',
+    },
+    passkeys: {
+      way: {
+        face: 'Face ID',
+        touch: 'Touch ID',
+        fingerprint: 'votre empreinte',
+        other: 'votre appareil',
+      },
+      accept: {
+        face: 'Activer Face ID',
+        touch: 'Activer Touch ID',
+        fingerprint: 'Activer l’empreinte',
+        other: 'Activer la passkey',
+      },
+      holder: {
+        face: 'Votre téléphone',
+        touch: 'Votre Mac',
+        fingerprint: 'Votre téléphone',
+        other: 'Votre appareil',
+      },
+      offerTitle: (way: string) => `Se connecter avec ${way} la prochaine fois\u00a0?`,
+      offerGlance: 'Un regard suffira, sans code ni email à ouvrir.',
+      offerGesture: 'Un geste suffira, sans code ni email à ouvrir.',
+      offerKey: (holder: string) => `${holder} garde la clé\u00a0: rien ne part chez nous.`,
+      offerCode: 'Le code par email marchera toujours, sur un autre appareil.',
+      decline: 'Pas maintenant',
+      refused: 'Cette passkey n’est plus reconnue',
+      refusedHint:
+        'Elle a été supprimée de votre compte. Recevez un code par email pour vous connecter.',
     },
     providers: {
       google: 'Continuer avec Google',
@@ -95,6 +132,34 @@ export const accountMessages = textes({
       signOutEverywhere: 'Se déconnecter de tous mes appareils',
       signOutEverywhereHint:
         'Ferme aussi les sessions ouvertes dans vos autres navigateurs et sur vos autres appareils.',
+      // « Sessions ouvertes » (CPT-103, CPT-104, Site-Compte, App-Appareils).
+      passkeysTitle: 'Passkeys',
+      passkeyAdded: (date: string) => `Ajoutée le ${date}`,
+      passkeyUsed: (when: string) => `utilisée ${when}`,
+      addPasskey: 'Ajouter une passkey',
+      removePasskey: 'Supprimer',
+      removePasskeyTitle: (name: string) => `Supprimer la passkey «\u00a0${name}\u00a0»\u00a0?`,
+      removePasskeyText:
+        'Elle n’ouvrira plus votre compte. Vous pourrez toujours vous connecter par le code.',
+      cancel: 'Annuler',
+      passkeyCodeTitle: 'Vérifiez qu’il s’agit bien de vous',
+      passkeyCodeText: (email: string, way: string) =>
+        `Saisissez le code envoyé à ${email}. Ensuite, votre appareil vous demandera ${way}.`,
+      passkeyCode: 'Code',
+      passkeyCodeResend: 'Renvoyer le code',
+      passkeyCodeSubmit: 'Continuer',
+      passkeyWrongCode: 'Ce code ne correspond pas. Vérifiez-le ou demandez-en un nouveau.',
+      passkeyExpiredCode: 'Ce code n’est plus valable. Demandez-en un nouveau.',
+      passkeyAdded2: 'La passkey est ajoutée : la prochaine fois, un geste suffira.',
+      passkeyFailed: 'La passkey n’a pas pu être ajoutée. Réessayez, ou continuez avec le code.',
+      passkeysError:
+        'Vos passkeys ne peuvent pas être lues ou supprimées pour le moment. Réessayez dans quelques instants.',
+      devicesTitle: 'Sessions ouvertes',
+      thisDevice: 'Cet appareil · maintenant',
+      closeSession: 'Fermer',
+      unknownDevice: 'Appareil',
+      devicesError:
+        'Impossible de lire vos sessions pour le moment. Réessayez dans quelques instants.',
       deleteTitle: 'Supprimer mon compte',
       deleteIntro:
         'La suppression est définitive : votre compte et les données qui y sont liées sont effacés.',
@@ -136,6 +201,14 @@ export const accountMessages = textes({
       validity: 'It is valid for 10 minutes.',
       ignore: 'Didn’t ask for it? Ignore this email: nobody can sign in without this code.',
     },
+    passkeyCode: {
+      subject: (site: string) => `Your ${site} confirmation code`,
+      title: 'Check that it’s you',
+      intro: 'Enter this code to add a passkey to your account.',
+      validity: 'It is valid for 10 minutes.',
+      ignore:
+        'Didn’t ask for it? Nobody can add a passkey without this code. In My account, close the sessions you don’t recognise.',
+    },
     deletionEmail: {
       subject: (site: string) => `Confirm the deletion of your ${site} account`,
       title: 'Delete your account',
@@ -161,6 +234,34 @@ export const accountMessages = textes({
       newCode: 'This code no longer works. Ask for a new one.',
       refused: 'This account cannot be created. Write to us.',
       error: 'Sign-in failed. Please try again.',
+    },
+    passkeys: {
+      way: {
+        face: 'Face ID',
+        touch: 'Touch ID',
+        fingerprint: 'your fingerprint',
+        other: 'your device',
+      },
+      accept: {
+        face: 'Turn on Face ID',
+        touch: 'Turn on Touch ID',
+        fingerprint: 'Turn on fingerprint',
+        other: 'Turn on the passkey',
+      },
+      holder: {
+        face: 'Your phone',
+        touch: 'Your Mac',
+        fingerprint: 'Your phone',
+        other: 'Your device',
+      },
+      offerTitle: (way: string) => `Sign in with ${way} next time?`,
+      offerGlance: 'A glance will do, no code or email to open.',
+      offerGesture: 'One gesture will do, no code or email to open.',
+      offerKey: (holder: string) => `${holder} keeps the key: nothing is sent to us.`,
+      offerCode: 'The email code will always work, on another device too.',
+      decline: 'Not now',
+      refused: 'This passkey is no longer recognised',
+      refusedHint: 'It was removed from your account. Get a code by email to sign in.',
     },
     providers: {
       google: 'Continue with Google',
@@ -210,6 +311,32 @@ export const accountMessages = textes({
       signOutEverywhere: 'Sign out of all my devices',
       signOutEverywhereHint:
         'Also ends the sessions open in your other browsers and on your other devices.',
+      passkeysTitle: 'Passkeys',
+      passkeyAdded: (date: string) => `Added on ${date}`,
+      passkeyUsed: (when: string) => `used ${when}`,
+      addPasskey: 'Add a passkey',
+      removePasskey: 'Remove',
+      removePasskeyTitle: (name: string) => `Remove the passkey “${name}”?`,
+      removePasskeyText:
+        'It will no longer open your account. You can always sign in with the code.',
+      cancel: 'Cancel',
+      passkeyCodeTitle: 'Check that it’s you',
+      passkeyCodeText: (email: string, way: string) =>
+        `Enter the code sent to ${email}. Then your device will ask for ${way}.`,
+      passkeyCode: 'Code',
+      passkeyCodeResend: 'Send the code again',
+      passkeyCodeSubmit: 'Continue',
+      passkeyWrongCode: 'This code does not match. Check it or ask for a new one.',
+      passkeyExpiredCode: 'This code is no longer valid. Ask for a new one.',
+      passkeyAdded2: 'The passkey is added: next time, one gesture will do.',
+      passkeyFailed: 'The passkey could not be added. Try again, or go on with the code.',
+      passkeysError:
+        'Your passkeys cannot be read or removed right now. Please try again in a few moments.',
+      devicesTitle: 'Open sessions',
+      thisDevice: 'This device · now',
+      closeSession: 'Close',
+      unknownDevice: 'Device',
+      devicesError: 'Your sessions cannot be read right now. Please try again in a few moments.',
       deleteTitle: 'Delete my account',
       deleteIntro: 'Deletion is final: your account and the data linked to it are erased.',
       deleteStart: 'Delete my account',

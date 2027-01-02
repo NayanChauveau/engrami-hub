@@ -517,8 +517,8 @@ export const githubClient = (env: Record<string, string | undefined> = process.e
   const slug = decksSettings.githubApp?.slug
   const config = slug ? readGitHubConfig(env, slug) : null
   if (config) return githubApp(config)
-  // The browser journeys' fake GitHub: only the suite's development server sets the file, never
-  // production (fakeGitHubFile), and never beside the real App's secrets.
+  // The browser journeys' fake GitHub: only the suite sets the file, never a public production
+  // site (fakeGitHubFile: its local build alone), and never beside the real App's secrets.
   const file = fakeGitHubFile(env)
   if (!file) warnIgnoredFakeGitHub(env)
   return file ? fileGitHub(file, env['APP_URL'] ?? '') : null

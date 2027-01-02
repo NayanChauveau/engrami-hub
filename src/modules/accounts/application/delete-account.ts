@@ -1,5 +1,6 @@
 import {
   assertDeletable,
+  prepareDeletion,
   cleanAfterDeletion,
   type AccountDeletionExtension,
   type DeletionAccount,
@@ -52,7 +53,8 @@ async function removeCustomerOrReport(
 /**
  * The visitor's own deletion, around Better Auth's deletion of the user. Nothing may still stop it
  * (the site's modules say what, `deletion-guard.ts`): checked again here, since the state may have
- * changed since the request. Then the customer goes first: if that fails, Better Auth deletes
+ * changed since the request. Then each module reads what it keeps of the account (beforeDeleted),
+ * and the customer goes first: if that fails, Better Auth deletes
  * nothing and the visitor, still signed in, can ask for a new link. Once the user is gone, the
  * customer is removed again, in case a request that read the session just before recreated it,
  * then the modules clean what still holds the address. What is still left after a failure there
@@ -67,6 +69,7 @@ export function visitorDeletion(
   return {
     beforeUserDeleted: async (account: DeletionAccount) => {
       await assertDeletable(extensions, account, locale)
+      await prepareDeletion(extensions, account)
       await removeCustomerOrReport(account.authUserId, 'before-user-deleted', records, report)
     },
     afterUserDeleted: async (account: DeletionAccount) => {

@@ -56,7 +56,8 @@ export async function typeTotpCode(page: Page, secret: string) {
 
 /**
  * Types the code into the form of `endpoint` (verify-totp or setup-totp) and ends as soon as the
- * page leaves the form, which it does only for an accepted code (payload-totp: a refused code
+ * page has left the form and /admin/login for the page they open (committed, never loaded), which it
+ * does only for an accepted code (payload-totp: a refused code
  * empties the form, which stays): the session then carries the second factor. It never waits for
  * the page the form opens, which no caller needs (each goes on to a page or a request of its own):
  * after an accepted code, that page (the dashboard, through /admin/login) took more than 20 s to
@@ -78,16 +79,25 @@ async function typeAcceptedCode(
         !new URL(request.url()).pathname.endsWith(`/${endpoint}`),
       { timeout: 20_000 },
     )
-    .then(
-      () => undefined,
+    .catch(
       (error: unknown) =>
         new Error(`Code TOTP refusé par /api/${endpoint} : la page est restée sur le formulaire`, {
           cause: error,
         }),
     )
   await typeTotpCode(page, secret)
-  const refused = await leaving
-  if (refused) throw refused
+  const left = await leaving
+  if (left instanceof Error) throw left
+  // Accepted: the session came with the answer. The form goes back to the page it was opened from;
+  // from /admin/login, that page's own script goes on to /admin once loaded, a second navigation
+  // that cut the caller's next page short (« goto is interrupted by another navigation to /admin »
+  // on the production build, série 62). Going straight to where that chain ends replaces it, and
+  // waits for the answer only, never for the page to load (on a loaded machine, the dashboard
+  // takes 20 s and more: the site's own journeys hold it longer still).
+  const back = new URL(left.url())
+  await page.goto(/\/admin\/login\/?$/.test(back.pathname) ? '/admin' : back.href, {
+    waitUntil: 'commit',
+  })
 }
 
 /** First sign-in: the setup view shows the key, as an authenticator app or password manager reads it. */

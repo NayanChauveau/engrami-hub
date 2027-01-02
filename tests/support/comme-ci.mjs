@@ -127,9 +127,11 @@ export function parseArgs(argv) {
   let times = 1
   let cpus = 4
   let grep
+  let end = false
   const files = []
   for (const arg of argv) {
-    if (arg.startsWith('--group=')) group = arg.slice('--group='.length)
+    if (arg === '--au-bout') end = true
+    else if (arg.startsWith('--group=')) group = arg.slice('--group='.length)
     else if (arg.startsWith('--fois=')) times = Number(arg.slice('--fois='.length))
     else if (arg.startsWith('--cpus=')) cpus = Number(arg.slice('--cpus='.length))
     else if (arg.startsWith('--grep=')) grep = arg.slice('--grep='.length)
@@ -143,19 +145,24 @@ export function parseArgs(argv) {
     throw new Error(
       'Des fichiers ou --grep : seulement avec --group=browser (les parcours Playwright)',
     )
-  return { groups: group ? [group] : PULL_REQUEST_GROUPS, times, cpus, files, grep }
+  return { groups: group ? [group] : PULL_REQUEST_GROUPS, times, cpus, files, grep, end }
 }
 
-/** The arguments of tests/run.mjs for one group; Playwright's own after `--`. */
-export function suiteArgs({ group, times, files, grep }) {
-  const args = ['tests/run.mjs', `--group=${group}`]
+/**
+ * The arguments of tests/run.mjs for one group; Playwright's own after `--`. `end` (--au-bout):
+ * every stage and every journey is played, and the run lists all its reds (règle du porteur,
+ * 29 December 2026: « on runne tout pour avoir tous les rouges, et on fixe tout d'un coup »);
+ * otherwise the first red journey stops the browser group.
+ */
+export function suiteArgs({ group, times, files, grep, end = false }) {
+  const args = ['tests/run.mjs', `--group=${group}`, ...(end ? ['--au-bout'] : [])]
   if (group !== 'browser') return args
   return [
     ...args,
     '--',
     `--repeat-each=${times}`,
     '--retries=0',
-    '--max-failures=1',
+    ...(end ? [] : ['--max-failures=1']),
     ...files,
     ...(grep ? [`--grep=${grep}`] : []),
   ]
@@ -167,20 +174,21 @@ const quote = (/** @type {string} */ word) =>
 
 /**
  * What the container runs: the install a runner makes, then each group in turn (another group N
- * times), stopping at the first red one.
+ * times), stopping at the first red one, or going on to the end with --au-bout.
  * @param {{ groups: string[], times: number, files: string[], grep?: string | undefined }} options
  */
-export function insideScript({ groups, times, files, grep }) {
+export function insideScript({ groups, times, files, grep, end = false }) {
   const runs = groups.flatMap((group) =>
     Array.from({ length: group === 'browser' ? 1 : times }, () =>
-      ['node', ...suiteArgs({ group, times, files, grep })].map(quote).join(' '),
+      ['node', ...suiteArgs({ group, times, files, grep, end })].map(quote).join(' '),
     ),
   )
   return [
     'set -euo pipefail',
     `pnpm config set store-dir /pnpm-store >/dev/null`,
     'pnpm install --frozen-lockfile --prefer-offline',
-    ...runs,
+    // --au-bout: a red group is noted, the next ones still run, and the run ends red.
+    ...(end ? ['red=0', ...runs.map((run) => `${run} || red=1`), 'exit "$red"'] : runs),
   ].join('\n')
 }
 
@@ -288,19 +296,74 @@ function must(command, args, options = {}) {
 }
 
 /**
+ * The commit the rehearsal plays: HEAD when the folder is clean; otherwise a commit of its own of
+ * the working folder (its modified and new files, the ignored ones left out), made through a
+ * temporary index on top of HEAD: no branch moves, the folder's index and files stay as they are
+ * (seen in a site, 30 December 2026: the commit without the work in progress was played, and its journeys noted).
+ * @param {string} root
+ */
+export function workingCommit(root) {
+  const head = must('git', ['-C', root, 'rev-parse', 'HEAD'])
+  if (!must('git', ['-C', root, 'status', '--porcelain'])) return head
+  const folder = mkdtempSync(join(tmpdir(), 'comme-ci-index-'))
+  const env = { ...process.env, GIT_INDEX_FILE: join(folder, 'index') }
+  try {
+    must('git', ['-C', root, 'read-tree', head], { env })
+    must('git', ['-C', root, 'add', '--all'], { env })
+    const tree = must('git', ['-C', root, 'write-tree'], { env })
+    return must(
+      'git',
+      ['-C', root, 'commit-tree', tree, '-p', head, '-m', 'comme-ci : le dossier de travail'],
+      {
+        env: {
+          ...env,
+          GIT_AUTHOR_NAME: env.GIT_AUTHOR_NAME ?? 'comme-ci',
+          GIT_AUTHOR_EMAIL: env.GIT_AUTHOR_EMAIL ?? 'comme-ci@localhost',
+          GIT_COMMITTER_NAME: env.GIT_COMMITTER_NAME ?? 'comme-ci',
+          GIT_COMMITTER_EMAIL: env.GIT_COMMITTER_EMAIL ?? 'comme-ci@localhost',
+        },
+      },
+    )
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+}
+
+/**
  * The commit alone in `clone`, with its own .git as a runner's checkout has, and the remote of
  * GitHub as origin. A detached commit is reached by a ref of a moment, removed after.
+ * origin/main too, as ci.yml fetches it after its checkout, for the checks that compare with
+ * production (a site's migrations, ENV-008): the working folder's origin/main, the last main
+ * fetched from GitHub, never its local main, which may be ahead (release of 29 December 2026: the
+ * check was skipped in the container, and the rehearsal stopped at static). None when the folder
+ * has never fetched it, as before.
+ * @param {string} root @param {string} commit @param {string} clone @param {string} remote
  */
-function cloneCommit(root, commit, clone, remote) {
+export function cloneCommit(root, commit, clone, remote) {
   const ref = `refs/comme-ci/${String(process.pid)}`
-  must('git', ['update-ref', ref, commit])
+  const production = 'refs/remotes/origin/main'
+  const hasProduction =
+    spawnSync('git', ['-C', root, 'rev-parse', '--verify', '--quiet', production], {
+      stdio: 'ignore',
+    }).status === 0
+  must('git', ['-C', root, 'update-ref', ref, commit])
   try {
     must('git', ['init', '--quiet', clone])
     must('git', ['-C', clone, 'fetch', '--quiet', '--no-tags', root, ref])
     must('git', ['-C', clone, 'checkout', '--quiet', '--detach', 'FETCH_HEAD'])
     if (remote) must('git', ['-C', clone, 'remote', 'add', 'origin', remote])
+    if (hasProduction)
+      must('git', [
+        '-C',
+        clone,
+        'fetch',
+        '--quiet',
+        '--no-tags',
+        root,
+        `+${production}:${production}`,
+      ])
   } finally {
-    must('git', ['update-ref', '-d', ref])
+    must('git', ['-C', root, 'update-ref', '-d', ref])
   }
 }
 
@@ -373,20 +436,45 @@ function runContainer(args, container) {
 }
 
 /**
- * `pnpm test --comme-ci …`: the suite in a Linux container, on a clone of HEAD. Resolves to the
+ * What the rehearsal asks the machine's gate: its name and its groups, so a browser rehearsal is
+ * weighed as a browser suite, as tests/run.mjs asks for the other modes.
+ * @param {ReturnType<typeof parseArgs>} options
+ */
+export function lockRequest(options) {
+  return {
+    name: `pnpm test --comme-ci ${options.groups.join(',')} (répétition Linux)`,
+    groups: options.groups,
+  }
+}
+
+/**
+ * The journeys whose rodage this rehearsal notes (scripts/moteur.mjs): the browser files it was
+ * given, without --grep. The working folder is what is played (workingCommit), so what is noted
+ * is what ran.
+ * @param {ReturnType<typeof parseArgs>} options
+ */
+export function rodageFiles(options) {
+  if (!options.groups.includes('browser') || options.grep) return []
+  return options.files
+}
+
+/**
+ * `pnpm test --comme-ci …`: the suite in a Linux container, on a clone of the working folder
+ * (workingCommit). Resolves to the
  * exit code. @param {string[]} argv the runner's own arguments
  */
 export async function commeCi(argv) {
   const options = parseArgs(argv)
   const root = process.cwd()
-  const commit = must('git', ['rev-parse', 'HEAD'])
-  if (must('git', ['status', '--porcelain', '--untracked-files=no']))
-    console.log('Des fichiers suivis sont modifiés : la répétition joue le commit, sans eux.')
+  const commit = workingCommit(root)
+  if (commit !== must('git', ['rev-parse', 'HEAD']))
+    console.log(
+      'Le dossier a des changements pas encore committés : la répétition les joue, dans un commit à elle.',
+    )
+  const noted = rodageFiles(options)
   const remote = spawnSync('git', ['remote', 'get-url', 'origin'], { encoding: 'utf8' })
   const name = repositoryName(remote.status === 0 ? remote.stdout : '', root)
-  const release = await acquireTestLock({
-    name: `pnpm test --comme-ci ${options.groups.join(',')} (répétition Linux)`,
-  })
+  const release = await acquireTestLock(lockRequest(options))
   const parent = mkdtempSync(join(tmpdir(), 'comme-ci-'))
   const clone = join(parent, name)
   const container = `kit-comme-ci-${String(process.pid)}`
@@ -411,14 +499,13 @@ export async function commeCi(argv) {
       container,
     )
     const minutes = ((Date.now() - start) / 60000).toFixed(1)
-    const browserFiles = options.groups.includes('browser') && options.files.length && !options.grep
     if (code !== 0) {
       const kept = keepSuiteLog(clone, root)
       console.error(
         `\nÉchec de la répétition Linux (${minutes} min).${kept ? ` Journal de la suite gardé : ${kept}` : ''}`,
       )
       // The journeys of a red run start their passes in a row again from zero (scripts/moteur.mjs).
-      if (browserFiles) recordBrokenIn(historyFile(), options.files, 0, new Date(), false)
+      if (noted.length) recordBrokenIn(historyFile(), noted, 0, new Date(), false)
       return code
     }
     console.log(`\nRépétition Linux : vert, ${String(options.times)} fois (${minutes} min).`)
@@ -427,12 +514,12 @@ export async function commeCi(argv) {
       appendEntries(historyFile(), [
         { kind: 'repetition', commit, groups: options.groups, minutes: Number(minutes) },
       ])
-    if (browserFiles) {
-      recordBrokenIn(historyFile(), options.files, options.times)
+    if (noted.length) {
+      recordBrokenIn(historyFile(), noted, options.times)
       const flaky = seenFlaky('.')
-      const done = options.files.filter((file) => options.times >= runsFor(file, flaky))
+      const done = noted.filter((file) => options.times >= runsFor(file, flaky))
       if (done.length) console.log(`Rodage noté pour : ${done.join(', ')}.`)
-      for (const file of options.files.filter((each) => !done.includes(each)))
+      for (const file of noted.filter((each) => !done.includes(each)))
         console.log(
           `Rodage pas encore atteint pour ${file} : ${String(runsFor(file, flaky))} passages de suite (vu instable).`,
         )

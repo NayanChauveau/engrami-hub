@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { betterAuth } from 'better-auth'
 import type { BetterAuthOptions } from 'better-auth'
 import { APIError, createAuthMiddleware, getIP, isAPIError } from 'better-auth/api'
@@ -11,12 +11,36 @@ import { APPLE_ORIGIN, appleProvider, isAppleEnabled, type AppleEnv } from './ap
 import { appleRelay, type AppleRelayDeps, type RelayApi } from './apple-relay'
 import { blankOAuthTokens, googleProvider, type GoogleEnv } from './google'
 import { resolveAuthSecret } from './secret'
+import { methodOpen } from './methods'
+import {
+  accountPasskeysPlugin,
+  gatePasskeyRegistration,
+  noPasskeys,
+  PASSKEY_REGISTER_PATH,
+  PASSKEY_SIGN_IN_PATHS,
+  passkeyPlugin,
+  type PasskeyDeps,
+} from './passkeys'
+import {
+  devicesPlugin,
+  identityLinked,
+  journalOf,
+  purgeSecurityEvents,
+  refusedSignInOf,
+  sessionHooks,
+  sessionOptions,
+  slideOnRead,
+  type SecurityEventRecord,
+  type SecurityEventTold,
+  type SessionPolicy,
+} from './devices'
 import {
   EMAIL_LIMITED_PATHS,
   bodyEmail,
   codesBlocked,
   countFailure,
   countNetwork,
+  countRelay,
   countSend,
   emailLimitedPath,
   invalidAccountName,
@@ -24,6 +48,9 @@ import {
 
 /** Better Auth keeps its tables in their own Postgres schema, away from Payload's. */
 export const AUTH_SCHEMA = 'auth'
+
+/** Better Auth's routes that close every session of the account (journal: `sessions.closed_all`). */
+const CLOSING_PATHS: ReadonlySet<string> = new Set(['/revoke-sessions', '/revoke-other-sessions'])
 
 /** A magic link is single-use and valid for 15 minutes. */
 export const MAGIC_LINK_TTL_SECONDS = 900
@@ -98,9 +125,34 @@ export interface AuthSenders {
    * address may open one.
    */
   refusesNewAccount?: (email: string) => Promise<boolean>
+  /**
+   * A way in the site refuses (MOD-020): the print of a provider's identity (`google`, its `sub`)
+   * kept when its account was closed. Asked each time a provider's identity is joined to an account,
+   * new or not. None: every identity may join.
+   */
+  refusesIdentity?: (provider: string, subject: string) => Promise<boolean>
+  /**
+   * CPT-106: whether one more code may leave (`send`) or be tried (`verify`) for the relay account
+   * of Apple, counted by the relay account and by the network address of the request, if known.
+   */
+  relayAllows?: (
+    kind: 'send' | 'verify',
+    relayUserId: string,
+    request?: Request,
+  ) => Promise<boolean>
+  /** CPT-106: whether the site's modules keep anything for the relay account (it is then not erased). */
+  relayHolds?: (relayUserId: string) => Promise<boolean>
   /** B4: wrong codes across the site reached the hour's alert (FAILURE_ALERT_PER_HOUR); once. */
   codesWave?: (failures: number) => void
+  /** An event written in the security journal, with whether a notice is due (doc 71, K3). */
+  securityEventTold?: SecurityEventTold
+  /** The journal could not be written: reported, the sign-in or the closing goes on. */
+  securityEventFailed?: (error: unknown) => void
+  /** Passkeys (CPT-098 to CPT-101): the module's rules and codes; none, no passkey is added. */
+  passkeys?: PasskeyDeps
 }
+
+type Journal = (event: SecurityEventRecord, ctx: { context?: unknown } | null) => Promise<void>
 
 /** The code of the refusal of a new account: the clients word it (« Ce compte ne peut pas être créé »). */
 export const ACCOUNT_REFUSED = 'ACCOUNT_REFUSED'
@@ -112,8 +164,56 @@ const accountRefused = () =>
  * join to it what they kept for its email (extension `creation`). A site without a sender for it
  * runs nothing.
  */
-export function accountHooks(senders: Pick<AuthSenders, 'afterUserCreated' | 'refusesNewAccount'>) {
+export function accountHooks(
+  senders: Pick<AuthSenders, 'afterUserCreated' | 'refusesNewAccount' | 'refusesIdentity'>,
+  journal?: Journal,
+) {
   return {
+    // A provider's identity: refused when it is the print of a closed account (MOD-020), whatever
+    // the address (a new hidden address of Apple too); then its tokens are blanked (CPT-074). The
+    // user and its account are written in one transaction (`database.transaction`): refused here,
+    // the new user goes with it.
+    account: {
+      create: {
+        before: async <T extends { providerId: string; accountId: string }>(account: T) => {
+          if (
+            account.providerId !== 'credential' &&
+            (await senders.refusesIdentity?.(account.providerId, account.accountId))
+          )
+            throw accountRefused()
+          return blankOAuthTokens.create.before(account)
+        },
+        // CPT-107: a provider's identity joined to an account already open goes in the journal,
+        // which asks for its notice.
+        after: async (
+          account: { providerId: string; userId: string },
+          ctx: { context?: unknown } | null,
+        ) => {
+          if (!journal || account.providerId === 'credential') return
+          const context: unknown = ctx?.context
+          const internal: unknown =
+            typeof context === 'object' && context !== null
+              ? Reflect.get(context, 'internalAdapter')
+              : null
+          if (typeof internal !== 'object' || internal === null) return
+          const user = await (
+            internal as { findUserById(id: string): Promise<{ createdAt: Date } | null> }
+          ).findUserById(account.userId)
+          const now = new Date()
+          if (identityLinked(account, user, now))
+            await journal(
+              {
+                authUserId: account.userId,
+                kind: 'identity.linked',
+                method: account.providerId,
+                at: now,
+              },
+              ctx,
+            )
+        },
+      },
+      update: blankOAuthTokens.update,
+    },
     user: {
       create: {
         // An address the site refuses opens no account, whatever the way in (Google, Apple).
@@ -212,6 +312,10 @@ export function authRateLimit(env: { NODE_ENV?: string | undefined }) {
       // Starting a sign-in with a provider sends no email: one a second per network address, so
       // a whole venue behind one wifi signs in (CPT-031), where Better Auth's 3 in 10 s would not.
       '/sign-in/social': { window: 60, max: 60 },
+      // A link opened from its email sends nothing, and its token (single use, ten minutes) cannot
+      // be guessed: one a second per network address too, where the link plugin's own 5 a minute
+      // would stop a venue behind one wifi.
+      '/magic-link/verify': { window: 60, max: 60 },
     } as Record<string, false | { window: number; max: number }>,
   } as const
 }
@@ -250,14 +354,26 @@ export function getAuthOptions(
     env?: GoogleEnv & AppleEnv
     /** The instance's own sign-in code endpoints, for the relay address of Apple (createAuth). */
     relay?: AppleRelayDeps
+    /** The id of every new row: the module's own (doc 71); without it, the library's. */
+    generateId?: () => string
+    /** The ways open on the site (CPT-097); without it, every way, each behind its credentials. */
+    methods?: readonly string[]
+    /** How long a session lasts by its client, and its device (CPT-102, CPT-103); none: 7 days. */
+    sessions?: SessionPolicy
+    /** The site's name, shown by the device when a passkey is added (CPT-101). */
+    siteName?: string
   } = {},
 ) {
+  const journal = journalOf(senders.securityEventTold, senders.securityEventFailed)
   const secret = resolveAuthSecret(process.env)
   // A mobile app of the site (site.config.json, modules.accounts.mobileScheme) is trusted too.
   const app = options.mobileScheme ? [`${options.mobileScheme}://`] : []
   const env = options.env ?? process.env
+  const google = methodOpen(options.methods, 'google')
+  const passkeys = methodOpen(options.methods, 'passkey')
+  const apple = methodOpen(options.methods, 'apple') && isAppleEnabled(env)
   // Apple posts its answer from its own origin (form_post, CPT-071).
-  const providers = isAppleEnabled(env) ? [APPLE_ORIGIN] : []
+  const providers = apple ? [APPLE_ORIGIN] : []
   return {
     ...(baseURL ? { baseURL, trustedOrigins: [baseURL, ...app, ...providers] } : {}),
     ...(secret ? { secret } : {}),
@@ -280,8 +396,12 @@ export function getAuthOptions(
         }
         if (invalidAccountName(ctx.body))
           throw new APIError('BAD_REQUEST', { message: 'Invalid name' })
-        // Per network address, then per email, when the limiter runs (in production).
-        const limited = emailLimitedPath(ctx.path)
+        // CPT-101: the system's sheet to add a passkey, only after a recent sign-in or a code.
+        if (passkeys && ctx.path === PASSKEY_REGISTER_PATH)
+          await gatePasskeyRegistration(ctx, senders.passkeys ?? noPasskeys, new Date())
+        // Per network address, then per email, when the limiter runs (in production). A passkey's
+        // sign-in and its code are counted by network address like the codes (CPT-105).
+        const limited = emailLimitedPath(ctx.path) ?? passkeyLimitedPath(ctx.path)
         const email = bodyEmail(ctx.body)
         if (ctx.context.rateLimit.enabled && limited && ctx.request) {
           // Without a client IP (never behind Traefik), every such request shares one counter.
@@ -312,6 +432,24 @@ export function getAuthOptions(
       }),
       // A code refused for an address counts towards its block.
       after: createAuthMiddleware(async (ctx) => {
+        // CPT-102: a session read slides by its client's length, at most once a day.
+        if (!isAPIError(ctx.context.returned)) await slideOnRead(ctx, options.sessions, new Date())
+        // CPT-104: Better Auth's own « everywhere » (« Se déconnecter de tous mes appareils »).
+        if (CLOSING_PATHS.has(ctx.path) && !isAPIError(ctx.context.returned)) {
+          const signed = ctx.context.session
+          if (signed)
+            await journal(
+              { authUserId: signed.user.id, kind: 'sessions.closed_all', at: new Date() },
+              ctx,
+            )
+        }
+        // The journal: a wrong code for an account that exists, under the account's id.
+        if (emailLimitedPath(ctx.path) === 'verify' && isAPIError(ctx.context.returned)) {
+          const address = bodyEmail(ctx.body)
+          const found = address ? await ctx.context.internalAdapter.findUserByEmail(address) : null
+          const refused = refusedSignInOf(ctx.path, found, new Date())
+          if (refused) await journal(refused, ctx)
+        }
         if (!ctx.context.rateLimit.enabled || emailLimitedPath(ctx.path) !== 'verify') return
         const email = bodyEmail(ctx.body)
         if (email && isAPIError(ctx.context.returned))
@@ -323,12 +461,25 @@ export function getAuthOptions(
       cookiePrefix: 'customer',
       // Behind Traefik, the same header the starter's own request identity reads.
       ipAddress: { ipAddressHeaders: ['x-real-ip'] },
+      // Every new row's id is the kit's own (doc 71, accounts/adapters/crypto/account-id.ts, given by the
+      // module): the account's id, the key of the person everywhere, does not depend on the library.
+      ...(options.generateId ? { database: { generateId: options.generateId } } : {}),
     },
     // Optional sign-in with Google and Apple (CPT-071). Account linking stays Better Auth's default (on, no
     // trusted provider): a trusted provider would skip the check that the address is verified
     // (CPT-072). Its tokens are never kept (CPT-074).
-    socialProviders: { ...googleProvider(env), ...appleProvider(env) },
-    databaseHooks: { ...accountHooks(senders), account: blankOAuthTokens },
+    // A closed way (CPT-097) brings neither its provider nor its plugin: its routes do not exist.
+    socialProviders: {
+      ...(google ? googleProvider(env) : {}),
+      ...(apple ? appleProvider(env) : {}),
+    },
+    databaseHooks: {
+      ...accountHooks(senders, journal),
+      // CPT-102, CPT-103: the client, the device and the length of a session; no network address.
+      session: sessionHooks(options.sessions, undefined, journal),
+    },
+    // No cookie cache (CPT-104): a closed session is closed at once.
+    session: sessionOptions(options.sessions),
     user: {
       deleteUser: {
         enabled: true,
@@ -340,12 +491,7 @@ export function getAuthOptions(
       },
     },
     plugins: [
-      magicLink({
-        expiresIn: MAGIC_LINK_TTL_SECONDS,
-        sendMagicLink: senders.sendMagicLink,
-        // Only a SHA-256 of the token is stored: reading the database gives no usable sign-in link.
-        storeToken: 'hashed',
-      }),
+      ...(methodOpen(options.methods, 'email-link') ? [magicLinkPlugin(senders)] : []),
       emailOTP({
         otpLength: SIGN_IN_CODE.length,
         expiresIn: SIGN_IN_CODE.ttlSeconds,
@@ -355,10 +501,54 @@ export function getAuthOptions(
         sendVerificationOTP: signInCodeSender(senders),
       }),
       ...(options.mobileScheme ? [expo()] : []),
-      // The relay address of Apple, once (CPT-073): only where Apple is on.
-      ...(isAppleEnabled(env) ? [appleRelay(options.relay ?? noRelay)] : []),
+      // The relay address of Apple, once (CPT-073): only where Apple is open.
+      ...(apple ? [appleRelay(options.relay ?? noRelay)] : []),
+      // « Appareils » (CPT-103, CPT-104) and the security journal's table.
+      devicesPlugin(journal),
+      // Passkeys (CPT-098 to CPT-101): only where the site lists them (CPT-097).
+      ...(passkeys
+        ? [
+            passkeyPlugin(baseURL, options.siteName ?? 'Site', senders.passkeys ?? noPasskeys),
+            accountPasskeysPlugin(senders.passkeys ?? noPasskeys, journal),
+          ]
+        : []),
     ],
   } satisfies BetterAuthOptions
+}
+
+/**
+ * CPT-106: the relay codes' limit, on the module's pool, when the limiter runs (in production): by
+ * the relay account, then by the network address of the visitor's request when it is known.
+ */
+export function relayLimiter(env: NodeJS.ProcessEnv = process.env) {
+  return async (
+    kind: 'send' | 'verify',
+    relayUserId: string,
+    request?: Request,
+  ): Promise<boolean> => {
+    if (!authRateLimit(env).enabled) return true
+    const now = Date.now()
+    if (!(await countRelay(getPool(), relayUserId, kind, now))) return false
+    const network = request ? request.headers.get('x-real-ip') : null
+    return network ? countNetwork(getPool(), network, kind, now) : true
+  }
+}
+
+/** CPT-105: a passkey's sign-in counted like a code typed, its confirmation code like one sent. */
+function passkeyLimitedPath(path: string | undefined): 'send' | 'verify' | null {
+  if (!path) return null
+  if (PASSKEY_SIGN_IN_PATHS.has(path) || path === '/account/passkeys/confirm') return 'verify'
+  return path === '/account/passkeys/code' ? 'send' : null
+}
+
+/** The sign-in link (CPT-097: only where the site keeps the way « email-link »). */
+function magicLinkPlugin(senders: AuthSenders) {
+  return magicLink({
+    expiresIn: MAGIC_LINK_TTL_SECONDS,
+    sendMagicLink: senders.sendMagicLink,
+    // Only a SHA-256 of the token is stored: reading the database gives no usable sign-in link.
+    storeToken: 'hashed',
+  })
 }
 
 /** A Better Auth instance on the module's pool; the module keeps the one of the process. */
@@ -372,7 +562,14 @@ const noRelay: AppleRelayDeps = {
 export function createAuth(
   senders: AuthSenders,
   baseURL: string | undefined,
-  options: { mobileScheme?: string | undefined; env?: GoogleEnv & AppleEnv } = {},
+  options: {
+    mobileScheme?: string | undefined
+    env?: GoogleEnv & AppleEnv
+    generateId?: () => string
+    methods?: readonly string[]
+    sessions?: SessionPolicy
+    siteName?: string
+  } = {},
 ) {
   // The relay endpoints call the instance's own code endpoints, so that their limits apply.
   const ready: { api?: RelayApi } = {}
@@ -382,6 +579,8 @@ export function createAuth(
       return ready.api
     },
     ...(senders.afterRelayLinked ? { linked: senders.afterRelayLinked } : {}),
+    ...(senders.relayAllows ? { allows: senders.relayAllows } : {}),
+    ...(senders.relayHolds ? { holds: senders.relayHolds } : {}),
   }
   const auth = betterAuth(getAuthOptions(senders, baseURL, { ...options, relay }))
   ready.api = auth.api
@@ -452,6 +651,140 @@ export async function purgeExpiredAuthRecords(
     if (sessions.length > 0) await sessionsEnding(sessions)
   }
   await adapter.deleteMany({ model: 'session', where: expired })
+  // The security journal keeps a year.
+  await purgeSecurityEvents(adapter, now)
+}
+
+/**
+ * These accounts now, by their id (address, name — null when left empty — and when they opened),
+ * read by pages of 500, never one read per account; a deleted account is absent. A failing read
+ * throws.
+ */
+export async function authUsersById(
+  auth: Auth,
+  userIds: readonly string[],
+): Promise<Map<string, { email: string; name: string | null; createdAt: Date }>> {
+  const found = new Map<string, { email: string; name: string | null; createdAt: Date }>()
+  const unique = [...new Set(userIds)].filter(Boolean)
+  if (unique.length === 0) return found
+  const context = await auth.$context
+  for (let start = 0; start < unique.length; start += 500) {
+    const page = unique.slice(start, start + 500)
+    const users = await context.adapter.findMany<{
+      id: string
+      email: string
+      name?: string | null
+      createdAt: Date | string
+    }>({
+      model: 'user',
+      where: [{ field: 'id', operator: 'in', value: page }],
+      limit: page.length,
+    })
+    for (const user of users)
+      found.set(user.id, {
+        email: user.email,
+        name: user.name || null,
+        createdAt: new Date(user.createdAt),
+      })
+  }
+  return found
+}
+
+/**
+ * When each of these accounts last used a session (the later of a session's opening and last
+ * use), read together by pages of 500; an account without a session is absent. Its sessions only:
+ * what the sweep erased is kept by the site (the `sessions` extension). A failing read throws.
+ */
+export async function authLastSessionUses(
+  auth: Auth,
+  userIds: readonly string[],
+): Promise<Map<string, Date>> {
+  const found = new Map<string, Date>()
+  const unique = [...new Set(userIds)].filter(Boolean)
+  if (unique.length === 0) return found
+  const context = await auth.$context
+  for (let start = 0; start < unique.length; start += 500) {
+    const page = unique.slice(start, start + 500)
+    const sessions = await context.adapter.findMany<{
+      userId: string
+      createdAt: Date | string
+      updatedAt: Date | string
+    }>({ model: 'session', where: [{ field: 'userId', operator: 'in', value: page }] })
+    for (const session of sessions)
+      for (const at of [new Date(session.createdAt), new Date(session.updatedAt)]) {
+        const known = found.get(session.userId)
+        if (!known || at > known) found.set(session.userId, at)
+      }
+  }
+  return found
+}
+
+/**
+ * The account of an address (in lowercase, without spaces), or one opened for it now, signed in by
+ * code, its address confirmed only when said: never a second account for an address.
+ */
+export async function findOrCreateAuthUser(
+  auth: Auth,
+  person: { email: string; name: string; verified: boolean },
+): Promise<{ id: string; created: boolean }> {
+  const email = person.email.trim().toLowerCase()
+  const context = await auth.$context
+  const known = await context.internalAdapter.findUserByEmail(email)
+  if (known) return { id: known.user.id, created: false }
+  const user = await context.internalAdapter.createUser(
+    { email, name: person.name, emailVerified: person.verified },
+    { method: 'email-otp' },
+  )
+  return { id: user.id, created: true }
+}
+
+/**
+ * Signs in with the code sent to this address (a page that signs in while it acts, such as taking
+ * an offer): the account and the session's cookie to send back. A wrong or expired code throws.
+ */
+export async function authSignInByCode(
+  auth: Auth,
+  email: string,
+  code: string,
+  headers: Headers,
+): Promise<{ authUserId: string; email: string; setCookie: string | null }> {
+  const signedIn = await auth.api.signInEmailOTP({
+    body: { email, otp: code },
+    headers,
+    returnHeaders: true,
+  })
+  return {
+    authUserId: signedIn.response.user.id,
+    email: signedIn.response.user.email,
+    setCookie: signedIn.headers.get('set-cookie'),
+  }
+}
+
+/** A sign-in code for this address, as the email would bring it, never sent (the demo's entry). */
+export async function demoSignInCode(auth: Auth, email: string): Promise<string> {
+  return auth.api.createVerificationOTP({ body: { email, type: 'sign-in' } })
+}
+
+/**
+ * The token a deletion email would bring, stored as Better Auth's `/delete-user` stores it
+ * (`delete-account-<token>`, the account's id, 24 hours): the demo's entry to the deletion.
+ */
+export async function demoDeletionToken(
+  auth: Auth,
+  email: string,
+  now: Date = new Date(),
+  draw: () => string = () => randomBytes(16).toString('hex'),
+): Promise<string> {
+  const context = await auth.$context
+  const user = await context.internalAdapter.findUserByEmail(email)
+  if (!user) throw new Error(`Compte de démo absent : ${email} (pnpm demo:reset).`)
+  const token = draw()
+  await context.internalAdapter.createVerificationValue({
+    identifier: `delete-account-${token}`,
+    value: user.user.id,
+    expiresAt: new Date(now.getTime() + 24 * 60 * 60 * 1000),
+  })
+  return token
 }
 
 /** Which of these Better Auth users still exist. */
@@ -500,6 +833,21 @@ export async function authUserEmail(auth: Auth, userId: string): Promise<string 
   const context = await auth.$context
   const user = await context.internalAdapter.findUserById(userId)
   return user?.email ?? null
+}
+
+/**
+ * The account `userId` now, as the site's modules read it: its address, its name (null when left
+ * empty) and when it opened; null for a deleted account or no id. Read on each call, never kept.
+ */
+export async function authUserRecord(
+  auth: Auth,
+  userId: string,
+): Promise<{ email: string; name: string | null; createdAt: Date } | null> {
+  if (!userId) return null
+  const context = await auth.$context
+  const user = await context.internalAdapter.findUserById(userId)
+  if (!user?.email) return null
+  return { email: user.email, name: user.name || null, createdAt: new Date(user.createdAt) }
 }
 
 /** What a guard reads of the signed-in account: its id, its age, whether its email is confirmed. */

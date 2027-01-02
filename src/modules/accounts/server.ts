@@ -10,10 +10,18 @@ import {
   deleteAuthUser,
   authUsersByEmail,
   authUserEmail,
+  authUserRecord,
+  authUsersById,
+  authLastSessionUses,
+  authSignInByCode,
+  demoDeletionToken,
+  demoSignInCode,
+  findOrCreateAuthUser,
   authStanding,
   type AccountStanding,
   existingAuthUsers,
   purgeExpiredAuthRecords,
+  relayLimiter,
   type Auth,
   noReviewAccount,
   type ReviewAccountGate,
@@ -44,6 +52,7 @@ import {
   AccountDeletionBlocked,
   DELETION_BLOCKED,
   assertDeletable,
+  prepareDeletion,
   cleanAfterDeletion,
   deletionBlockers,
   deletionIntro,
@@ -54,6 +63,8 @@ import {
 } from './application/deletion-guard'
 import { accountFacts, isAccountPageExtension, type AccountFacts } from './application/account-page'
 import {
+  heldByModules,
+  identityRefusedByModules,
   isAccountCreationExtension,
   refusedByModules,
   sweepOpenings,
@@ -61,6 +72,12 @@ import {
   type AccountCreationExtension,
 } from './application/account-creation'
 import { requestLocale, requestSignInLink } from './application/sign-in-link'
+import { checkStepUp, issueStepUp, type StepUpOutcome } from './application/step-up'
+import { passkeyOfferDueFor, passkeyRules } from './application/passkeys'
+import { stepUpCrypto } from './adapters/crypto/step-up-code'
+import { verificationStepUpStore } from './adapters/better-auth/step-up-store'
+import { accountId } from './adapters/crypto/account-id'
+import { openMethods, type SignInMethodId } from './application/sign-in-methods'
 import {
   isAccountSessionsExtension,
   lastUseByAccount,
@@ -68,7 +85,25 @@ import {
 } from './application/account-sessions'
 import { deletedPath, signInPath, type SignInMethod } from './paths'
 import { mobileScheme } from '@/core/mobile-scheme'
+import { sessionDurations, sessionPolicy } from './application/session-policy'
+import {
+  isAccountSecurityExtension,
+  isSecurityEventKind,
+  tellSecurityEvent,
+  type AccountSecurityExtension,
+  type SecurityEvent,
+} from './application/security-events'
+import {
+  closeAllSessionRows,
+  closeSessionRow,
+  liveSessionRows,
+  recordSecurityEvent,
+  securityEventRows,
+  type DeviceSession,
+  type SecurityEventRecord,
+} from './adapters/better-auth/devices'
 
+import { ensureCustomer as ensureCustomerDocument } from './adapters/payload/strategy'
 export { ensureCustomer } from './adapters/payload/strategy'
 export { testMailboxFile } from './adapters/email/account-emails'
 
@@ -103,6 +138,140 @@ export function existingAccounts(authUserIds: readonly string[]): Promise<Set<st
  */
 export async function accountEmail(authUserId: string): Promise<string | null> {
   return authUserEmail(getAuth(), authUserId)
+}
+
+/**
+ * An account by its id: its id, its address, its name (null when left empty) and when it opened,
+ * now; null once deleted. The door the site's modules use, never Better Auth itself (doc 71,
+ * cliquet `auth` of module-boundaries).
+ * @public for the site's modules.
+ */
+export async function accountById(authUserId: string): Promise<{
+  authUserId: string
+  email: string
+  name: string | null
+  createdAt: Date
+} | null> {
+  const record = await authUserRecord(getAuth(), authUserId)
+  return record ? { authUserId, ...record } : null
+}
+
+/**
+ * These accounts now, by their id: address, name (null when left empty), when they opened; read
+ * together (pages of 500), a deleted account absent. The door for a page of people (a team, the
+ * recipients of a notice), never Better Auth itself (doc 71).
+ * @public for the site's modules.
+ */
+export function accountsById(
+  authUserIds: readonly string[],
+): Promise<Map<string, { email: string; name: string | null; createdAt: Date }>> {
+  return authUsersById(getAuth(), authUserIds)
+}
+
+/**
+ * The accounts these addresses have now (address in lowercase → account id), read together: for
+ * people a module knows only by their address, as accountIdByEmail (same reserve, rule 8 ter).
+ * @public for the site's modules.
+ */
+export function accountIdsByEmail(emails: readonly string[]): Promise<Map<string, string>> {
+  return authUsersByEmail(getAuth(), emails)
+}
+
+/**
+ * When each of these accounts last used a session, read together; an account without a session
+ * left is absent (the sweep's erased sessions are kept by the site, `sessions` extension). For a
+ * purge that asks who has been away for long (doc 71: never Better Auth's tables directly).
+ * @public for the site's modules.
+ */
+export function lastSessionUses(authUserIds: readonly string[]): Promise<Map<string, Date>> {
+  return authLastSessionUses(getAuth(), authUserIds)
+}
+
+/**
+ * The account of an address, or one opened for it now (signed in by code; the address confirmed
+ * only when said), for a person who acts before signing in (a monthly support paid by email).
+ * Opening it attaches at once what was kept for the address to the account's id, in one place
+ * (accountOpened, rule 8 ter; reserve of accountIdByEmail).
+ * @public for the site's modules.
+ */
+export async function openAccountFor(
+  payload: Payload,
+  person: { email: string; name: string; verified?: boolean },
+): Promise<{ authUserId: string; opened: boolean }> {
+  const found = await findOrCreateAuthUser(getAuth(), {
+    ...person,
+    verified: person.verified ?? false,
+  })
+  if (found.created) {
+    const email = person.email.trim().toLowerCase()
+    await ensureCustomerDocument({ id: found.id, email }, payload)
+    await accountOpened({ authUserId: found.id, email })
+  }
+  return { authUserId: found.id, opened: found.created }
+}
+
+/**
+ * Signs in with the code sent to this address, for a page that signs in while it acts (taking an
+ * offer): the account and the cookie of its session. A wrong or expired code throws.
+ * @public for the site's modules.
+ */
+export function signInWithCode(
+  email: string,
+  code: string,
+  headers: Headers,
+): Promise<{ authUserId: string; email: string; setCookie: string | null }> {
+  return authSignInByCode(getAuth(), email, code, headers)
+}
+
+/**
+ * The demo's accounts (doc 71): one opened for this address, its address confirmed, with its
+ * customer, never welcomed (no email, nothing attached). Demo and test data only.
+ * @public for the demo.
+ */
+export async function createAccountForDemo(
+  payload: Payload,
+  person: { email: string; name: string },
+): Promise<{ authUserId: string }> {
+  const found = await findOrCreateAuthUser(getAuth(), { ...person, verified: true })
+  await ensureCustomerDocument({ id: found.id, email: person.email.trim().toLowerCase() }, payload)
+  return { authUserId: found.id }
+}
+
+/** A sign-in code for a demo account, as the email would bring it, never sent. @public for the demo. */
+export const signInCodeForDemo = (email: string): Promise<string> =>
+  demoSignInCode(getAuth(), email)
+
+/** The token a deletion email would bring, for a demo account. @public for the demo. */
+export const deletionTokenForDemo = (email: string): Promise<string> =>
+  demoDeletionToken(getAuth(), email)
+
+/** The key of the confirmation codes' digests: the auth secret, under its own label. */
+function stepUpSecret(env: NodeJS.ProcessEnv = process.env): string {
+  return `step-up:${resolveAuthSecret(env) ?? 'step-up-development-key'}`
+}
+
+const stepUpDeps = () => ({
+  store: verificationStepUpStore(async () => (await getAuth().$context).internalAdapter),
+  ...stepUpCrypto(stepUpSecret()),
+  now: () => new Date(),
+})
+
+/**
+ * Confirmation codes (doc 71): a six-digit code bound to an account and a purpose (`payout`,
+ * `naming`, `passkey`…), and to one gesture when given a subject (`<structure>/<member>`: the code
+ * of one gesture fails for another), valid ten minutes, three tries, used once, only a digest
+ * kept. It never signs in. The module that asks sends it (its own email, its own words), then checks it.
+ * @public for the site's modules.
+ */
+export const stepUp = {
+  issue: (authUserId: string, purpose: string, subject?: string): Promise<string> =>
+    issueStepUp(stepUpDeps(), authUserId, purpose, subject),
+  check: (
+    authUserId: string,
+    purpose: string,
+    code: string,
+    subject?: string,
+  ): Promise<StepUpOutcome> => checkStepUp(stepUpDeps(), authUserId, purpose, code, subject),
 }
 
 /** An incomplete deletion, for the operator: the Better Auth id, never the address. */
@@ -195,17 +364,16 @@ const asBetterAuthError = (error: unknown) =>
 /** A deletion from the administration: the same guard, then the same clean-up. */
 export const adminDeletion = {
   before: async (account: DeletionAccount) => {
+    const extensions = deletionExtensions(await sitePayload())
     try {
-      await assertDeletable(
-        deletionExtensions(await sitePayload()),
-        account,
-        site.identity.defaultLocale,
-      )
+      await assertDeletable(extensions, account, site.identity.defaultLocale)
     } catch (error) {
       if (!(error instanceof AccountDeletionBlocked)) throw error
       const reasons = error.blockers.map((blocker) => blocker.message).join(' ')
       throw new APIError(`Suppression refusée : ${reasons}`, 409, undefined, true)
     }
+    // K3l: each module reads what it keeps of the account while it still is.
+    await prepareDeletion(extensions, account)
   },
   after: async (account: DeletionAccount) => {
     try {
@@ -271,6 +439,76 @@ export function realMoney(payload: Payload, env: NodeJS.ProcessEnv = process.env
   return realMoneyTaken(extensionsOf(payload, 'live-payments', isLivePaymentsExtension), env)
 }
 
+/** The site's session policy (CPT-102): its durations, its app's scheme, its name. */
+export function siteSessionPolicy() {
+  return sessionPolicy(sessionDurations(site.modules.accounts?.sessions), {
+    mobileScheme: mobileScheme(),
+    appName: site.identity.displayName,
+  })
+}
+
+/** The modules told of each security event (extension `accounts`, key `security`). */
+export function securityExtensions(payload: Payload): AccountSecurityExtension[] {
+  return extensionsOf(payload, 'accounts', isAccountSecurityExtension).map(
+    (entry) => entry.security,
+  )
+}
+
+/** Every module hears of an event of the journal; one that fails is reported. */
+async function securityEventHeard(event: SecurityEventRecord & { notice: boolean }): Promise<void> {
+  const { kind } = event
+  if (!isSecurityEventKind(kind)) return
+  await tellSecurityEvent(securityExtensions(await sitePayload()), { ...event, kind }, (error) => {
+    logger.error(
+      { err: error, authUserId: event.authUserId, kind: event.kind },
+      'Avis de sécurité non transmis',
+    )
+  })
+}
+
+/** CPT-103: the live sessions of an account, the one of `currentSessionId` first. */
+export async function sessionsOf(
+  authUserId: string,
+  currentSessionId: string | null = null,
+): Promise<DeviceSession[]> {
+  const { adapter } = await getAuth().$context
+  return liveSessionRows(adapter, authUserId, currentSessionId, new Date())
+}
+
+/** CPT-104: closes one session of the account (never another's); whether one went. */
+export async function closeSession(authUserId: string, sessionId: string): Promise<boolean> {
+  const { adapter } = await getAuth().$context
+  const closed = await closeSessionRow(adapter, authUserId, sessionId)
+  if (closed) await securityEvents.record({ authUserId, kind: 'session.closed', at: new Date() })
+  return closed
+}
+
+/** CPT-104: closes every session of the account, but `keepSessionId`; how many went. */
+export async function closeAllSessions(
+  authUserId: string,
+  keepSessionId?: string,
+): Promise<number> {
+  const { adapter } = await getAuth().$context
+  const closed = await closeAllSessionRows(adapter, authUserId, keepSessionId)
+  await securityEvents.record({ authUserId, kind: 'sessions.closed_all', at: new Date() })
+  return closed
+}
+
+/**
+ * The security journal of the accounts (doc 71): a module records what happened outside Better
+ * Auth (a passkey removed, a sign-in refused), and the administration reads an account's.
+ */
+export const securityEvents = {
+  record: async (event: SecurityEvent): Promise<void> => {
+    const { adapter } = await getAuth().$context
+    await recordSecurityEvent(adapter, event, { told: securityEventHeard })
+  },
+  of: async (authUserId: string) => {
+    const { adapter } = await getAuth().$context
+    return securityEventRows(adapter, authUserId)
+  },
+}
+
 /** Closes every session of the visitor account of this address, if there is one. */
 export async function closeAccountSessions(email: string): Promise<void> {
   const { adapter } = await getAuth().$context
@@ -329,6 +567,13 @@ export function requestLanguage(headers: Headers): Locale {
 /**
  * The account that has this email now, or null. A failing read throws: « no account » would
  * file a person who has an account by their email.
+ *
+ * The only door by address (doc 71, choice of the 00 of 31 December 2026, to be reviewed by the
+ * porteur), reserved for a person a module knows only by an address, without an account yet: an
+ * invitation, a buyer, a support. Once the account opens, its rows are attached to the account's
+ * id, in one place, and read by that id from then on (rule 8 ter): never a person who has an
+ * account filed or read by their address.
+ * @public for the site's modules, under this reserve.
  */
 export async function accountIdByEmail(email: string): Promise<string | null> {
   const found = await (
@@ -387,6 +632,13 @@ export function getAuth(): Auth {
       // An address a module refuses (a closed account) opens nothing.
       refusesNewAccount: async (email) =>
         refusedByModules(creationExtensions(await sitePayload()), email),
+      // A closed account's print of a provider's identity joins nothing, even behind a new address (MOD-020).
+      refusesIdentity: async (provider, subject) =>
+        identityRefusedByModules(creationExtensions(await sitePayload()), provider, subject),
+      // CPT-106: the relay codes counted by the relay account; a relay account that holds something stays.
+      relayAllows: relayLimiter(),
+      relayHolds: async (relayUserId) =>
+        heldByModules(creationExtensions(await sitePayload()), relayUserId),
       // The relay account of Apple, joined to the one of the real address: its customer goes (CPT-073).
       afterRelayLinked: async ({ from }) => deleteCustomer(await sitePayload(), from),
       reviewAccount: reviewAccountOn(site) ? reviewAccountGate : noReviewAccount,
@@ -394,9 +646,26 @@ export function getAuth(): Auth {
       codesWave: (failures) => {
         logger.error({ failures }, 'Codes de connexion : trop d’échecs sur le site en une heure.')
       },
+      // The security journal: each event to the site's modules, which send the notices (CPT-101, CPT-107).
+      securityEventTold: securityEventHeard,
+      securityEventFailed: (error) => {
+        logger.error({ err: error }, 'Journal de sécurité non écrit')
+      },
+      // Passkeys (CPT-098 to CPT-101): the module's rules, and its confirmation code by email.
+      passkeys: passkeyRules(stepUpDeps, emails, locales),
     },
     authBaseURL(process.env),
-    { mobileScheme: mobileScheme() },
+    // Every new account (and row) gets the kit's own UUID v7 (doc 71).
+    {
+      mobileScheme: mobileScheme(),
+      generateId: () => accountId(),
+      // Only the ways the site opened (CPT-097): a closed one has no route.
+      methods: openSignInMethods(),
+      // CPT-102: the app's and the site's lengths (modules.accounts.sessions), the device's label.
+      sessions: siteSessionPolicy(),
+      // CPT-101: the name the device shows when a passkey is added.
+      siteName: site.identity.displayName,
+    },
   ))
 }
 
@@ -404,11 +673,36 @@ export function getAuth(): Auth {
  * The signed-in visitor of a page request. The session is read, never extended: a page cannot set
  * the cookie that goes with it (the account page extends it through Better Auth's own route).
  */
-/** Whether the sign-in page offers Google: the site set both of its credentials (CPT-071). */
-export const googleSignIn = (): boolean => isGoogleEnabled(process.env)
+/**
+ * The ways open on this site, in the order of its sign-in screen (CPT-097): those listed in
+ * site.config.json (else the default ones) whose credentials are set; the code by email always.
+ * @public for the site's screens.
+ */
+export function openSignInMethods(env: NodeJS.ProcessEnv = process.env): SignInMethodId[] {
+  return openMethods(site.modules.accounts?.methods, (method) =>
+    method === 'google' ? isGoogleEnabled(env) : method === 'apple' ? isAppleEnabled(env) : true,
+  )
+}
 
-/** Whether the sign-in page offers Apple: the site set its four variables (CPT-071). */
-export const appleSignIn = (): boolean => isAppleEnabled(process.env)
+/** Whether the sign-in page offers Google: open on the site, both credentials set (CPT-071, CPT-097). */
+export const googleSignIn = (): boolean => openSignInMethods().includes('google')
+
+/** Whether the sign-in page offers Apple: open on the site, its four variables set (CPT-071, CPT-097). */
+export const appleSignIn = (): boolean => openSignInMethods().includes('apple')
+
+/**
+ * The providers' identities joined to an account (`google`, `apple`… and the subject there), never
+ * the code by email: what a module keeps as a print when the account is closed (MOD-020).
+ * @public for the site's modules.
+ */
+export async function linkedIdentities(
+  authUserId: string,
+): Promise<{ provider: string; subject: string }[]> {
+  const accounts = await (await getAuth().$context).internalAdapter.findAccounts(authUserId)
+  return accounts
+    .filter((account) => account.providerId !== 'credential')
+    .map((account) => ({ provider: account.providerId, subject: account.accountId }))
+}
 
 /**
  * Whether « Mon compte » asks « Vous avez déjà un compte ? » (CPT-073): the visitor just opened an
@@ -442,6 +736,21 @@ export async function signInMethods(headers: Headers): Promise<SignInMethod[]> {
  */
 export async function signedInStanding(headers: Headers): Promise<AccountStanding | null> {
   return authStanding(getAuth(), headers)
+}
+
+/** Whether the site opens passkeys (CPT-097, CPT-099). @public for the site's screens. */
+export const passkeySignIn = (): boolean => openSignInMethods().includes('passkey')
+
+/**
+ * CPT-098: « Se connecter avec Face ID la prochaine fois ? » is due on « Mon compte » just after a
+ * sign-in: where the site opens passkeys, for a session opened less than ten minutes ago (the
+ * device then adds one without a code, CPT-101). Whether this device was asked is its own.
+ * @public for the site's screens.
+ */
+export async function passkeyOfferDue(headers: Headers): Promise<boolean> {
+  if (!passkeySignIn()) return false
+  const session = await getAuth().api.getSession({ headers, query: { disableRefresh: true } })
+  return passkeyOfferDueFor(true, session?.session, new Date())
 }
 
 export async function visitorSession(headers: Headers): Promise<{ email: string } | null> {

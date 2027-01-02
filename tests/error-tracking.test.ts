@@ -70,6 +70,47 @@ void test('addresses lose their query string, fragment and token segments', () =
   )
 })
 
+void test('a token made of parts joined by dots is masked whole; a file name or a version stays', () => {
+  // Audit of a site made from the kit, 28 December 2026, B5: signed tokens such as
+  // `L1.r.<order>.<signature>`, or a ticket's code `B1.<id>.<signature>`, passed in clear.
+  assert.equal(
+    scrubAddress('/api/billets/lien/L1.r.CMD-2026-ABC.Zk3uQvLaBcDeFgHiJkLmNoPqRsTuVwX'),
+    `/api/billets/lien/${MASK}`,
+  )
+  assert.equal(
+    scrubText('GET /api/billets/pdf/B1.4821.ZkuQvLaBcDeFgHiJkLmNoPqRsTuVwXyz failed'),
+    `GET /api/billets/pdf/${MASK} failed`,
+  )
+  for (const kept of [
+    '/media/lea-moreau-portrait.webp',
+    '/v1.2.3/notes',
+    '/fr/oeuvres/marees.d-hiver',
+  ])
+    assert.equal(scrubAddress(kept), kept)
+})
+
+void test('names of a holder, a buyer, a company or a customer are masked by their key', () => {
+  // Same audit, I1: the name fields beyond firstName, lastName, fullName and displayName.
+  const event = scrubEvent({
+    extra: {
+      holderName: 'Élise Martin',
+      buyerName: 'Paul Roux',
+      legal_name: 'Galerie des Marées SAS',
+      companyName: 'Atelier Nord',
+      customerName: 'Jo Durand',
+      name: 'TypeError',
+    },
+  })
+  assert.deepEqual(event.extra, {
+    holderName: MASK,
+    buyerName: MASK,
+    legal_name: MASK,
+    companyName: MASK,
+    customerName: MASK,
+    name: 'TypeError',
+  })
+})
+
 void test('an event keeps what diagnoses and loses what identifies', () => {
   const event = scrubEvent({
     message: 'payout failed for jo@example.fr',

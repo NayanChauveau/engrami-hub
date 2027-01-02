@@ -55,15 +55,32 @@ export const fakeGitHub = (): FakeGitHub => {
   }
 }
 
+/** Whether `url` is served on this machine only (127.0.0.1, localhost or [::1]). */
+const loopback = (url: string | undefined) => {
+  try {
+    return ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url ?? '').hostname)
+  } catch {
+    return false
+  }
+}
+
 /**
  * The file where the browser journeys read what the fake GitHub holds (the issues, as JSON). Set by
- * tests/run.mjs alone, for its development server; never in production, whatever the environment
- * says, and never beside real credentials (composition.ts picks the fake only without them).
+ * the suite alone (tests/site-suite.mjs). Never in production, except the suite's own production
+ * build served on this machine (série 62 of the kit: the journeys run on the build): tests/site-
+ * suite.mjs sets ENGRAMI_FAKE_GITHUB_LOCAL_PRODUCTION, honoured for a loopback APP_URL only, like
+ * ACCOUNTS_TEST_MAILBOX_LOCAL_PRODUCTION; a deployment refuses every *_LOCAL_PRODUCTION value
+ * (deploy/site_config.py, deploy/release.py). Never beside real credentials either (composition.ts
+ * picks the fake only without them).
  */
 export const fakeGitHubFile = (environment: Record<string, string | undefined>): string | null => {
   const file = environment['ENGRAMI_FAKE_GITHUB_FILE']?.trim()
-  if (!file || environment['NODE_ENV'] === 'production') return null
-  return file
+  if (!file) return null
+  if (environment['NODE_ENV'] !== 'production') return file
+  const localProduction =
+    environment['ENGRAMI_FAKE_GITHUB_LOCAL_PRODUCTION'] === 'true' &&
+    loopback(environment['APP_URL'])
+  return localProduction ? file : null
 }
 
 /** What the fake lists for an author: one repository they administer, of installation 1. */

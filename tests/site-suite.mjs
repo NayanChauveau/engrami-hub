@@ -111,9 +111,12 @@ export const browser = {
   // The deck statistics reach the database within a test's wait (tests/e2e/decks-author.spec.ts).
   env: ({ directory }) => ({
     DECK_STATS_FLUSH_MS: '300',
-    // The fake GitHub of tests/e2e/suggest-fix.spec.ts: the development server holds its issues here
-    // (src/modules/decks/adapters/github/fake.ts; refused in production, so not in the web stage).
+    // The fake GitHub of tests/e2e/suggest-fix.spec.ts: the server holds its issues here
+    // (src/modules/decks/adapters/github/fake.ts). The journeys run on the production build (série
+    // 62 of the kit), which refuses the fake unless this switch is set and APP_URL is a loopback
+    // address; a deployment refuses every *_LOCAL_PRODUCTION value. Not in the web stage.
     ENGRAMI_FAKE_GITHUB_FILE: join(directory, 'fake-github.json'),
+    ENGRAMI_FAKE_GITHUB_LOCAL_PRODUCTION: 'true',
     ...(existsSync('tests/e2e/decks-author.spec.ts')
       ? checker(join(directory, 'hub'))
       : { HUB_DATA_DIR: join(directory, 'hub') }),

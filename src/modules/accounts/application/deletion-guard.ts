@@ -31,6 +31,12 @@ export interface AccountDeletionExtension {
   /** What, in this module, still stops the deletion of this account, worded in `locale`. */
   blockers?(account: DeletionAccount, locale: string): Promise<readonly DeletionBlocker[]>
   /**
+   * Runs once nothing stops the deletion, while the account still is: reads what the module must
+   * keep of it (a closed account's prints of its ways joined at a provider). A failure stops the
+   * deletion: what had to be kept is not lost. Idempotent.
+   */
+  beforeDeleted?(account: DeletionAccount): Promise<void>
+  /**
    * Runs once the account is gone: removes what still holds its address or its id. Never runs on a
    * living account. Idempotent.
    */
@@ -94,6 +100,17 @@ export async function assertDeletable(
 ): Promise<void> {
   const blockers = await deletionBlockers(extensions, account, locale)
   if (blockers.length > 0) throw new AccountDeletionBlocked(blockers)
+}
+
+/**
+ * Before the account goes, nothing stopping it: each module reads what it keeps of it, in turn; the
+ * first failure stops the deletion (its caller deletes nothing).
+ */
+export async function prepareDeletion(
+  extensions: readonly AccountDeletionExtension[],
+  account: DeletionAccount,
+): Promise<void> {
+  for (const extension of extensions) await extension.beforeDeleted?.(account)
 }
 
 /**

@@ -162,6 +162,8 @@ class SiteConfigTest(unittest.TestCase):
                        {'opsJobs': 'migrate'}, {'requiredSecrets': ['PAYLOAD_SECRET']},
                        {'requiredSecrets': ['POSTGRES_PASSWORD', 'WEB_IMAGE']},
                        {'optionalSecrets': ['POSTGRES_PASSWORD']}, {'optionalSecrets': ['lower']},
+                       # A switch of the suite's local production build is never a deploy secret.
+                       {'optionalSecrets': ['COMMERCE_SIMULATED_LOCAL_PRODUCTION']},
                        {'quietWindow': 'true'}, {'wwwRedirect': 1}, {'payments': 'yes'},
                        {'timings': {'settleSeconds': 0}}, {'timings': {'drainSeconds': True}},
                        {'timings': {'healthTimeoutSeconds': 5000}}, {'timings': {'unknown': 3}}]:

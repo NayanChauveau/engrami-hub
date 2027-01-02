@@ -14,6 +14,7 @@ import { accountLocale, accountMessages } from '../../messages'
 type Environment = Record<string, string | undefined>
 
 type EmailKind = 'signInEmail' | 'deletionEmail'
+type CodeKind = 'signInCode' | 'passkeyCode'
 
 const brandOf = (siteName: string) => ({ name: siteName, domain: site.identity.domain })
 
@@ -46,9 +47,20 @@ function renderLinkEmail(kind: EmailKind, message: AccountLinkMessage, siteName:
 }
 
 /** The sign-in code email: the 6 digits in large type, no link, valid 10 minutes. */
-export function renderSignInCodeEmail(message: AccountCodeMessage, siteName: string) {
+export const renderSignInCodeEmail = (message: AccountCodeMessage, siteName: string) =>
+  renderCodeEmail('signInCode', message, siteName)
+
+/** The code asked before a passkey is added (CPT-101): the same letter, its own words. */
+export const renderPasskeyCodeEmail = (message: AccountCodeMessage, siteName: string) =>
+  renderCodeEmail('passkeyCode', message, siteName)
+
+function renderCodeEmail(
+  kind: 'signInCode' | 'passkeyCode',
+  message: AccountCodeMessage,
+  siteName: string,
+) {
   const locale = accountLocale(message.locale)
-  const t = accountMessages[locale].signInCode
+  const t = accountMessages[locale][kind]
   const text = [t.intro, message.code, t.validity, t.ignore, siteName].join('\n\n')
   const html = renderEmailHtml(
     {
@@ -154,12 +166,15 @@ export function accountEmails(
     }
     await sendNow(kind, message.to, email)
   }
-  const sendCode = async (message: AccountCodeMessage) => {
-    const email = renderSignInCodeEmail(message, site.identity.displayName)
+  const sendCode = async (message: AccountCodeMessage, kind: CodeKind = 'signInCode') => {
+    const email = (kind === 'passkeyCode' ? renderPasskeyCodeEmail : renderSignInCodeEmail)(
+      message,
+      site.identity.displayName,
+    )
     if (mailbox) {
       const { to, locale, code } = message
       const entry = {
-        kind: 'signInCode',
+        kind,
         to,
         locale,
         code,
@@ -169,13 +184,14 @@ export function accountEmails(
       await appendFile(mailbox, `${JSON.stringify(entry)}\n`, { mode: 0o600 })
     }
     if (!settings.smtp) {
-      log('E-mail de code de connexion simulé : aucun envoi (EMAIL_MODE=smtp requis).')
+      log('E-mail de code simulé : aucun envoi (EMAIL_MODE=smtp requis).')
       return
     }
-    await sendNow('signInCode', message.to, email)
+    await sendNow(kind, message.to, email)
   }
   return {
-    sendSignInCode: sendCode,
+    sendSignInCode: (message: AccountCodeMessage) => sendCode(message),
+    sendPasskeyCode: (message: AccountCodeMessage) => sendCode(message, 'passkeyCode'),
     sendSignInLink: (message) => send('signInEmail', message),
     sendDeletionLink: (message) => send('deletionEmail', message),
   }

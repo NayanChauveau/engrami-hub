@@ -290,9 +290,11 @@ try {
   {
     const { cookie } = await visitor()
     const token = present(cookie.split('=')[1]?.split('.')[0])
-    // Two days old out of seven: past the one-day update age, a refresh is due.
+    // Last used two days ago, five days left: past the one-day update age, a refresh is due
+    // (CPT-102: it goes on for its client's length from now).
     await client.query(
-      `UPDATE auth.session SET "expiresAt" = now() + interval '5 days' WHERE token = $1`,
+      `UPDATE auth.session SET "expiresAt" = now() + interval '5 days',
+        "updatedAt" = now() - interval '2 days' WHERE token = $1`,
       [token],
     )
     const expiry = async () =>
@@ -1591,6 +1593,143 @@ try {
       })
       assert.equal((await native('google', forOther)).status, 401)
     }
+  }
+
+  // Passkeys (K4, CPT-100, CPT-101, CPT-103): a site that opens them, with its code by email.
+  {
+    const sent: string[] = []
+    const granted = new Set<string>()
+    const told: { kind: string; notice: boolean }[] = []
+    const withPasskeys = createAuth(
+      {
+        ...placeholderSenders,
+        securityEventTold: (event) => {
+          told.push({ kind: event.kind, notice: event.notice })
+          return Promise.resolve()
+        },
+        passkeys: {
+          recent: (openedAt, now) => now.getTime() - new Date(openedAt).getTime() < 600_000,
+          nameOf: () => 'iPhone',
+          sendCode: (user) => {
+            sent.push(user.email)
+            return Promise.resolve()
+          },
+          check: (_id, code) => Promise.resolve(code === '123456' ? 'ok' : 'wrong'),
+          grant: (id, sessionId) => {
+            granted.add(`${id}:${sessionId}`)
+            return Promise.resolve()
+          },
+          held: (id, sessionId) => Promise.resolve(granted.has(`${id}:${sessionId}`)),
+        },
+      },
+      appURL,
+      { methods: ['email-code', 'passkey'], siteName: 'Site' },
+    )
+    const context = await withPasskeys.$context
+    const signedIn = async (openedMinutesAgo: number) => {
+      const email = `passkey-${randomBytes(4).toString('hex')}@example.test`
+      const user = await context.internalAdapter.createUser(
+        { email, name: '', emailVerified: true },
+        { method: 'email-otp' },
+      )
+      const session = await context.internalAdapter.createSession(user.id)
+      await client.query(
+        `UPDATE auth.session SET "createdAt" = now() - make_interval(mins => $2) WHERE token = $1`,
+        [session.token, openedMinutesAgo],
+      )
+      const signature = await makeSignature(session.token, context.secret)
+      return {
+        user,
+        cookie: `${context.authCookies.sessionToken.name}=${session.token}.${signature}`,
+      }
+    }
+    const call = (path: string, cookie?: string, body?: unknown) =>
+      withPasskeys.handler(
+        new Request(`${appURL}/api/auth${path}`, {
+          method: body === undefined ? 'GET' : 'POST',
+          headers: {
+            origin: appURL,
+            ...(cookie ? { cookie } : {}),
+            ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+          },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        }),
+      )
+    const register = '/passkey/generate-register-options'
+
+    // CPT-100: no passkey without an account.
+    assert.equal((await call(register)).status, 401, 'no session, no passkey')
+
+    // CPT-101: signed in a minute ago, the sheet opens at once, on this site's domain.
+    const recent = await signedIn(1)
+    assert.deepEqual(await (await call('/account/passkeys/code', recent.cookie, {})).json(), {
+      needed: false,
+    })
+    const options = await call(register, recent.cookie)
+    assert.equal(options.status, 200)
+    const rp: unknown = Reflect.get(Object(await options.json()), 'rp')
+    assert.deepEqual(rp, { name: 'Site', id: new URL(appURL).hostname })
+
+    // Signed in an hour ago: the sheet waits for the code, typed right, for this session only.
+    const late = await signedIn(60)
+    const refused = await call(register, late.cookie)
+    assert.equal(refused.status, 403)
+    assert.equal(Reflect.get(Object(await refused.json()), 'code'), 'RECENT_SIGN_IN_REQUIRED')
+    assert.deepEqual(await (await call('/account/passkeys/code', late.cookie, {})).json(), {
+      needed: true,
+    })
+    assert.deepEqual(sent, [late.user.email])
+    const wrong = await call('/account/passkeys/confirm', late.cookie, { code: '000000' })
+    assert.equal(wrong.status, 403)
+    assert.equal(Reflect.get(Object(await wrong.json()), 'code'), 'WRONG_CODE')
+    assert.equal((await call(register, late.cookie)).status, 403, 'a wrong code opens nothing')
+    assert.equal(
+      (await call('/account/passkeys/confirm', late.cookie, { code: '123 456' })).status,
+      200,
+    )
+    assert.equal((await call(register, late.cookie)).status, 200, 'the code typed opens the sheet')
+    const other = await signedIn(60)
+    assert.equal((await call(register, other.cookie)).status, 403, 'another account stays closed')
+
+    // CPT-103: the passkeys of the account, with when each served; another's never shows.
+    await client.query(
+      `INSERT INTO auth.passkey (id, name, "publicKey", "userId", "credentialID", counter, "deviceType", "backedUp", "createdAt", "lastUsedAt")
+       VALUES ($1, 'iPhone', 'key', $2, $3, 0, 'multiDevice', true, now() - interval '2 days', now()),
+              ($4, 'Mac', 'key', $5, $6, 0, 'singleDevice', false, now(), NULL)`,
+      [
+        `pk-${randomBytes(4).toString('hex')}`,
+        late.user.id,
+        `cred-${randomBytes(4).toString('hex')}`,
+        `pk-${randomBytes(4).toString('hex')}`,
+        other.user.id,
+        `cred-${randomBytes(4).toString('hex')}`,
+      ],
+    )
+    const listed: unknown = await (await call('/account/passkeys', late.cookie)).json()
+    const rows = Reflect.get(Object(listed), 'passkeys') as {
+      id: string
+      name: string
+      lastUsedAt: string | null
+    }[]
+    assert.deepEqual(
+      rows.map((row) => [row.name, row.lastUsedAt !== null]),
+      [['iPhone', true]],
+    )
+
+    // CPT-104: removing a passkey goes to the journal, without a notice; adding one is told.
+    const removed = await call('/passkey/delete-passkey', late.cookie, { id: rows[0]?.id })
+    assert.equal(removed.status, 200)
+    assert.deepEqual(told.at(-1), { kind: 'passkey.removed', notice: false })
+    const gone = await client.query('SELECT 1 FROM auth.passkey WHERE "userId" = $1', [
+      late.user.id,
+    ])
+    assert.equal(gone.rowCount, 0)
+    // CPT-010: a passkey goes with its account.
+    await context.internalAdapter.deleteUser(other.user.id)
+    const cascaded = await client.query('SELECT 1 FROM auth.passkey WHERE "userId" = $1', [
+      other.user.id,
+    ])
+    assert.equal(cascaded.rowCount, 0)
   }
 
   console.log(

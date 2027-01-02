@@ -181,7 +181,22 @@ void test('tests/run.mjs splits the browser group with these parts, one CI job e
   // One stage after the other, here as in CI: the side by side mode left on 14 December 2026.
   assert.doesNotMatch(runner, /TEST_PARALLEL|localParts|Promise\.allSettled/)
   assert.match(runner, /--parallele est retiré/)
-  // A part builds beside the production build's folder, which `pnpm build` empties as it starts.
+  // The journeys run on the production build, made once per run before the browser lane (série
+  // 62, 29 December 2026: one next dev for the group kept every route it compiled, killed past
+  // 9 GB). A part serves it with next start; its own folder stays for the site's next dev stages
+  // (the pseudo-language), beside the build's, which `pnpm build` empties as it starts.
+  assert.match(
+    runner,
+    /\['web', 'performance', 'browser'\],\s*'Build de production sans base disponible'/,
+  )
+  assert.match(runner, /inOrder\(\[serverLane, browserLane\]\)/)
+  assert.doesNotMatch(runner, /NEXT_DIST_DIR: `\$\{partBuild\}\/browser`/)
+  const part = runner.slice(
+    runner.indexOf('const browserPart = '),
+    runner.indexOf('const browserLane = '),
+  )
+  assert.match(part, /withServer\('start', env/)
+  assert.doesNotMatch(part, /withServer\('dev'/)
+  assert.match(part, /COMMERCE_SIMULATED_LOCAL_PRODUCTION: 'true'/)
   assert.match(runner, /const partBuild = `\$\{build\}-browser-\$\{part\.index\}`/)
-  assert.match(runner, /NEXT_DIST_DIR: `\$\{partBuild\}\/browser`/)
 })

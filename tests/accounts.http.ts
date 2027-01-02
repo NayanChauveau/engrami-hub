@@ -1,10 +1,12 @@
-// Sign-in by magic link against the production build served by `next start` (tests/run.mjs).
+// Sign-in by code, and by magic link where the site opens it (`modules.accounts.methods`, CPT-097),
+// against the production build served by `next start` (tests/run.mjs).
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import pg from 'pg'
 import { z } from 'zod'
 import { present } from './support/present'
+import { linkOpen, signInByCode } from './support/code-sign-in'
 import { untilServerReads } from './support/maintenance'
 import { openPath } from '../src/core/http/maintenance-paths'
 import {
@@ -44,8 +46,26 @@ function signInRequest(body: unknown, ip = address()) {
     body: JSON.stringify(body),
   })
 }
+/** A new visitor signed in by a code, the way every site opens: their session cookie. */
+const signIn = (email: string) =>
+  signInByCode({ origin, mailbox, headers: () => ({ 'x-real-ip': address() }) }, email)
+/** Asks a sign-in code for `email`, the way every site opens. */
+const askCode = (email: string, ip = address()) =>
+  fetch(`${origin}/api/auth/email-otp/send-verification-otp`, {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json', 'x-real-ip': ip },
+    body: JSON.stringify({ email, type: 'sign-in' }),
+  })
+/** Asks an email to sign in: a link where the site opens it, else a code (both limited alike). */
+const sendRequest = (email: string, ip = address()) =>
+  linkOpen ? signInRequest({ email, callbackURL: '/fr' }, ip) : askCode(email, ip)
 async function mails() {
-  const lines = (await readFile(mailbox, 'utf8')).split('\n').filter(Boolean)
+  // No email sent yet: the server has not written its mailbox.
+  const text = await readFile(mailbox, 'utf8').catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return ''
+    throw error
+  })
+  const lines = text.split('\n').filter(Boolean)
   return lines.map((line) => mailSchema.parse(JSON.parse(line) as unknown))
 }
 async function lastMail(to: string) {
@@ -90,10 +110,12 @@ async function maintenance(on: boolean) {
 }
 try {
   // magic link signs in and lands on /fr/compte (and /en/compte in English)
-  for (const [locale, subject] of [
-    ['fr', /connexion/i],
-    ['en', /sign-in/i],
-  ] as const) {
+  for (const [locale, subject] of linkOpen
+    ? ([
+        ['fr', /connexion/i],
+        ['en', /sign-in/i],
+      ] as const)
+    : []) {
     const email = unique(`visitor-${locale}`)
     const requested = await signInRequest({ email, callbackURL: `/${locale}/compte` })
     assert.equal(requested.status, 200)
@@ -123,14 +145,22 @@ try {
     assert.equal(z.object({ user: z.object({ email: z.string() }) }).parse(body).user.email, email)
   }
 
+  // a site that closes the link (CPT-097) answers no link request and sends nothing
+  if (!linkOpen) {
+    const email = unique('no-link')
+    const before = (await mails()).length
+    const asked = await signInRequest({ email, callbackURL: '/fr/compte' })
+    assert.equal(asked.status, 404, 'the link route is closed')
+    assert.equal((await mails()).length, before, 'no email for a closed way')
+  }
+
   // account deletion asks for an email confirmation, then deletes and lands on compte/supprime
   for (const [locale, subject] of [
     ['fr', /suppression/i],
     ['en', /delet/i],
   ] as const) {
     const email = unique(`leaving-${locale}`)
-    await signInRequest({ email, callbackURL: `/${locale}/compte` })
-    const cookie = present(sessionCookie(await open((await lastMail(email)).url)))
+    const cookie = await signIn(email)
     const asked = await fetch(`${origin}/api/auth/delete-user`, {
       method: 'POST',
       headers: {
@@ -198,14 +228,13 @@ try {
     const page = await open(`${origin}/fr/compte`)
     assert.equal(page.status, 307)
     assert.equal(present(page.headers.get('location')), '/fr/compte/connexion')
-    const signIn = await open(`${origin}/en/compte/connexion?error=INVALID_TOKEN`)
-    assert.equal(signIn.status, 200)
-    const html = await signIn.text()
-    assert.match(html, /This sign-in link no longer works/)
+    const signInPage = await open(`${origin}/en/compte/connexion?error=INVALID_TOKEN`)
+    assert.equal(signInPage.status, 200)
+    const html = await signInPage.text()
+    if (linkOpen) assert.match(html, /This sign-in link no longer works/)
     assert.match(html, /<meta name="robots" content="noindex, nofollow"/)
     const email = unique('pages')
-    await signInRequest({ email, callbackURL: '/en/compte' })
-    const cookie = present(sessionCookie(await open((await lastMail(email)).url)))
+    const cookie = await signIn(email)
     const signedIn = await open(`${origin}/en/compte/connexion`, cookie)
     assert.equal(signedIn.status, 307)
     assert.equal(present(signedIn.headers.get('location')), '/en/compte')
@@ -215,7 +244,7 @@ try {
   }
 
   // a used or expired link opens no session
-  {
+  if (linkOpen) {
     const email = unique('twice')
     assert.equal((await signInRequest({ email, callbackURL: '/fr/compte' })).status, 200)
     const mail = await lastMail(email)
@@ -254,7 +283,7 @@ try {
   }
 
   // sign-in request answers the same for known and unknown emails
-  {
+  if (linkOpen) {
     const known = unique('known')
     await signInRequest({ email: known, callbackURL: '/fr/compte' })
     assert.ok(sessionCookie(await open((await lastMail(known)).url)), 'known account created')
@@ -268,9 +297,13 @@ try {
     assert.equal(answers[0]?.status, 200)
   }
 
-  // the handler keeps the starter's body limit
+  // the handler keeps the starter's body limit, on every sign-in route
   {
-    const response = await signInRequest({ email: unique('big'), name: 'x'.repeat(5000) })
+    const response = await fetch(`${origin}/api/auth/email-otp/send-verification-otp`, {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'application/json', 'x-real-ip': address() },
+      body: JSON.stringify({ email: unique('big'), type: 'sign-in', name: 'x'.repeat(5000) }),
+    })
     assert.equal(response.status, 413)
     assert.match(present(response.headers.get('cache-control')), /no-store/)
   }
@@ -278,23 +311,24 @@ try {
   // during maintenance signing in stays open when the site opens it (site.config.json
   // `maintenance.openPaths`: /api/auth and /compte, the starter's): an app or a buyer signs in as
   // usual, and the account pages show themselves. A site kept closed opens neither: skipped there.
-  if (openPath('/api/auth/sign-in/magic-link') && openPath('/fr/compte/connexion')) {
+  if (openPath('/api/auth/email-otp/send-verification-otp') && openPath('/fr/compte/connexion')) {
     const email = unique('maintenance')
-    assert.equal((await signInRequest({ email, callbackURL: '/en/compte' })).status, 200)
-    const mail = await lastMail(email)
+    assert.equal((await askCode(email)).status, 200)
+    const code = present((await mails()).filter((m) => m.to === email && m.code).at(-1)?.code)
     await maintenance(true)
     try {
       const other = unique('open')
-      const asked = await signInRequest({ email: other, callbackURL: '/fr/compte' })
-      assert.equal(asked.status, 200, 'signing in during maintenance')
-      await lastMail(other)
-      const opened = await open(mail.url)
-      assert.equal(opened.status, 302)
-      assert.equal(new URL(present(opened.headers.get('location')), origin).pathname, '/en/compte')
+      assert.equal((await sendRequest(other)).status, 200, 'asking to sign in during maintenance')
+      const typed = await fetch(`${origin}/api/auth/sign-in/email-otp`, {
+        method: 'POST',
+        headers: { Origin: origin, 'Content-Type': 'application/json', 'x-real-ip': address() },
+        body: JSON.stringify({ email, otp: code }),
+      })
+      assert.equal(typed.status, 200)
       assert.equal(
-        await sessionEmail(present(sessionCookie(opened))),
+        await sessionEmail(present(sessionCookie(typed))),
         email,
-        'the link signs in during maintenance',
+        'the code signs in during maintenance',
       )
       // Without a session, the account sends to its sign-in page, as when the site is open.
       const account = await open(`${origin}/en/compte`)
@@ -316,7 +350,7 @@ try {
 
   // a sign-in request is JSON only: a form-encoded one (which the field filter would not read)
   // is refused before Better Auth, and sends nothing
-  {
+  if (linkOpen) {
     const email = unique('form')
     const before = (await readFile(mailbox, 'utf8')).split('\n').filter(Boolean).length
     for (const [type, body] of [
@@ -346,7 +380,7 @@ try {
   }
 
   // a sign-in request cannot name the account of the address it targets
-  {
+  if (linkOpen) {
     const email = unique('named')
     const requested = await signInRequest({ email, callbackURL: '/fr/compte', name: 'Mallory' })
     assert.equal(requested.status, 200)
@@ -424,13 +458,11 @@ try {
     assert.equal(appOnly.status, 403)
 
     // Per address (M2): a 6th code within the hour is refused, each request from its own IP, and
-    // no 6th email leaves; a link counts too, whatever the case of the address.
+    // no 6th email leaves; a link counts too where the site opens it, whatever the case.
     const flooded = unique('code-flood')
     const floodStatuses = []
     for (let send = 0; send < 4; send++) floodStatuses.push((await codeRequest(flooded)).status)
-    floodStatuses.push(
-      (await signInRequest({ email: flooded.toUpperCase(), callbackURL: '/fr/compte' })).status,
-    )
+    floodStatuses.push((await sendRequest(flooded.toUpperCase())).status)
     const sixth = await codeRequest(flooded)
     floodStatuses.push(sixth.status)
     assert.deepEqual(floodStatuses, [200, 200, 200, 200, 200, 429])
@@ -454,25 +486,22 @@ try {
     const ip = address()
     const statuses = []
     for (let person = 0; person < 6; person++)
-      statuses.push(
-        (await signInRequest({ email: unique(`venue-${String(person)}`), callbackURL: '/fr' }, ip))
-          .status,
-      )
+      statuses.push((await sendRequest(unique(`venue-${String(person)}`), ip)).status)
     assert.deepEqual(statuses, [200, 200, 200, 200, 200, 200])
     const spent = await client.query('UPDATE auth."rateLimit" SET count = $2 WHERE key = $1', [
       networkLimitKeys(ip).send,
       NETWORK_LIMITS.sendsPerWindow,
     ])
     assert.equal(spent.rowCount, 1, 'the address has its own counter')
-    const late = await signInRequest({ email: unique('venue-late'), callbackURL: '/fr' }, ip)
+    const late = await sendRequest(unique('venue-late'), ip)
     assert.equal(late.status, 429)
-    assert.equal((await signInRequest({ email: unique('other'), callbackURL: '/fr' })).status, 200)
+    assert.equal((await sendRequest(unique('other'))).status, 200)
   }
 
   // simulated mode logs no link: no token reached the server output
   {
     const output = await readFile(serverLog, 'utf8')
-    assert.ok(tokens.length >= 6)
+    assert.ok(tokens.length >= (linkOpen ? 6 : 0))
     for (const token of tokens) assert.ok(!output.includes(token), 'a sign-in token was logged')
     assert.ok(!output.includes('/magic-link/verify?'), 'a sign-in link was logged')
     assert.ok(!output.includes('/delete-user/callback?'), 'a deletion link was logged')

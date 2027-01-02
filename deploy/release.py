@@ -136,10 +136,26 @@ def runtime_config(inputs, previous=None):
     # Traefik drops a custom header whose value is empty: the app then sends its own per-route robots rules.
     values['X_ROBOTS_TAG'] = '' if values['PUBLIC_INDEXING'] == 'true' else 'noindex, nofollow'
     values['APP_URL'] = 'https://' + inputs['TRAEFIK_HOST']
+    local_switches(values)
     values['DATABASE_URL'] = site_config.database_url(SITE, inputs['POSTGRES_PASSWORD'])
     if previous is not None and any(values[key] != previous.get(key) for key in SITE.required_secrets):
         raise ValueError('Rotation de secret refusée : une procédure CI dédiée est nécessaire.')
     return values
+
+
+LOCAL_HOSTS = {'localhost', '127.0.0.1', '::1', '[::1]'}
+
+
+def local_switches(values):
+    """The suite's own production build, served on this machine, takes switches honoured for a
+    loopback APP_URL only (*_LOCAL_PRODUCTION: the test mailbox, simulated payments and payouts).
+    A deploy never carries one, nor a loopback APP_URL, whatever a configuration says (série 62)."""
+    for key in values:
+        if key.endswith('_LOCAL_PRODUCTION'):
+            raise ValueError(f'{key} refusé : un interrupteur de la suite locale ne part jamais en déploiement.')
+    host = values['APP_URL'].removeprefix('https://').split('/', 1)[0].split(':', 1)[0].rstrip('.')
+    if host in LOCAL_HOSTS:
+        raise ValueError('APP_URL local refusé en déploiement.')
 
 
 def stage_settings(values, inputs):

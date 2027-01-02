@@ -17,6 +17,14 @@ import { redactPrivatePath } from './analytics'
  */
 export const CSP_REPORT_PATH = '/api/csp-report'
 export const MONACO_CDN = 'https://cdn.jsdelivr.net/npm/monaco-editor@0.55.1/min/vs/'
+/**
+ * The one inline script of the administration without the request's nonce: Payload's theme,
+ * resolved before first paint when no cookie nor header says it (since Payload 3.97,
+ * @payloadcms/next RootLayout › ResolveThemeOnClient). Its text is fixed: allowed by its hash,
+ * never by 'unsafe-inline' (checked against the installed Payload by tests/csp.test.ts; unused,
+ * and harmless, with an older Payload).
+ */
+export const PAYLOAD_THEME_SCRIPT = "'sha256-eW4XVtkvWTCtmjlnNAPE5rZMcNdfXCcVtmT7b4zs/SM='"
 
 /**
  * Stripe's embedded components (Connect.js: a seller's payment activation inside the site's own
@@ -74,7 +82,7 @@ export function contentSecurityPolicy({
   // React rebuilds server error stacks with eval in development only.
   const evalInDev = dev ? ["'unsafe-eval'"] : []
   const scripts = admin
-    ? ["'self'", `'nonce-${nonce}'`, ...cdn]
+    ? ["'self'", `'nonce-${nonce}'`, PAYLOAD_THEME_SCRIPT, ...cdn]
     : ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", ...measurement, ...stripe]
   return [
     "default-src 'self'",

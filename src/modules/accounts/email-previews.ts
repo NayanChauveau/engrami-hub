@@ -2,6 +2,7 @@ import { site as siteConfig } from '@/core/site'
 import {
   renderDeletionEmail,
   renderSignInCodeEmail,
+  renderPasskeyCodeEmail,
   renderSignInEmail,
 } from './adapters/email/account-emails'
 import { accountPath, deletedPath } from './paths'
@@ -27,6 +28,7 @@ export function emailPreviews(siteURL: string) {
         name,
       ),
       renderSignInCodeEmail({ to, locale, code: '000000' }, name),
+      renderPasskeyCodeEmail({ to, locale, code: '000000' }, name),
       renderDeletionEmail(
         { to, locale, url: preview('/api/auth/delete-user/callback', deletedPath(locale)) },
         name,

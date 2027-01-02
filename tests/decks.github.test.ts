@@ -531,16 +531,34 @@ void test('the fake keeps issues and answers with settable outcomes', async () =
   assert.match(fake.oauthUrl('s'), /state=s$/)
 })
 
-void test('the fake GitHub of the browser journeys: only outside production, only with its file, never beside the secrets', () => {
+void test('the fake GitHub of the browser journeys: outside production, or on the suite’s local production build only, only with its file, never beside the secrets', () => {
   const file = '/tmp/fake-github.json'
   assert.equal(fakeGitHubFile({ ENGRAMI_FAKE_GITHUB_FILE: file, NODE_ENV: 'development' }), file)
   assert.equal(fakeGitHubFile({ ENGRAMI_FAKE_GITHUB_FILE: file, NODE_ENV: 'test' }), file)
-  // Production never takes it, even with the suite's other local-production switches.
+  const production = { ENGRAMI_FAKE_GITHUB_FILE: file, NODE_ENV: 'production' }
+  // Production refuses it without its own switch, even beside the suite's other ones.
   assert.equal(
     fakeGitHubFile({
-      ENGRAMI_FAKE_GITHUB_FILE: file,
-      NODE_ENV: 'production',
+      ...production,
       ACCOUNTS_TEST_MAILBOX_LOCAL_PRODUCTION: 'true',
+      APP_URL: 'http://127.0.0.1:3000',
+    }),
+    null,
+  )
+  // The suite's production build on this machine (série 62): its switch, for a loopback APP_URL.
+  const local = { ...production, ENGRAMI_FAKE_GITHUB_LOCAL_PRODUCTION: 'true' }
+  assert.equal(fakeGitHubFile({ ...local, APP_URL: 'http://127.0.0.1:3000' }), file)
+  assert.equal(fakeGitHubFile({ ...local, APP_URL: 'http://localhost:3000/' }), file)
+  assert.equal(fakeGitHubFile({ ...local, APP_URL: 'http://[::1]:3000' }), file)
+  // Never for a public site, nor without APP_URL, nor with another value of the switch.
+  assert.equal(fakeGitHubFile({ ...local, APP_URL: 'https://example.com' }), null)
+  assert.equal(fakeGitHubFile({ ...local, APP_URL: 'https://localhost.example.com' }), null)
+  assert.equal(fakeGitHubFile({ ...local, APP_URL: 'not a url' }), null)
+  assert.equal(fakeGitHubFile(local), null)
+  assert.equal(
+    fakeGitHubFile({
+      ...production,
+      ENGRAMI_FAKE_GITHUB_LOCAL_PRODUCTION: '1',
       APP_URL: 'http://127.0.0.1:3000',
     }),
     null,

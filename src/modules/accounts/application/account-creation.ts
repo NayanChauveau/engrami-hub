@@ -23,6 +23,17 @@ export interface AccountCreationExtension {
    * no code, no link, no account by a provider. A failure throws, and the sign-in fails with it.
    */
   refuses?(email: string): Promise<boolean>
+  /**
+   * MOD-020: whether the site refuses this provider's identity (`google`, `apple`… and its subject),
+   * the print of a closed account, even behind a new address. Asked each time a provider's identity
+   * joins an account. A failure throws, and the sign-in fails with it.
+   */
+  refusesIdentity?(provider: string, subject: string): Promise<boolean>
+  /**
+   * CPT-106: whether this module keeps anything for the account (works, sales, messages, a space):
+   * the relay account of Apple is joined to another one only when no module keeps anything for it.
+   */
+  holds?(authUserId: string): Promise<boolean>
 }
 
 /** A page of addresses: those after `after` (null: from the first), `limit` at most. */
@@ -49,6 +60,26 @@ export async function refusedByModules(
   email: string,
 ): Promise<boolean> {
   for (const extension of extensions) if (await extension.refuses?.(email)) return true
+  return false
+}
+
+/** Whether one module refuses this provider's identity (MOD-020: a closed account's print). */
+export async function identityRefusedByModules(
+  extensions: readonly AccountCreationExtension[],
+  provider: string,
+  subject: string,
+): Promise<boolean> {
+  for (const extension of extensions)
+    if (await extension.refusesIdentity?.(provider, subject)) return true
+  return false
+}
+
+/** Whether one module keeps anything for the account (CPT-106: a relay account is then kept). */
+export async function heldByModules(
+  extensions: readonly AccountCreationExtension[],
+  authUserId: string,
+): Promise<boolean> {
+  for (const extension of extensions) if (await extension.holds?.(authUserId)) return true
   return false
 }
 

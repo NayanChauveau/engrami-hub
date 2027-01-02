@@ -180,3 +180,22 @@ export async function codesBlocked(db: LimitQuery, email: string, now: number): 
   )
   return Number(rows[0]?.['count'] ?? 0) >= EMAIL_LIMITS.failuresBeforeBlock
 }
+
+/**
+ * CPT-106: the codes of « Vous avez déjà un compte ? » after Apple's hidden address, counted by the
+ * relay account itself (10 sent and 10 tried an hour), whether or not the request's network address
+ * is known (M6 of the audit of 28 December 2026: the endpoints call the code from the server).
+ */
+export const RELAY_LIMITS = { perWindow: 10 } as const
+
+/** Counts one code sent or tried for the relay account; whether this one is still allowed. */
+export async function countRelay(
+  db: LimitQuery,
+  relayUserId: string,
+  kind: EmailLimitedPath,
+  now: number,
+): Promise<boolean> {
+  const hash = createHash('sha256').update(relayUserId).digest('hex')
+  const count = await countInWindow(db, `relay-${kind}:${hash}`, now)
+  return count <= RELAY_LIMITS.perWindow
+}

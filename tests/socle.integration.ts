@@ -13,6 +13,8 @@ import {
   type SiteSettingsExtension,
 } from '../src/core/payload/globals/SiteSettings'
 import { site as siteConfig } from '../src/core/site'
+import { reviveUnregisteredJobs } from '../src/core/payload/known-jobs'
+import { sql } from '@payloadcms/db-postgres'
 
 const url = new URL(process.env['DATABASE_URL'] || '')
 if (!url.pathname.endsWith('_test'))
@@ -344,8 +346,52 @@ try {
       })
     }
   }
+  {
+    // A deploy's migration queues a task of the new version while the old web container still
+    // runs its queues: the old one must leave the job for the new one, never fail it for good.
+    const queue = 'version-suivante'
+    await payload.db.drizzle.execute(
+      sql.raw(`ALTER TYPE "enum_payload_jobs_task_slug" ADD VALUE IF NOT EXISTS 'tache-future'`),
+    )
+    const future = await payload.db.drizzle.execute(
+      sql`INSERT INTO "payload_jobs" ("task_slug", "queue", "input") VALUES ('tache-future', ${queue}, '{}') RETURNING "id"`,
+    )
+    const futureID = (future.rows[0] as { id: number }).id
+    await payload.jobs.run({ queue, limit: 5 })
+    const left = await payload.findByID({ collection: 'payload-jobs', id: futureID, depth: 0 })
+    assert.equal(
+      left.hasError,
+      false,
+      'Une tâche inconnue reste en file pour la version qui la connaît',
+    )
+    assert.equal(left.processing, false)
+    assert.equal(left.totalTried, 0)
+    // A job the previous kit failed that way never ran: the version that knows it takes it again.
+    const known = String(payload.config.jobs.tasks?.[0]?.slug ?? '')
+    assert.ok(known, 'Le kit déclare au moins une tâche')
+    const failed = await payload.db.drizzle.execute(
+      sql`INSERT INTO "payload_jobs" ("task_slug", "queue", "input", "has_error", "total_tried", "error")
+          VALUES (${known}, ${queue}, '{}', true, 1, ${JSON.stringify({ message: `Task '${known}' is not registered in payload.config.jobs.` })}::jsonb),
+                 (${known}, ${queue}, '{}', true, 1, '{"message":"autre échec"}'::jsonb)
+          RETURNING "id"`,
+    )
+    const [unregisteredID, otherID] = failed.rows.map((row) => (row as { id: number }).id)
+    assert.ok(unregisteredID && otherID)
+    assert.deepEqual(await reviveUnregisteredJobs(payload), [unregisteredID])
+    const revived = await payload.findByID({
+      collection: 'payload-jobs',
+      id: unregisteredID,
+      depth: 0,
+    })
+    assert.equal(revived.hasError, false)
+    assert.equal(revived.totalTried, 0)
+    assert.equal(revived.error ?? null, null)
+    const other = await payload.findByID({ collection: 'payload-jobs', id: otherID, depth: 0 })
+    assert.equal(other.hasError, true, 'Un vrai échec de la tâche reste un échec')
+    await payload.delete({ collection: 'payload-jobs', where: { queue: { equals: queue } } })
+  }
   console.log(
-    'Vérifications réussies : premier compte autorisé une seule fois, CLI compatible, deux connexions admin, accès anonymes, contenu FR/EN, prix entiers, upload persistant.',
+    'Vérifications réussies : premier compte autorisé une seule fois, CLI compatible, deux connexions admin, accès anonymes, contenu FR/EN, prix entiers, upload persistant, tâches inconnues laissées en file.',
   )
 } finally {
   await payload.destroy()

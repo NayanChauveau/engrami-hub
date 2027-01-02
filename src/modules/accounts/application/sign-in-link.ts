@@ -21,6 +21,8 @@ export interface AccountEmails {
   sendSignInLink(message: AccountLinkMessage): Promise<void>
   /** The 6-digit sign-in code, valid 10 minutes (an app types it). */
   sendSignInCode(message: AccountCodeMessage): Promise<void>
+  /** The code asked before a passkey is added (CPT-101), valid 10 minutes, never a sign-in. */
+  sendPasskeyCode(message: AccountCodeMessage): Promise<void>
   /** The link that confirms the deletion of the account (Better Auth's delete verification). */
   sendDeletionLink(message: AccountLinkMessage): Promise<void>
 }

@@ -8,8 +8,10 @@ import {
   deletionBlockers,
   deletionIntro,
   isAccountDeletionExtension,
+  prepareDeletion,
   type AccountDeletionExtension,
 } from '../src/modules/accounts/application/deletion-guard'
+import { visitorDeletion } from '../src/modules/accounts/application/delete-account'
 import { refusedDeletion } from '../src/modules/accounts/adapters/http/deletion-guard'
 import { present } from './support/present'
 
@@ -58,6 +60,46 @@ void test('after the deletion every module cleans, even past one that fails, the
     AggregateError,
   )
   assert.deepEqual(cleaned, ['push:u1:camille@exemple.fr', 'sales:u1:camille@exemple.fr'])
+})
+
+void test('K3l: before the deletion each module reads what it keeps, while the account still is; a failure stops it', async () => {
+  const steps: string[] = []
+  const keep = (name: string): AccountDeletionExtension => ({
+    beforeDeleted: ({ authUserId }) => {
+      steps.push(`${name}:${authUserId}`)
+      return Promise.resolve()
+    },
+  })
+  await prepareDeletion([keep('moderation'), {}, keep('push')], account)
+  assert.deepEqual(steps, ['moderation:u1', 'push:u1'])
+  // What a module must keep before the account goes (a closed account's prints): not kept, nothing deleted.
+  const failing: AccountDeletionExtension = {
+    beforeDeleted: () => Promise.reject(new Error('database unavailable')),
+  }
+  await assert.rejects(prepareDeletion([failing, keep('after')], account), /database unavailable/)
+  assert.deepEqual(steps, ['moderation:u1', 'push:u1'])
+})
+
+void test('K3l: a visitor’s own deletion: nothing stops it, then the modules read what they keep, then the customer goes', async () => {
+  const steps: string[] = []
+  const records = {
+    removeCustomer: (id: string) => {
+      steps.push(`customer:${id}`)
+      return Promise.resolve()
+    },
+  } as unknown as Parameters<typeof visitorDeletion>[0]
+  const moderation: AccountDeletionExtension = {
+    blockers: () => {
+      steps.push('blockers')
+      return Promise.resolve([])
+    },
+    beforeDeleted: () => {
+      steps.push('before')
+      return Promise.resolve()
+    },
+  }
+  await visitorDeletion(records, () => undefined, [moderation]).beforeUserDeleted(account)
+  assert.deepEqual(steps, ['blockers', 'before', 'customer:u1'])
 })
 
 void test('an accounts extension takes part in deletions only with a `deletion` object', () => {

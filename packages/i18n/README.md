@@ -8,6 +8,9 @@ ce dossier (`!packages/i18n/**`).
   étroite ou un texte coupé se voient d'un coup d'œil.
 - `pseudoTexts(tree)` fait de même pour tout un arbre de textes ; `hasPlainLetters(text)` dit s'il
   reste des lettres en clair.
+- `lastUsedText(date, now, locale)` (`relative-time.ts`) dit quand une chose a servi la dernière
+  fois : « Aujourd’hui », « Il y a 3 jours », « Il y a 2 semaines », puis les mois et les années.
+  Une seule version pour le site (Mon compte, « Sessions ouvertes ») et l'app (Appareils).
 - Le site l'allume pour ses tests (`textes()`, `src/core/i18n/textes.ts`, avec
   `NEXT_PUBLIC_PSEUDO_LANGUE=1`), jamais en production ; une app de même pour ses écrans.
 

@@ -25,6 +25,7 @@ import { resolveModules } from '../src/core/modules/resolve'
 import { modules } from '../src/modules'
 import {
   DIRECT_SENDS,
+  authLeaks,
   deepImports,
   directSends,
   queueBypasses,
@@ -40,6 +41,8 @@ interface Frozen {
   payload: string[]
   tables: string[]
   envois?: string[]
+  /** Files that talk to the sign-in library outside its doors (doc 71); only ever shrinks. */
+  auth?: string[]
   /** The site's own direct sends, for good: file → reason. Written by hand, kept by --ecrire. */
   envoisPermis?: Record<string, string>
 }
@@ -70,6 +73,10 @@ async function measure(): Promise<Record<Kind, string[]>> {
     payload: payloadInPresentation(files),
     tables: foreignTables(files, collectionOwners()),
     envois: directSends(await sourceFiles('src'), frozen().envoisPermis),
+    auth: authLeaks([
+      ...(await sourceFiles('src')),
+      ...(existsSync('mobile/src') ? await sourceFiles('mobile/src') : []),
+    ]),
   }
 }
 
@@ -84,11 +91,12 @@ if (process.argv.includes('--ecrire')) {
     payload: kept('payload'),
     tables: kept('tables'),
     envois: kept('envois'),
+    auth: kept('auth'),
     ...(before.envoisPermis ? { envoisPermis: before.envoisPermis } : {}),
   }
   writeFileSync(LIST, JSON.stringify(next, null, 2) + '\n')
   console.log(
-    `${LIST} : ${next.imports.length} imports, ${next.payload.length} Payload, ${next.tables.length} tables, ${next.envois?.length ?? 0} envois`,
+    `${LIST} : ${next.imports.length} imports, ${next.payload.length} Payload, ${next.tables.length} tables, ${next.envois?.length ?? 0} envois, ${next.auth?.length ?? 0} auth`,
   )
 }
 
@@ -233,6 +241,45 @@ void test('la file email ne s’atteint que par notify', async () => {
   assert.deepEqual(queueBypasses(await sourceFiles('src')), [])
 })
 
+void test('seules les portes du module des comptes parlent à la bibliothèque de connexion', () => {
+  const files = [
+    // Refusé : la bibliothèque elle-même, ou son instance, hors du module des comptes.
+    {
+      path: 'src/modules/payouts/adapters/better-auth/codes.ts',
+      source: "import type { Auth } from 'better-auth'",
+    },
+    {
+      path: 'src/modules/sales/a.ts',
+      source: 'const session = await getAuth().api.getSession({ headers })',
+    },
+    { path: 'src/core/b.ts', source: "import { expo } from '@better-auth/expo'" },
+    { path: 'mobile/src/app/index.tsx', source: "import { authClient } from '@/core/auth'" },
+    {
+      path: 'mobile/src/site/c.ts',
+      source: "import { createAuthClient } from 'better-auth/react'",
+    },
+    // Permis : le module des comptes, le socle de l'app, et les portes.
+    {
+      path: 'src/modules/accounts/adapters/better-auth/auth.ts',
+      source: "import { betterAuth } from 'better-auth'",
+    },
+    { path: 'src/modules/accounts/server.ts', source: 'getAuth()' },
+    { path: 'mobile/src/core/http.ts', source: 'await authClient.getCookie()' },
+    {
+      path: 'src/modules/sales/d.ts',
+      source: "import { accountById, stepUp } from '@/modules/accounts/server'",
+    },
+    { path: 'mobile/src/app/e.tsx', source: "import { useAccount } from '@/core/auth'" },
+  ]
+  assert.deepEqual(authLeaks(files), [
+    'mobile/src/app/index.tsx',
+    'mobile/src/site/c.ts',
+    'src/core/b.ts',
+    'src/modules/payouts/adapters/better-auth/codes.ts',
+    'src/modules/sales/a.ts',
+  ])
+})
+
 void test('le cliquet refuse un écart nouveau et réclame la sortie d’un écart corrigé', () => {
   assert.deepEqual(ratchet(['a', 'b', 'c'], ['a', 'b']), { added: ['c'], gone: [] })
   assert.deepEqual(ratchet(['a'], ['a', 'b']), { added: [], gone: ['b'] })
@@ -251,6 +298,10 @@ for (const [kind, rule] of [
   ['imports', 'importe les entrailles d’un autre module (permis : server.ts, domain/, api.ts)'],
   ['payload', 'ouvre Payload dans ui/ ou adapters/http/ (passer par le server.ts du module)'],
   ['tables', 'lit la table d’un autre module (passer par son server.ts)'],
+  [
+    'auth',
+    'parle à la bibliothèque de connexion (passer par accounts/server.ts ou mobile/src/core/auth.ts)',
+  ],
 ] as const)
   void test(`aucun écart nouveau : ${kind}`, { skip: off || offFor(kind) }, async () => {
     const { added, gone } = ratchet((await measure())[kind], frozen()[kind] ?? [])
