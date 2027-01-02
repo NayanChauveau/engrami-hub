@@ -39,6 +39,8 @@ import * as migration_20261231_000200_github_links from './20261231_000200_githu
 import * as migration_20261231_000300_card_suggestions from './20261231_000300_card_suggestions'
 import * as migration_20261231_000400_legal_texts_suggestions from './20261231_000400_legal_texts_suggestions'
 import * as migration_20261231_000500_trusted_publishing from './20261231_000500_trusted_publishing'
+import * as migration_20261230_210000_accounts_devices from './20261230_210000_accounts_devices'
+import * as migration_20270101_090000_accounts_passkeys from './20270101_090000_accounts_passkeys'
 
 export const migrations = [
   {
@@ -245,5 +247,15 @@ export const migrations = [
     up: migration_20261231_000500_trusted_publishing.up,
     down: migration_20261231_000500_trusted_publishing.down,
     name: '20261231_000500_trusted_publishing',
+  },
+  {
+    up: migration_20261230_210000_accounts_devices.up,
+    down: migration_20261230_210000_accounts_devices.down,
+    name: '20261230_210000_accounts_devices',
+  },
+  {
+    up: migration_20270101_090000_accounts_passkeys.up,
+    down: migration_20270101_090000_accounts_passkeys.down,
+    name: '20270101_090000_accounts_passkeys',
   },
 ]

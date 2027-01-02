@@ -27,6 +27,41 @@ export interface AppleRelayDeps {
   api: () => RelayApi
   /** After the move: what the site kept for the relay account (its customer) goes too. */
   linked?: (link: { from: string; to: string }) => Promise<void>
+  /**
+   * CPT-106: whether one more code may leave (`send`) or be tried (`verify`) for this relay
+   * account. These endpoints call the code's own endpoints from the server, without the visitor's
+   * request (M6 of the audit of 28 December 2026): the module counts here, by the relay account
+   * and by the network address of the request it is given. None: no limit of their own.
+   */
+  allows?: (kind: 'send' | 'verify', relayUserId: string, request?: Request) => Promise<boolean>
+  /** CPT-106 (B22): whether the site keeps anything for the relay account; it is then not erased. */
+  holds?: (relayUserId: string) => Promise<boolean>
+}
+
+/** The code of the refusal to erase a relay account that holds something (CPT-106). */
+export const RELAY_NOT_EMPTY = 'RELAY_NOT_EMPTY'
+
+/** Refuses one more code for the relay account past its limit (CPT-106), 429 like any code limit. */
+export async function guardRelay(
+  deps: Pick<AppleRelayDeps, 'allows'>,
+  kind: 'send' | 'verify',
+  relayUserId: string,
+  request?: Request,
+): Promise<void> {
+  if (deps.allows && !(await deps.allows(kind, relayUserId, request)))
+    throw new APIError('TOO_MANY_REQUESTS', { message: 'Too many codes for this relay account' })
+}
+
+/** Refuses to erase a relay account the site keeps something for (CPT-106, B22): 409. */
+export async function guardRelayEmpty(
+  deps: Pick<AppleRelayDeps, 'holds'>,
+  relayUserId: string,
+): Promise<void> {
+  if (await deps.holds?.(relayUserId))
+    throw new APIError('CONFLICT', {
+      message: 'The relay account holds something',
+      code: RELAY_NOT_EMPTY,
+    })
 }
 
 /**
@@ -104,10 +139,11 @@ export function appleRelay(deps: AppleRelayDeps) {
         '/apple-relay/send-code',
         { method: 'POST', use: [sessionMiddleware] },
         async (ctx) => {
-          await openRelay(ctx)
+          const relay = await openRelay(ctx)
           const email = field(ctx.body, 'email')
           if (!isAddress(email) || isRelayAddress(email))
             throw new APIError('BAD_REQUEST', { message: 'A real address is needed' })
+          await guardRelay(deps, 'send', relay.id, ctx.request)
           await deps.api().sendVerificationOTP({
             body: { email, type: 'sign-in' },
             headers: ctx.headers ?? new Headers(),
@@ -124,6 +160,9 @@ export function appleRelay(deps: AppleRelayDeps) {
           const otp = field(ctx.body, 'otp')
           if (!isAddress(email) || isRelayAddress(email))
             throw new APIError('BAD_REQUEST', { message: 'A real address is needed' })
+          // Before the code is used: a relay account that holds something is never erased (B22).
+          await guardRelayEmpty(deps, relay.id)
+          await guardRelay(deps, 'verify', relay.id, ctx.request)
           // A wrong or expired code throws here, counted like any code (CPT-031).
           const signed = await deps.api().signInEmailOTP({
             body: { email, otp },

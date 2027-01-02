@@ -157,7 +157,7 @@ services:
       - 'traefik.http.middlewares.${SITE_TRAEFIK_NAME}-stream-path.replacepathregex.replacement=/api/envois/$${1}$${2}'
 
   postgres:
-    image: postgres:18.7-alpine@sha256:b6972e1115a4ff8eba5d7f7d19184926d1e16d7d1136ae1e1a7ebf286da0f015
+    image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     restart: unless-stopped
     mem_limit: ${SITE_MEMORY_POSTGRES:-512m}
     pids_limit: 256
@@ -185,7 +185,7 @@ services:
   # traefik network is shared with the other sites of the VPS. Every value has a default here, so the
   # file renders for a site without it; deploy/release.py refuses to start it with an empty one.
   realtime:
-    image: centrifugo/centrifugo:v6.10.6@sha256:dd6be8f36884d40c4e71196881b53afd0c10022133facb0d81acff585c4bc0fc
+    image: centrifugo/centrifugo:v6.11.0@sha256:84ba3aa47c81cfd34b09d7cd73b2b57d0ff4ae67af0ac02c929c9ec032af8ffc
     profiles: [realtime]
     restart: unless-stopped
     mem_limit: 128m
@@ -272,7 +272,7 @@ services:
     command: ['node', '--import', 'tsx', 'src/scripts/send-test-email-ci.ts']
 
   data-check:
-    image: postgres:18.7-alpine@sha256:b6972e1115a4ff8eba5d7f7d19184926d1e16d7d1136ae1e1a7ebf286da0f015
+    image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     profiles: [operations]
     network_mode: none
     volumes:

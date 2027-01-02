@@ -383,6 +383,27 @@ class KitOptionsTest(unittest.TestCase):
         self.kit = kit_for(sample_config())
         self.release = self.kit['release']
 
+    def test_a_local_production_switch_never_reaches_a_deploy(self):
+        # Série 62 (29 December 2026): the suite serves its production build on this machine with
+        # switches honoured for a loopback APP_URL only (*_LOCAL_PRODUCTION). A deploy refuses them
+        # by name, and a local APP_URL, whatever a configuration says: never simulation online.
+        for name in ('COMMERCE_SIMULATED_LOCAL_PRODUCTION', 'ACCOUNTS_TEST_MAILBOX_LOCAL_PRODUCTION'):
+            with self.subTest(name=name):
+                # Refused where a site would declare it, then again before a deploy writes.
+                with self.assertRaisesRegex(ValueError, 'optionalSecrets'):
+                    kit_for(sample_config(optionalSecrets=['SENTRY_DSN', name]))
+                values = {**self.release.runtime_config(SAMPLE_INPUTS), name: 'true'}
+                with self.assertRaisesRegex(ValueError, name):
+                    self.release.local_switches(values)
+        for host in ('localhost', '127.0.0.1', 'localhost.'):
+            with self.subTest(host=host), self.assertRaises(ValueError):
+                self.release.runtime_config({**SAMPLE_INPUTS, 'TRAEFIK_HOST': host})
+        self.assertEqual(self.release.runtime_config(SAMPLE_INPUTS)['APP_URL'], 'https://sample.example.org')
+
+    def test_the_production_compose_file_holds_no_local_production_switch(self):
+        text = (ROOT / 'docker-compose.prod.yml').read_text(encoding='utf-8')
+        self.assertNotIn('_LOCAL_PRODUCTION', text)
+
     def test_no_media_volume_plans_no_media_service_and_no_media_backup(self):
         steps, env = release_steps(first=False, release=self.release, inputs=SAMPLE_INPUTS)
         text = commands(steps)

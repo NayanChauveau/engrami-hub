@@ -26,7 +26,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 /** The version CI installs (.github/actions/trivy/action.yml); a test keeps both equal. */
-export const TRIVY_VERSION = '0.76.2'
+export const TRIVY_VERSION = '0.77.0'
 export const FLOOR = ['HIGH', 'CRITICAL']
 const LEVELS = ['UNKNOWN', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL']
 export const IGNORE_FILES = ['.trivyignore', '.trivyignore.site']

@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { isMaintenancePage } from './support/maintenance'
 import { passwordLogin, setCookie } from './support/admin-session'
 import { present } from './support/present'
+import { signInByCode } from './support/code-sign-in'
 import { openPath } from '../src/core/http/maintenance-paths'
 import { newTotpSecret, totpCode } from './support/totp'
 import { site as siteConfig } from '../src/core/site'
@@ -31,25 +32,8 @@ const headers = (cookie?: string) => ({
 // The links only: the same mailbox also receives sign-in codes (tests/accounts.http.ts).
 const mailSchema = z.object({ kind: z.string(), to: z.string(), url: z.string().optional() })
 
-async function signIn(email: string) {
-  const requested = await fetch(`${origin}/api/auth/sign-in/magic-link`, {
-    method: 'POST',
-    headers: { ...headers(), Origin: origin, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, callbackURL: '/fr/compte' }),
-  })
-  assert.equal(requested.status, 200, 'magic link requested (site open to visitors)')
-  const mails = (await readFile(mailbox, 'utf8'))
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => mailSchema.parse(JSON.parse(line) as unknown))
-  const mail = present(mails.filter((entry) => entry.to === email && entry.url).at(-1))
-  const opened = await fetch(present(mail.url), { redirect: 'manual', headers: headers() })
-  assert.equal(opened.status, 302)
-  const cookie = opened.headers
-    .getSetCookie()
-    .find((line) => line.startsWith('customer.session_token=') && !/Max-Age=0/i.test(line))
-  return present(cookie?.split(';')[0])
-}
+/** A visitor signed in by a code, the way every site opens (CPT-097). */
+const signIn = (email: string) => signInByCode({ origin, mailbox, headers: () => headers() }, email)
 
 /**
  * Follows the redirects of a page by hand: HTTP ones, and those of a page whose streaming had begun,

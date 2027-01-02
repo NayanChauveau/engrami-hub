@@ -633,3 +633,32 @@ export function queueBypasses(files: readonly { path: string; source: string }[]
     .map(({ path }) => normalize(path))
     .sort()
 }
+
+/**
+ * Who talks to the sign-in library itself (connexion pour 5 ans, doc 71): outside the accounts
+ * module on the site, and outside `mobile/src/core/` in the app, nothing imports `better-auth` or
+ * `@better-auth/…`, calls `getAuth()` or uses the app's `authClient`. Every other piece goes
+ * through the doors (`accounts/server.ts`: accountById, signedInAccount, stepUp…; `core/auth.ts`:
+ * useAccount…), so that changing the library one day changes those two places only.
+ */
+export function authLeaks(files: readonly { path: string; source: string }[]): string[] {
+  const library = (specifier: string) =>
+    specifier === 'better-auth' ||
+    specifier.startsWith('better-auth/') ||
+    specifier.startsWith('@better-auth/')
+  return files
+    .filter(({ path, source }) => {
+      const file = normalize(path)
+      if (file.startsWith('src/')) {
+        if (file.startsWith('src/modules/accounts/')) return false
+        return specifiers(file, source).some(library) || /\bgetAuth\s*\(/.test(source)
+      }
+      if (file.startsWith('mobile/src/')) {
+        if (file.startsWith('mobile/src/core/')) return false
+        return specifiers(file, source).some(library) || /\bauthClient\b/.test(source)
+      }
+      return false
+    })
+    .map(({ path }) => normalize(path))
+    .sort()
+}

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@11.28.2",
+  "packageManager": "pnpm@11.29.1",
   "engines": {
     "node": ">=24.15.0 <25"
   },
@@ -41,6 +41,7 @@
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@better-auth/expo": "1.7.25",
+    "@better-auth/passkey": "1.7.25",
     "@hookform/resolvers": "^6.0.0",
     "@payloadcms/db-postgres": "3.90.2",
     "@payloadcms/next": "3.90.2",
@@ -48,6 +49,7 @@
     "@payloadcms/translations": "3.90.2",
     "@payloadcms/ui": "3.90.2",
     "@sentry/nextjs": "11.23.0",
+    "@simplewebauthn/browser": "13.3.0",
     "@tailwindcss/postcss": "^4.3.3",
     "@tanstack/react-query": "5.108.0",
     "better-auth": "1.7.25",

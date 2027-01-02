@@ -3,6 +3,7 @@
   "extends": ["config:recommended", ":dependencyDashboard", "helpers:pinGitHubActionDigests"],
   "timezone": "Europe/Paris",
   "schedule": ["before 6am on monday"],
+  "rebaseWhen": "conflicted",
   "packageRules": [
     {
       "description": "One weekly PR for all non-major updates; majors stay in their own PRs.",
@@ -17,6 +18,22 @@
       "prBodyNotes": [
         "⚠️ **Postgres major version: do not merge as is.** The data directory of a major version cannot be read by the next one. Plan a dump and restore (or `pg_upgrade`) first."
       ]
+    },
+    {
+      "description": "The app's native modules follow the Expo SDK (npx expo install --fix): a minor or patch outside the SDK breaks the native build. They move with an SDK upgrade, which stays a major PR of its own.",
+      "matchFileNames": ["mobile/package.json"],
+      "matchPackageNames": [
+        "expo",
+        "expo-*",
+        "react",
+        "react-native",
+        "react-native-*",
+        "@sentry/react-native",
+        "@stripe/stripe-react-native",
+        "@stripe/stripe-terminal-react-native"
+      ],
+      "matchUpdateTypes": ["minor", "patch"],
+      "enabled": false
     }
   ]
 }

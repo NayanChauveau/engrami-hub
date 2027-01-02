@@ -1,13 +1,24 @@
-/** How long tests/run.mjs lets a stage run before stopping it. */
-export const STAGE_TIMEOUT_MS = 3 * 60_000
+/**
+ * How long tests/run.mjs lets a stage run before stopping it: `pnpm lint` took over 3 minutes on
+ * GitHub's runner on a slow day (30 December 2026). A limit catches a stage that hangs, never a
+ * slow machine (tests/stage-limits.test.ts).
+ */
+export const STAGE_TIMEOUT_MS = 10 * 60_000
 
 /**
- * The unit tests with their coverage (scripts/coverage-floor.mjs): over 3 minutes on GitHub's
- * 4-core runner, where the static job allows 20 (tests/stage-limits.test.ts). A workspace's
- * `check` (an app, a package) runs its own unit tests with coverage: the same limit. A limit
- * catches a stage that hangs, never a slow machine.
+ * The unit tests with their coverage (scripts/coverage-floor.mjs): over 12 minutes on GitHub's
+ * 4-core runner on a slow day. They get the static job's 30 minutes, less the room it needs to
+ * install (tests/stage-limits.test.ts). A workspace's `check` (an app, a package) runs its own unit
+ * tests with coverage: the same limit. A limit catches a stage that hangs, never a slow machine.
  */
-export const UNIT_STAGE_TIMEOUT_MS = 12 * 60_000
+export const UNIT_STAGE_TIMEOUT_MS = 26 * 60_000
+
+/**
+ * A production build (`pnpm build` of the browser parts) and the Lighthouse stage that measures it:
+ * over 5 minutes on GitHub's runner on a slow day (30 December 2026), inside a 30-minute job
+ * (tests/stage-limits.test.ts).
+ */
+export const BUILD_STAGE_TIMEOUT_MS = 15 * 60_000
 
 /**
  * How many times longer tests/run.mjs waits before stopping a stage or giving up on the server:

@@ -137,10 +137,20 @@ void test('CPT-074: the OAuth tokens are never kept', async () => {
       assert.equal(data[key], null)
   }
   const options = optionsWith({}) as {
-    databaseHooks?: { account?: unknown; user?: unknown }
+    databaseHooks?: {
+      account?: {
+        create: { before: (row: typeof account) => Promise<{ data: Record<string, unknown> }> }
+        update: unknown
+      }
+      user?: unknown
+    }
   }
   const hooks = present(options.databaseHooks)
-  assert.equal(hooks.account, blankOAuthTokens)
+  // The account hooks blank the tokens on both ways (create first asks MOD-020, K2 of doc 71).
+  const accountHooks = present(hooks.account)
+  assert.equal(accountHooks.update, blankOAuthTokens.update)
+  const { data } = await accountHooks.create.before(account)
+  assert.equal(data['accessToken'], null)
   assert.ok(hooks.user, 'the hooks of a new user stay')
 })
 

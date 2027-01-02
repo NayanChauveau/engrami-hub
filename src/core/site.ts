@@ -48,6 +48,21 @@ const schema = z.object({
         // administration's unauthorized page, to sign in as an administrator (its visitor session
         // is closed first). Absent: only « Retour au site », as before.
         adminSignIn: z.boolean().optional(),
+        // The ways to sign in (CPT-097, the sign-in architecture, doc 71), in the order the sign-in
+        // screen shows them: a way not listed is closed (no button, no route). The code by email
+        // is always open. Absent: the code, the link, Google and Apple, as before.
+        methods: z
+          .array(z.enum(['email-code', 'email-link', 'google', 'apple', 'passkey']))
+          .min(1)
+          .optional(),
+        // How long a session lasts, in days, by client (CPT-102, doc 71): the site's mobile app
+        // and the browsers, each sliding by its own length when used. Absent: 7 days, as before.
+        sessions: z
+          .object({
+            app: z.number().int().min(1).max(400).optional(),
+            web: z.number().int().min(1).max(400).optional(),
+          })
+          .optional(),
       })
       .optional(),
     // The card payments (payments-stripe): `threeDSecure: 'always'` asks the bank to verify every

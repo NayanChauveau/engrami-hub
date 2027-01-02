@@ -38,6 +38,7 @@ import { schemaComplements } from './schema-complements'
 import type { SiteModule } from '../modules/types'
 import { devOrigin, site } from '../site'
 import { instrumentTask } from './job-logs'
+import { leaveUnknownJobs, reviveUnregisteredJobs } from './known-jobs'
 import { withoutNeedlessLock } from './locks'
 
 /** « Anglais » for `en`: the name of a content language in the French administration. */
@@ -165,6 +166,23 @@ export function buildSiteConfig(options: {
         : [],
       // Each run logs its queue, duration, wait and outcome for Grafana (job-logs.ts).
       tasks: resolved.tasks.map((task) => instrumentTask(task)),
+    },
+    // A job of a task this server does not know (a deploy's next version queued it) stays in the
+    // queue for the version that knows it; the web container takes back, at its start, those an
+    // earlier version failed for that reason (known-jobs.ts).
+    onInit: async (payload) => {
+      leaveUnknownJobs(payload)
+      if (!autoRun) return
+      try {
+        const revived = await reviveUnregisteredJobs(payload)
+        if (revived.length)
+          logger.info(
+            { event: 'jobs-revived', ids: revived },
+            'Tâches remises en file au démarrage',
+          )
+      } catch (err) {
+        logger.error({ event: 'jobs-revived', err }, 'Tâches échouées non remises en file')
+      }
     },
     email: authEmailAdapter(),
     editor: lexicalEditor(),

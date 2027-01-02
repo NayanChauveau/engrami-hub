@@ -4,7 +4,7 @@
 #   assets and public files. No pnpm, npm, tsx, TypeScript sources or build tooling.
 # - `ops`: one-off jobs (Payload migrations, bootstrap and CI scripts run with tsx). Production
 #   dependencies and sources, no Next.js build; never serves traffic.
-FROM node:24.23.0-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS base
+FROM node:24.24.0-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS base
 ENV PNPM_HOME=/pnpm
 ENV COREPACK_HOME=/pnpm/corepack
 ENV PATH=$PNPM_HOME:$PATH
@@ -71,7 +71,7 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 # Debian's security fixes come in before the Node.js image is rebuilt with them: the system
 # packages are upgraded here (Trivy checks the result in CI, scripts/security-scan.mjs). CI passes
 # the week (SYSTEM_UPDATES): the layer cache keeps this step a week at most.
-FROM node:24.23.0-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS runtime
+FROM node:24.24.0-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS runtime
 ARG SYSTEM_UPDATES=local
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 MEDIA_DIR=/app/storage/media
 RUN echo "System updates: ${SYSTEM_UPDATES}" \

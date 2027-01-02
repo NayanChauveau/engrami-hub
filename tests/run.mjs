@@ -11,7 +11,12 @@ import { staticTools } from '../scripts/design-system/reglages.mjs'
 import { workspaceChecks } from '../scripts/workspace-checks.mjs'
 import { siteSuiteHooks } from './support/site-suite.mjs'
 import { withoutCredentials } from './support/suite-env.mjs'
-import { STAGE_TIMEOUT_MS, UNIT_STAGE_TIMEOUT_MS, stagePatience } from './support/stage-limits.mjs'
+import {
+  BUILD_STAGE_TIMEOUT_MS,
+  STAGE_TIMEOUT_MS,
+  UNIT_STAGE_TIMEOUT_MS,
+  stagePatience,
+} from './support/stage-limits.mjs'
 import { allMode, errorExcerpt, failureSummary, suiteLogPath } from './support/suite-failures.mjs'
 import { teeOutput } from './support/server-log.mjs'
 import { NEAR_LIMIT, currentTest, nearLimitWarning, stagesSummary } from './support/ci-summary.mjs'
@@ -643,7 +648,7 @@ try {
             'POSTGRES_USER=app',
             '-e',
             'POSTGRES_DB=app_template_test',
-            'postgres:18.7-alpine@sha256:b6972e1115a4ff8eba5d7f7d19184926d1e16d7d1136ae1e1a7ebf286da0f015',
+            'postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5',
             ...auditPostgresArgs(audit),
           ],
           { ...base, POSTGRES_PASSWORD: password },
@@ -771,21 +776,25 @@ try {
       payload(['run', 'tests/migrations.integration.ts'], environment('migration')),
     )
     await siteSuite.databaseStages(suite)
-    await stage(['web', 'performance'], 'Build de production sans base disponible', async () => {
-      await repositoryRead
-      await run(
-        'pnpm',
-        ['build'],
-        {
-          ...base,
-          NODE_ENV: 'production',
-          // Like the image build: neither a database nor the accounts secret exists at build time.
-          BETTER_AUTH_SECRET: '',
-          DATABASE_URL: 'postgresql://build:build@127.0.0.1:1/build_test',
-        },
-        300000,
-      )
-    })
+    await stage(
+      ['web', 'performance', 'browser'],
+      'Build de production sans base disponible',
+      async () => {
+        await repositoryRead
+        await run(
+          'pnpm',
+          ['build'],
+          {
+            ...base,
+            NODE_ENV: 'production',
+            // Like the image build: neither a database nor the accounts secret exists at build time.
+            BETTER_AUTH_SECRET: '',
+            DATABASE_URL: 'postgresql://build:build@127.0.0.1:1/build_test',
+          },
+          BUILD_STAGE_TIMEOUT_MS,
+        )
+      },
+    )
     await stage(
       'web',
       'Build : la trace de l’instrumentation sans outils de build (ni esbuild, ni drizzle-kit, ni TypeScript)',
@@ -937,8 +946,14 @@ try {
       async () => {
         const env = {
           ...(await database(alone ? 'browser' : `browser_${part.index}`)),
-          NEXT_DIST_DIR: `${partBuild}/browser`,
           DEMO_ORDER_FILE: join(partDirectory, 'browser-order.json'),
+          // The journeys run on the production build (série 62, 29 December 2026): one build per
+          // run, served by next start, whose memory stays flat, where one next dev for the whole
+          // group kept every route it compiled and was killed past 9 GB. What a production server
+          // refuses, this one allows for a loopback APP_URL only: the test mailbox, and payments
+          // simulated (src/modules/payments-stripe/configuration.ts).
+          ACCOUNTS_TEST_MAILBOX_LOCAL_PRODUCTION: 'true',
+          COMMERCE_SIMULATED_LOCAL_PRODUCTION: 'true',
           // The visitor emails of the account journey (tests/e2e/accounts.spec.ts); development server.
           ACCOUNTS_TEST_MAILBOX: join(partDirectory, 'browser-mailbox.jsonl'),
           ...siteSuite.browser.env(partSuite),
@@ -964,7 +979,7 @@ try {
         const resultsFile = history ? join(partDirectory, 'playwright-results.json') : null
         const currentFile = join(partDirectory, 'playwright-current.json')
         try {
-          await withServer('dev', env, (env) =>
+          await withServer('start', env, (env) =>
             run(
               'node',
               [
@@ -1035,7 +1050,7 @@ try {
               PERFORMANCE_REPORT: report,
               ...(audit ? { PERFORMANCE_JSON: join(audit, 'lighthouse.json') } : {}),
             },
-            300000,
+            BUILD_STAGE_TIMEOUT_MS,
           ),
         )
       } finally {

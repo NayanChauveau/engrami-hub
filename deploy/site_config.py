@@ -151,6 +151,14 @@ def _names(value, pattern, key) -> tuple:
     return tuple(value)
 
 
+def _deploy_secrets(value, key) -> tuple:
+    """Secret names a deploy may carry: never a switch of the suite's local production build
+    (*_LOCAL_PRODUCTION, honoured for a loopback APP_URL only; série 62)."""
+    names = _names(value, SECRET_NAME, key)
+    _check(not any(name.endswith('_LOCAL_PRODUCTION') for name in names), key)
+    return names
+
+
 def _smoke(value) -> dict:
     """smoke: the pages deploy/smoke.py fetches (each must contain its text), the optional extension,
     and the optional routes that must never answer 500 (an API file that fails to load in the image
@@ -266,7 +274,7 @@ def load(path: Path | None = None, stage: str | None = None) -> Site:
             protected_health_url=deploy['protectedHealthUrl'],
             ops_jobs=_names(deploy['opsJobs'], SLUG, 'deploy.opsJobs'),
             required_secrets=_names(deploy.get('requiredSecrets', ['POSTGRES_PASSWORD']), SECRET_NAME, 'deploy.requiredSecrets'),
-            optional_secrets=_names(deploy.get('optionalSecrets', []), SECRET_NAME, 'deploy.optionalSecrets'),
+            optional_secrets=_deploy_secrets(deploy.get('optionalSecrets', []), 'deploy.optionalSecrets'),
             production_only_secrets=_names(deploy.get('productionOnlySecrets', []), SECRET_NAME, 'deploy.productionOnlySecrets'),
             payments=flags['payments'],
             email=flags['email'],

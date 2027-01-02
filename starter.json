@@ -120,7 +120,9 @@
         "20261125_151000_accounts_customers",
         "20261125_152000_accounts_orphan_sweep",
         "20261203_185432_accounts_review_account",
-        "20261208_120100_accounts_customer_email_index"
+        "20261208_120100_accounts_customer_email_index",
+        "20261230_210000_accounts_devices",
+        "20270101_090000_accounts_passkeys"
       ],
       "files": [
         "src/modules/accounts/**",
@@ -134,7 +136,13 @@
         "tests/accounts.sessions.test.ts",
         "tests/accounts.integration.ts",
         "tests/accounts.http.ts",
-        "tests/accounts-admin.http.ts"
+        "tests/accounts-admin.http.ts",
+        "tests/accounts.step-up.test.ts",
+        "tests/accounts.passkeys.test.ts",
+        "tests/accounts.methods.test.ts",
+        "tests/support/sign-in-method-contract.ts",
+        "tests/support/code-sign-in.ts",
+        "tests/accounts.devices.test.ts"
       ]
     },
     "decks": {
@@ -371,7 +379,8 @@
     "tests/design-system-kit-screens.test.ts",
     ".github/workflows/nouveau-projet.yml",
     "!mobile/src/core/**",
-    "!mobile/__tests__/core/**"
+    "!mobile/__tests__/core/**",
+    "tests/accounts.devices.ui.test.tsx"
   ],
   "handedOver": {
     "src/core/ui/alert.tsx": {

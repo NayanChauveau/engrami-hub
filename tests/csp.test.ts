@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { test } from 'node:test'
 import { Writable } from 'node:stream'
 import { NextRequest } from 'next/server'
 import {
   CSP_REPORT_PATH,
   MONACO_CDN,
+  PAYLOAD_THEME_SCRIPT,
   contentSecurityPolicy,
   framesFor,
   opensStripeConnect,
@@ -42,11 +45,49 @@ void test('public pages: scripts only through the nonce, nothing from outside', 
 
 void test('administration: the same, plus the pinned Monaco editor of the JSON fields', () => {
   const policy = contentSecurityPolicy({ nonce: 'abc', admin: true, dev: false })
-  assert.equal(directive(policy, 'script-src'), `script-src 'self' 'nonce-abc' ${MONACO_CDN}`)
+  assert.equal(
+    directive(policy, 'script-src'),
+    `script-src 'self' 'nonce-abc' ${PAYLOAD_THEME_SCRIPT} ${MONACO_CDN}`,
+  )
   assert.ok(directive(policy, 'style-src').includes(MONACO_CDN))
   assert.ok(directive(policy, 'font-src').includes(MONACO_CDN))
   assert.ok(!policy.includes('unsafe-eval'))
   assert.ok(!directive(policy, 'script-src').includes('unsafe-inline'))
+})
+
+void test('administration: Payload’s inline theme script is allowed by its exact hash, nothing else inline', async (t) => {
+  // Since Payload 3.97, the administration resolves the browser's theme before first paint with an
+  // inline <script> of its own, without the request's nonce (@payloadcms/next, RootLayout ›
+  // ResolveThemeOnClient, drawn when no theme cookie nor header says it). Its text is fixed (the
+  // default theme): its hash is allowed, never 'unsafe-inline'. A Payload that changes it fails
+  // here, with the new hash; one without it (before 3.97) says so, the hash then unused.
+  const policy = contentSecurityPolicy({ nonce: 'abc', admin: true, dev: false })
+  assert.ok(directive(policy, 'script-src').includes(PAYLOAD_THEME_SCRIPT))
+  const site = contentSecurityPolicy({ nonce: 'abc', admin: false, dev: false })
+  assert.ok(!directive(site, 'script-src').includes('sha256-'))
+  // Not exported by the package: read from its file, as the Monaco test below reads Payload's.
+  const themeFile = 'node_modules/@payloadcms/next/dist/layouts/Root/ResolveThemeOnClient.js'
+  if (!existsSync(themeFile)) {
+    t.skip('le Payload installé n’a pas de script de thème en ligne (avant 3.97)')
+    return
+  }
+  // The element Payload draws: its inline text, as React writes it in the page, unescaped.
+  const { ResolveThemeOnClient } = (await import(
+    pathToFileURL(join(process.cwd(), themeFile)).href
+  )) as {
+    ResolveThemeOnClient: (props: { serverTheme: string }) => {
+      props: { dangerouslySetInnerHTML?: { __html?: string } }
+    }
+  }
+  const { defaultTheme } = (await import('@payloadcms/ui/shared')) as unknown as {
+    defaultTheme: string
+  }
+  const body =
+    ResolveThemeOnClient({ serverTheme: defaultTheme }).props.dangerouslySetInnerHTML?.__html ?? ''
+  assert.equal(
+    PAYLOAD_THEME_SCRIPT,
+    `'sha256-${createHash('sha256').update(body).digest('base64')}'`,
+  )
 })
 
 void test('Monaco is allowed at the exact version Payload loads', () => {

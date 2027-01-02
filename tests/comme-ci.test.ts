@@ -3,6 +3,7 @@
 // 14 December 2026). Its pure parts: the options, what the container runs, the image's tag, the
 // folder's name, `docker run`'s arguments, and what the release requires of it.
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,6 +12,7 @@ import {
   DOCKERFILE,
   PULL_REQUEST_GROUPS,
   cgroupCpuSeconds,
+  cloneCommit,
   databaseEndpoint,
   databaseNetwork,
   dockerRunArgs,
@@ -19,12 +21,15 @@ import {
   imageTag,
   insideScript,
   keepSuiteLog,
+  lockRequest,
   stopArgs,
   parseArgs,
   rehearsalRefusal,
   repositoryName,
+  rodageFiles,
   runnerFolder,
   suiteArgs,
+  workingCommit,
 } from '../tests/support/comme-ci.mjs'
 
 void test('without a group, the groups of a pull request; files and --grep with browser only', () => {
@@ -34,6 +39,7 @@ void test('without a group, the groups of a pull request; files and --grep with 
     cpus: 4,
     files: [],
     grep: undefined,
+    end: false,
   })
   assert.throws(() => parseArgs(['--group=lighthouse']), /Groupe inconnu : lighthouse/)
   assert.throws(() => parseArgs(['--group=static', '--fois=0']), /--fois=<n>/)
@@ -48,8 +54,30 @@ void test('without a group, the groups of a pull request; files and --grep with 
       cpus: 4,
       files: ['tests/e2e/site.spec.ts'],
       grep: 'Comptes de test',
+      end: false,
     },
   )
+})
+
+void test('--au-bout plays every group and every journey, and lists all the reds', () => {
+  // Règle du porteur, 29 December 2026: the rehearsal gives all its reds at once.
+  const options = parseArgs(['--au-bout'])
+  assert.equal(options.end, true)
+  const lines = insideScript(options).split('\n')
+  assert.deepEqual(
+    lines.filter(
+      (line) => line.startsWith('node ') || line.startsWith('red=') || line.startsWith('exit'),
+    ),
+    [
+      'red=0',
+      'node tests/run.mjs --group=static --au-bout || red=1',
+      'node tests/run.mjs --group=database --au-bout || red=1',
+      'node tests/run.mjs --group=web --au-bout || red=1',
+      'node tests/run.mjs --group=browser --au-bout -- --repeat-each=1 --retries=0 || red=1',
+      'exit "$red"',
+    ],
+  )
+  assert.doesNotMatch(insideScript(parseArgs(['--au-bout', '--group=browser'])), /--max-failures/)
 })
 
 void test('the container installs as a runner, then plays each group in turn, the first red stops', () => {
@@ -281,4 +309,106 @@ void test('the socket’s group: the file’s own on Linux, 0 inside Docker Desk
     }),
     0,
   )
+})
+
+void test('the clone has origin/main as the working folder last fetched it, never the local main ahead of it, as ci.yml fetches it', () => {
+  const parent = mkdtempSync(join(tmpdir(), 'comme-ci-clone-'))
+  const git = (cwd: string, ...args: string[]) => {
+    const done = spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8' })
+    assert.equal(done.status, 0, done.stderr)
+    return done.stdout.trim()
+  }
+  try {
+    const root = join(parent, 'site')
+    mkdirSync(root)
+    git(root, 'init', '--quiet', '--initial-branch=main')
+    git(root, 'config', 'user.email', 'kit@example.test')
+    git(root, 'config', 'user.name', 'Kit')
+    const commit = (message: string) => {
+      writeFileSync(join(root, 'file.txt'), message)
+      git(root, 'add', 'file.txt')
+      git(root, 'commit', '--quiet', '-m', message)
+      return git(root, 'rev-parse', 'HEAD')
+    }
+    const production = commit('production')
+    git(root, 'update-ref', 'refs/remotes/origin/main', production)
+    commit('local main, not pushed')
+    git(root, 'switch', '--quiet', '-c', 'release')
+    const tested = commit('the release')
+    const clone = join(parent, 'clone')
+    cloneCommit(root, tested, clone, 'https://example.test/site.git')
+    assert.equal(git(clone, 'rev-parse', 'HEAD'), tested)
+    assert.equal(git(clone, 'rev-parse', 'refs/remotes/origin/main'), production)
+    assert.equal(git(clone, 'remote', 'get-url', 'origin'), 'https://example.test/site.git')
+    assert.equal(git(root, 'for-each-ref', 'refs/comme-ci'), '', 'no ref of a moment left behind')
+
+    // A folder that never fetched origin: the clone has no origin/main, as before.
+    git(root, 'update-ref', '-d', 'refs/remotes/origin/main')
+    const bare = join(parent, 'bare')
+    cloneCommit(root, tested, bare, '')
+    assert.equal(git(bare, 'for-each-ref', 'refs/remotes'), '')
+  } finally {
+    rmSync(parent, { recursive: true, force: true })
+  }
+})
+
+void test('the rodage is noted for the browser files played, never for a --grep or another group', () => {
+  const browser = parseArgs(['--group=browser', '--fois=2', 'tests/e2e/a.spec.ts'])
+  assert.deepEqual(rodageFiles(browser), ['tests/e2e/a.spec.ts'])
+  assert.deepEqual(rodageFiles(parseArgs(['--group=browser', '--grep=BIL'])), [])
+  assert.deepEqual(rodageFiles(parseArgs(['--group=static'])), [])
+  assert.deepEqual(rodageFiles(parseArgs(['--group=browser'])), [])
+})
+
+void test('the rehearsal plays the working folder: its modified and new files in a commit of its own, HEAD, the branch and the index untouched', () => {
+  // Seen in a site (30 December 2026): the rehearsal played the commit without the files
+  // modified, and still noted their journeys rodé: a setup that could not pass entered main.
+  const root = mkdtempSync(join(tmpdir(), 'comme-ci-dossier-'))
+  const git = (...args: string[]) => {
+    const done = spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' })
+    assert.equal(done.status, 0, done.stderr)
+    return done.stdout.trim()
+  }
+  try {
+    git('init', '--quiet', '-b', 'main')
+    git('config', 'user.email', 'kit@example.test')
+    git('config', 'user.name', 'Kit')
+    writeFileSync(join(root, 'a.txt'), 'avant\n')
+    writeFileSync(join(root, '.gitignore'), 'secret.env\n')
+    git('add', '-A')
+    git('commit', '--quiet', '-m', 'un')
+    const head = git('rev-parse', 'HEAD')
+    // Clean: the commit itself.
+    assert.equal(workingCommit(root), head)
+    writeFileSync(join(root, 'a.txt'), 'après\n')
+    mkdirSync(join(root, 'e2e'))
+    writeFileSync(join(root, 'e2e', 'nouveau.spec.ts'), 'nouveau\n')
+    writeFileSync(join(root, 'secret.env'), 'ignoré\n')
+    const played = workingCommit(root)
+    assert.notEqual(played, head)
+    assert.equal(git('show', `${played}:a.txt`), 'après')
+    assert.equal(git('show', `${played}:e2e/nouveau.spec.ts`), 'nouveau')
+    assert.notEqual(
+      spawnSync('git', ['-C', root, 'cat-file', '-e', `${played}:secret.env`]).status,
+      0,
+    )
+    assert.equal(git('rev-parse', `${played}^`), head)
+    // Nothing of the folder moved: same HEAD and branch, nothing staged, the files as they were.
+    assert.equal(git('rev-parse', 'HEAD'), head)
+    assert.equal(git('symbolic-ref', '--short', 'HEAD'), 'main')
+    assert.equal(git('diff', '--cached', '--name-only'), '')
+    assert.equal(readFileSync(join(root, 'a.txt'), 'utf8'), 'après\n')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+void test('the rehearsal asks the gate by its groups, as the other modes do (tests/run.mjs)', () => {
+  // Friction of the 307 (30 December 2026): asked by its name alone, a browser rehearsal was not
+  // weighed as a browser suite and ran beside the simulator.
+  assert.deepEqual(lockRequest(parseArgs(['--group=browser', 'tests/e2e/a.spec.ts'])), {
+    name: 'pnpm test --comme-ci browser (répétition Linux)',
+    groups: ['browser'],
+  })
+  assert.deepEqual(lockRequest(parseArgs([])).groups, PULL_REQUEST_GROUPS)
 })

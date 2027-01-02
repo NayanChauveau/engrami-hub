@@ -10,6 +10,12 @@ import { resolveAuthSecret } from '../src/modules/accounts/adapters/better-auth/
 import {
   authStanding,
   authUserEmail,
+  authUserRecord,
+  authUsersById,
+  authLastSessionUses,
+  authSignInByCode,
+  demoDeletionToken,
+  findOrCreateAuthUser,
   authRateLimit,
   getAuthOptions,
   isWebLinkTarget,
@@ -122,11 +128,15 @@ void test('the rate limiter is on in production only, stored in the database', (
 
 void test('CPT-031: the code and link paths are counted per network address and per email, not by Better Auth', () => {
   const { customRules } = authRateLimit({ NODE_ENV: 'production' })
-  // Besides these, only the start of a sign-in with a provider has its own rule (tests/accounts.google.test.ts).
+  // Besides these, the start of a sign-in with a provider (tests/accounts.google.test.ts) and the
+  // link opened from the email have their own rule.
   assert.deepEqual(
     Object.keys(customRules).sort(),
-    [...EMAIL_LIMITED_PATHS, '/sign-in/social'].sort(),
+    [...EMAIL_LIMITED_PATHS, '/sign-in/social', '/magic-link/verify'].sort(),
   )
+  // A link opened sends nothing and its token cannot be guessed: one a second per network
+  // address, where the link plugin's own 5 a minute would stop a venue behind one wifi.
+  assert.deepEqual(customRules['/magic-link/verify'], { window: 60, max: 60 })
   for (const path of EMAIL_LIMITED_PATHS) {
     assert.equal(customRules[path], false, path)
     assert.ok(emailLimitedPath(path), path)
@@ -172,6 +182,7 @@ void test('a sign-in link sends one email whose used or expired link lands on si
   const emails: AccountEmails = {
     sendSignInLink: async (message) => void sent.push(message),
     sendSignInCode: () => Promise.reject(new Error('not this email')),
+    sendPasskeyCode: () => Promise.reject(new Error('not this email')),
     sendDeletionLink: () => Promise.reject(new Error('not this email')),
   }
   await requestSignInLink(
@@ -227,6 +238,7 @@ void test('a deletion request sends one email whose link ends on compte/supprime
   const emails: AccountEmails = {
     sendSignInLink: () => Promise.reject(new Error('not this email')),
     sendSignInCode: () => Promise.reject(new Error('not this email')),
+    sendPasskeyCode: () => Promise.reject(new Error('not this email')),
     sendDeletionLink: async (message) => void sent.push(message),
   }
   for (const [callback, locale] of [
@@ -832,6 +844,218 @@ void test('review account: only for a site that asks for it (modules.accounts.re
   assert.equal(reviewAccountOn({ modules: {} }), false)
   assert.equal(reviewAccountOn({ modules: { accounts: {} } }), false)
   assert.equal(reviewAccountOn({ modules: { accounts: { reviewAccount: true } } }), true)
+})
+
+void test('K3i : trouver ou ouvrir le compte d’une adresse, sans jamais en ouvrir un second', async () => {
+  const users = new Map([['lea@example.test', { id: 'u-lea', email: 'lea@example.test' }]])
+  const created: unknown[] = []
+  const auth = {
+    $context: Promise.resolve({
+      internalAdapter: {
+        findUserByEmail: (email: string) => {
+          const user = users.get(email)
+          return Promise.resolve(user ? { user } : null)
+        },
+        createUser: (
+          data: { email: string; name: string; emailVerified: boolean },
+          ctx: unknown,
+        ) => {
+          created.push([data, ctx])
+          const user = { id: `u-${String(created.length)}`, email: data.email }
+          users.set(data.email, user)
+          return Promise.resolve(user)
+        },
+      },
+    }),
+  } as unknown as Parameters<typeof findOrCreateAuthUser>[0]
+  // An address that has an account: that one, nothing opened.
+  assert.deepEqual(
+    await findOrCreateAuthUser(auth, { email: ' Lea@Example.test ', name: 'Léa', verified: false }),
+    {
+      id: 'u-lea',
+      created: false,
+    },
+  )
+  // A new address: one account, signed in by code, its address unconfirmed unless said.
+  assert.deepEqual(
+    await findOrCreateAuthUser(auth, { email: 'jean@example.test', name: 'Jean', verified: false }),
+    {
+      id: 'u-1',
+      created: true,
+    },
+  )
+  assert.deepEqual(created, [
+    [{ email: 'jean@example.test', name: 'Jean', emailVerified: false }, { method: 'email-otp' }],
+  ])
+  assert.equal(
+    (
+      await findOrCreateAuthUser(auth, {
+        email: 'jean@example.test',
+        name: 'Jean',
+        verified: false,
+      })
+    ).created,
+    false,
+  )
+})
+
+void test('K3i : se connecter par un code donne le compte et son cookie, une erreur de code reste une erreur', async () => {
+  const asked: unknown[] = []
+  const auth = {
+    api: {
+      signInEmailOTP: (args: { body: { email: string; otp: string } }) => {
+        asked.push(args)
+        if (args.body.otp !== '123456') return Promise.reject(new Error('INVALID_OTP'))
+        return Promise.resolve({
+          response: { user: { id: 'u-lea', email: 'lea@example.test' } },
+          headers: new Headers({ 'set-cookie': 'customer.session_token=abc' }),
+        })
+      },
+    },
+  } as unknown as Parameters<typeof authSignInByCode>[0]
+  const headers = new Headers({ origin: 'https://site.test' })
+  assert.deepEqual(await authSignInByCode(auth, 'lea@example.test', '123456', headers), {
+    authUserId: 'u-lea',
+    email: 'lea@example.test',
+    setCookie: 'customer.session_token=abc',
+  })
+  await assert.rejects(authSignInByCode(auth, 'lea@example.test', '000000', headers), /INVALID_OTP/)
+  assert.deepEqual(asked[0], {
+    body: { email: 'lea@example.test', otp: '123456' },
+    headers,
+    returnHeaders: true,
+  })
+})
+
+void test('K3i : le jeton de suppression d’un compte de démo, rangé comme Better Auth le range, 24 heures', async () => {
+  const rows: unknown[] = []
+  const auth = {
+    $context: Promise.resolve({
+      internalAdapter: {
+        findUserByEmail: (email: string) =>
+          Promise.resolve(email === 'demo@demo.test' ? { user: { id: 'u-demo' } } : null),
+        createVerificationValue: (row: unknown) => {
+          rows.push(row)
+          return Promise.resolve(row)
+        },
+      },
+    }),
+  } as unknown as Parameters<typeof demoDeletionToken>[0]
+  const now = new Date('2026-12-31T20:00:00.000Z')
+  const token = await demoDeletionToken(auth, 'demo@demo.test', now, () => 'ab'.repeat(16))
+  assert.equal(token, 'ab'.repeat(16))
+  assert.deepEqual(rows, [
+    {
+      identifier: `delete-account-${'ab'.repeat(16)}`,
+      value: 'u-demo',
+      expiresAt: new Date('2027-01-01T20:00:00.000Z'),
+    },
+  ])
+  await assert.rejects(demoDeletionToken(auth, 'absent@demo.test', now), /absent/)
+})
+
+void test('K3h : lastSessionUses donne la dernière utilisation des sessions de chaque compte, d’un coup', async () => {
+  const sessions = [
+    {
+      userId: 'u1',
+      createdAt: new Date('2026-10-01T09:00:00Z'),
+      updatedAt: new Date('2026-10-20T18:00:00Z'),
+    },
+    {
+      userId: 'u1',
+      createdAt: new Date('2026-12-01T08:00:00Z'),
+      updatedAt: '2026-12-02T08:00:00.000Z',
+    },
+    {
+      userId: 'u2',
+      createdAt: new Date('2026-11-05T10:00:00Z'),
+      updatedAt: new Date('2026-11-01T10:00:00Z'),
+    },
+  ]
+  const reads: string[][] = []
+  const auth = {
+    $context: Promise.resolve({
+      adapter: {
+        findMany: ({ model, where }: { model: string; where: { value: string[] }[] }) => {
+          assert.equal(model, 'session')
+          const wanted = where[0]?.value ?? []
+          reads.push(wanted)
+          return Promise.resolve(sessions.filter((one) => wanted.includes(one.userId)))
+        },
+      },
+    }),
+  } as unknown as Parameters<typeof authLastSessionUses>[0]
+  const found = await authLastSessionUses(auth, ['u1', 'u2', 'u3', 'u1'])
+  assert.deepEqual(found.get('u1'), new Date('2026-12-02T08:00:00.000Z'))
+  // The later of the two dates of a session, whichever it is.
+  assert.deepEqual(found.get('u2'), new Date('2026-11-05T10:00:00Z'))
+  assert.equal(found.has('u3'), false)
+  assert.deepEqual(reads, [['u1', 'u2', 'u3']])
+  assert.equal((await authLastSessionUses(auth, [])).size, 0)
+})
+
+void test('K3g : accountsById lit plusieurs comptes d’un coup, par pages de 500, sans les comptes supprimés', async () => {
+  const opened = new Date('2026-11-02T09:00:00.000Z')
+  const users = Array.from({ length: 501 }, (_, n) => ({
+    id: `user-${String(n)}`,
+    email: `p${String(n)}@example.test`,
+    name: n === 0 ? '' : `Personne ${String(n)}`,
+    createdAt: opened,
+  }))
+  const reads: number[] = []
+  const auth = {
+    $context: Promise.resolve({
+      adapter: {
+        findMany: ({ where }: { where: { value: string[] }[] }) => {
+          const wanted = where[0]?.value ?? []
+          reads.push(wanted.length)
+          return Promise.resolve(users.filter((user) => wanted.includes(user.id)))
+        },
+      },
+    }),
+  } as unknown as Parameters<typeof authUsersById>[0]
+  const ids = [...users.map((user) => user.id), 'user-supprime', 'user-1']
+  const found = await authUsersById(auth, ids)
+  assert.equal(found.size, 501)
+  assert.deepEqual(found.get('user-1'), {
+    email: 'p1@example.test',
+    name: 'Personne 1',
+    createdAt: opened,
+  })
+  assert.equal(found.get('user-0')?.name, null)
+  assert.equal(found.has('user-supprime'), false)
+  // 502 identifiants différents : deux pages, jamais une lecture par personne.
+  assert.deepEqual(reads, [500, 2])
+  assert.equal((await authUsersById(auth, [])).size, 0)
+})
+
+void test('K3f : accountById donne l’adresse, le nom et la date d’ouverture d’un compte, lus à chaque fois', async () => {
+  const opened = new Date('2026-11-02T09:00:00.000Z')
+  const users = new Map([
+    ['user-1', { id: 'user-1', email: 'lea@example.test', name: 'Léa Fabre', createdAt: opened }],
+    [
+      'user-2',
+      { id: 'user-2', email: 'sans-nom@example.test', name: '', createdAt: opened.toISOString() },
+    ],
+  ])
+  const auth = {
+    $context: Promise.resolve({
+      internalAdapter: { findUserById: (id: string) => Promise.resolve(users.get(id) ?? null) },
+    }),
+  } as unknown as Parameters<typeof authUserRecord>[0]
+  assert.deepEqual(await authUserRecord(auth, 'user-1'), {
+    email: 'lea@example.test',
+    name: 'Léa Fabre',
+    createdAt: opened,
+  })
+  // A name left empty is no name; a date read as text is a date.
+  assert.deepEqual(await authUserRecord(auth, 'user-2'), {
+    email: 'sans-nom@example.test',
+    name: null,
+    createdAt: opened,
+  })
+  assert.equal(await authUserRecord(auth, 'user-3'), null)
+  assert.equal(await authUserRecord(auth, ''), null)
 })
 
 void test('accountEmail: the email of an account, read from its id each time it serves, null without one', async () => {

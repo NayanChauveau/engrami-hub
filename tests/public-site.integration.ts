@@ -1,7 +1,7 @@
 import { present } from './support/present'
 import { passwordLogin, totpLogin } from './support/admin-session'
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import sharp from 'sharp'
 import { getPayload } from 'payload'
 import config from '../src/payload.config'
@@ -258,11 +258,19 @@ try {
     assert.ok(nonce, `${path} : CSP avec nonce`)
     assert.ok(!policy.includes('unsafe-eval'), `${path} : pas d'eval en production`)
     const html = await response.text()
-    const scripts = [...html.matchAll(/<script\b[^>]*>/g)].map(([tag]) => tag)
+    const blocks = [...html.matchAll(/(<script\b[^>]*>)([\s\S]*?)<\/script>/g)]
+    const scripts = blocks.map(([, tag = '']) => tag)
     assert.ok(scripts.length > 0, `${path} : scripts présents`)
-    for (const tag of scripts)
+    // A script without the nonce passes only if the policy names its exact hash (Payload's theme,
+    // src/core/http/csp.ts, PAYLOAD_THEME_SCRIPT); never 'unsafe-inline'.
+    const hashed = (body: string) =>
+      policy.includes(`'sha256-${createHash('sha256').update(body).digest('base64')}'`)
+    for (const [, tag = '', body = ''] of blocks)
       if (!tag.includes('type="application/ld+json"'))
-        assert.ok(tag.includes(`nonce="${nonce}"`), `${path} : script sans nonce ${tag}`)
+        assert.ok(
+          tag.includes(`nonce="${nonce}"`) || (tag === '<script>' && hashed(body)),
+          `${path} : script sans nonce ${tag}`,
+        )
     // Audience measurement (site.config.json analytics): public pages only, allowed by their CSP.
     const host = site.analytics?.host
     const tracker = scripts.find((tag) => tag.includes('data-website-id=')) ?? ''

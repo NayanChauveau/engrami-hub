@@ -8,7 +8,8 @@
  * - in addresses (full URLs and paths), the query string and fragment are dropped; on a private
  *   page (the caller's `privatePath`: the site's is its one list, src/core/http/analytics.ts)
  *   every segment past the fixed start of its template is masked, whatever it looks like (MES-005); elsewhere any long
- *   opaque segment with digits (a sign-in link, a token of an unlisted page) is masked;
+ *   opaque segment with digits (a sign-in link, a token of an unlisted page), and a token made of
+ *   parts joined by dots, one of them long and opaque, are masked;
  *   Stripe identifiers (pi_…, evt_…, acct_…) are kept, they are what finds an operation in Stripe;
  * - the request keeps its method and cleaned address only: no cookies, headers, body or query;
  * - the user keeps its internal id only (never email, name or IP address).
@@ -24,7 +25,7 @@ export type PrivatePath = (path: string) => string
 // Not `name` or `code` alone: error names and codes (`card_declined`) are what makes a report useful,
 // and Sentry's own contexts (`os.name`, `browser.name`) use them.
 const SENSITIVE_KEY =
-  /(e-?mail|iban|^bic$|tax.?id|fiscal|siret|siren|passw|pwd|token|secret|otp|one.?time|verification.?code|sign.?in.?code|authorization|cookie|^session$|session.?(?:token|secret|cookie)|address|adresse|street|phone|t[ée]l[ée]phone|first.?name|last.?name|full.?name|display.?name|^nom$|pr[ée]nom|birth|naissance|card.?number|cvc|ssn|ip.?address|^ip$|signature)/i
+  /(e-?mail|iban|^bic$|tax.?id|fiscal|siret|siren|passw|pwd|token|secret|otp|one.?time|verification.?code|sign.?in.?code|authorization|cookie|^session$|session.?(?:token|secret|cookie)|address|adresse|street|phone|t[ée]l[ée]phone|first.?name|last.?name|full.?name|display.?name|(?:holder|buyer|legal|company|customer).?name|^nom$|pr[ée]nom|birth|naissance|card.?number|cvc|ssn|ip.?address|^ip$|signature)/i
 
 const STRIPE_ID =
   /^(?:acct|ba|card|ch|cs|cus|dp|du|evt|in|ii|pi|pm|po|prod|price|pyr|py|re|seti|si|sub|tml|tmr|tok|tr|txn|we)_[A-Za-z0-9]+$/
@@ -37,10 +38,16 @@ const LONG_NUMBER = /\b\d(?:[ -]?\d){12,18}\b/g
 const ADDRESS = /(?:https?:\/\/[^\s"'<>]+|(?<![\w.])\/[^\s"'<>]*)/g
 const OPAQUE_SEGMENT = /^[A-Za-z0-9_-]{20,}$/
 
-/** Masks a path segment that looks like a token (long, opaque, with digits), keeps Stripe ids. */
+/**
+ * Masks a path segment that looks like a token (long, opaque, with digits), keeps Stripe ids. A
+ * signed token made of parts joined by dots (`L1.r.<order>.<signature>`) is masked whole when one
+ * of its three or more parts is long and opaque; a file name or a version keeps its dots.
+ */
 function cleanSegment(segment: string): string {
   if (STRIPE_ID.test(segment)) return segment
-  return OPAQUE_SEGMENT.test(segment) && /\d/.test(segment) ? MASK : segment
+  if (OPAQUE_SEGMENT.test(segment) && /\d/.test(segment)) return MASK
+  const parts = segment.split('.')
+  return parts.length >= 3 && parts.some((part) => OPAQUE_SEGMENT.test(part)) ? MASK : segment
 }
 
 /** An address without query string, fragment or token segment. */

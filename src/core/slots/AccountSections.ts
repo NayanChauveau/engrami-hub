@@ -20,6 +20,15 @@ export interface AccountLook {
   attributes?: Readonly<Record<string, string>>
   signOut?: AccountButtonLook
   signOutEverywhere?: AccountButtonLook
+  /** « Fermer » on a session of « Sessions ouvertes » (CPT-104). */
+  closeSession?: AccountButtonLook
+  /** « Supprimer » on a passkey, its confirmation, and « Annuler » (CPT-104). */
+  removePasskey?: AccountButtonLook
+  removePasskeyConfirm?: AccountButtonLook
+  passkeyCancel?: AccountButtonLook
+  /** « Ajouter une passkey », and « Continuer » once its code is typed (CPT-101). */
+  addPasskey?: AccountButtonLook
+  passkeyContinue?: AccountButtonLook
   deleteStart?: AccountButtonLook
   deleteConfirm?: AccountButtonLook
   deleteCancel?: AccountButtonLook
