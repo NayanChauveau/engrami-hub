@@ -533,3 +533,13 @@ void test('updateSettings refuses a branch that is empty, too long, spaced, with
     assert.equal((await store.forDeck(DECK))?.publishBranch, publishBranch)
   }
 })
+
+void test("the deck's link is read by its author only, null while it has none", async () => {
+  const { links, github } = setup()
+  assert.equal(await links.linkOf(AUTHOR, DECK), null)
+  github.set({ repositories: { ok: true, repositories: [repo(1, 'a')] } })
+  const state = (await links.start(AUTHOR, DECK)).split('state=')[1] ?? ''
+  await links.callback(AUTHOR, { code: 'c', installation: 99, state })
+  assert.equal((await links.linkOf(AUTHOR, DECK))?.name, 'a')
+  await rejects(links.linkOf(OTHER, DECK))
+})

@@ -9,6 +9,10 @@ import {
   purgeExpiredGithubLinkStates,
   removeGithubLinksOfCustomer,
 } from '../src/modules/decks/adapters/payload/github-links-store'
+import {
+  payloadPublishSessionsStore,
+  removePublishSessionsOfCustomer,
+} from '../src/modules/decks/adapters/payload/publish-sessions-store'
 import { fakeDrizzle } from './support/fake-drizzle'
 import { present } from './support/present'
 
@@ -323,4 +327,105 @@ void test('turning publishing off revokes the sessions; other settings, or none,
   assert.equal(statements.length, 3)
   assert.match(present(statements[2]).text, /UPDATE deck_publish_sessions SET revoked_at/)
   assert.deepEqual(present(statements[2]).values, [4])
+})
+
+void test('a known repository: a link of any deck or a verified version; a stranger is not', async () => {
+  const { payload, statements } = fakeDrizzle([{ known: true }], [{ known: false }], [])
+  const store = payloadGithubLinksStore(payload, options)
+  assert.equal(await store.knownRepository(12), true)
+  assert.equal(await store.knownRepository(13), false)
+  // No row read is no proof: a stranger.
+  assert.equal(await store.knownRepository(14), false)
+  const asked = present(statements[0])
+  assert.match(asked.text, /FROM deck_github_links WHERE repository_id = \?/)
+  assert.match(asked.text, /FROM versions WHERE source_repository_id = \?/)
+  assert.deepEqual(asked.values, [12, 12])
+})
+
+void test('the publish candidates: the linked decks of that repository with a known status', async () => {
+  const { payload, statements } = fakeDrizzle([
+    { ...linkRow, handle: 'ada', status: 'approved' },
+    { ...linkRow, deck_id: '5', handle: 'bob', status: 'unknown' },
+    { ...linkRow, deck_id: null, handle: 7, status: 'pending' },
+  ])
+  const candidates = await payloadGithubLinksStore(payload, options).publishCandidates(
+    12,
+    'capitales',
+  )
+  assert.deepEqual(
+    candidates.map(({ deck, handle, status, link }) => [deck, handle, status, link.repositoryId]),
+    [
+      [4, 'ada', 'approved', 12],
+      [0, '', 'pending', 12],
+    ],
+  )
+  const asked = present(statements[0])
+  assert.match(
+    asked.text,
+    /WHERE l\.repository_id = \? AND l\.publishing = true AND d\.deck_id = \?/,
+  )
+  assert.deepEqual(asked.values, [12, 'capitales'])
+})
+
+void test('a verified publish stamps the link and the names and privacy GitHub gave', async () => {
+  const { payload, statements } = fakeDrizzle()
+  await payloadGithubLinksStore(payload, options).verifiedPublish(4, AT, {
+    owner: 'ada',
+    name: 'capitales-2',
+    private: true,
+  })
+  const written = present(statements[0])
+  assert.match(
+    written.text,
+    /SET last_verified_publish_at = \?, owner = \?, name = \?, private = \?/,
+  )
+  assert.deepEqual(written.values, ['2026-12-28T12:00:00.000Z', 'ada', 'capitales-2', true, 4])
+})
+
+const source = {
+  repositoryId: 12,
+  repository: 'ada/capitales',
+  private: false,
+  sha: 'abc',
+  ref: 'refs/heads/main',
+  workflowRef: 'ada/capitales/.github/workflows/deck.yml@refs/heads/main',
+  runUrl: 'https://github.com/ada/capitales/actions/runs/1',
+}
+
+void test('a publish session is created once per jti, then found by its hash while valid', async () => {
+  const sessionRow = {
+    deck_id: '4',
+    source_repository_id: '12',
+    source_repository: 'ada/capitales',
+    source_private: false,
+    source_sha: 'abc',
+    source_ref: 'refs/heads/main',
+    source_workflow_ref: source.workflowRef,
+    source_run_url: source.runUrl,
+  }
+  const { payload, statements } = fakeDrizzle(
+    [{ id: 1 }],
+    [],
+    [sessionRow],
+    [],
+    [{ id: 1 }, { id: 2 }],
+  )
+  const store = payloadPublishSessionsStore(payload)
+  const session = { deck: 4, tokenHash: 'h', jti: 'j', expiresAt: AT, source }
+  assert.equal(await store.create(session), 'created')
+  // The same jti again: the unique index keeps the first, nothing is created.
+  assert.equal(await store.create(session), 'jti_used')
+  assert.match(present(statements[0]).text, /ON CONFLICT \(jti\) DO NOTHING RETURNING id/)
+  assert.deepEqual(await store.byTokenHash('h', AT), { deck: 4, source })
+  assert.equal(await store.byTokenHash('h', AT), null)
+  assert.match(present(statements[2]).text, /expires_at > \? AND revoked_at IS NULL/)
+  assert.deepEqual(present(statements[2]).values, ['h', '2026-12-28T12:00:00.000Z'])
+  assert.equal(await store.purgeExpired(AT), 2)
+})
+
+void test("an account deletion removes the publish sessions of its author's decks", async () => {
+  const { payload, statements } = fakeDrizzle([{ id: 1 }, { id: 2 }, { id: 3 }])
+  assert.equal(await removePublishSessionsOfCustomer(payload, 7), 3)
+  assert.match(present(statements[0]).text, /WHERE a\.customer_id = \?/)
+  assert.deepEqual(present(statements[0]).values, [7])
 })

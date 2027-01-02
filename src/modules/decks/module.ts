@@ -321,6 +321,7 @@ export const decksModule: SiteModule = {
     'tests/decks.suggestion-collections.test.ts',
     'tests/decks.suggestion-adapters.test.ts',
     'tests/decks.suggestion-stores.test.ts',
+    'tests/decks.follows-store.test.ts',
     'tests/support/fake-drizzle.ts',
     'tests/decks.github-links.integration.ts',
     'tests/decks.card-suggestions.test.ts',

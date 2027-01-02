@@ -219,6 +219,7 @@
         "tests/decks.suggestion-collections.test.ts",
         "tests/decks.suggestion-adapters.test.ts",
         "tests/decks.suggestion-stores.test.ts",
+        "tests/decks.follows-store.test.ts",
         "tests/support/fake-drizzle.ts",
         "tests/decks.github-links.ui.test.tsx",
         "tests/decks.github-links.integration.ts",
