@@ -133,12 +133,11 @@ void test('linked: the repository, publishing on with its branch and workflow, t
   assert.match(snippet, /NayanChauveau\/engrami\/action@v0/)
   // The template's `if:`: a pasted job never runs on pull requests, only on pushes to the branch.
   assert.ok(
-    snippet.includes(
-      "    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.ENGRAMI_HUB_URL != ''\n",
-    ),
+    snippet.includes("    if: github.event_name == 'push' && github.ref == 'refs/heads/main'\n"),
     snippet,
   )
-  assert.doesNotMatch(snippet, /ENGRAMI_TOKEN|secrets\./)
+  // The Action's default hub: no variable, no hub-url input.
+  assert.doesNotMatch(snippet, /ENGRAMI_TOKEN|secrets\.|vars\.|hub-url/)
   const suggestions = screen.getByRole<HTMLInputElement>('checkbox', { name: t.suggestions })
   assert.equal(suggestions.checked, false)
   assert.ok(screen.getByRole('button', { name: t.unlink }))

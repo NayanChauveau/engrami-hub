@@ -29,15 +29,15 @@ La bibliothèque `engrami` (version 0.3.0 ou plus récente) fournit la commande 
 
 ```sh
 export ENGRAMI_TOKEN=enk_votre_jeton
-uvx --from "git+https://github.com/NayanChauveau/engrami@v0#subdirectory=cli" engrami publish dist --hub https://<hub>
+uvx --from "git+https://github.com/NayanChauveau/engrami@v0#subdirectory=cli" engrami publish dist --hub https://engrami.app
 ```
 
-Remplacez `https://<hub>` par l’adresse de ce site, telle que l’affiche la page de votre deck. Dans un dépôt créé depuis le modèle, la bibliothèque est déjà là :
+Dans un dépôt créé depuis le modèle, la bibliothèque est déjà là :
 
 ```sh
 export ENGRAMI_TOKEN=enk_votre_jeton
 ENGRAMI_VERSION="$(date -u +%Y-%m-%dT%H:%M:%SZ)" uv run compile
-uv run engrami publish dist --hub https://<hub>
+uv run engrami publish dist --hub https://engrami.app
 ```
 
 Bon à savoir :
@@ -59,7 +59,7 @@ Par exemple avec `curl`, pour l’édition `fr` :
 ```sh
 export ENGRAMI_TOKEN=enk_votre_jeton
 tar -czf fr.tar.gz -C dist/fr .
-curl --request POST "https://<hub>/api/publish/fr" \
+curl --request POST "https://engrami.app/api/publish/fr" \
   --header "Authorization: Bearer $ENGRAMI_TOKEN" \
   --header "Content-Type: application/gzip" \
   --data-binary @fr.tar.gz

@@ -33,13 +33,14 @@ const toggleBox = 'size-5 min-w-0 shrink-0 cursor-pointer p-0 accent-primary'
 /**
  * The publish job of the template (`engrami-template`, `.github/workflows/deck.yml`), without its
  * `ENGRAMI_TOKEN` env: a job of its own, the only one allowed to mint an OIDC token, that downloads
- * the built deck and runs the Action. Its `if:` keeps it to pushes on the link's publish branch, so
- * a pasted job never runs on pull requests (the template's workflow also runs on them).
+ * the built deck and runs the Action, which publishes to the public hub by default (no
+ * `hub-url`, no variable). Its `if:` keeps it to pushes on the link's publish branch, so a pasted
+ * job never runs on pull requests (the template's workflow also runs on them).
  */
 export function publishJobSnippet(branch: string): string {
   return `  publish:
     needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/${branch}' && vars.ENGRAMI_HUB_URL != ''
+    if: github.event_name == 'push' && github.ref == 'refs/heads/${branch}'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -52,9 +53,12 @@ export function publishJobSnippet(branch: string): string {
       - uses: NayanChauveau/engrami/action@v0
         with:
           command: publish
-          path: dist
-          hub-url: \${{ vars.ENGRAMI_HUB_URL }}`
+          path: dist`
 }
+
+/** The runs of the link's publish workflow on GitHub, where « Re-run all jobs » starts a publish. */
+export const workflowRunsURL = (link: Pick<GithubLinkView, 'owner' | 'name' | 'publishWorkflow'>) =>
+  `https://github.com/${encodeURIComponent(link.owner)}/${encodeURIComponent(link.name)}/actions/workflows/${encodeURIComponent(link.publishWorkflow)}`
 
 /** What the author space shows of a deck's link and its settings. */
 export interface GithubLinkView {

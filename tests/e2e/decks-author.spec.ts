@@ -175,15 +175,13 @@ test('espace auteur : pseudo, deck, jeton copi√©, publication, validation par l‚
   await page.emulateMedia({ colorScheme: 'light' })
   await page.reload()
 
-  // Before any version: the 3-step guide, with the hub's address to copy.
+  // Before any version: the 2-step guide, with no address to copy (the Action's default hub).
   await page.getByRole('link', { name: 'verbs' }).click()
   await expect(page).toHaveURL(/\/fr\/compte\/decks\/verbs$/)
   const guide = page.getByRole('region', { name: t.deck.guideTitle })
   await expect(guide).toBeVisible()
-  const hubOrigin = new URL(page.url()).origin
-  await expect(guide.getByTestId('hub-url')).toHaveText(hubOrigin)
-  await guide.getByRole('button', { name: t.token.copy }).click()
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(hubOrigin)
+  await expect(guide.locator('ol > li')).toHaveCount(2)
+  await expect(guide.getByTestId('hub-url')).toHaveCount(0)
   await expect(guide.getByRole('link', { name: t.deck.guideLink })).toHaveAttribute(
     'href',
     '/fr/guide/publier-avec-github',
@@ -251,7 +249,7 @@ test('espace auteur : pseudo, deck, jeton copi√©, publication, validation par l‚
   const origin = new URL(page.url()).origin
   await expect(page.getByText(`${origin}/d/${handle}/verbs/en/`, { exact: true })).toBeVisible()
   await expect(page.getByText('ENGRAMI_TOKEN', { exact: true })).toBeVisible()
-  await expect(page.getByText('ENGRAMI_HUB_URL', { exact: true })).toBeVisible()
+  await expect(page.getByText('ENGRAMI_HUB_URL', { exact: true })).toHaveCount(0)
   expect(await accessibilityViolations(page)).toEqual([])
   await noOverflowAt390(page)
   // Confirmation steps are part of the page too.

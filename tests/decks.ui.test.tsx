@@ -464,9 +464,8 @@ const authorDeckProps = {
   revoke: async () => ({ ok: true as const }),
 }
 
-void test('before any version, the deck page shows the 3-step guide with the hub address to copy', async () => {
+void test('before any version, the deck page shows the 2-step guide, with no setting to copy', () => {
   const t = deckMessages.fr
-  const copied = recordClipboard()
   render(
     <AuthorDeckView
       {...authorDeckProps}
@@ -484,13 +483,14 @@ void test('before any version, the deck page shows the 3-step guide with the hub
   )
   const guide = screen.getByRole('region', { name: t.deck.guideTitle })
   const steps = guide.querySelectorAll('ol > li')
-  assert.equal(steps.length, 3)
+  assert.equal(steps.length, 2)
   assert.ok(guide.textContent.includes('ENGRAMI_TOKEN'))
-  assert.ok(guide.textContent.includes('ENGRAMI_HUB_URL'))
-  assert.equal(screen.getByTestId('hub-url').textContent, 'https://hub.example')
-  fireEvent.click(screen.getByRole('button', { name: t.token.copy }))
-  await screen.findByText(t.token.copied)
-  assert.deepEqual(copied, ['https://hub.example'])
+  assert.ok(guide.textContent.includes('Re-run all jobs'))
+  // The Action publishes to the hub by default: no variable, no address to copy.
+  assert.ok(!guide.textContent.includes('ENGRAMI_HUB_URL'))
+  assert.equal(screen.queryByTestId('hub-url'), null)
+  // No linked repository yet: no link to its Actions tab.
+  assert.equal(within(guide).queryByRole('link', { name: t.deck.guideSteps.push.actions }), null)
   const full = screen.getByRole('link', { name: t.deck.guideLink })
   assert.equal(full.getAttribute('href'), '/fr/guide/publier-avec-github')
   // A new deck has no token: « Publish outside GitHub » offers to create one.
@@ -499,6 +499,44 @@ void test('before any version, the deck page shows the 3-step guide with the hub
   assert.ok(within(outside).getByRole('button', { name: t.token.create }))
   assert.equal(within(outside).queryByRole('button', { name: t.token.revoke }), null)
   assert.ok(screen.getByText(t.deck.noEditions))
+})
+
+void test('a linked deck without versions links its guide to the repository’s Actions tab', () => {
+  const t = deckMessages.fr
+  const refused = async () => ({ ok: false as const, error: 'unexpected' as const })
+  render(
+    <AuthorDeckView
+      {...authorDeckProps}
+      deck={pendingDeck}
+      summary={summarizeDeck(pendingDeck, [], 'fr')}
+      editions={[]}
+      github={{
+        link: {
+          owner: 'octo-author',
+          name: 'verbs-deck',
+          broken: null,
+          publishing: true,
+          suggestions: false,
+          publishBranch: 'main',
+          publishWorkflow: 'deck.yml',
+          lastVerifiedPublishAt: null,
+        },
+        notice: null,
+        pick: null,
+        start: refused,
+        unlink: refused,
+        updateSettings: refused,
+        choose: refused,
+        deckPath: '/fr/compte/decks/verbs',
+      }}
+    />,
+  )
+  const guide = screen.getByRole('region', { name: t.deck.guideTitle })
+  const actions = within(guide).getByRole('link', { name: t.deck.guideSteps.push.actions })
+  assert.equal(
+    actions.getAttribute('href'),
+    'https://github.com/octo-author/verbs-deck/actions/workflows/deck.yml',
+  )
 })
 
 void test('once a version is received, the guide gives way to the versions and the CI reminder', () => {
@@ -524,7 +562,7 @@ void test('once a version is received, the guide gives way to the versions and t
   assert.ok(screen.getByText(/Duplicate content/))
   assert.ok(screen.getByText('https://hub.example/d/alice/verbs/en/'))
   assert.ok(screen.getByText('ENGRAMI_TOKEN', { exact: true }))
-  assert.ok(screen.getByText('ENGRAMI_HUB_URL', { exact: true }))
+  assert.equal(screen.queryByText('ENGRAMI_HUB_URL', { exact: false }), null)
   assert.ok(screen.getByRole('button', { name: t.token.regenerate }))
   // A hidden deck's badge is neutral: nothing to put in a README.
   assert.equal(screen.queryByRole('region', { name: t.deck.badgeTitle }), null)

@@ -29,7 +29,7 @@ const UNAVAILABLE_RETRY_S = 30
 
 export interface TrustedPublishingDeps {
   verifier: OidcVerifier
-  links: Pick<GithubLinksStore, 'publishCandidates' | 'verifiedPublish'>
+  links: Pick<GithubLinksStore, 'publishCandidates' | 'verifiedPublish' | 'knownRepository'>
   sessions: Pick<PublishSessionsStore, 'create'>
   random: (n: number) => Uint8Array
   hash: TokenHasher
@@ -41,6 +41,8 @@ export interface TrustedPublishingDeps {
    * claim, the `ens_` token or its hash.
    */
   log: (message: string, data: Record<string, unknown>) => void
+  /** The author space's full address, in English, given to a repository never linked yet. */
+  authorSpaceUrl: string
 }
 
 export type ExchangeResult =
@@ -140,16 +142,29 @@ export async function exchangeOidcToken(
     )
 
   const candidates = await deps.links.publishCandidates(repositoryId, wanted.deckId)
-  const notLinked = () =>
-    refuse(
-      refused(403, [
-        {
-          where: 'link',
-          message: `This repository is not linked to the deck ${deckInput} on Engrami: link it from your author space.`,
-        },
-      ]),
-      { repositoryId, deck: deckInput },
-    )
+  const notLinked = async () =>
+    // A repository Engrami never saw (a deck just created from the template): its own `where`,
+    // which the Action reports as a warning without failing. A repository once linked keeps
+    // `link`, an error: its link was removed, turned off or points to another deck id.
+    (await deps.links.knownRepository(repositoryId))
+      ? refuse(
+          refused(403, [
+            {
+              where: 'link',
+              message: `This repository is not linked to the deck ${deckInput} on Engrami: link it from your author space.`,
+            },
+          ]),
+          { repositoryId, deck: deckInput },
+        )
+      : refuse(
+          refused(403, [
+            {
+              where: 'new_repository',
+              message: `This repository is not linked to Engrami yet. To publish it, link it from your author space: ${deps.authorSpaceUrl}`,
+            },
+          ]),
+          { repositoryId, deck: deckInput },
+        )
   let candidate: PublishCandidate | undefined
   if (wanted.handle === null) {
     if (candidates.length > 1) {
@@ -168,7 +183,7 @@ export async function exchangeOidcToken(
   } else {
     candidate = candidates.find((c) => c.handle === wanted.handle)
   }
-  if (!candidate) return notLinked()
+  if (!candidate) return await notLinked()
   const deck = candidate.deck
 
   const policy = checkPolicy(claims, {

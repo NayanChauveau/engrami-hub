@@ -8,8 +8,7 @@ export const WORKFLOW_EXCERPT = `# .github/workflows/deck.yml
 - uses: NayanChauveau/engrami/action@v0
   with:
     command: publish
-    path: dist
-    hub-url: \${{ vars.ENGRAMI_HUB_URL }}`
+    path: dist`
 
 /**
  * The homepage's texts, FR and EN (spec 2026-11-26-refonte-ux, « Accueil »): written here, not in
